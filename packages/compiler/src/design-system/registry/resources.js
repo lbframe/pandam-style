@@ -16,6 +16,13 @@ import {
 } from '../policy/composite-forms';
 import { digestTypedData } from '../semantics/fingerprints';
 import { tokenPathOf } from '../tokens/ref';
+import {
+  cut,
+  namedMessage,
+  refusedName,
+  refusedValue,
+  shownPath,
+} from './refusals';
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 const messages = {
@@ -29,6 +36,26 @@ const messages = {
 
 export function resourceMessage(code) {
   return messages[code];
+}
+
+/**
+ * The message and the context of a refused reference in a style. A consumer
+ * gets the name it wrote back, whether it is private or missing (#478).
+ */
+export function referenceRefusal(graph, value, code, property, role) {
+  const refused =
+    value.length === 2 && typeof value[1] === 'string'
+      ? refusedName(
+          'resource',
+          value[1],
+          role !== 'consumer' &&
+            graph?.nodes[value[1]]?.visibility === 'private',
+        )
+      : { value: 'a reference that is not ["$resource", "<name>"]' };
+  return {
+    message: namedMessage(messages[code], { refused, path: [property] }),
+    context: { property, refused },
+  };
 }
 
 export function resourceLookup(
@@ -61,18 +88,38 @@ export function resourceSupports(node, property, propertyDomains) {
   );
 }
 
-export function resourceDefinitionError(code, node, path, facts = {}) {
+/**
+ * `facts` holds the refused name or value and its property. A private
+ * resource is refused without either.
+ */
+export function resourceDefinitionError(
+  code,
+  node,
+  path,
+  { refused, property, ...facts } = {},
+) {
+  const known = node == null || node.visibility === 'public';
+  const shown = shownPath(path);
   throw new PmsError([
     diagnostic({
       code,
       phase: 'registry',
       source: 'design-system',
       rule: 'definition.resources',
-      message: resourceMessage(code),
+      message: namedMessage(resourceMessage(code), {
+        refused: known ? refused : undefined,
+        path: node == null ? ['resources'] : shown,
+        owner:
+          node == null
+            ? null
+            : refusedName('resource', node.id, node.visibility !== 'public'),
+      }),
       context: {
         field: 'resources',
         resource: node == null ? null : publicAddress(node),
-        path: [...(node == null ? [] : [node.index, 'value']), ...path],
+        path: [...(node == null ? [] : [node.index, 'value']), ...shown],
+        ...(known && refused !== undefined ? { refused } : {}),
+        ...(known && property !== undefined ? { property: cut(property) } : {}),
         ...facts,
       },
     }),
@@ -83,10 +130,35 @@ function publicAddress(node) {
   return node.visibility === 'public' ? node.id : { index: node.index };
 }
 
+/** What makes a declaration no resource, or null. */
+function declarationFault(id, declaration) {
+  if (!NAME.test(id) || Object.hasOwn(Object.prototype, id))
+    return { reason: 'name' };
+  if (
+    declaration == null ||
+    typeof declaration !== 'object' ||
+    Array.isArray(declaration)
+  )
+    return { reason: 'shape', refused: refusedValue(declaration) };
+  if (!Object.hasOwn(resourceKinds, declaration.kind))
+    return { reason: 'kind', refused: refusedValue(declaration.kind) };
+  if (!Object.hasOwn(declaration, 'value')) return { reason: 'no-value' };
+  if (!['public', 'private'].includes(declaration.visibility ?? 'public'))
+    return { reason: 'visibility' };
+  const unknown = Object.keys(declaration).find(
+    (key) => !['kind', 'value', 'visibility'].includes(key),
+  );
+  return unknown === undefined
+    ? null
+    : { reason: 'field', refused: refusedValue(unknown) };
+}
+
 export function buildResourceGraph(input, registry) {
   if (input === undefined) return null;
   if (input == null || typeof input !== 'object' || Array.isArray(input)) {
-    resourceDefinitionError(Codes.INVALID_RESOURCE, null, []);
+    resourceDefinitionError(Codes.INVALID_RESOURCE, null, [], {
+      refused: refusedValue(input),
+    });
   }
   const rows = Object.entries(input);
   if (rows.length === 0) return null;
@@ -100,28 +172,24 @@ export function buildResourceGraph(input, registry) {
   };
   for (const [index, [id, declaration]] of rows.entries()) {
     const node = { id, index, visibility: declaration?.visibility ?? 'public' };
-    if (
-      !NAME.test(id) ||
-      Object.hasOwn(Object.prototype, id) ||
-      declaration == null ||
-      typeof declaration !== 'object' ||
-      Array.isArray(declaration) ||
-      !Object.hasOwn(resourceKinds, declaration.kind) ||
-      !Object.hasOwn(declaration, 'value') ||
-      !['public', 'private'].includes(node.visibility) ||
-      Object.keys(declaration).some(
-        (key) => !['kind', 'value', 'visibility'].includes(key),
-      )
-    ) {
+    const fault = declarationFault(id, declaration);
+    if (fault != null) {
+      // Only a declaration that says it is public, or says nothing, is named.
       resourceDefinitionError(
         Codes.INVALID_RESOURCE,
-        { ...node, visibility: 'private' },
+        {
+          ...node,
+          visibility: node.visibility === 'public' ? 'public' : 'private',
+        },
         [],
+        fault,
       );
     }
     const { kind, value } = declaration;
     if (resourceKinds[kind].external) {
-      resourceDefinitionError(Codes.MISSING_RESOURCE, node, ['kind']);
+      resourceDefinitionError(Codes.MISSING_RESOURCE, node, ['kind'], {
+        refused: refusedValue(kind),
+      });
     }
     nodes[id] = Object.assign(node, { kind, value, dependencies: [] });
   }
@@ -157,9 +225,13 @@ export function buildResourceGraph(input, registry) {
           ? registry.tokens[tokenId]
           : null;
         if (token == null)
-          resourceDefinitionError(Codes.MISSING_RESOURCE, node, path);
+          resourceDefinitionError(Codes.MISSING_RESOURCE, node, path, {
+            refused: refusedName('token', tokenId),
+          });
         if (!allowPrivate && token.visibility === 'private') {
-          resourceDefinitionError(Codes.PRIVATE_RESOURCE, node, path);
+          resourceDefinitionError(Codes.PRIVATE_RESOURCE, node, path, {
+            refused: refusedName('token', tokenId, true),
+          });
         }
         node.dependencies.push({ kind: 'token', id: tokenId, path });
         for (const [id] of tokenInput(tokenId).themes) {
@@ -173,7 +245,13 @@ export function buildResourceGraph(input, registry) {
           allowPrivate,
           'system',
         );
-        if (target == null) resourceDefinitionError(code, node, [...path, '1']);
+        if (target == null)
+          resourceDefinitionError(code, node, [...path, '1'], {
+            refused: refusedValue(
+              value,
+              (_kind, id) => nodes[id]?.visibility === 'private',
+            ),
+          });
         if (pending.has(target.id)) {
           const cycle = [...stack.slice(stack.indexOf(target)), target].map(
             publicAddress,

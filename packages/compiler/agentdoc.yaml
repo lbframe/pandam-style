@@ -69,7 +69,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: 2f4bf60a174317445d4284c6739974fe9f3a7c9dfe405340f061ed45e5141c9a
+        sha256: 6e198a7551b861bdc4eff16131867d6793d0f4a99fb0905c8cd11043ed639368
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
@@ -237,7 +237,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: c8425b47ba90e5416cf3dbff4f540d99eaa2c2a159010d33a9ed5e6ff4e77efa
+        sha256: f454c8902de537236a1c8223a299b581f00c15d8e02fdfae282c1f570e62b75e
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
@@ -370,7 +370,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 18a5c38b8a1b8008637cdfa88fec439e9bde0bf06fc45ce991ec04c52dbb688c
+        sha256: 59ffd9ed0e6ad036ef0830de59ad670154997197693bb5c851bd161a7fc2a4a3
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: c82b2251142e169efddb1024a71091757e7359461f7a321f5eb942b184be8637
+        sha256: 9cf28c1fcbbc69f8a9acd8c9d8412e557946a59d911720ee2fb9a7488bdfd14a
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented

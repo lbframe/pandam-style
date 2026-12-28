@@ -451,6 +451,52 @@ const KEYWORD_TYPES = Object.freeze([
 const COLOR_TOKEN_CATEGORIES = new Set(['colors', 'shadows']);
 const grammarCache = new WeakMap();
 
+// The policy key of a color keyword that a token holds: the authored name of
+// the token, never the generated one, which changes with it (#498).
+const TOKEN_KEY = /^value:token\((.+)\)\/(.+)$/s;
+const VARIABLE_KEY = /^value:(--[^/]+)\/(.+)$/s;
+
+export const tokenKeyOf = (tokenId, rest) => `value:token(${tokenId})/${rest}`;
+
+/** `{ tokenId, rest }` of a key written with a token name, or null. */
+export function readTokenKey(key) {
+  const [, tokenId, rest] = TOKEN_KEY.exec(key) ?? [];
+  return tokenId === undefined ? null : { tokenId, rest };
+}
+
+/** `{ variable, rest }` of a key written with a generated name, or null. */
+export function readVariableKey(key) {
+  const [, variable, rest] = VARIABLE_KEY.exec(key) ?? [];
+  return variable === undefined ? null : { variable, rest };
+}
+
+export const holdsColor = (category) => COLOR_TOKEN_CATEGORIES.has(category);
+
+const variableCache = new WeakMap();
+
+/** The color-valued tokens of a design system by custom property name. */
+export function tokenVariables(varsByToken) {
+  let variables = variableCache.get(varsByToken);
+  if (variables == null) {
+    variables = new Map();
+    for (const [token, reference] of Object.entries(varsByToken)) {
+      const name = /var\((--[^),\s]+)/.exec(String(reference))?.[1];
+      if (name != null && holdsColor(token.split('.')[0]))
+        variables.set(name, token);
+    }
+    variableCache.set(varsByToken, variables);
+  }
+  return variables;
+}
+
+/** Reads a custom property name as `{ tokenId, isPublic }`, or null. */
+export const tokenNamer = (tokens, varsByToken) => (variable) => {
+  const tokenId = tokenVariables(varsByToken).get(variable);
+  return tokenId === undefined
+    ? null
+    : { tokenId, isPublic: tokens[tokenId]?.visibility === 'public' };
+};
+
 /**
  * Value grammars of a design system's token custom properties, by name:
  * `--x -> 'color'` for tokens of a color-valued category. Other tokens are
@@ -461,13 +507,9 @@ export function tokenGrammars(varsByToken) {
   if (varsByToken == null) return null;
   let grammars = grammarCache.get(varsByToken);
   if (grammars == null) {
-    grammars = new Map();
-    for (const [token, reference] of Object.entries(varsByToken)) {
-      const name = /var\((--[^),\s]+)/.exec(String(reference))?.[1];
-      if (name != null && COLOR_TOKEN_CATEGORIES.has(token.split('.')[0])) {
-        grammars.set(name, 'color');
-      }
-    }
+    grammars = new Map(
+      [...tokenVariables(varsByToken).keys()].map((name) => [name, 'color']),
+    );
     grammarCache.set(varsByToken, grammars);
   }
   return grammars;
@@ -1120,6 +1162,12 @@ function catalogKey(key) {
       return recognizedOrNull([propertyFeature(name ?? '')]);
     }
     case 'value': {
+      const held = readTokenKey(key);
+      if (held != null) {
+        // Any custom property gives the same answer: a token has no own row.
+        const own = catalogKey(`value:--token/${held.rest}`);
+        return own == null ? null : { ...own, feature: key };
+      }
       const slash = rest.indexOf('/');
       if (slash === -1) return null;
       const property = rest.slice(0, slash);

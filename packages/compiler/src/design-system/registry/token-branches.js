@@ -18,6 +18,7 @@ import {
   resolveArms,
 } from '../tokens/conditional';
 import { definitionDiagnostic, valueSafetyDiagnostic } from './diagnostics';
+import { refusedName } from './refusals';
 
 const SHAPE_MESSAGES = {
   shape: 'A token declaration must contain a supported value or reference.',
@@ -53,7 +54,11 @@ export function tokenBranches({
     const token = tokenReference(tokenId);
     const isPublic =
       Object.hasOwn(tokens, tokenId) && tokens[tokenId].visibility === 'public';
+    const last = path.at(-1)?.name;
     const site = {
+      ...(isPublic && reason === 'unknown'
+        ? { refused: refusedName('condition', last) }
+        : {}),
       field: 'tokens',
       entity: theme == null ? token : themeReference(theme),
       token,

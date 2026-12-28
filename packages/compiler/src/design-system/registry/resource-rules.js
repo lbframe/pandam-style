@@ -9,11 +9,30 @@ import { compileStyles, lowerKeyframes } from '../../engine/lowering/styles';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
 import { Codes } from '../../protocol/diagnostics';
 import { resourceKinds, DECLARATION_SET_KEY } from '../policy/composite-forms';
+import { refusedName, refusedValue } from './refusals';
 import { resourceDefinitionError } from './resources';
 
 const frameKey = /^(?:from|to|(?:100|[1-9]?\d)(?:\.\d{1,4})?%)$/;
 const record = (value) =>
   value != null && typeof value === 'object' && !Array.isArray(value);
+
+/** The refused name or value that the policy found, private names hidden. */
+export function refusedIn(registry, context) {
+  if (context == null) return undefined;
+  const isPrivate = (kind, id) =>
+    (kind === 'token' ? registry.tokens[id] : registry.resourceGraph?.nodes[id])
+      ?.visibility === 'private';
+  if (context.refused !== undefined) return context.refused;
+  if (context.tokenId !== undefined)
+    return refusedName(
+      'token',
+      context.tokenId,
+      isPrivate('token', context.tokenId),
+    );
+  return Object.hasOwn(context, 'value')
+    ? refusedValue(context.value, isPrivate)
+    : undefined;
+}
 
 export function compileResourceRules(registry, varsByToken, options) {
   const { nodes, order } = registry.resourceGraph;
@@ -53,7 +72,11 @@ export function compileResourceRules(registry, varsByToken, options) {
             resourceCode,
             node,
             node.visibility === 'public' ? path : location,
-            { reason: context?.reason ?? rule },
+            {
+              reason: context?.reason ?? rule,
+              property: context?.property,
+              refused: refusedIn(registry, context),
+            },
           );
         },
         onCondition: (id, path) =>
@@ -66,7 +89,9 @@ export function compileResourceRules(registry, varsByToken, options) {
       });
     if (kind.frames) {
       if (!record(node.body) || Object.keys(node.body).length === 0) {
-        resourceDefinitionError(Codes.INVALID_RESOURCE, node, []);
+        resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
+          refused: refusedValue(node.body),
+        });
       }
       const frames = [];
       const offsets = new Set();
@@ -85,7 +110,9 @@ export function compileResourceRules(registry, varsByToken, options) {
           offsets.has(at) ||
           !record(styles)
         ) {
-          resourceDefinitionError(Codes.INVALID_RESOURCE, node, [{ index }]);
+          resourceDefinitionError(Codes.INVALID_RESOURCE, node, [{ index }], {
+            refused: refusedValue(offset),
+          });
         }
         offsets.add(at);
         validate({ frame: styles }, [offset], ({ frame }) => {
@@ -94,6 +121,7 @@ export function compileResourceRules(registry, varsByToken, options) {
             if (typeof value !== 'string' && typeof value !== 'number') {
               resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
                 reason: 'keyframe-condition',
+                property: key,
               });
             }
             return [[key, value]];
@@ -104,13 +132,17 @@ export function compileResourceRules(registry, varsByToken, options) {
       rules[node.cssName] = lowerKeyframes(node.cssName, frames, options);
     } else {
       if (kind.properties.includes(DECLARATION_SET_KEY) && !record(node.body)) {
-        resourceDefinitionError(Codes.INVALID_RESOURCE, node, []);
+        resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
+          refused: refusedValue(node.body),
+        });
       }
       if (
         !kind.properties.includes(DECLARATION_SET_KEY) &&
         !Array.isArray(node.body)
       ) {
-        resourceDefinitionError(Codes.INVALID_RESOURCE, node, []);
+        resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
+          refused: refusedValue(node.body),
+        });
       }
       const style = kind.properties.includes(DECLARATION_SET_KEY)
         ? node.body

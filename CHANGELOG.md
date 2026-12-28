@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Diagnostics (#497): a refusal of a token, a resource or a value names it, and a
+  refusal in a definition gives its place, `variants.size.sm.padding` for
+  example, in the message, `context.refused` and `context.path`. The codes do not
+  change. A private name is never shown, and a page gets the same answer for a
+  private resource and for a missing one.
+- Browser targets (#498): the policy for a color keyword that a token holds is
+  written with the name of the token, `value:token(colors.mark)/mark`. The old
+  key, `value:--<hash>/mark`, is refused, and the message gives the new one. A
+  policy on a token that is not declared is refused. A system color stays a token:
+  the refusal of the literal now says so.
 - Tokens (#55): the `value` of a token, in the base or in a theme, can be a condition
   map, `{ default: '#fff', dark: token('colors.ink') }`, with the conditions made of
   `@media` and `@supports`. Any other condition, a map without `default` and a cycle

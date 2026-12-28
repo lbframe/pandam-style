@@ -40,9 +40,9 @@ export function defineRecipe(config, compileStyleObject) {
 
   // Compiles each branch: base + one entry per (axis, value).
   // Sum of the branches, not a cartesian product (ARC-11).
-  const compile = (style, name, field, compoundIndex) =>
+  const compile = (style, name, field, path, compoundIndex) =>
     slots === undefined
-      ? compileStyleObject(style, name, field, compoundIndex)
+      ? compileStyleObject(style, name, field, compoundIndex, path)
       : Object.fromEntries(
           slots.map((slot) => [
             slot,
@@ -51,17 +51,22 @@ export function defineRecipe(config, compileStyleObject) {
               `${name}.${slot}`,
               field,
               compoundIndex,
+              [...path, slot],
             ),
           ]),
         );
-  const compiledBase = compile(base, `${recipeId}.base`, 'base');
+  const compiledBase = compile(base, `${recipeId}.base`, 'base', ['base']);
   const compiledBranches = Object.fromEntries(
     axisOrder.map((axis) => [
       axis,
       Object.fromEntries(
         Object.entries(variants[axis]).map(([value, style]) => [
           value,
-          compile(style, `${recipeId}.${axis}.${value}`, 'variants'),
+          compile(style, `${recipeId}.${axis}.${value}`, 'variants', [
+            'variants',
+            axis,
+            value,
+          ]),
         ]),
       ),
     ]),
@@ -91,6 +96,7 @@ export function defineRecipe(config, compileStyleObject) {
               compound.css,
               `${recipeId}.compound.${index}`,
               'css',
+              ['compoundVariants', index, 'css'],
               index,
             ),
           })),

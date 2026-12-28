@@ -1138,10 +1138,11 @@ const hasPrivateReference = (value) =>
   (value.visibility === 'private' ||
     Object.values(value).some(hasPrivateReference));
 
-// These rules can fail at several places of one entity, and their records name
-// none of them: the name of a slot, a variant or an override can be private.
-// Two such violations look the same, so none of them has an identity.
+// These rules can fail at several places of one entity. The record of a private
+// declaration names none of them, so two such violations can look the same,
+// and none of them has an identity.
 const UNPLACED_RULES = [
+  /^definition\.resources$/,
   /^definition\.recipes\.(?!(?:jsx|slots|compounds-shape)$)/,
   /^definition\.tokens\.(?:empty-segment|duplicate|shape)$/,
   /^definition\.themes\.unknown-override$/,

@@ -28,6 +28,7 @@ import {
 } from '../design-system/policy/domains';
 import crypto from 'crypto';
 
+import { tokenNamer } from './catalog';
 import {
   cachedUnit,
   evaluateTargets,
@@ -129,6 +130,10 @@ export function evaluateProjectTargets({
     resolution,
     units,
     enhancements: designSystem.registry.enhancements ?? [],
+    tokenOf:
+      designSystem.varsByToken == null
+        ? null
+        : tokenNamer(designSystem.registry.tokens, designSystem.varsByToken),
     conditions: conditionDefinitions(designSystem.registry),
     intrinsic: { useCSSLayers, engineOptions },
     domainOf: domainOfCssFor(effectivePropertiesOf(designSystem.registry)),

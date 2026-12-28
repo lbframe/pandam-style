@@ -447,7 +447,10 @@ function approvableValue(descriptor, value) {
   if (grammar.opaque.length > 0 && !standard.closed) {
     return {
       rule: 'grammar-unsupported',
-      message: `${shown} cannot be approved for ${property}: the compiler admits only its reviewed values and grammar keywords and numbers (${descriptor.grammar}).`,
+      // #498: a system color is a color as any other, and a color is a token.
+      message: standard.tokens.includes('colors')
+        ? `${shown} cannot be approved for ${property}: the color literals it takes are ${standard.values.join(', ')}. Declare any other color, a system color included, as a token in tokens.colors.`
+        : `${shown} cannot be approved for ${property}: the compiler admits only its reviewed values and grammar keywords and numbers (${descriptor.grammar}).`,
     };
   }
   return {

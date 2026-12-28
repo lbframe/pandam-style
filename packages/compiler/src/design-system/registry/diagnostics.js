@@ -13,6 +13,7 @@ import {
 import { PROPERTY_SPECIFICITY_ONLY } from '../policy/layout-domains';
 import { conditionHint } from '../policy/condition-names';
 import { addressKey, canonicalAddress } from '../semantics/schema';
+import { namedMessage, refusedName } from './refusals';
 import { resourceMessage } from './resources';
 
 const CYCLE_LIMIT = 16;
@@ -54,10 +55,19 @@ export function definitionReferences(
   };
 }
 
+/** The declaration that a record is about, for its message. */
+function ownerOf(entity) {
+  if (entity == null) return null;
+  if (entity.visibility === 'private')
+    return refusedName(entity.kind, null, true);
+  return entity;
+}
+
 /**
  * Producers supply fixed messages and field names, verified references and
- * indexes. Keep author values and untrusted paths out of the error itself:
- * bootstrap, the SDK and formatted output all carry this same record.
+ * indexes. `refused` and `path` name what a public declaration wrote, in the
+ * bounded form of `refusals.js`; what a private one holds stays out of the
+ * error itself: bootstrap, the SDK and formatted output all carry this record.
  */
 export function definitionDiagnostic({
   code,
@@ -78,6 +88,8 @@ export function definitionDiagnostic({
   componentPath,
   conditionPath,
   replacement,
+  refused,
+  path,
 }) {
   return {
     ...diagnostic({
@@ -85,10 +97,16 @@ export function definitionDiagnostic({
       phase: 'registry',
       source: 'design-system',
       rule,
-      message,
+      message: namedMessage(message, {
+        refused,
+        path,
+        owner: ownerOf(entity),
+      }),
       context: {
         entity,
         field,
+        ...(refused === undefined ? {} : { refused }),
+        ...(path === undefined ? {} : { path }),
         ...(reference === undefined ? {} : { reference }),
         ...(token === undefined ? {} : { token }),
         ...(cycle == null

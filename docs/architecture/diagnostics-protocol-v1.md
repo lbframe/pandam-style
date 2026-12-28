@@ -293,8 +293,16 @@ respective domains through the same revision-bound operation.
 
 Registry diagnostics in the `definition.tokens.*`, `definition.themes.*`,
 `definition.conditions.*` and `definition.recipes.*` families use the
-`design-system` source label and fixed message templates. Their context names a
+`design-system` source label and fixed message templates, followed by what was
+refused and where (#497). Their context names a
 closed field and may identify declarations through canonical addresses.
+`context.refused` is `{ token }`, `{ resource }`, `{ condition }`, `{ theme }` or
+`{ value }`, cut after 120 characters. A list or an object is named by its type.
+`context.path` is the place in the declaration, such as
+`["variants", "size", "sm", "padding"]`. `definition.resources` has the same two
+fields. When the declaration is private, `refused` is absent and each authored
+key of `path` is `{ index }`. A public declaration that refers to a private one
+gets `refused: { kind, visibility: 'private' }`, without the name.
 The registry can know these addresses before a design system builds. To use
 one with `describe`, first obtain a current revision with a design system.
 A missing, ambiguous or oversized address is `null`.

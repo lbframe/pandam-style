@@ -92,7 +92,7 @@ test('cycle references have a fixed prefix bound without changing the total or v
 
 test.each([
   ['empty-segment', { '': { value: '1px' } }, 'PMS_UNKNOWN_TOKEN'],
-  ['shape', { [secret]: secret }, 'PMS_FORBIDDEN_VALUE'],
+  ['shape', { gap: '1px' }, 'PMS_FORBIDDEN_VALUE'],
   [
     'duplicate',
     {
@@ -134,17 +134,22 @@ test('category mismatch renders the known public endpoint and the private endpoi
     entity: { token: 'spacing.gap' },
     field: 'ref',
     reference: privateOrdinal('token', 0),
+    refused: { kind: 'token', visibility: 'private' },
   });
 });
 
-test.each(['constructor', 'toString', secret])(
+test.each(['constructor', 'toString', 'absent'])(
   'an undeclared name is not a registry fact even when it is a prototype key (%s)',
   (ref) => {
     const result = failure(fixture({ tokens: { spacing: { gap: { ref } } } }));
     expect(result).toMatchObject({
       code: 'PMS_UNKNOWN_TOKEN',
       rule: 'definition.tokens.reference',
-      context: { reference: null, entity: { token: 'spacing.gap' } },
+      context: {
+        reference: null,
+        entity: { token: 'spacing.gap' },
+        refused: { token: ref },
+      },
     });
   },
 );
@@ -178,6 +183,7 @@ test.each(['é', '\\', '\u0001'])(
       entity: null,
       field: 'ref',
       reference: null,
+      refused: { token: 'spacing.absent' },
     });
     const short = character.repeat(40);
     const allowed = failure(
@@ -203,13 +209,13 @@ test.each([
   ],
   [
     'unknown-parent',
-    { dark: { extends: secret } },
+    { dark: { extends: 'nite' } },
     { theme: 'dark' },
     'PMS_UNKNOWN_THEME',
   ],
   [
     'unknown-override',
-    { dark: { tokens: { spacing: { [secret]: { value: '1px' } } } } },
+    { dark: { tokens: { spacing: { gapp: { value: '1px' } } } } },
     { theme: 'dark' },
     'PMS_UNKNOWN_TOKEN',
   ],
@@ -486,6 +492,7 @@ test.each([
     'PMS_UNKNOWN_CONDITION',
     'conditions.named-only',
     { display: { [secret]: 'block' } },
+    { path: ['base', { index: 0 }, { index: 0 }] },
   ],
   [
     'PMS_UNKNOWN_TOKEN',
@@ -532,21 +539,23 @@ test.each([
         reason: 'requires-design-system-role',
       },
     });
-    expect(result.context).toEqual({ ...target, ...extra });
+    expect(result.context).toEqual({
+      ...target,
+      path: ['base', { index: 0 }],
+      ...extra,
+    });
     expect(result).not.toHaveProperty('candidates');
   },
 );
 
-test('a public recipe keeps its address while the variant and slot are withheld', () => {
+test('a public recipe names its variant, its slot and the refused token', () => {
   const result = failure(
     fixture({
       recipes: {
         button: {
-          slots: [slot],
+          slots: ['root'],
           variants: {
-            [axis]: {
-              [value]: { [slot]: { padding: compiler.token('colors.ink') } },
-            },
+            size: { sm: { root: { padding: compiler.token('colors.ink') } } },
           },
         },
       },
@@ -557,12 +566,17 @@ test('a public recipe keeps its address while the variant and slot are withheld'
     field: 'variants',
     entity: { recipe: 'button' },
     token: { token: 'colors.ink' },
+    path: ['variants', 'size', 'sm', 'root', 'padding'],
+    property: 'padding',
+    refused: { token: 'colors.ink' },
   });
-  expect(result.message).not.toContain('colors.ink');
+  expect(result.message).toMatch(
+    /Refused: token "colors\.ink", at variants\.size\.sm\.root\.padding of recipe "button"\.$/,
+  );
 });
 
-test('an oversized recipe or token address is withheld even when public', () => {
-  const name = secret.repeat(24);
+test('an oversized recipe or token address is withheld, and its name is cut', () => {
+  const name = 'oversized'.repeat(40);
   const result = failure(
     fixture({
       tokens: { colors: { [name]: { value: '#123456' } } },
@@ -571,7 +585,14 @@ test('an oversized recipe or token address is withheld even when public', () => 
       },
     }),
   );
-  expect(result.context).toEqual({ field: 'base', entity: null, token: null });
+  expect(result.context).toEqual({
+    field: 'base',
+    entity: null,
+    token: null,
+    path: ['base', 'padding'],
+    property: 'padding',
+    refused: { token: `${`colors.${name}`.slice(0, 120)}...` },
+  });
 });
 
 test('recipe CSS failures preserve the warm verdict and the same record in both check views', async () => {

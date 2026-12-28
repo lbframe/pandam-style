@@ -410,7 +410,6 @@ test('the Project Service and consult surfaces redact private resource names and
         }),
       }),
     );
-    expect(JSON.stringify(verdict.diagnostics)).not.toContain(hidden);
     for (const [operation, args] of [
       [
         'context',
@@ -429,6 +428,14 @@ test('the Project Service and consult surfaces redact private resource names and
       }).toMatchObject({ outcome: 'success' });
       expect(JSON.stringify(response)).not.toContain(hidden);
     }
+    // The page gets back the name it wrote: a missing one has the same answer.
+    fs.writeFileSync(project.fixture.src(page), use('absentName'));
+    await project.session.applyChanges(emptyMutation(rev));
+    const absent = await project.session.validate(await project.revision());
+    expect(absent.diagnostics).toHaveLength(1);
+    expect(
+      JSON.stringify(absent.diagnostics).replaceAll('absentName', hidden),
+    ).toBe(JSON.stringify(verdict.diagnostics));
   } finally {
     await project.close();
   }

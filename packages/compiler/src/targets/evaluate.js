@@ -24,7 +24,7 @@ import crypto from 'crypto';
 
 import { selectorProduct } from '../design-system/policy/condition-names';
 import { applyTransforms } from './transforms';
-import { featuresOf } from './catalog';
+import { featuresOf, readVariableKey, tokenKeyOf } from './catalog';
 import { constructKey, extractConstructs } from './extract';
 import { featureOutcome, summarize, worseState } from './outcome';
 import { stableJson } from './resolve';
@@ -655,12 +655,13 @@ function deepFreeze(value) {
 const entryCache = new Map();
 
 /** One facts entry, memoized by everything it is a function of. */
-function featureEntry(resolution, use, mapKey, policy, keys) {
+function featureEntry(resolution, use, mapKey, policy, names, keys) {
   const roles = sortedCounts(use.roles);
   const ownersTotal = use.ownersTotal;
   const key = [
     resolution.digest,
     mapKey,
+    names.shown,
     policy == null ? '' : stableJson(policy.fallback),
     use.occurrences,
     stableJson(roles),
@@ -671,9 +672,9 @@ function featureEntry(resolution, use, mapKey, policy, keys) {
   if (entry != null) return entry;
   const profiles = profileOutcomes(use.record, resolution);
   entry = deepFreeze({
-    feature: use.record.feature,
+    feature: names.shown,
     kind: use.record.kind,
-    parent: use.record.parent,
+    parent: names.parent,
     recognized: use.record.recognized,
     required: policy == null && use.record.generatedReset !== true,
     ...(use.record.generatedReset === true ? { generatedReset: true } : {}),
@@ -793,6 +794,32 @@ function inheritedPolicy(record, policies) {
 }
 
 /**
+ * The names of a feature: `policy` is the key an author writes, `shown` the
+ * key that facts and diagnostics carry. They differ from the emitted key for a
+ * keyword that a token holds: the author writes the token's name, and the name
+ * of a private token is not shown.
+ */
+function featureNames(record, tokenOf) {
+  const { feature, parent } = record;
+  const held = tokenOf == null ? null : readVariableKey(feature);
+  const token = held == null ? null : tokenOf(held.variable);
+  if (token == null) return { policy: feature, shown: feature, parent };
+  const nameOf = (key) => {
+    const { variable, rest } = readVariableKey(key ?? '') ?? {};
+    return variable === held.variable ? tokenKeyOf(token.tokenId, rest) : key;
+  };
+  return {
+    policy: nameOf(feature),
+    policyParent: nameOf(parent),
+    shown: token.isPublic ? nameOf(feature) : feature,
+    parent: token.isPublic ? nameOf(parent) : parent,
+    hint: token.isPublic
+      ? ''
+      : ` A private token holds the value: the policy key is ${tokenKeyOf('<token>', held.rest)}, with its authored name.`,
+  };
+}
+
+/**
  * Facts entry and diagnostics of one feature key: a pure function of the
  * key's totals, its owner groups (read only when a diagnostic needs them),
  * the resolution and the policies.
@@ -801,7 +828,8 @@ function evaluateKey(mapKey, use, ctx) {
   const { resolution, policies, conditions, domainOf, target } = ctx;
   const errors = [];
   const warnings = [];
-  const key = use.record.feature;
+  const names = featureNames(use.record, ctx.tokenOf);
+  const key = names.shown;
   // An author-declared fallback: a design-system enhancement policy, or a
   // fallback chain written in the value itself (font stacks).
   const generatedReset = use.record.generatedReset === true;
@@ -809,10 +837,17 @@ function evaluateKey(mapKey, use, ctx) {
     ? null
     : use.record.fallback != null
       ? { feature: key, fallback: use.record.fallback }
-      : (policies.get(key) ?? inheritedPolicy(use.record, policies));
+      : (policies.get(names.policy) ??
+        inheritedPolicy(
+          {
+            feature: names.policy,
+            parent: names.policyParent ?? use.record.parent,
+          },
+          policies,
+        ));
   const profiles = profileOutcomes(use.record, resolution);
   const entryKeys = [];
-  const entry = featureEntry(resolution, use, mapKey, policy, entryKeys);
+  const entry = featureEntry(resolution, use, mapKey, policy, names, entryKeys);
   if (generatedReset)
     return { entry, entryKey: entryKeys[0], errors, warnings };
   // Owner groups are read only where a diagnostic needs them.
@@ -921,7 +956,7 @@ function evaluateKey(mapKey, use, ctx) {
             : Codes.TARGET_CAPABILITY_INCOMPATIBLE,
           severity: 'error',
           phase: 'targets',
-          message: `${key} is ${state} on ${failing.map((o) => `${o.engine} ${o.floor} (${o.reason})`).join(', ')} in target profile ${profile.ref}, and no enhancement policy covers it.`,
+          message: `${key} is ${state} on ${failing.map((o) => `${o.engine} ${o.floor} (${o.reason})`).join(', ')} in target profile ${profile.ref}, and no enhancement policy covers it.${names.hint ?? ''}`,
           source:
             owner.file == null
               ? null
@@ -977,6 +1012,7 @@ function evaluateKey(mapKey, use, ctx) {
  * `conditions`   the registry's conditions [{ name, definition }]
  * `intrinsic`    { useCSSLayers, engineOptions }
  * `domainOf`     property -> admitted structural values, for candidates
+ * `tokenOf`      custom property name -> its token, for the keys of policies
  * `accumulator`  the session's accumulator: only the feature keys touched
  *                since its previous evaluation are evaluated again
  */
@@ -988,6 +1024,7 @@ export function evaluateTargets({
   conditions = [],
   intrinsic = {},
   domainOf = null,
+  tokenOf = null,
   accumulator = null,
 }) {
   const entries = [
@@ -997,10 +1034,20 @@ export function evaluateTargets({
   if (sources.length > 0) entries.push(['sources', summarizeSources(sources)]);
   const target = accumulator ?? createTargetAccumulator();
   const { uses, version } = target.sync(entries);
+  // The features that a token holds take their name from its declaration.
+  const tokenFeatures =
+    tokenOf == null
+      ? []
+      : [...uses]
+          .filter(([mapKey]) => mapKey.startsWith('value:--'))
+          .map(([mapKey, use]) => [mapKey, featureNames(use.record, tokenOf)]);
   const paramsKey = [
     resolution.digest,
     stableJson(enhancements),
     stableJson(conditions),
+    ...tokenFeatures.map(([mapKey, { policy, shown }]) =>
+      stableJson([mapKey, policy, shown]),
+    ),
   ].join('\u0000');
   const memo = target.memo;
   // Nothing the evaluation reads changed: the previous result stands.
@@ -1024,6 +1071,7 @@ export function evaluateTargets({
     policies: new Map(enhancements.map((policy) => [policy.feature, policy])),
     conditions,
     domainOf,
+    tokenOf,
     target,
   };
   const pending = incremental ? touched : uses.keys();
@@ -1054,8 +1102,11 @@ export function evaluateTargets({
     warnings.push(...result.warnings);
   }
   for (const policy of enhancements) {
-    const use = uses.get(policy.feature);
+    const [heldKey, names] =
+      tokenFeatures.find((entry) => entry[1].policy === policy.feature) ?? [];
+    const use = uses.get(heldKey ?? policy.feature);
     if (use == null) continue;
+    const feature = names?.shown ?? policy.feature;
     const profiles = profileOutcomes(use.record, resolution);
     if (profiles.every((profile) => profile.state === 'native')) {
       infos.push(
@@ -1063,11 +1114,11 @@ export function evaluateTargets({
           code: Codes.TARGET_ENHANCEMENT_INEFFECTIVE,
           severity: 'info',
           phase: 'targets',
-          message: `Enhancement policy for ${policy.feature} has no effect: it is native on every announced profile.`,
+          message: `Enhancement policy for ${feature} has no effect: it is native on every announced profile.`,
           source: null,
           rule: 'targets.enhancement.ineffective',
           context: {
-            feature: policy.feature,
+            feature,
             profiles: profiles.map((p) => p.ref),
           },
         }),
@@ -1209,11 +1260,21 @@ const designSystemFactsCache = new Map();
  * memoized by the summary's structure: a token value edit that leaves the
  * features unchanged keeps the facts.
  */
-export function designSystemTargetFacts({ resolution, summary, enhancements }) {
+export function designSystemTargetFacts({
+  resolution,
+  summary,
+  enhancements,
+  tokenOf = null,
+}) {
   const key = [
     resolution.digest,
     stableJson(enhancements),
     structureKey(summary),
+    ...(tokenOf == null
+      ? []
+      : summary.records
+          .filter(({ feature }) => feature.startsWith('value:--'))
+          .map((record) => stableJson(featureNames(record, tokenOf)))),
   ].join('\u0003');
   let facts = designSystemFactsCache.get(key);
   if (facts == null) {
@@ -1221,6 +1282,7 @@ export function designSystemTargetFacts({ resolution, summary, enhancements }) {
       resolution,
       units: [['design-system', summary]],
       enhancements,
+      tokenOf,
     }).facts;
     if (designSystemFactsCache.size > 32) designSystemFactsCache.clear();
     designSystemFactsCache.set(key, facts);
