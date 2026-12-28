@@ -27,28 +27,28 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: 2f4bf60a174317445d4284c6739974fe9f3a7c9dfe405340f061ed45e5141c9a
+        sha256: b5f9b92e2728bf8202ccaee69c41e6db6e68d80f8c59d85e0f06710df379961c
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
+        sha256: fde2801fe608c675ccd56e66c75a70bdbc9e07758abb6b268e7336b97779bba2
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
       source:
         path: docs/agent-use.md
         section: example
-        sha256: fcb866e763a540f93d8afc6ad210844a661c16c18698e3e6e90d72369878b2de
+        sha256: b85cea56de0c96f24f2a772d784c7b7d1209213353c1c3860f13890379446d9c
     - id: agent-use-responsive-behavior-and-finite-selection
       key: requirement.agent-use-responsive-behavior-and-finite-selection
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
+        sha256: fde2801fe608c675ccd56e66c75a70bdbc9e07758abb6b268e7336b97779bba2
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -153,7 +153,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 5bd7a33ebdcf085b3fa2bb3d9ff2516a0f885fcfa550f7ec6290b6c36f4d88dd
+        sha256: a98ffcae722528e1a6eb0a5f5df179cb39393cc4dc9bc711a22c07fa5aa0d4f2
     - id: compiler-api-public-package-exports
       key: requirement.compiler-api-public-package-exports
       value: implemented
@@ -174,7 +174,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 5bd7a33ebdcf085b3fa2bb3d9ff2516a0f885fcfa550f7ec6290b6c36f4d88dd
+        sha256: a98ffcae722528e1a6eb0a5f5df179cb39393cc4dc9bc711a22c07fa5aa0d4f2
   context:
     docs:
       - docs/reference/README.md

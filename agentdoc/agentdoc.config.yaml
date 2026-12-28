@@ -129,6 +129,17 @@ reviewedOverrides:
         sha256: f1b7521761b3482f00e24fc9d69e8861dbdcfa3e99f8e1183cbdcee432b1143b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
+    key: requirement.reference-property-domains
+    value: implemented
+    reason: "A condition has a weight, and nested weights add up. Queries of one pixel width have an order; other conditions of one weight can follow the declared value. The documentation test compiles the order that the page states and the pairs that have none."
+    reviewWhen: "When any pinned implementation or cited normative section changes."
+    evidence:
+      - path: packages/compiler/src/engine/ordering/rules.js
+        sha256: 36b2753bec5f9c9c6db6db8bf075e51a4f098f894f059b6595233b6052bb7c93
+      - path: packages/compiler/src/engine/ordering/property-priorities.js
+        sha256: 46a0f80210c01a5493acb020487282ec49cddd02019941dc06a7669e805be81e
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/compiler
     key: requirement.reference-composite-declarations
     value: implemented
     reason: "Approved composites validate their constituents and record their resets before atomic lowering. Named resources resolve to those same declarations or declaration sets. Only public resource identities enter the generated vocabulary. Track lists and area maps are structures that only a definition writes; the geometry suite compares their track sizes and boxes with plain CSS."
@@ -3848,13 +3859,13 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: vocabulary
-    sha256: ce8a359495692bab1ad8a38f3d370215627006fdaee14b3c12f868a009b9be83
+    sha256: a2fc8cd5c0521db16cc71141d6b840141a3bff76a1f169eb15c81d09f5fa180e
     disposition: no-implementation-obligation
     reason: "Tells the component agent to read the definition that the host configuration names and the components near the change. It is reading policy, not an operation."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: proof
-    sha256: 4a18294675c6e0cc21cae18163d618be0bedf7bb262d463247302573a8e06035
+    sha256: 0fb9a9b705cbd88d5db9a1ae387a7e3a5309cd91dbd31ca9296f0e0de3159769
     disposition: no-implementation-obligation
     reason: "Names the check and the build that the component agent runs in its own project, and when it stops. The command is parsed by the documentation test; this is not a success claim."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
