@@ -423,8 +423,6 @@ function browse(viewport, script) {
       [
         '--headless',
         '--disable-gpu',
-        // Chromium refuses its sandbox to the root user of a container.
-        ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
         `--window-size=${viewport}`,
         '--dump-dom',
         `file://${file}`,

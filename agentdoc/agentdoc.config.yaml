@@ -103,7 +103,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/grid-domains.js
         sha256: f5ed60c175db73fe19b4a1e9e6167cff577fa0714fba2e414006cadb81111125
       - path: packages/compiler/__tests__/pandamstyle/grid-geometry-test.js
-        sha256: 47dbc9c22b2ab09bbd68cb786ddec1b5031cec3885162aa728a659204920c079
+        sha256: 65814f4a62ac845c42f17a0a83f6532781090ada258f8572326c60bb3e72cb4e
       - path: packages/compiler/src/design-system/registry/resources.js
         sha256: fc412f27c83698e849e161c2233e64bcdfa8b7205176247bd8d3e577dd0bdcac
       - path: packages/compiler/src/design-system/registry/snapshot.js
