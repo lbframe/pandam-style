@@ -558,6 +558,12 @@ Consumer lookups report `PMS_UNKNOWN_TOKEN` for both private and undeclared
 token names. The protocol can offer discovery of the public token domain for
 the property.
 
+`PMS_MIXED_WIDTH_UNITS` is a warning. Two conditions on one property have a width in
+`px` and one in `rem` or `em`; see
+[the order of conditions](property-values.md#order-of-conditions). Each pair of
+queries is reported once for a revision, at the first style that uses it, or for the
+recipe or token of the definition. `context.winner` is the condition that wins.
+
 Browser targets (CE-01.1) add phase `targets` codes: `PMS_INVALID_TARGET_CONFIG`,
 `PMS_INCOMPATIBLE_TARGET_ENGINE`, `PMS_TARGET_CAPABILITY_INCOMPATIBLE`,
 `PMS_TARGET_CAPABILITY_UNKNOWN`, `PMS_TARGET_ENHANCEMENT_DEGRADED` (warning),

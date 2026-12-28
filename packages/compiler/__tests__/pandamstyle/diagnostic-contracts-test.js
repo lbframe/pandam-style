@@ -1228,6 +1228,16 @@ const WARNINGS = {
       ];
     },
   ],
+  'PMS_MIXED_WIDTH_UNITS/conditions.mixed-width-units': [
+    null,
+    (def) => {
+      def.conditions.inRem = '@media (min-width: 30rem)';
+      def.conditions.inPx = '@media (min-width: 768px)';
+      def.recipes.probe = {
+        base: { width: { inRem: '20px', inPx: '24px' } },
+      };
+    },
+  ],
 };
 const withContainer = (def) => {
   def.conditions.stuck = '@container scroll-state(stuck: top)';
@@ -1412,7 +1422,12 @@ describe('the contract of each definition and configuration rule', () => {
     expect(record).toBeDefined();
     expect(record.severity).not.toBe('error');
     see([record]);
-    expectAuthorFix(record, 'edit-configuration');
+    expectAuthorFix(
+      record,
+      key.includes('TARGET')
+        ? 'edit-configuration'
+        : 'edit-design-system-definition',
+    );
     expect(causeOf(record)).toBe('definition');
     // The compiler accepts the revision and the warning is still there.
     expect(await compare(record, response.identities.revision)).toMatchObject({

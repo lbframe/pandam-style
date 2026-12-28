@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 200779550965b31489fdedf4bddd6457d3999f2136857d7cef8a558a796d8509
+        sha256: 80baebc70cbd221a431d0b0ac556728018a8611cacb07246a14663c7a2de19a2
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: f78f82b6ba818b0061d923111414074371774efcf3c05a65c11d125e673dac8d
+        sha256: 84a62dc98dde9ee05ead1c77530fcb56761986ef7d2b6dd250db2d8f45a0f46b
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented
@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: bcb3ebf5095844d53fda2d6f540bdf55be397135c2044a23843f7eca5e5beed9
+        sha256: 66b7327bbfe9590328c4dccc39ab228ff20299599ec1bbfeb3e5a1425302a3a5
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented

@@ -37,9 +37,9 @@ export const MAX_BRANCHES = MAX_CONDITIONS ** 2;
  * The arms of a token value, in the order in which they apply:
  * `{ conditions, tree, value, ref, path }`. `treeOf(name)` gives the tree of a
  * declared condition. `refuse(reason, path)` records a refusal; `path` holds
- * `{ name, index }` steps. `widths` keeps what was read of the queries.
+ * `{ name, index }` steps. `readWidth` reads the widths of a query.
  */
-export function conditionArms(input, { treeOf, refuse, widths }) {
+export function conditionArms(input, { treeOf, refuse, readWidth }) {
   const arms = [];
   const visit = (value, tree, path) => {
     const ref = referenceOf(value);
@@ -94,12 +94,12 @@ export function conditionArms(input, { treeOf, refuse, widths }) {
   visit(input, EMPTY_CONDITION, []);
   if (!arms.some(({ tree }) => tree === EMPTY_CONDITION))
     refuse('no-default', []);
-  return orderArms(arms, widths);
+  return orderArms(arms, readWidth);
 }
 
 // The order of overlapping style rules: the weight of the at-rules, then the
 // pixel width. The written order decides between the others.
-function orderArms(arms, widths) {
+function orderArms(arms, readWidth) {
   if (arms.length < 2) return arms;
   const chains = new Map(arms.map((arm) => [arm, atRulesOf(arm.tree)]));
   const weights = new Map(
@@ -108,12 +108,12 @@ function orderArms(arms, widths) {
       chains.get(arm).reduce((sum, rule) => sum + getPriority(rule), 0),
     ]),
   );
-  // Reading a width parses the query: once for each chain, and only for a tie.
+  // Only a tie reads the width.
+  const widths = new Map();
   const widthOf = (arm) => {
-    const chain = chains.get(arm);
-    const id = chain.join('{');
-    if (!widths.has(id)) widths.set(id, widthSortKeyForChain(chain));
-    return widths.get(id);
+    if (!widths.has(arm))
+      widths.set(arm, widthSortKeyForChain(chains.get(arm), readWidth));
+    return widths.get(arm);
   };
   // The sort is stable.
   return [...arms].sort(

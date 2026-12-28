@@ -999,6 +999,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     semantics: semanticPolicy.semantics,
     vocabularyDomains,
     diagnostics,
+    widthWarnings: branches.widthWarnings,
     registryDigest: registryDigest(payload),
   };
   keepPrivacy(registry, privacy);

@@ -13,6 +13,7 @@
 
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
+import { count } from '../../observability/metrics';
 import type { SelectorGroups } from '../types';
 import type { MediaQueryRule } from './media-query/media-query';
 import {
@@ -73,17 +74,72 @@ function getLogicalFloatVars(rules: Array<Rule>): string {
     : '';
 }
 
-type WidthBound = $ReadOnly<{ kind: 'min' | 'max', value: number }>;
+type WidthUnit = 'px' | 'rem' | 'em';
 
-// A rule's width bound plus the at-rule context it sits in. Only rules with
+// One end of the widths that a query matches. `value` is in pixels at the
+// initial font size of a browser, 16px. A zero has no unit.
+type WidthLimit = $ReadOnly<{ value: number, unit: WidthUnit | null }>;
+
+type WidthBound = $ReadOnly<{
+  kind: 'min' | 'max',
+  limit: WidthLimit,
+  // Read out of a `not`.
+  negated: boolean,
+}>;
+
+// The widths that a query matches: from `min`, to `max`, or between both.
+type WidthSpan = $ReadOnly<{
+  kind: 'min' | 'max' | 'range',
+  min: WidthLimit | null,
+  max: WidthLimit | null,
+  // False for a range or a negation written in `px` only. The declaration text
+  // orders these, as in earlier versions, so that their output does not change.
+  ordered: boolean,
+}>;
+
+// A rule's width span plus the at-rule context it sits in. Only rules with
 // an identical context are comparable: a breakpoint nested under `@supports`
 // says nothing about one nested under a different condition.
-type WidthSortKey = $ReadOnly<{ context: string, bound: WidthBound }>;
+type WidthSortKey = $ReadOnly<{ context: string, span: WidthSpan }>;
 
-// The `min-width`/`max-width` px bounds a media query imposes, or null if it
-// has none to sort by: `not` and `or` can widen the matched range or split it
-// in two, and rem/em bounds are unreadable at build time. Zero counts as a
-// bound whatever unit it carries, or none at all.
+// In a media query `rem` and `em` both refer to the initial font size, so they
+// compare exactly. Against `px` this is the size of a browser that nobody
+// configured; `mixedWidthWinner` finds the pairs for which it matters.
+const PIXELS_PER_UNIT: { +[string]: number } = { px: 1, rem: 16, em: 16 };
+
+// The distance that the parser puts between a strict bound and its value.
+const STRICT_STEP = 0.01;
+
+function widthLimitOf(value: mixed): WidthLimit | null {
+  // Zero is the one length that needs no unit. Any other unitless number is
+  // invalid CSS for a media feature — the browser drops the whole query — so
+  // leave those unsorted rather than assume px.
+  if (value === 0) {
+    return { value: 0, unit: null };
+  }
+  // A `Fraction` value (e.g. `aspect-ratio`) is array-shaped, not a length.
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const size = value.value;
+  if (typeof size !== 'number') {
+    return null;
+  }
+  // Zero is zero in any unit.
+  if (size === 0) {
+    return { value: 0, unit: null };
+  }
+  // Units are ASCII case-insensitive.
+  const unit = String(value.unit).toLowerCase();
+  if (unit !== 'px' && unit !== 'rem' && unit !== 'em') {
+    return null;
+  }
+  return { value: size * PIXELS_PER_UNIT[unit], unit };
+}
+
+// The `min-width`/`max-width` bounds a media query imposes, or null if it
+// cannot be sorted by them: `or` can split the matched range in two, and a
+// bound in another unit or in `calc()` is not read.
 function collectWidthBounds(rule: MediaQueryRule): Array<WidthBound> | null {
   if (rule.type === 'pair') {
     // Media feature names are ASCII case-insensitive.
@@ -94,27 +150,8 @@ function collectWidthBounds(rule: MediaQueryRule): Array<WidthBound> | null {
     if (kind == null) {
       return [];
     }
-
-    const v = rule.value;
-    // Zero is the one length that needs no unit. Any other unitless number is
-    // invalid CSS for a media feature — the browser drops the whole query — so
-    // leave those unsorted rather than assume px.
-    if (v === 0) {
-      return [{ kind, value: 0 }];
-    }
-
-    if (
-      v != null &&
-      typeof v === 'object' &&
-      // A `Fraction` value (e.g. `aspect-ratio`) is array-shaped, not a length.
-      !Array.isArray(v) &&
-      typeof v.value === 'number' &&
-      // Units are ASCII case-insensitive, and zero is zero in any unit.
-      (v.value === 0 || String(v.unit).toLowerCase() === 'px')
-    ) {
-      return [{ kind, value: v.value }];
-    }
-    return null;
+    const limit = widthLimitOf(rule.value);
+    return limit == null ? null : [{ kind, limit, negated: false }];
   }
   if (rule.type === 'and') {
     const bounds: Array<WidthBound> = [];
@@ -135,11 +172,50 @@ function collectWidthBounds(rule: MediaQueryRule): Array<WidthBound> | null {
     return rule.not ? null : [];
   }
 
+  // The complement of one bound is the strict bound on the other side.
+  if (rule.type === 'not' && rule.rule.type === 'pair') {
+    const bounds = collectWidthBounds(rule.rule);
+    if (bounds == null || bounds.length !== 1) {
+      return null;
+    }
+    const { kind, limit } = bounds[0];
+    const step = STRICT_STEP * PIXELS_PER_UNIT[limit.unit ?? 'px'];
+    return [
+      kind === 'min'
+        ? {
+            kind: 'max',
+            limit: { ...limit, value: limit.value - step },
+            negated: true,
+          }
+        : {
+            kind: 'min',
+            limit: { ...limit, value: limit.value + step },
+            negated: true,
+          },
+    ];
+  }
+
   return null;
 }
 
-// The single width bound a media query sorts by, or null if it has none.
-function mediaQueryWidthSortKey(prelude: string): WidthBound | null {
+// A tie between units needs an order too: the declared value never decides
+// between two units.
+const UNIT_RANK: { +[string]: number } = { px: 0, rem: 1, em: 2 };
+
+function compareLimits(a: WidthLimit | null, b: WidthLimit | null): number {
+  if (a == null || b == null) {
+    return 0;
+  }
+  return (
+    a.value - b.value || UNIT_RANK[a.unit ?? 'px'] - UNIT_RANK[b.unit ?? 'px']
+  );
+}
+
+// Reads the widths of a media query, or null if it has none to sort by. This
+// parses the query: a caller with many declarations keeps the answers.
+export type WidthReader = (prelude: string) => WidthSpan | null;
+export function readWidthSpan(prelude: string): WidthSpan | null {
+  count('width_queries_parsed');
   let parsed;
   try {
     parsed = MediaQuery.parser.parseToEnd(prelude);
@@ -147,14 +223,28 @@ function mediaQueryWidthSortKey(prelude: string): WidthBound | null {
     return null;
   }
   const bounds = collectWidthBounds(parsed.queries);
-  // Zero bounds means no width condition; more than one (a range, or a
-  // redundant pair like `(min-width: 500px) and (min-width: 900px)`) has no
-  // single value to sort by.
-  if (bounds == null || bounds.length !== 1) {
+  if (bounds == null || bounds.length === 0) {
     return null;
   }
 
-  return bounds[0];
+  // Of two bounds on one side, the narrower one holds.
+  let min: WidthLimit | null = null;
+  let max: WidthLimit | null = null;
+  for (const { kind, limit } of bounds) {
+    if (kind === 'min') {
+      min = min == null || compareLimits(limit, min) > 0 ? limit : min;
+    } else {
+      max = max == null || compareLimits(limit, max) < 0 ? limit : max;
+    }
+  }
+  return {
+    kind: min == null ? 'max' : max == null ? 'min' : 'range',
+    min,
+    max,
+    ordered:
+      (bounds.length === 1 && !bounds[0].negated) ||
+      bounds.some(({ limit }) => limit.unit === 'rem' || limit.unit === 'em'),
+  };
 }
 
 // The leading at-rule preludes of a rule, outermost first, e.g.
@@ -175,11 +265,12 @@ function atRulePreludes(rule: string): Array<string> {
   return preludes;
 }
 
-// The sort key for a rule's at-rule chain, or null if it has no single
-// `@media` to sort by. Media queries nested in other at-rules still sort, but
-// only against rules sharing the same surrounding conditions.
-export function widthSortKeyForChain(
-  preludes: Array<string>,
+// The widths of a rule's at-rule chain, or null if it has no single `@media`
+// to read. Media queries nested in other at-rules still sort, but only against
+// rules sharing the same surrounding conditions.
+export function widthSpanForChain(
+  preludes: $ReadOnlyArray<string>,
+  read: WidthReader = readWidthSpan,
 ): WidthSortKey | null {
   const mediaIndexes = [];
   preludes.forEach((prelude, i) => {
@@ -187,15 +278,15 @@ export function widthSortKeyForChain(
       mediaIndexes.push(i);
     }
   });
-  // Zero means nothing to sort by; more than one means nested media queries
-  // whose combined bound isn't a single value.
+  // Zero means nothing to sort by; more than one means nested media queries,
+  // which weigh more than each of their parts.
   if (mediaIndexes.length !== 1) {
     return null;
   }
 
   const mediaIndex = mediaIndexes[0];
-  const bound = mediaQueryWidthSortKey(preludes[mediaIndex]);
-  if (bound == null) {
+  const span = read(preludes[mediaIndex]);
+  if (span == null) {
     return null;
   }
 
@@ -204,7 +295,51 @@ export function widthSortKeyForChain(
   const context = preludes
     .map((p, i) => (i === mediaIndex ? '@media' : p))
     .join('{');
-  return { context, bound };
+  return { context, span };
+}
+
+/** The sort key of an at-rule chain, or null if no width orders it. */
+export function widthSortKeyForChain(
+  preludes: $ReadOnlyArray<string>,
+  read?: WidthReader,
+): WidthSortKey | null {
+  const key = widthSpanForChain(preludes, read);
+  return key?.span.ordered === true ? key : null;
+}
+
+const isRelative = (limit: WidthLimit): boolean => limit.unit !== 'px';
+
+const mixesUnits = (a: WidthLimit | null, b: WidthLimit | null): boolean =>
+  a != null &&
+  b != null &&
+  a.unit != null &&
+  b.unit != null &&
+  isRelative(a) !== isRelative(b);
+
+/**
+ * Which of two at-rule chains wins when both match, 0 or 1, if the font size
+ * that a reader sets in the browser can change which width is the larger one;
+ * otherwise null. The keys come from `widthSpanForChain`.
+ */
+export function mixedWidthWinner(
+  a: WidthSortKey | null,
+  b: WidthSortKey | null,
+): 0 | 1 | null {
+  if (
+    a == null ||
+    b == null ||
+    a.context !== b.context ||
+    a.span.kind !== b.span.kind ||
+    !(mixesUnits(a.span.min, b.span.min) || mixesUnits(a.span.max, b.span.max))
+  ) {
+    return null;
+  }
+  return compareWidthSortKeys(
+    a.span.ordered ? a : null,
+    b.span.ordered ? b : null,
+  ) > 0
+    ? 0
+    : 1;
 }
 
 // The property name a rule declares, e.g. `.a{width:500px}` -> `width`.
@@ -217,10 +352,13 @@ function declaredPropertyName(rule: string): string {
   return colon === -1 ? declaration : declaration.slice(0, colon);
 }
 
+const SPAN_RANK = { min: 0, max: 1, range: 2 };
+
 // A total ordering over width sort keys, so the sort stays consistent no
-// matter which pairs get compared: rules with a bound first, then grouped by
+// matter which pairs get compared: rules with a width first, then grouped by
 // at-rule context, then `min-width` ascending ahead of `max-width` descending
-// — the conventional mobile-first order.
+// — the conventional mobile-first order — and ranges last. Of two spans, one
+// that lies inside the other comes after it.
 export function compareWidthSortKeys(
   a: WidthSortKey | null,
   b: WidthSortKey | null,
@@ -237,13 +375,11 @@ export function compareWidthSortKeys(
     return a.context.localeCompare(b.context);
   }
 
-  if (a.bound.kind !== b.bound.kind) {
-    return a.bound.kind === 'min' ? -1 : 1;
-  }
-
-  return a.bound.kind === 'min'
-    ? a.bound.value - b.bound.value
-    : b.bound.value - a.bound.value;
+  return (
+    SPAN_RANK[a.span.kind] - SPAN_RANK[b.span.kind] ||
+    compareLimits(a.span.min, b.span.min) ||
+    compareLimits(b.span.max, a.span.max)
+  );
 }
 
 function measurePandamStylePhase<T>(

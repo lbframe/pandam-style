@@ -153,18 +153,20 @@ function namespaces(mode) {
   );
 }
 
+// Taken again for #504: only the place of rules under `wide`, a width in `rem`,
+// changed in the stylesheet. The classes and the rules are the earlier ones.
 test.each([
   [
     'property-specificity',
-    '0c4e35195b016ad026ce99c8b5485df0a16b82a59cb66234f0ccc3050ebe9e3b',
+    '29ddf02e5604e5bf1f176f43ab1b646f251f7bfd2bcd4af26608371b7e8f5b4a',
   ],
   [
     'application-order',
-    '7d2d6b0f3bb3ed8fde2739faa0214c7acaa260f14e3deb2a2fa05e11252e4eef',
+    'e249b4f2e9f1321764870d3099cd9a04e6695fb66d047230e9410cf697514607',
   ],
   [
     'legacy-expand-shorthands',
-    'da30f99227fe9c4badb55815cc0e8c4ba7adec66b8bcbd7c53343641a694f5a7',
+    '65422b983115cace4a9956e75cd8206180896c318c901c21d6ec5f0f4e0daa08',
   ],
 ])('%s output is the one of main', (styleResolution, expected) => {
   const result = compiler.compileStyles({

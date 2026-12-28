@@ -247,11 +247,22 @@ pseudo-classes, `@media`, `@container`, an attribute such as
 - Common pseudo-classes, from light to heavy: `:disabled`, `:checked`, `:invalid`,
   `:hover`, `:focus-within`, `:focus`, `:focus-visible`, `:active`. So `:active` wins
   over `:disabled`, also when `disabled` is written last.
-- Two media conditions have the same weight. Only queries of one width in `px` have
-  an order: the larger `min-width` wins, and the smaller `max-width`.
-- No order is defined for two widths in `rem` or `em`, for `prefers-contrast` with
-  `forced-colors`, for two attributes, two `@container` or two `@supports`. The
-  winner can change with the declared values.
+- Two media conditions have the same weight. For widths in `px`, `rem` or `em`, the
+  larger `min-width` wins, and the smaller `max-width`. A `max-width` wins over a
+  `min-width`. `(width >= 48rem)` is a `min-width`, and `(width > 48rem)` wins over it.
+- A query with both ends, such as `(30rem <= width <= 48rem)`, wins over one with a
+  single end. Of two in `rem` or `em`, the larger lower end wins, then the smaller
+  upper end.
+- `1rem` and `1em` count as `16px`, the default of browsers. A reader can set another
+  font size, so no order of `px` with `rem` or `em` is right for everyone. The warning
+  `PMS_MIXED_WIDTH_UNITS` names the first style, recipe or token where such a pair
+  meets on one property. Write both widths in one unit.
+- A media condition without a width, such as `prefers-contrast`, wins over a query of
+  one width.
+- No order is defined for `prefers-contrast` with `forced-colors`, for two attributes,
+  two `@container` or two `@supports`, for two queries in `px` with both ends or with
+  `not`, for lists such as `(min-width: 48rem), print`, or for widths in other units.
+  The winner can change with the declared values.
 
 The weights of nested conditions add up, so a nested condition wins over each of its
 parts. Write the value for both conditions inside one of them:

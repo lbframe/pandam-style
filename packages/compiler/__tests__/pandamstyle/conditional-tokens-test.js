@@ -85,9 +85,10 @@ const texts = (name) =>
     : conditions[name].all.flatMap(texts);
 const width = (rules) => {
   const media = rules.filter((rule) => rule.startsWith('@media'));
-  const [, side, size] =
-    /\((min|max)-width: (\d+)px\)/.exec(media.length === 1 ? media[0] : '') ??
-    [];
+  const [, side, size, unit] =
+    /\((min|max)-width: (\d+)(px|rem)\)/.exec(
+      media.length === 1 ? media[0] : '',
+    ) ?? [];
   return side == null
     ? null
     : {
@@ -96,11 +97,11 @@ const width = (rules) => {
           .map((rule) => (rule === media[0] ? '@media' : rule))
           .join('{'),
         side,
-        size: Number(size),
+        size: Number(size) * (unit === 'rem' ? 16 : 1),
       };
 };
 // The rank of an arm among the arms of its map that match: the heavier path,
-// then the pixel width, then the later one.
+// then the width (1rem is 16px), then the later one.
 function outranks(a, b) {
   const weigh = ({ rules }) =>
     rules.reduce(
@@ -929,6 +930,13 @@ test('manifest, types and documents name public facts only', () => {
 test('definitions without a condition map give the bytes of the base commit', () => {
   // Computed by this test on dd154194, which it runs on unchanged. The version
   // and the digest of the property catalog change with every new row.
+  // `renderCss` did not have the order of the stylesheet then (#504), so its text
+  // is put together here from the rules, as it was.
+  const inPriorityOrder = (injected) =>
+    Object.entries(injected)
+      .sort(([, a], [, b]) => (a.priority ?? 0) - (b.priority ?? 0))
+      .map(([key, rule]) => compiler.renderCss({ [key]: rule }))
+      .join('\n');
   const vocabulary = /(catalogVersion\W+)\d+(\W+digest\W+)sha256:\w+/g;
   const hash = createHash('sha256');
   for (const mode of [
@@ -950,7 +958,7 @@ test('definitions without a condition map give the bytes of the base commit', ()
       hash.update(
         JSON.stringify([
           built.registry.registryDigest,
-          built.renderCss(),
+          inPriorityOrder(built.injected),
           built.manifest,
           built.themeClasses,
           Object.entries(built.injected).map(([key, rule]) => [key, rule]),

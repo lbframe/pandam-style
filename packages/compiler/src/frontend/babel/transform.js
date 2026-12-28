@@ -56,6 +56,7 @@ import {
   equivalentConditions,
   parseCondition,
 } from '../../design-system/policy/conditions';
+import { pageWidthWarning } from '../../design-system/policy/width-units';
 import { markerRef } from '../../design-system/policy/markers';
 import { isAdmitted, provenanceOf } from '../../semantics/provenance/index';
 // Benchmark-only measurement hooks (Spike 1).
@@ -143,6 +144,18 @@ function registerRules(pluginPass, injected, callPath) {
         column: start.column,
       });
   }
+}
+
+/** Records the pairs of widths of a call that a warning reports. */
+function registerWidthWarnings(pluginPass, mixedWidths) {
+  const { metadata } = pluginPass.file;
+  metadata.pandamstyleWarnings = metadata.pandamstyleWarnings ?? [];
+  // One place in a file is enough, and finding it walks the source.
+  for (const { property, pair, source } of mixedWidths)
+    if (!metadata.pandamstyleWarnings.some(({ key }) => key === pair.key))
+      metadata.pandamstyleWarnings.push(
+        pageWidthWarning(pair, property, source()),
+      );
 }
 
 /**
@@ -627,6 +640,7 @@ function transformCreateCall(callPath, ctx, ds) {
   if (ctx.diags.length > priorCount) return;
   addSemanticUnit(ctx, 'runtime-identity');
   registerRules(ctx.pluginPass, result.injected, callPath);
+  registerWidthWarnings(ctx.pluginPass, result.mixedWidths);
   callPath.replaceWith(
     literalOf(toRuntimeRefs(result.compiled, ds.registry.systemId)),
   );
@@ -921,6 +935,7 @@ function transformPatternCall(callPath, ctx, ds) {
       locate: locateParameter,
     });
     registerRules(ctx.pluginPass, result.injected, callPath);
+    registerWidthWarnings(ctx.pluginPass, result.mixedWidths);
     callPath.replaceWith(
       literalOf(toRuntimeRefs(result.compiled.pattern, ds.registry.systemId)),
     );
