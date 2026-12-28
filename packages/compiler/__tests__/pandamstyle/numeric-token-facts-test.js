@@ -182,6 +182,31 @@ const EXPECTED_SCALARS = {
   filter: [null, 1, 1],
 };
 
+// CE-04.3: a scroll margin is a signed length, a scroll padding never
+// negative, a clip margin and a column width lengths of zero or more.
+EXPECTED_SCALARS.overflowClipMargin = ['<length [0,\u221E]>', 1, 1];
+EXPECTED_SCALARS.columnWidth = ['<length [0,\u221E]>', 1, 1];
+for (const [base, text] of [
+  ['scrollMargin', '<length>'],
+  ['scrollPadding', '<length-percentage [0,\u221E]>'],
+]) {
+  for (const [suffix, count] of [
+    ['', 4],
+    ['Top', 1],
+    ['Right', 1],
+    ['Bottom', 1],
+    ['Left', 1],
+    ['Block', 2],
+    ['BlockStart', 1],
+    ['BlockEnd', 1],
+    ['Inline', 2],
+    ['InlineStart', 1],
+    ['InlineEnd', 1],
+  ]) {
+    EXPECTED_SCALARS[base + suffix] = [text, 1, count];
+  }
+}
+
 describe('scalar constraints', () => {
   test('every row admitting a numeric-capable category has a scalar, and only those', () => {
     const withScalar = admitted

@@ -91,6 +91,41 @@ A value that the browser targets of the project lack is refused by the target
 diagnostic. On the default targets this includes `stretch`,
 `contentVisibility` and `last baseline` on `alignContent`.
 
+Scrolling, tables, columns and containers work the same way (#56). No default
+has `overflowX`, `overflowY`, `overflowBlock`, `overflowInline`,
+`overflowClipMargin`, `overscrollBehavior` and its axes, `scrollSnapType`,
+`scrollSnapAlign`, `scrollSnapStop`, `scrollbarGutter`, `scrollBehavior`,
+`scrollMargin` and `scrollPadding` in every form, `tableLayout`, `captionSide`,
+`emptyCells`, `columns`, `columnCount`, `columnWidth`, `columnFill`,
+`columnSpan`, `breakBefore`, `breakAfter`, `breakInside`, `orphans`, `widows`,
+`containerType` or `containerName`.
+
+```js fragment:definition
+propertyDomains: {
+  overflowY: { values: ['auto', 'hidden'] },
+  scrollSnapType: { values: ['y mandatory'] },
+  scrollPaddingBlockStart: { tokens: ['spacing'] },
+  containerName: { values: ['card'] },
+  containerType: { values: ['inline-size'] },
+  display: { values: ['flex', 'grid', 'inline-flex', 'table', 'table-cell'] },
+},
+```
+
+- `scrollMargin` takes lengths, negative ones included. `scrollPadding` takes
+  `auto`, or a length or percentage of zero or more. Both take `spacing` tokens.
+- `containerName` takes one identifier that the definition chooses. A condition
+  such as `@container card (min-width: 20rem)` queries it; nothing checks that
+  the two names agree.
+- `display` can approve the table values.
+- A physical axis wins over a logical one, and a longhand over its shorthand.
+  `overflow: visible` beside a scrolling axis computes to `auto`.
+- `application-order` and `legacy-expand-shorthands` refuse `overflowBlock`,
+  `overflowInline`, `scrollMarginBlockStart` and `scrollMarginBlockEnd`, which
+  they would write on a physical side.
+- On the default targets the logical overflow axes, `overflowClipMargin`, the
+  `overscrollBehavior` axes, `orphans`, `widows` and `breakBefore: avoid` give
+  the target diagnostic.
+
 ## Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite forms

@@ -10,6 +10,7 @@ import {
   diagnostic,
   compositeModeMessage,
 } from '../../protocol/diagnostics';
+import { PROPERTY_SPECIFICITY_ONLY } from '../policy/layout-domains';
 import { conditionHint } from '../policy/condition-names';
 import { addressKey, canonicalAddress } from '../semantics/schema';
 
@@ -171,7 +172,10 @@ export function recipeStyleDiagnostic(code, policyRule, site, facts) {
   const message = unsafeCondition
     ? 'A recipe condition cannot be serialized as safe CSS.'
     : policyRule === 'supported-properties.composite-mode'
-      ? compositeModeMessage(facts.styleResolution)
+      ? compositeModeMessage(
+          facts.styleResolution,
+          PROPERTY_SPECIFICITY_ONLY.has(facts.property) ? facts.property : null,
+        )
       : RECIPE_STYLE_MESSAGES[code]?.[policyRule];
   if (message === undefined)
     throw new Error('Unregistered recipe style diagnostic.');

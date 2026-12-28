@@ -132,6 +132,7 @@ const unitlessNumberProperties = new Set([
   'counterSet',
   'counterReset',
   'columnCount',
+  'columns',
   'flex',
   'flexGrow',
   'flexShrink',

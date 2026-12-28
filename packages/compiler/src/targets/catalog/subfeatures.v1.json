@@ -7,6 +7,19 @@
   "policy": "Every BCD subfeature of a path an emitted construct is evaluated on, and every css.types path a value can reach, is extracted as its own feature key, native on every engine at the minimum floor (decision O13; derived from the bundled data, never listed here), or reviewed here: not-css-syntax (not a way of writing CSS: the construct's own statement is evaluated) or base-form-unaffected (only where no detector is possible and the base form is provably unaffected). targets-subfeature-test.js derives the list from the bundled data and fails on any path that is none of these, or on a review that is stale.",
   "reviews": [
     {
+      "disposition": "not-css-syntax",
+      "rationale": "Whether a container is matched by a query that names it and asks no size. The query, written in a condition elsewhere, decides it; the emitted declaration names or types the container either way.",
+      "paths": [
+        "css.properties.container-name.name-only_queries",
+        "css.properties.container-type.name-only_queries"
+      ]
+    },
+    {
+      "disposition": "base-form-unaffected",
+      "rationale": "Every overflow property the compiler emits records its own statement for this keyword, which is the one evaluated, so the statement of the shared type is reached by no emitted construct.",
+      "paths": ["css.types.overflow.clip", "css.types.overflow.overlay"]
+    },
+    {
       "disposition": "base-form-unaffected",
       "rationale": "The compiler emits these properties for shorthand resets. The initial values contain no side-relative position or character-variant function.",
       "paths": [
@@ -38,6 +51,7 @@
         "css.properties.align-self.context_flex",
         "css.properties.align-self.context_position_absolute",
         "css.properties.break-after.multicol_context",
+        "css.properties.break-before.multicol_context",
         "css.properties.justify-content.flex_context",
         "css.properties.justify-items.block_context",
         "css.properties.justify-self.block_context",
@@ -162,6 +176,7 @@
         "css.at-rules.media.prefers-color-scheme.respects-inherited-scheme",
         "css.properties.animation.animation-timeline_included",
         "css.properties.caption-side.writing-mode_relative_values",
+        "css.properties.container-type.weak_containment",
         "css.properties.flex-grow.less_than_zero_animate",
         "css.properties.transition.gradients_can_animate",
         "css.selectors.active.top-layer_ancestor_matching_boundary",

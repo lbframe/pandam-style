@@ -169,6 +169,18 @@ const NON_NEGATIVE = '<length-percentage [0,\u221E]>';
 const SIGNED = '<length-percentage>';
 const LENGTH = '<length [0,\u221E]>';
 const OPACITY = '<number [0,1]> | <percentage [0,100]>';
+const TABLE_DISPLAYS = [
+  'table',
+  'inline-table',
+  'table-caption',
+  'table-row',
+  'table-cell',
+  'table-column',
+  'table-column-group',
+  'table-row-group',
+  'table-header-group',
+  'table-footer-group',
+];
 const COLOR_VALUES = [
   'currentColor',
   'transparent',
@@ -605,7 +617,7 @@ const ROWS = [
     '[ <display-outside> || <display-inside> ] | <display-listitem> | <display-internal> | <display-box> | <display-legacy>',
     'display-box',
     ['flex', 'inline-flex', 'block', 'inline-block', 'grid', 'none'],
-    ['inline', 'inline-grid', 'contents', 'flow-root'],
+    ['inline', 'inline-grid', 'contents', 'flow-root', ...TABLE_DISPLAYS],
   ),
   SET('flexDirection', 'row | row-reverse | column | column-reverse', 'flex', [
     'row',
@@ -958,8 +970,10 @@ const ROWS = [
           ...catalogGrammar(entry.grammar).keywords,
           ...(entry.opaqueValues ?? NONE),
         ],
+        tokens: entry.tokens,
       },
       opaqueValues: entry.opaqueValues ?? NONE,
+      ...(entry.scalar == null ? {} : { scalar: tokenScalar(entry) }),
       ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
     },
   ]),
@@ -1028,6 +1042,16 @@ const ROWS = [
 ];
 
 const union = (a, b) => [...new Set([...a, ...b])];
+
+// The token constraint of an opt-in row that names its own (CE-04.3). A
+// `sizes` value that is one keyword is judged by `keywords`, a `spacing` one
+// by `identifiers`: both are the keywords the row takes.
+function tokenScalar({ scalar: text, count, identifiers = null, tokens }) {
+  return {
+    ...scalar(text, 1, count ?? 1, identifiers),
+    ...(tokens.includes('sizes') ? { keywords: identifiers ?? NONE } : {}),
+  };
+}
 
 // CE-02.2: the numeric constraint of a token value per row, and the number
 // of whitespace-separated components the row accepts. Every row whose token
@@ -1165,6 +1189,7 @@ const OPAQUE_VALUES = {
     'inline-grid',
     'contents',
     'flow-root',
+    ...TABLE_DISPLAYS,
   ],
   alignItems: [
     'flex-start',
@@ -1240,7 +1265,8 @@ function row([key, grammar, family, spec]) {
   const admitted = status === 'standard' && form !== 'rejected-composite';
   const compiled = admitted ? catalogGrammar(grammar) : null;
   const typedCategory = scalarTokenCategory(key);
-  const scalarPolicy = SCALARS[key] ?? TYPED_SCALARS[typedCategory] ?? null;
+  const scalarPolicy =
+    spec.scalar ?? SCALARS[key] ?? TYPED_SCALARS[typedCategory] ?? null;
   const def = admitted
     ? domain({
         ...spec.def,

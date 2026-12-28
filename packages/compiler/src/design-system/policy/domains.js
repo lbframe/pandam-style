@@ -250,6 +250,23 @@ const NUMERIC_RULE_MESSAGES = {
   precision: 'has more than 4 fraction digits',
 };
 
+// A CSS identifier a definition may choose as a name: not a custom property
+// name, nor a word that a `<custom-ident>` consumer reserves.
+const CUSTOM_IDENT = /^-?[A-Za-z_][A-Za-z0-9_-]*$/;
+const RESERVED_IDENTS = [
+  ...CSS_WIDE_KEYWORDS,
+  ...CSS_WIDE_UNSUPPORTED,
+  'default',
+  'none',
+  'and',
+  'or',
+  'not',
+];
+const isCustomIdent = (value) =>
+  typeof value === 'string' &&
+  CUSTOM_IDENT.test(value) &&
+  !RESERVED_IDENTS.includes(value.toLowerCase());
+
 /**
  * Whether an author literal is a value of a descriptor's `standard` domain
  * (CE-02.2). Returns `{ stored }` (its one canonical spelling) or
@@ -332,6 +349,10 @@ function approvableValue(descriptor, value) {
   }
   // Only an opaque branch could match: a compiler gap, not an authoring error.
   const grammar = grammarOf(property);
+  // CE-04.3: a `<custom-ident>` branch takes the names a definition writes.
+  if (grammar.opaque.includes('<custom-ident>') && isCustomIdent(value)) {
+    return { stored: value };
+  }
   if (grammar.opaque.length > 0) {
     return {
       rule: 'grammar-unsupported',
@@ -391,9 +412,15 @@ export function normalizePropertyDomains(input, tokens = {}) {
         `"${property}" is not a property the compiler describes.`,
         {
           ...at,
-          admitted: descriptorKeys().filter(
-            (k) => descriptorOf(k).default != null,
-          ),
+          // The rows admitted by default: an opt-in row (CE-04.1, CE-04.3)
+          // has an empty default, and naming them all would not fit the
+          // byte budget of one diagnostic.
+          admitted: descriptorKeys().filter((k) => {
+            const domain = descriptorOf(k).default;
+            return (
+              domain != null && domain.values.length + domain.tokens.length > 0
+            );
+          }),
         },
       );
       continue;

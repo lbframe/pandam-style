@@ -28,6 +28,7 @@ import {
 import { tokenPathOf } from '../../design-system/tokens/ref';
 import { compositeAliasOf } from '../../design-system/policy/descriptors';
 import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
+import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-domains';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import {
   admittedValues,
@@ -429,6 +430,18 @@ function checkDeclaration(input) {
     diagnostics,
     diagnose,
   } = input;
+  // CE-04.3: a name that a historical mode replaces by a physical property.
+  if (
+    input.styleResolution !== 'property-specificity' &&
+    PROPERTY_SPECIFICITY_ONLY.has(property)
+  ) {
+    const message = compositeModeMessage(input.styleResolution, property);
+    const domain = propertyRow(
+      effectivePropertiesOf(registry),
+      property,
+    )?.domain;
+    if (message != null && domain != null) return refuseInMode(input, message);
+  }
   // The common scalar path stays on the existing validator.
   if (!Array.isArray(value) && value !== 'none') return checkValue(input);
   const row = propertyRow(effectivePropertiesOf(registry), property);
@@ -441,23 +454,7 @@ function checkDeclaration(input) {
   }
 
   const message = compositeModeMessage(input.styleResolution);
-  if (message != null) {
-    const facts = { property, styleResolution: input.styleResolution };
-    diagnostics.push(
-      diagnose(
-        Codes.UNSUPPORTED_PROPERTY_FORM,
-        'supported-properties.composite-mode',
-        () => ({
-          message,
-          source: locate?.([]) ?? source,
-          context: { ...facts, conditionPath },
-        }),
-        undefined,
-        facts,
-      ),
-    );
-    return null;
-  }
+  if (message != null) return refuseInMode(input, message);
 
   const start = diagnostics.length;
   const path =
@@ -558,6 +555,35 @@ function checkDeclaration(input) {
   }
   if (diagnostics.length !== start) return null;
   return new CompositeValue([...declarations], generatedResets);
+}
+
+function refuseInMode(
+  {
+    property,
+    styleResolution,
+    locate,
+    source,
+    conditionPath,
+    diagnostics,
+    diagnose,
+  },
+  message,
+) {
+  const facts = { property, styleResolution };
+  diagnostics.push(
+    diagnose(
+      Codes.UNSUPPORTED_PROPERTY_FORM,
+      'supported-properties.composite-mode',
+      () => ({
+        message,
+        source: locate?.([]) ?? source,
+        context: { ...facts, conditionPath },
+      }),
+      undefined,
+      facts,
+    ),
+  );
+  return null;
 }
 
 function checkValue({

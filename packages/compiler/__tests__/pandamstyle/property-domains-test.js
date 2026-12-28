@@ -243,7 +243,7 @@ describe('the propertyDomains schema', () => {
     [
       'grammar-unsupported',
       'a keyword of an opaque production',
-      { display: { values: ['table'] } },
+      { display: { values: ['list-item'] } },
     ],
     [
       'grammar-unsupported',
@@ -472,10 +472,11 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    // 135 default rows and the 11 opt-in rows that list values; `order`
-    // takes approved integers only.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(146);
-    expect(cases.length).toBeGreaterThan(146);
+    // 135 default rows and the opt-in rows that list values: 11 from CE-04.1
+    // (`order` takes approved integers only) and 50 from CE-04.3 (`orphans`
+    // and `widows` take approved integers only).
+    expect(new Set(cases.map(([key]) => key)).size).toBe(196);
+    expect(cases.length).toBeGreaterThan(196);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

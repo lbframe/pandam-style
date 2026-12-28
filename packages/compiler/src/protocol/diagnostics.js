@@ -18,12 +18,15 @@
 
 export const DIAG_SCHEMA_VERSION = 1;
 
-export function compositeModeMessage(styleResolution) {
+// `replaced` names a property that the mode would replace by a physical one.
+export function compositeModeMessage(styleResolution, replaced = null) {
   if (
     styleResolution !== 'application-order' &&
     styleResolution !== 'legacy-expand-shorthands'
   )
     return null;
+  if (replaced != null)
+    return `${replaced} is unavailable in ${styleResolution}, which replaces it by a physical property. Use that property, or set engineOptions.styleResolution to "property-specificity".`;
   return `Composite values are unavailable in ${styleResolution}. Use admitted longhands or a native value, or set engineOptions.styleResolution to "property-specificity".`;
 }
 
