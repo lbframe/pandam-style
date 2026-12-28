@@ -261,9 +261,6 @@ function valueDiagnostics(errors, ctx, ds, callPath, scope, source) {
       return entry;
     const keys = scope === 'pattern' ? valueKeys.slice(1) : valueKeys;
     const value = conditionKeyPath(argument, keys)?.parentPath.get('value');
-    if (entry.code === Codes.FORBIDDEN_VALUE && value?.node?.loc != null) {
-      entry = { ...entry, location: fullLoc(ctx, value) };
-    }
     const literal = byToken ? null : authoredLiteral(value);
     const site = byToken
       ? authoredTokenSite(value, ctx)
@@ -273,6 +270,9 @@ function valueDiagnostics(errors, ctx, ds, callPath, scope, source) {
           via: 'direct',
         };
     if (site == null) return entry;
+    if (entry.code === Codes.FORBIDDEN_VALUE) {
+      entry = { ...entry, location: fullLoc(ctx, literal ?? value) };
+    }
 
     const { property } = entry.context;
     // The place decides which values are accepted, not the refused one.
