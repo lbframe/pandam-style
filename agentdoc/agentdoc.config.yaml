@@ -64,7 +64,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.reference-property-domains
     value: implemented
-    reason: "The effective property domain replaces its approved token and literal choices. Typed scalar grammar checks resolved values at producer and consumer use sites."
+    reason: "The effective property domain replaces its approved token and literal choices. Typed scalar grammar checks resolved values at producer and consumer use sites. Layout rows without a default domain are opt-in, and a token identifier is judged by the row that uses it; the geometry suite compares them with plain CSS."
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/scalar-token-bindings.js
@@ -77,6 +77,12 @@ reviewedOverrides:
         sha256: b5022c64063f2b27e48f64749ca7268fb1724b1e64191b7f18a4d114123679de
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 6e1e6b756686a5ee0a4112648b96886eb87f43ee81ca0cedf110daad1da76c22
+      - path: packages/compiler/src/design-system/policy/layout-domains.js
+        sha256: 662c9ab4c1e742e42d5df06531512ed0af6a771a0f4cf842bdcd915709da5622
+      - path: packages/compiler/__tests__/pandamstyle/layout-domains-test.js
+        sha256: 66df7a4d3e24253de70923763e87fa345abb1d6185fa960a3eb1f32f719c287f
+      - path: packages/compiler/__tests__/pandamstyle/layout-geometry-test.js
+        sha256: 2d9fc4122443087fe01cbd6f6fc3e399b50ac025cfdf39c3496b2446f09f4dab
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.reference-composite-declarations
@@ -88,25 +94,6 @@ reviewedOverrides:
         sha256: a1fed357f22be58eab5913de3fc53bb8976cd33c9d142de3482d791b79617065
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 6e1e6b756686a5ee0a4112648b96886eb87f43ee81ca0cedf110daad1da76c22
-  - fact: requirement-satisfaction
-    subject: component:pandamstyle/compiler
-    key: requirement.reference-layout-domains
-    value: implemented
-    reason: "Source review finds opt-in layout rows without a default domain, one size grammar for every width and height row, and token identifiers judged by the row that uses them. The geometry suite compares the compiled styles with plain CSS."
-    reviewWhen: "When any pinned implementation or cited normative section changes."
-    evidence:
-      - path: packages/compiler/src/design-system/policy/layout-domains.js
-        sha256: 662c9ab4c1e742e42d5df06531512ed0af6a771a0f4cf842bdcd915709da5622
-      - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 136e39ffa08eceb1c35a1c73964aef444575c7e1589baf4eb4741b83f3a37c36
-      - path: packages/compiler/src/design-system/policy/domains.js
-        sha256: b5022c64063f2b27e48f64749ca7268fb1724b1e64191b7f18a4d114123679de
-      - path: packages/compiler/src/design-system/policy/numeric-facts.js
-        sha256: cce07d902596b3f4da049609fc8abfb54d4156bf4a669cfa2c00bc05d6fe87ed
-      - path: packages/compiler/__tests__/pandamstyle/layout-domains-test.js
-        sha256: 66df7a4d3e24253de70923763e87fa345abb1d6185fa960a3eb1f32f719c287f
-      - path: packages/compiler/__tests__/pandamstyle/layout-geometry-test.js
-        sha256: 2d9fc4122443087fe01cbd6f6fc3e399b50ac025cfdf39c3496b2446f09f4dab
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.agent-cli-options
