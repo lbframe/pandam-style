@@ -238,14 +238,38 @@ function vocabularyPage(ctx, entries, requestDigest) {
 
 export const MAX_DIAGNOSTICS = 8;
 
+const valuePolicyReasons = new Set([
+  'not-in-domain',
+  'non-canonical',
+  'number-not-length',
+  'non-finite',
+  'precision',
+  'css-wide-keyword',
+  'null-value',
+  'unsafe-text',
+  'token-value-out-of-domain',
+  'tokenizer-error',
+  'unbalanced',
+  'token-kind',
+  'breakout',
+  'important',
+  'comment',
+  'escape',
+  'function-not-approved',
+  'url-token',
+]);
+
 // The author gets the place and the rule. A message could name what the
-// definition keeps private.
-export const diagnosticEntry = ({ code, rule, severity, source }) => ({
+// definition keeps private. The closed value-policy reasons are safe to share.
+export const diagnosticEntry = ({ code, rule, severity, source, context }) => ({
   code,
   rule: rule ?? null,
   severity,
   file: source?.file ?? null,
   line: source?.line ?? null,
+  ...(valuePolicyReasons.has(context?.reason)
+    ? { reason: context.reason }
+    : {}),
 });
 
 const checkSteps = {

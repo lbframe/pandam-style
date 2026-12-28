@@ -108,6 +108,7 @@ import {
 } from '../../targets/project';
 import { createTargetAccumulator } from '../../targets/evaluate';
 import { PATTERN_CATALOG } from '../../design-system/patterns/compile';
+import { tokenUseVerdicts } from '../../design-system/policy/numeric-facts';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints';
 import { generateDesignSystemModule } from '../../artifacts/javascript/design-module';
 import {
@@ -317,6 +318,18 @@ function digestOf(value) {
   return sha256(stableJson(value));
 }
 
+function sameTokenDeclaration(previous, next) {
+  if (previous == null) return false;
+  const keys = Object.keys(next);
+  return (
+    keys.length === Object.keys(previous).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(previous, key) && Object.is(previous[key], next[key]),
+    )
+  );
+}
+
 function normalizeConfig(input) {
   return {
     definition: input.definition,
@@ -494,6 +507,9 @@ export function createProjectSession(config, isolatedInputs) {
     designSystemSource: null,
     designDeclarationsFile: null,
     designDeclarationsSource: null,
+    // S1 results and numeric facts of the definition's token texts, reused
+    // by the next rebuild for the texts an edit did not change (CE-02.2).
+    authorTexts: { texts: null, facts: null, entries: null },
     generatedModulePath: null,
     overlay: new Map(),
     // Source text explicitly supplied by a host is scoped to this Project
@@ -655,19 +671,53 @@ export function createProjectSession(config, isolatedInputs) {
     set(semanticUnits, 'runtime-identity', systemId);
     set(fileInputs, 'runtime-identity', systemId);
 
+    const properties = designSystem.snapshot.properties;
+    // Both maps describe the last successful snapshot, even after a refused
+    // rebuild. Compare its immutable token inputs before hashing them again.
+    const previous = state.designSystem;
     for (const [tokenId, token] of Object.entries(registry.tokens)) {
-      set(semanticUnits, `token:${tokenId}`, {
-        token,
-        resolvedValue: registry.resolvedValues[tokenId],
-      });
+      const key = `token:${tokenId}`;
+      const prior = previous?.registry.tokens[tokenId];
+      const oldSemantic = dsv.semanticUnitFingerprints.get(key);
+      const resolvedValue = registry.resolvedValues[tokenId];
+      if (
+        oldSemantic !== undefined &&
+        sameTokenDeclaration(prior, token) &&
+        previous.registry.resolvedValues[tokenId] === resolvedValue
+      ) {
+        semanticUnits.set(key, oldSemantic);
+      } else {
+        count('semantic_token_value_hashes');
+        set(semanticUnits, key, { token, resolvedValue });
+      }
       // A source transform emits a variable reference and validates category,
       // visibility, and existence. The token's current CSS value is owned by
-      // the design-system stylesheet and does not change that emitted source.
-      set(fileInputs, `token:${tokenId}`, {
-        category: token.category,
-        visibility: token.visibility,
-        variable: designSystem.varsByToken[tokenId] ?? null,
-      });
+      // the design-system stylesheet and does not change that emitted source;
+      // since CE-02.2 its numeric value decides each use site's verdict, so
+      // the verdicts are part of the key (never the value itself: an edit
+      // that changes no verdict revalidates nothing). A refusal's
+      // `candidates` (the other tokens' verdicts) need no key: a file with
+      // diagnostics is compiled again at every revision.
+      const { category, visibility } = token;
+      const variable = designSystem.varsByToken[tokenId] ?? null;
+      const verdicts = tokenUseVerdicts(registry, tokenId, properties);
+      const oldInput = dsv.fileInputFingerprints.get(key);
+      if (
+        oldInput !== undefined &&
+        prior?.category === category &&
+        prior.visibility === visibility &&
+        (previous.varsByToken[tokenId] ?? null) === variable &&
+        tokenUseVerdicts(
+          previous.registry,
+          tokenId,
+          previous.snapshot.properties,
+        ) === verdicts
+      ) {
+        fileInputs.set(key, oldInput);
+      } else {
+        count('semantic_token_input_hashes');
+        set(fileInputs, key, { category, visibility, variable, verdicts });
+      }
     }
 
     const themeNames = Object.keys(designSystem.themes);
@@ -724,7 +774,6 @@ export function createProjectSession(config, isolatedInputs) {
     // CE-02.1: the effective property domains every compiled declaration is
     // checked against. One coarse unit (design note D9): a domain edit
     // revalidates every file that compiles declarations, and nothing else.
-    const properties = designSystem.snapshot.properties;
     set(semanticUnits, 'property-domains', properties.digest);
     set(fileInputs, 'property-domains', properties.digest);
 
@@ -794,6 +843,7 @@ export function createProjectSession(config, isolatedInputs) {
           targets: targetResolution.record,
           previous,
           inputs: fingerprints.inputs,
+          authorTexts: state.authorTexts,
         },
       ),
     );

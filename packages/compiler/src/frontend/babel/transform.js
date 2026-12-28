@@ -247,8 +247,11 @@ function valueDiagnostics(errors, ctx, ds, callPath, scope, source) {
   const binding = moduleCallBinding(callPath);
   const argument = callPath.get('arguments')[0];
   const accepted = new Map();
-  return errors.map(({ valueKeys, ...entry }) => {
-    const byToken = TOKEN_CODES.has(entry.code);
+  return errors.map(({ valueKeys, ...diagnostic }) => {
+    let entry = diagnostic;
+    const byToken =
+      TOKEN_CODES.has(entry.code) ||
+      (entry.code === Codes.FORBIDDEN_VALUE && entry.context?.tokenId != null);
     // A pattern maps its parameters to other values, except its tokens.
     if (
       valueKeys == null ||
@@ -267,6 +270,9 @@ function valueDiagnostics(errors, ctx, ds, callPath, scope, source) {
           via: 'direct',
         };
     if (site == null) return entry;
+    if (entry.code === Codes.FORBIDDEN_VALUE) {
+      entry = { ...entry, location: fullLoc(ctx, literal ?? value) };
+    }
 
     const { property } = entry.context;
     // The place decides which values are accepted, not the refused one.
@@ -279,7 +285,11 @@ function valueDiagnostics(errors, ctx, ds, callPath, scope, source) {
       const choices = byToken
         ? domain?.tokens.flatMap(
             (category) =>
-              repairDomainOf(ds.snapshot, { kind: 'token', category }) ?? [],
+              repairDomainOf(ds.snapshot, {
+                kind: 'token',
+                category,
+                property,
+              }) ?? [],
           )
         : domain?.values;
       accepted.set(

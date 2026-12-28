@@ -255,6 +255,58 @@ the design module or its declarations changes.
 During migration, record the new declaration as an expected CSS byte change.
 Do not add or remove `userSelect` to change a migration result.
 
+## Finite numeric domains (CE-02.2 behavior change)
+
+Since CE-02.2 every property domain is finite and numeric literals are checked
+against the property's grammar. See the [definition reference](reference/definition-format.md).
+Byte-identical CSS is
+expected only where the migration preserves behavior; the expected output of
+each case is stated below. Each case is an executable fixture
+(`packages/compiler/__tests__/pandamstyle/fixtures/ce022-migrations/examples.json`,
+run by `tools/policy/migration-examples.mjs`); byte equality compares
+`styles.css` without its identity header, which names the manifest version.
+
+| Case | Before | After CE-02.2 | Repair (role) | Expected CSS after repair |
+| --- | --- | --- | --- | --- |
+| M1 | Alpha 1 accepts `opacity: 0.33` | `PMS_FORBIDDEN_VALUE` / `structural-domain`, `reason: not-in-domain`; the 0.05 grid is admitted | `propertyDomains: { opacity: { values: [0, 0.33, 1] } }` (design system), or an admitted grid value (page) | Byte-equal to Alpha 1 for the approved value |
+| M2 | Alpha 1 accepts `flexGrow: 1.5` | Same rule and reason; integers 0 to 12 are admitted | `propertyDomains: { flexGrow: { values: [0, 1, 1.5] } }` (design system) | Byte-equal to Alpha 1 |
+| M3 | Alpha 1 accepts `flex: 1e308` and emits `flex:Infinity` | Same rule and reason | Page: an admitted integer, such as `flex: 1` | `flex:1`; no byte equality (the Alpha 1 output was invalid CSS) |
+| M4 | CE-02.1 accepts `propertyDomains: { opacity: { range: { min: 0, max: 1 } } }` | `PMS_INVALID_PROPERTY_DOMAIN` / `property-domains.range-removed` | List the values used: `values: [0, 0.5, 1]` | Byte-equal to CE-02.1 for those values |
+| M5 | Alpha 1 accepts a `-4px` spacing token on `paddingTop` (invalid at computed-value time) and on `marginTop` | Padding: `PMS_FORBIDDEN_VALUE` / `category-strict`, `reason: token-value-out-of-domain`. Margin: unchanged | Page: a non-negative spacing token on the padding | Margin: byte-equal. Padding: the replacement token's variable; an intended behavior change |
+| M6 | Alpha 1 accepts the token value `'red !important'` and emits `--x…:red !important;` | `PMS_FORBIDDEN_VALUE` / `value-safety.important` (phase `registry`) | `value: 'red'` (design system) | `--x…:red;`: the declaration intentionally loses `!important`; no byte equality |
+| M7 | CE-02.1 refuses `propertyDomains: { width: { values: ['18px'] } }` (`outside-standard`) | `'18px'` is admitted; `'18.0px'` is refused with `property-domains.non-canonical`, `canonical: '18px'` | `values: ['18px']`, then page `width: '18px'` | `width:18px`; no earlier output exists |
+
+- Author text must be safe CSS (S1): a token value, theme value or condition
+  with a raw `;`, `{`, `}` or `\`, a comment, `!important`, `url()`, `var()`,
+  `env()` or another unapproved function is refused at registry build, and a
+  raw condition-block key that is not safe is refused where it is written.
+- A `--*` key in a style object is `supported-properties.custom-property`,
+  and an unrecognized vendor-prefixed key `supported-properties.vendor-extension`.
+- Numeric properties refuse token components with more than 4 fraction
+  digits. With design-system approval, use a token with an accepted value
+  such as `0.0094em` for `0.00938em` or `1.3333` for `1.33333`.
+- Keep `@supports (color: oklch(...))` in the existing stylesheet when its
+  feature test is required. An owned color token can use `oklch()`.
+- Media conditions refuse `calc()`. Use an equivalent threshold when it
+  can be evaluated ahead of time, such as `42rem` for `calc(40rem + 2rem)`.
+- Keep `::part()` rules in the existing stylesheet, or apply a class
+  inside the shadow component when you control its markup.
+- A number is never given a unit: `width: 16` is refused
+  (`reason: number-not-length`); write the approved `'16px'`.
+- Generated declarations lose their `number` branch: the four rows are typed
+  as unions of their finite numbers.
+- The manifest is version 3 (`manifestSchemaVersion: 3`): its four former
+  range rows carry `values` where a version 2 manifest carried `range`. A
+  reader built against CE-02.1 output refuses version 3 explicitly; regenerate
+  the design module and declarations rather than editing them.
+- The CE-00.3 workloads compile unchanged: their opacity (0.4, 0.6, 0.8, 1) and
+  flex factors (0, 1, 2) are inside the finite defaults, and none of their
+  tokens is refused at use.
+
+During migration, do not widen `propertyDomains` to make page code compile:
+report the refused value and its reason, and change a domain only under
+design-system authorization.
+
 ## Rollback expectations
 
 Before each batch, preserve the user's existing changes. Use the repository's

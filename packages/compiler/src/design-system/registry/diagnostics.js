@@ -63,6 +63,8 @@ export function definitionDiagnostic({
   cycle,
   compoundIndex,
   earlierCompoundIndex,
+  reason,
+  offset,
 }) {
   return {
     ...diagnostic({
@@ -84,6 +86,8 @@ export function definitionDiagnostic({
             }),
         ...(compoundIndex === undefined ? {} : { compoundIndex }),
         ...(earlierCompoundIndex === undefined ? {} : { earlierCompoundIndex }),
+        ...(reason === undefined ? {} : { reason }),
+        ...(offset === undefined ? {} : { offset }),
       },
     }),
     repair: {
@@ -135,11 +139,19 @@ const RECIPE_STYLE_MESSAGES = {
       'A recipe style uses a platform extension without an admitted domain. Check the property policy.',
     'supported-properties.unrecognized':
       'A recipe style uses an unrecognized property. Check the property spelling and the supported profile.',
+    'supported-properties.custom-property':
+      'A recipe style declares a custom property. Only the compiler can declare custom properties.',
+    'supported-properties.vendor-extension':
+      'A recipe style uses an unsupported vendor property.',
   },
 };
 
-export function recipeStyleDiagnostic(code, policyRule, site) {
-  const message = RECIPE_STYLE_MESSAGES[code]?.[policyRule];
+export function recipeStyleDiagnostic(code, policyRule, site, facts) {
+  const unsafeCondition =
+    code === Codes.UNKNOWN_CONDITION && policyRule.startsWith('value-safety.');
+  const message = unsafeCondition
+    ? 'A recipe condition cannot be serialized as safe CSS.'
+    : RECIPE_STYLE_MESSAGES[code]?.[policyRule];
   if (message === undefined)
     throw new Error('Unregistered recipe style diagnostic.');
   return definitionDiagnostic({
@@ -147,6 +159,7 @@ export function recipeStyleDiagnostic(code, policyRule, site) {
     rule: `definition.recipes.css.${policyRule}`,
     message,
     ...site,
+    ...facts,
     ...(code === Codes.UNKNOWN_TOKEN ? { token: null } : {}),
   });
 }

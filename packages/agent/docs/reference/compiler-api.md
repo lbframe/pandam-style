@@ -619,8 +619,9 @@ An error without `diagnostics` is a fault of the compiler or of the host.
 ### Property policy and CSS capabilities
 
 `describe` with an address `{ property: "<authoring key>" }` returns the
-effective policy of an admitted property: admitted values, token categories and
-numeric range. `origin.entity` is `definition` for a declared override and
+effective policy of an admitted property, including its finite values and
+token categories. Numeric tokens must also fit the property in every theme.
+`origin.entity` is `definition` for a declared override and
 `compiler` for a default, whose record also has the canonical `css` spelling.
 A default is not a declared entity: its `entityIndex` is at or above
 `entitiesTotal`, and `query` and `impact` do not list it.
@@ -635,7 +636,14 @@ A default is not a declared entity: its `entityIndex` is at or above
   token. The fix is `empty-domain` and the next step `request-extension`. A token
   on a property that admits no category is not such a gap.
 
-A system resource used as a property leads to discovery.
+A system resource used as a property leads to discovery. A declaration's
+candidate list includes only public tokens that pass its property policy.
+`query` uses that policy for its property filter and can show why a numeric
+token is incompatible. `context` gives a violation index for reading the full
+diagnostic and its reason.
+
+Container style queries are allowed in condition text. Custom property
+declarations are compiler-owned.
 
 `css.capabilities({ rev, feature?, page? })` is a consult operation on the
 current, validated revision. It pages the browser-target facts of all the CSS

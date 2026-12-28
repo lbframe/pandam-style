@@ -16,13 +16,18 @@
 
 import { PATTERN_CATALOG, PATTERN_IDS } from '../patterns/compile';
 import { propertyDomainsOf, propertyManifestOf } from '../policy/domains';
+import { tokenValueRefusal } from '../policy/numeric-facts';
 import { semanticsManifestOf } from '../semantics/projections';
 
 const ABI_VERSION = 1;
 const COMPILER_CONTRACT_VERSION = 'pms-0.1';
 // Version 2 (CE-02.1): `supportedProperties` is replaced by `properties`, the
 // projection of the effective property table.
-export const MANIFEST_SCHEMA_VERSION = 2;
+// Version 3 (CE-02.2): every property domain is finite. The four former range
+// rows (`opacity`, `flex`, `flexGrow`, `flexShrink`) carry `values` where a
+// version 2 manifest required `range`, so a reader typed against version 2
+// cannot read them: the version changes.
+export const MANIFEST_SCHEMA_VERSION = 3;
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const DESIGN_SYSTEM_CAPABILITIES = Object.freeze({
@@ -387,10 +392,17 @@ export function candidateDomainOf(snapshot, query = {}) {
 export function repairDomainOf(snapshot, query = {}) {
   const domains = snapshot.tooling.repairDomains;
   switch (query.kind) {
-    case 'token':
-      return query.category == null
-        ? domains.tokensByCategory
-        : (domains.tokensByCategory[query.category] ?? []);
+    case 'token': {
+      if (query.category == null) return domains.tokensByCategory;
+      const ids = Object.hasOwn(domains.tokensByCategory, query.category)
+        ? domains.tokensByCategory[query.category]
+        : [];
+      if (query.property == null) return ids;
+      return ids.filter(
+        (id) =>
+          tokenValueRefusal(snapshot.registry, query.property, id) == null,
+      );
+    }
     case 'recipe':
       return query.recipeId == null
         ? domains.recipeAxes

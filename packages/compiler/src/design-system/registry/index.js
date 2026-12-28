@@ -22,6 +22,8 @@ import {
 } from '../policy/domains';
 import { createHash } from 'crypto';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
+import { recordNumericFacts } from '../policy/numeric-facts';
+import { authorTextInspector } from '../policy/value-safety';
 import {
   recipeVisibility,
   validateRecipeDefinition,
@@ -54,6 +56,19 @@ export function registryDigest(registryPayload) {
   return createHash('sha256').update(json).digest('hex').slice(0, 16);
 }
 
+// CE-02.2 S1: an author text that fails the safety predicate never reaches
+// the emitted CSS (policy/value-safety.js).
+function valueSafetyDiagnostic(code, unsafe, message, site) {
+  return definitionDiagnostic({
+    code,
+    message,
+    rule: `value-safety.${unsafe.reason}`,
+    reason: unsafe.reason,
+    offset: unsafe.offset,
+    ...site,
+  });
+}
+
 function flattenTokens(
   category,
   node,
@@ -61,6 +76,7 @@ function flattenTokens(
   out,
   diagnostics,
   duplicates,
+  safety,
   entity = null,
 ) {
   const report = (code, rule, message) =>
@@ -89,6 +105,23 @@ function flattenTokens(
         typeof entry.ref === 'string')
     ) {
       const tokenId = `${category}.${path}`;
+      if (
+        entry.value != null &&
+        typeof entry.value !== 'string' &&
+        typeof entry.value !== 'number'
+      ) {
+        report(
+          Codes.FORBIDDEN_VALUE,
+          'definition.tokens.shape',
+          'A token declaration must contain a supported value or reference.',
+        );
+        continue;
+      }
+      // S1 tokenizes the value once; its numeric facts reuse the tokens.
+      if (entry.value != null) {
+        const { unsafe } = safety.inspect(entry.value, 'value');
+        if (unsafe != null) safety.refusals.set(tokenId, unsafe);
+      }
       if (out[tokenId] != null) {
         duplicates.add(tokenId);
         report(
@@ -114,6 +147,7 @@ function flattenTokens(
         out,
         diagnostics,
         duplicates,
+        safety,
         entity,
       );
     } else {
@@ -150,7 +184,13 @@ function assertSystemId(definition) {
   ]);
 }
 
-export function buildRegistry(definition, metadataInputs) {
+/**
+ * `authorTexts` is a holder the caller keeps across builds of one
+ * definition (a session): S1 results and numeric facts of the token texts
+ * that did not change are reused (policy/value-safety.js
+ * `authorTextInspector`, policy/numeric-facts.js `recordNumericFacts`).
+ */
+export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   assertSystemId(definition);
   assertCollections(definition);
   const diagnostics = [];
@@ -162,6 +202,10 @@ export function buildRegistry(definition, metadataInputs) {
     recipes = {},
   } = definition;
   const tokensOut = {};
+  // S1 for the token, theme and condition texts; the numeric facts reuse
+  // its tokens.
+  const inspect = authorTextInspector(authorTexts);
+  const safety = { inspect, refusals: new Map() };
   const duplicateTokenIds = new Set();
 
   for (const category of Object.keys(tokens)) {
@@ -173,6 +217,7 @@ export function buildRegistry(definition, metadataInputs) {
       tokensOut,
       diagnostics,
       duplicateTokenIds,
+      safety,
     );
   }
 
@@ -182,6 +227,21 @@ export function buildRegistry(definition, metadataInputs) {
     (entry) => entry.visibility,
     duplicateTokenIds,
   );
+  const assertSafeTokens = (entity) => {
+    for (const [tokenId, unsafe] of safety.refusals) {
+      const token = tokenReference(tokenId);
+      diagnostics.push(
+        valueSafetyDiagnostic(
+          Codes.FORBIDDEN_VALUE,
+          unsafe,
+          'A token value cannot be serialized as safe CSS.',
+          { field: 'tokens', entity: entity ?? token, token },
+        ),
+      );
+    }
+    if (safety.refusals.size > 0) throw new PmsError(diagnostics);
+  };
+  assertSafeTokens(null);
   const failToken = (code, rule, message, tokenId, facts = {}) => {
     throw new PmsError([
       definitionDiagnostic({
@@ -330,9 +390,11 @@ export function buildRegistry(definition, metadataInputs) {
         flat,
         diagnostics,
         duplicates,
+        safety,
         themeReference(themeName),
       );
     }
+    assertSafeTokens(themeReference(themeName));
     themeOverrides[themeName] = flat;
     for (const tokenId of Object.keys(flat)) {
       const base = tokensOut[tokenId];
@@ -526,6 +588,18 @@ export function buildRegistry(definition, metadataInputs) {
         : def.trimStart().startsWith('@')
           ? 'at-rule'
           : 'selector';
+    const unsafe = inspect(def, 'condition').unsafe;
+    if (unsafe != null) {
+      diagnostics.push(
+        valueSafetyDiagnostic(
+          Codes.UNKNOWN_CONDITION,
+          unsafe,
+          'A condition cannot be serialized as safe CSS.',
+          { field: 'conditions', entity: conditionReference(name) },
+        ),
+      );
+      continue;
+    }
     conds[name] = { name, definition: def, kind };
     conditionOrder.push(name);
   }
@@ -629,7 +703,7 @@ export function buildRegistry(definition, metadataInputs) {
       .filter((recipeId) => recs[recipeId].visibility === 'public')
       .sort(lexicalCompare),
   };
-  return {
+  const registry = {
     systemId,
     tokens: tokensOut,
     resolvedValues: resolved,
@@ -647,4 +721,8 @@ export function buildRegistry(definition, metadataInputs) {
     diagnostics,
     registryDigest: registryDigest(payload),
   };
+  // CE-02.2: the numeric facts of token values, derived from the S1 tokens on
+  // a token's first use.
+  recordNumericFacts(registry, inspect, authorTexts);
+  return registry;
 }

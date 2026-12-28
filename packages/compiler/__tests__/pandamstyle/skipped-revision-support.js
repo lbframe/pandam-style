@@ -134,7 +134,18 @@ async function openRig({
     project,
     require(path.join(project, 'pandamstyle.config.js')).definition,
   );
-  const newDefinition = () => evaluateDefinitionText(definitionFile);
+  const newDefinition = () => ({
+    ...evaluateDefinitionText(definitionFile),
+    propertyDomains: {
+      opacity: {
+        // Distinct values identify the revisions that supplied their rules.
+        values: [
+          0.1, 0.2, 0.3, 0.31, 0.32, 0.33, 0.34, 0.37, 0.41, 0.42, 0.43, 0.51,
+          0.52, 0.53, 0.54, 0.55, 0.56, 0.57, 0.61, 0.71, 0.9,
+        ],
+      },
+    },
+  });
   let definition = newDefinition();
   let options = { ...config };
   /** absolute path -> whether it existed when the last revision was opened. */
