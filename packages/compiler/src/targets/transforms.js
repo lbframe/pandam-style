@@ -17,6 +17,8 @@
  *
  * `prefix-alias`: `user-select:none` becomes
  * `-webkit-user-select:none;user-select:none`. The standard form stays last.
+ * An entry lists the keywords it pairs, or `"any"` for a property whose values
+ * are not a closed list, such as `backdrop-filter` (CE-05.2).
  */
 
 import table from './catalog/transforms.v1.json';
@@ -24,6 +26,7 @@ import table from './catalog/transforms.v1.json';
 export const TRANSFORM_TABLE_KIND = 'pandamstyle-transform-table';
 export const TRANSFORM_KINDS = Object.freeze(['prefix-alias']);
 
+const ANY_VALUE = 'any';
 const VENDOR_PREFIXES = new Set(['-webkit-', '-moz-']);
 
 const nonEmptyString = (value) =>
@@ -58,9 +61,10 @@ export function transformTableProblems(candidate) {
       names.add(name);
     }
     if (
-      !Array.isArray(entry.values) ||
-      entry.values.length === 0 ||
-      !entry.values.every((v) => /^[a-z][a-z-]*$/.test(v))
+      entry.values !== ANY_VALUE &&
+      (!Array.isArray(entry.values) ||
+        entry.values.length === 0 ||
+        !entry.values.every((v) => /^[a-z][a-z-]*$/.test(v)))
     ) {
       at('values');
     }
@@ -117,13 +121,18 @@ function compile(candidate) {
   const entries = candidate.entries.map((entry) =>
     Object.freeze({
       ...entry,
-      values: Object.freeze([...entry.values]),
+      values:
+        entry.values === ANY_VALUE
+          ? ANY_VALUE
+          : Object.freeze([...entry.values]),
       needle: `${entry.property}:`,
-      valueSet: new Set(entry.values),
+      valueSet: entry.values === ANY_VALUE ? null : new Set(entry.values),
     }),
   );
   return Object.freeze({
     entries: Object.freeze(entries),
+    // One test for every entry: most rules hold none of these properties.
+    probe: new RegExp(entries.map((e) => e.needle).join('|')),
     byProperty: new Map(entries.map((e) => [e.property, e])),
     byVariant: new Map(entries.map((e) => [e.variant, e])),
   });
@@ -209,7 +218,7 @@ function rewriteEntry(text, entry) {
     at = text.indexOf(entry.needle, end);
     if (!startsDeclaration(text, start) || quotedAt(text, start)) continue;
     const rawValue = text.slice(valueStart, end);
-    if (!entry.valueSet.has(keywordOf(rawValue))) continue;
+    if (entry.valueSet?.has(keywordOf(rawValue)) === false) continue;
     // Already paired (an idempotent second application).
     const pair = `${entry.variant}:${rawValue};`;
     if (text.slice(Math.max(0, start - pair.length), start) === pair) continue;
@@ -221,10 +230,11 @@ function rewriteEntry(text, entry) {
 
 /**
  * The transformed rule text. Returns the same string when no entry applies;
- * the cost on a rule without a table property is one `includes` per entry.
+ * the cost on a rule without a table property is one test, whatever the size of
+ * the table.
  */
 export function applyTransforms(text, compiled = committed) {
-  if (typeof text !== 'string') return text;
+  if (typeof text !== 'string' || !compiled.probe.test(text)) return text;
   let result = text;
   for (const entry of compiled.entries) {
     if (result.includes(entry.needle)) result = rewriteEntry(result, entry);

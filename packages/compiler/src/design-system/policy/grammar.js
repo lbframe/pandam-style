@@ -14,7 +14,7 @@
  *
  *   keyword  an identifier, such as `auto`
  *   numeric  one of <length> <percentage> <length-percentage> <number>
- *            <integer> <time>, with optional CSS Values 4 range brackets,
+ *            <integer> <time> <angle>, with optional CSS Values 4 range brackets,
  *            such as `<length-percentage [0,∞]>` or `<time [0s,∞]>`
  *   opaque   anything else: juxtaposition, `&&`, `||`, `#`, multipliers,
  *            property references (`<'padding-top'>`), function productions
@@ -34,6 +34,7 @@ export const NUMERIC_TYPES = Object.freeze([
   'number',
   'integer',
   'time',
+  'angle',
 ]);
 
 const KEYWORD = /^[A-Za-z][A-Za-z0-9-]*$/;
@@ -99,7 +100,8 @@ function unitsOf(type) {
     case 'length-percentage':
       return Object.freeze([...unitsOfType('length'), '%']);
     case 'time':
-      return unitsOfType('time');
+    case 'angle':
+      return unitsOfType(type);
     default:
       return Object.freeze([]);
   }

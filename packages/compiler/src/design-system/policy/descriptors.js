@@ -71,6 +71,7 @@ import {
   compositeMembers,
 } from './composite-forms';
 import { LAYOUT_ROWS } from './layout-domains';
+import { EFFECT_ROWS } from './effect-domains';
 
 export const CATALOG_VERSION = 5;
 
@@ -1028,6 +1029,14 @@ const ROWS = [
       ...(entry.bundle == null ? {} : { bundle: entry.bundle }),
       ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
     },
+  ]),
+
+  // CE-05.2: opt-in background and blending rows (policy/effect-domains.js).
+  ...EFFECT_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    { def: {}, std: { values: catalogGrammar(entry.grammar).keywords } },
   ]),
 
   // Platform extensions: recognition-only (CE-01.1 D-BP-03 platform ids).

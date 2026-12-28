@@ -28,7 +28,12 @@
 
 import { tokenize } from '@csstools/css-tokenizer';
 import { descriptorOf } from './descriptors';
-import { componentReason } from './literals';
+import { numericConstraint } from './grammar';
+import {
+  checkNumericLiteral,
+  componentReason,
+  isCanonicalSpelling,
+} from './literals';
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
 import { scalarShapeFacts, isSingleColor } from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
@@ -242,6 +247,29 @@ export function resourceColorIsValid(registry, tokenId) {
       return !Object.hasOwn(theme, tokenId) || valid(theme[tokenId]);
     })
   );
+}
+
+const constraintsByType = new Map();
+function constraintOf(type) {
+  let constraint = constraintsByType.get(type);
+  if (constraint == null) {
+    constraint = numericConstraint(type);
+    constraintsByType.set(type, constraint);
+  }
+  return constraint;
+}
+
+/**
+ * A numeric literal of a structured resource (CE-05.2), one of `types`:
+ * `{ text }` in its canonical spelling, or `{ reason }`.
+ */
+export function resourceNumber(types, value) {
+  const result = checkNumericLiteral(types.map(constraintOf), value);
+  if (result == null) return { reason: 'number' };
+  if (!result.ok) return { reason: result.reason };
+  return isCanonicalSpelling(value, result.canonical)
+    ? { text: String(result.canonical) }
+    : { reason: 'non-canonical' };
 }
 
 /** The numeric facts of one token: `[{ theme, facts }]`, possibly empty. */

@@ -5,6 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {
+  EFFECT_RESOURCE_KINDS,
+  GRADIENT_FIELDS,
+  composeGradient,
+} from './effect-domains.js';
+
 const PHYSICAL_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 const borderParts = ['Width', 'Style', 'Color'];
 
@@ -27,6 +33,8 @@ const resourceColor = "type ResourceColor = CategoryTokenReference<'colors'>;";
 export const resourceKinds = Object.freeze({
   shadow: {
     properties: ['boxShadow'],
+    // CE-05.2: a shadow that states none of these fields also has this name.
+    named: { textShadow: ['spread', 'inset'] },
     layers: {
       fields: ['x', 'y', 'blur', 'spread', 'color', 'inset'],
       tokenCategories: ['spacing', 'colors'],
@@ -43,6 +51,8 @@ export const resourceKinds = Object.freeze({
     properties: ['backgroundImage'],
     layers: {
       fields: ['direction', 'colors'],
+      // CE-05.2: what only a definition writes, since it holds numbers.
+      definitionFields: GRADIENT_FIELDS,
       tokenCategories: ['colors'],
       lower: lowerGradientLayer,
       types: [
@@ -61,6 +71,7 @@ export const resourceKinds = Object.freeze({
     fieldsOf: 'animation',
     frames: true,
   },
+  ...EFFECT_RESOURCE_KINDS,
   asset: { properties: [], external: true },
   anchor: { properties: [], external: true },
 });
@@ -81,67 +92,89 @@ export function resourceFieldsOf(shorthand) {
   )?.properties;
 }
 
-// A layer can emit only fixed punctuation and ordinary checked declarations.
-// Zero is the only direct length. Other lengths and colors are token choices.
-export function lowerResourceLayers(kind, layers, component, refuse) {
-  if (layers.length === 0 || layers.length > 16) {
-    refuse([], 'layer-count');
-    return null;
-  }
-  const { fields, lower } = resourceKinds[kind].layers;
-  return Array.from(layers, (layer, index) => {
-    const path = [String(index)];
-    if (
-      layer == null ||
-      typeof layer !== 'object' ||
-      Array.isArray(layer) ||
-      Reflect.ownKeys(layer).some((key) => !fields.includes(key))
-    ) {
-      refuse(path, 'layer-shape');
-      return '';
-    }
-    return lower(layer, path, component, refuse);
-  }).join(',');
+/** The properties that a resource supplies, `body` being its value. */
+export function resourceProperties(kind, body) {
+  const { properties, named } = resourceKinds[kind];
+  if (named == null || !Array.isArray(body)) return properties;
+  const fitting = Object.keys(named).filter((key) =>
+    body.every((layer) => named[key].every((name) => layer?.[name] == null)),
+  );
+  return fitting.length === 0 ? properties : [...properties, ...fitting];
 }
 
-function lowerShadowLayer(
+// A layer can emit only fixed punctuation and ordinary checked declarations.
+// Zero is the only direct length of a page. Other lengths and colors are token
+// choices. `tools` are the ones of `effect-domains.js`; `tools.named` tells
+// that the definition wrote the layers.
+export function lowerResourceLayer(kind, layer, path, tools, property) {
+  const { fields, definitionFields = [], lower } = resourceKinds[kind].layers;
+  const known = tools.named ? [...fields, ...definitionFields] : fields;
+  if (
+    layer == null ||
+    typeof layer !== 'object' ||
+    Array.isArray(layer) ||
+    Reflect.ownKeys(layer).some((key) => !known.includes(key))
+  ) {
+    tools.refuse(path, 'layer-shape');
+    return '';
+  }
+  return lower(layer, path, tools, property);
+}
+
+export function lowerResourceLayers(kind, layers, property, tools) {
+  // What undoes the property under a condition.
+  if (tools.named && layers.length === 1 && layers[0] === 'none') return 'none';
+  if (layers.length === 0 || layers.length > 16) {
+    tools.refuse([], 'layer-count');
+    return null;
+  }
+  return Array.from(layers, (layer, index) =>
+    lowerResourceLayer(kind, layer, [String(index)], tools, property),
+  ).join(',');
+}
+
+// Only `box-shadow` has a spread, so only there is its zero written.
+export function lowerShadowLayer(
   { x, y, blur = 0, spread = 0, color, inset },
   path,
-  component,
-  refuse,
+  tools,
+  property,
 ) {
   if (inset !== undefined && typeof inset !== 'boolean') {
-    refuse([...path, 'inset'], 'expected-boolean');
+    tools.refuse([...path, 'inset'], 'expected-boolean');
   }
   const length = (field, value) =>
     value === 0 || value === '0'
       ? '0'
-      : component(
-          field === 'blur' ? 'paddingLeft' : 'marginLeft',
-          value,
-          [...path, field],
-          'length',
-        );
+      : tools.spacing(value, [...path, field], field !== 'blur');
   return [
     ...(inset === true ? ['inset'] : []),
     length('x', x),
     length('y', y),
     length('blur', blur),
-    length('spread', spread),
-    component('color', color, [...path, 'color'], 'color'),
+    ...(property === 'boxShadow' ? [length('spread', spread)] : []),
+    tools.color(color, [...path, 'color']),
   ].join(' ');
 }
 
-function lowerGradientLayer({ direction, colors }, path, component, refuse) {
-  if (direction !== undefined && !gradientDirections.includes(direction)) {
-    refuse([...path, 'direction'], 'gradient-direction');
+function lowerGradientLayer(layer, path, tools) {
+  const { direction, colors } = layer;
+  if (
+    !tools.named &&
+    direction !== undefined &&
+    !gradientDirections.includes(direction)
+  ) {
+    tools.refuse([...path, 'direction'], 'gradient-direction');
   }
   if (!Array.isArray(colors) || colors.length < 2 || colors.length > 16) {
-    refuse([...path, 'colors'], 'gradient-colors');
+    tools.refuse([...path, 'colors'], 'gradient-colors');
     return '';
   }
+  if (tools.named) {
+    return composeGradient(layer, path, gradientDirections, tools);
+  }
   const stops = Array.from(colors, (color, stop) =>
-    component('color', color, [...path, 'colors', String(stop)], 'color'),
+    tools.color(color, [...path, 'colors', String(stop)]),
   );
   return `linear-gradient(${[...(direction === undefined ? [] : [direction]), ...stops].join(',')})`;
 }

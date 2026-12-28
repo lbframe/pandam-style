@@ -19,6 +19,7 @@
       "src/design-system/policy/conditions.js",
       "src/design-system/policy/descriptors.js",
       "src/design-system/policy/domains.js",
+      "src/design-system/policy/effect-domains.js",
       "src/design-system/policy/grammar.js",
       "src/design-system/policy/layout-domains.js",
       "src/design-system/policy/literals.js",

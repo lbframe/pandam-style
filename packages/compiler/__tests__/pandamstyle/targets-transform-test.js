@@ -85,6 +85,7 @@ describe('the transform table (catalog/transforms.v1.json)', () => {
     // A new rewrite is added here together with its proof and fixtures.
     expect(TABLE.entries.map((e) => e.id)).toEqual([
       'prefix-alias:user-select:-webkit-',
+      'prefix-alias:backdrop-filter:-webkit-',
     ]);
     expect(targets.transformTable()).toEqual(TABLE);
   });
@@ -143,6 +144,9 @@ describe('the transform table (catalog/transforms.v1.json)', () => {
     'no values': (e) => {
       e.values = [];
     },
+    'an unknown word for its values': (e) => {
+      e.values = 'all';
+    },
     'a value that is not a keyword': (e) => {
       e.values = ['none;color:red'];
     },
@@ -190,7 +194,12 @@ describe('proof obligations of every entry, executed', () => {
       const bcdPath = `css.properties.${entry.property}`;
       for (const engine of ENGINES) {
         const statements = data.entry(bcdPath).e[engine] ?? [];
-        const prefixed = statements.filter((s) => s.x === entry.prefix);
+        // A form that an engine removed before the floor is dropped as well.
+        const prefixed = statements.filter(
+          (s) =>
+            s.x === entry.prefix &&
+            !(s.r != null && Number(s.r) <= Number(minimum[engine])),
+        );
         const outcome = targets.statementOutcome({
           path: bcdPath,
           engine,
@@ -211,6 +220,15 @@ describe('proof obligations of every entry, executed', () => {
   test.each(TABLE.entries.map((e) => [e.id, e]))(
     '%s: every admitted value of the base is paired',
     (_, entry) => {
+      if (entry.values === 'any') {
+        // CE-05.2: a filter resource holds any list of functions.
+        for (const value of ['blur(4px) saturate(1.8)', 'none', 'initial']) {
+          expect(
+            targets.applyTransforms(`.x{${entry.property}:${value}}`),
+          ).toBe(`.x{${entry.variant}:${value};${entry.property}:${value}}`);
+        }
+        return;
+      }
       const admitted = admittedValuesOf(camel(entry.property));
       expect(admitted.length).toBeGreaterThan(0);
       for (const value of admitted) expect(entry.values).toContain(value);
@@ -232,6 +250,10 @@ describe('the rewrite class', () => {
     [
       "html[dir='rtl'] .x{color:red;user-select:all}",
       "html[dir='rtl'] .x{color:red;-webkit-user-select:all;user-select:all}",
+    ],
+    [
+      '.x{color:red;backdrop-filter:blur(var(--a)) opacity(0.5)}',
+      '.x{color:red;-webkit-backdrop-filter:blur(var(--a)) opacity(0.5);backdrop-filter:blur(var(--a)) opacity(0.5)}',
     ],
     [
       '.x{ user-select:auto }',

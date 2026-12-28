@@ -30,6 +30,7 @@ export function compileResourceRules(registry, varsByToken, options) {
         role: 'system',
         allowPrivateTokens: node.visibility === 'private',
         namedResource: true,
+        resourceKind: kind.frames ? null : node.kind,
         options: kind.frames
           ? options
           : { ...options, styleResolution: 'property-specificity' },

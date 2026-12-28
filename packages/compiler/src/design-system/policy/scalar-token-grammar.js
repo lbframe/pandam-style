@@ -7,6 +7,7 @@
 
 import { unitsOfType } from '../../targets/units';
 import { numericConstraint } from './grammar';
+import { FILTER_FUNCTIONS } from './effect-domains';
 import { componentReason, MAGNITUDE } from './literals';
 import { CSS_WIDE_KEYWORDS } from './domains';
 import parseCssValue from 'postcss-value-parser';
@@ -88,20 +89,14 @@ const angleReason = (value) =>
 const numeric = (constraint) => (value) => componentReason(constraint, value);
 function functionGrammar(category) {
   if (category === 'filters') {
-    filters ??= new Map([
-      ['blur', [1, 1, numeric([numericConstraint('<length [0,\u221E]>')])]],
-      [
-        'grayscale',
-        [
-          1,
-          1,
-          numeric([
-            numericConstraint('<number [0,1]>'),
-            numericConstraint('<percentage [0,100]>'),
-          ]),
-        ],
-      ],
-    ]);
+    // The functions that `value-safety.js` lets a token call; a `filter`
+    // resource takes the others (CE-05.2).
+    filters ??= new Map(
+      ['blur', 'grayscale'].map((name) => [
+        name,
+        [1, 1, numeric(FILTER_FUNCTIONS[name].map(numericConstraint))],
+      ]),
+    );
     return filters;
   }
   transforms ??= new Map([
