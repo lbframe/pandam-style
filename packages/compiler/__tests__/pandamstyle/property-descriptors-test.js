@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 23,
+      optIn: 34,
     });
   });
 
@@ -595,10 +595,11 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
-    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1 and 11
-    // opt-in text rows from CE-06.1.
+    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 11
+    // opt-in text rows from CE-06.1 and 11 opt-in border, outline and table
+    // rows from CE-05.1.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      72,
+      83,
     );
   });
 
@@ -719,6 +720,9 @@ describe('descriptors agree with the engine tables', () => {
       'placeContent',
       'placeSelf',
       'textWrap',
+      // CE-05.1: records of the default mode, and no string value.
+      'outline',
+      'borderImage',
     ]);
   });
 
@@ -945,7 +949,7 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(182);
+        expect(effective).toHaveLength(193);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

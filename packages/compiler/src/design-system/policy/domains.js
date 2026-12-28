@@ -130,7 +130,23 @@ function domainWithin(a, b) {
 function approvedForm(form, domain, overrides) {
   if (form?.kind === 'bundle') return domain == null ? null : form;
   if (form?.when == null) return form;
-  return overrides != null && Object.hasOwn(overrides, form.when) ? form : null;
+  if (overrides == null || !Object.hasOwn(overrides, form.when)) return null;
+  // A record offers the fields whose rows are admitted, and resets the others.
+  const admits = (key) =>
+    effectiveDomain(
+      descriptorOf(key),
+      Object.hasOwn(overrides, key) ? overrides[key] : null,
+    ) != null;
+  const fields = Object.entries(form.fields);
+  const offered = fields.filter(([, keys]) => keys.every(admits));
+  return {
+    ...form,
+    fields: Object.fromEntries(offered),
+    resets: [
+      ...form.resets,
+      ...fields.filter((e) => !offered.includes(e)).flatMap(([, keys]) => keys),
+    ],
+  };
 }
 
 function effectiveRow(descriptor, override = null, overrides = null) {

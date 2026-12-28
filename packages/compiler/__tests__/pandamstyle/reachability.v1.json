@@ -27,6 +27,7 @@
       "src/design-system/policy/recognized.js",
       "src/design-system/policy/scalar-token-bindings.js",
       "src/design-system/policy/scalar-token-grammar.js",
+      "src/design-system/policy/surface-domains.js",
       "src/design-system/policy/text-domains.js",
       "src/design-system/policy/value-safety.js",
       "src/design-system/recipes/compile.js",
@@ -146,7 +147,13 @@
       "src/design-system/tokens/ref.js",
       "src/protocol/diagnostics.js"
     ],
-    "src/api/host.js": ["src/api/host.js", "src/protocol/diagnostics.js"]
+    "src/api/host.js": [
+      "src/api/host.js",
+      "src/protocol/diagnostics.js"
+    ]
   },
-  "forbidden": ["src/agent/**", "src/protocol/envelope.js"]
+  "forbidden": [
+    "src/agent/**",
+    "src/protocol/envelope.js"
+  ]
 }

@@ -43,40 +43,44 @@ export const SURFACE_ROWS = Object.freeze([
     longhands: ['outline-width', 'outline-style', 'outline-color'],
     keepsRing: true,
   },
-  { key: 'borderCollapse', grammar: 'collapse | separate', family: 'borders' },
+  { key: 'borderCollapse', grammar: 'collapse | separate', family: 'tables' },
   {
     key: 'borderSpacing',
     grammar: '<length [0,\u221E]>',
-    family: 'borders',
+    family: 'tables',
     tokens: ['spacing'],
     scalar: ['<length [0,\u221E]>', 1, 2],
   },
-  { key: 'borderImageSource', grammar: 'none | <image>', family: 'borders' },
+  {
+    key: 'borderImageSource',
+    grammar: 'none | <image>',
+    family: 'border-images',
+  },
   {
     key: 'borderImageSlice',
     grammar: '<number [0,\u221E]> | <percentage [0,\u221E]>',
-    family: 'borders',
+    family: 'border-images',
   },
   {
     key: 'borderImageWidth',
     grammar: 'auto | <length-percentage [0,\u221E]> | <number [0,\u221E]>',
-    family: 'borders',
+    family: 'border-images',
   },
   {
     key: 'borderImageOutset',
     grammar: '<length [0,\u221E]> | <number [0,\u221E]>',
-    family: 'borders',
+    family: 'border-images',
   },
   {
     key: 'borderImageRepeat',
     grammar: 'stretch | repeat | round | space',
-    family: 'borders',
+    family: 'border-images',
   },
   {
     key: 'borderImage',
     grammar:
       "<'border-image-source'> || <'border-image-slice'> || <'border-image-repeat'>",
-    family: 'borders',
+    family: 'border-images',
     longhands: [
       'border-image-source',
       'border-image-slice',
