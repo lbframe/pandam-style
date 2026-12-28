@@ -1191,6 +1191,7 @@ function deepFreeze(value) {
 }
 
 const coveredShorthands = new Map();
+const applicationMembers = new Map();
 const CATALOG = (() => {
   const rows = ROWS.map(row);
   const byCss = new Map(rows.map((r) => [r.css, r.key]));
@@ -1198,6 +1199,10 @@ const CATALOG = (() => {
     .filter((r) => r.composite != null)
     .map((r) => [r.key, new Set(compositeMembers(r.composite))]);
   for (const [key, members] of composites) {
+    applicationMembers.set(key, [...members]);
+    for (const member of members)
+      if (!applicationMembers.has(member))
+        applicationMembers.set(member, [member]);
     const contained = composites
       .filter(
         ([other, parts]) =>
@@ -1205,6 +1210,10 @@ const CATALOG = (() => {
       )
       .map(([other]) => other);
     coveredShorthands.set(key, Object.freeze(contained));
+  }
+  for (const { applicationSlots } of rows) {
+    for (const slot of applicationSlots ?? NONE)
+      if (!applicationMembers.has(slot)) applicationMembers.set(slot, [slot]);
   }
   const conflicts = new Map();
   for (const r of rows) {
@@ -1243,6 +1252,55 @@ export function applicationSlotsOf(key) {
 
 export function coveredShorthandsOf(key) {
   return coveredShorthands.get(key) ?? NONE;
+}
+
+const ANY_EDGE =
+  /(?:BlockStart|BlockEnd|InlineStart|InlineEnd|StartStart|EndStart|StartEnd|EndEnd|TopLeft|TopRight|BottomLeft|BottomRight|Top|Bottom|Left|Right)/;
+
+export function isCanonicalCompositeSide(key) {
+  return (
+    applicationMembers.has(key) &&
+    (ANY_EDGE.test(key) || /^(?:top|right|bottom|left)$/.test(key))
+  );
+}
+
+function applicationOverlap(left, right) {
+  if (left === right) return true;
+  const normalize = (key) =>
+    /^(?:top|right|bottom|left)$/.test(key)
+      ? 'inset'
+      : key.replace(ANY_EDGE, '');
+  return normalize(left) === normalize(right);
+}
+
+/**
+ * Declarations in the same style block can keep both sides of a partial
+ * overlap. Let CSS resolve the physical mapping, in the order written.
+ */
+export function overlappingApplicationKeys(keys) {
+  const relevant = keys.filter((key) => applicationMembers.has(key));
+  const ordered = new Set();
+  for (let i = 0; i < relevant.length; i++) {
+    const left = relevant[i];
+    for (let j = i + 1; j < relevant.length; j++) {
+      const right = relevant[j];
+      if (
+        applicationMembers
+          .get(left)
+          .some((a) =>
+            applicationMembers.get(right).some((b) => applicationOverlap(a, b)),
+          )
+      ) {
+        ordered.add(left);
+        ordered.add(right);
+      }
+    }
+  }
+  return new Map(
+    relevant
+      .filter((key) => ordered.has(key))
+      .map((key, index) => [key, index]),
+  );
 }
 
 /**

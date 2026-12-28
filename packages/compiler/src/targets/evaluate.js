@@ -212,6 +212,8 @@ function nativeEverywhere(cssText, resolution) {
 // A use backed by a fallback written in the value is tracked apart from a
 // required use of the same feature.
 function useKeyOf(record) {
+  if (record.generatedReset === true)
+    return `${record.feature}\u0000generated-reset`;
   return record.fallback == null
     ? record.feature
     : `${record.feature}\u0000${record.fallback.kind}`;
@@ -228,15 +230,18 @@ function useKeyOf(record) {
  */
 function ownerGroupsOf(sources) {
   const building = new Map();
-  for (const { owner, css, grammars } of sources) {
+  for (const { owner, css, grammars, generatedResets } of sources) {
     const oKey = ownerKey(owner);
     const gKey = `${owner.role}|${owner.file ?? ''}|${roleOf(owner)}`;
     // Claims attach to the CSS the compiler emits: the transformed text.
     for (const entry of featuresOfCss(applyTransforms(css), grammars)) {
-      const key = useKeyOf(entry.record);
+      const record = generatedResets?.includes(entry.context.property)
+        ? { ...entry.record, generatedReset: true }
+        : entry.record;
+      const key = useKeyOf(record);
       let use = building.get(key);
       if (use == null) {
-        use = { record: entry.record, occurrences: 0, groups: new Map() };
+        use = { record, occurrences: 0, groups: new Map() };
         building.set(key, use);
       }
       use.occurrences += 1;
@@ -652,7 +657,8 @@ function featureEntry(resolution, use, mapKey, policy, keys) {
     kind: use.record.kind,
     parent: use.record.parent,
     recognized: use.record.recognized,
-    required: policy == null,
+    required: policy == null && use.record.generatedReset !== true,
+    ...(use.record.generatedReset === true ? { generatedReset: true } : {}),
     enhancement: policy == null ? null : policy.fallback,
     occurrences: use.occurrences,
     // Owner counts by role, never file paths: the facts and their digest
@@ -762,13 +768,17 @@ function evaluateKey(mapKey, use, ctx) {
   const key = use.record.feature;
   // An author-declared fallback: a design-system enhancement policy, or a
   // fallback chain written in the value itself (font stacks).
-  const policy =
-    use.record.fallback != null
+  const generatedReset = use.record.generatedReset === true;
+  const policy = generatedReset
+    ? null
+    : use.record.fallback != null
       ? { feature: key, fallback: use.record.fallback }
       : (policies.get(key) ?? inheritedPolicy(use.record, policies));
   const profiles = profileOutcomes(use.record, resolution);
   const entryKeys = [];
   const entry = featureEntry(resolution, use, mapKey, policy, entryKeys);
+  if (generatedReset)
+    return { entry, entryKey: entryKeys[0], errors, warnings };
   // Owner groups are read only where a diagnostic needs them.
   let groups = null;
   const groupsOf = () => (groups ??= ownerGroups(target.groupsOf(mapKey)));
@@ -1063,7 +1073,7 @@ function factsOf(resolution, features) {
     counts: {
       features: features.length,
       required: features.filter((f) => f.required).length,
-      enhancements: features.filter((f) => !f.required).length,
+      enhancements: features.filter((f) => f.enhancement != null).length,
       failingRequired: features.filter(
         (f) =>
           f.required &&

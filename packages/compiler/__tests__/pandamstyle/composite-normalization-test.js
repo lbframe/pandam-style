@@ -24,6 +24,7 @@ const definition = {
       accent: { value: '#123456', visibility: 'public' },
       private: { value: '#000', visibility: 'private' },
     },
+    radii: { standard: { value: '4px', visibility: 'public' } },
   },
   conditions: { hover: ':hover', wide: '@media (min-width: 700px)' },
   propertyDomains: {
@@ -253,6 +254,129 @@ test('application-order clears wholly covered shorthands and keeps partial overl
   expect(props(radius, all).className.split(' ')).toHaveLength(2);
 });
 
+test.each(['application-order', 'legacy-expand-shorthands'])(
+  '%s preserves source order for overlapping declarations and replaces the same shorthand across references',
+  (styleResolution) => {
+    const options = { styleResolution };
+    const { compiled, injected } = compile(
+      {
+        forward: { marginInlineStart: a, margin: [b] },
+        reverse: { margin: [b], marginInlineStart: a },
+        native: { margin: a },
+        composite: { margin: [b] },
+      },
+      options,
+    );
+    const priority = (key) =>
+      compiled[key] &&
+      Object.values(compiled[key])
+        .filter((value) => typeof value === 'string')
+        .map((className) => injected[className].priority);
+    expect(priority('forward')[0]).toBeLessThan(priority('forward')[1]);
+    expect(priority('reverse')[0]).toBeLessThan(priority('reverse')[1]);
+    const native = ref(compiled.native);
+    const composite = ref(compiled.composite);
+    expect(props(native, composite)).toEqual(props(composite));
+    expect(props(composite, native)).toEqual(props(native));
+  },
+);
+
+test.each(compiler.targets.BUILTIN_PROFILE_REFS)(
+  '%s treats generated resets as nonrequired and still checks authored declarations',
+  (profile) => {
+    const { targets } = compiler;
+    const { record: resolution } = targets.resolveTargets({
+      profiles: [profile],
+    });
+    const additional = Object.fromEntries(
+      [
+        ...[
+          'Top',
+          'Right',
+          'Bottom',
+          'Left',
+          'Block',
+          'Inline',
+          'BlockStart',
+          'BlockEnd',
+          'InlineStart',
+          'InlineEnd',
+        ].map((side) => [`border${side}`, [{ borderStyle: 'solid' }]]),
+        ...['borderWidth', 'borderBlockWidth', 'borderInlineWidth'].map(
+          (key) => [key, ['1px']],
+        ),
+        ...['borderStyle', 'borderBlockStyle', 'borderInlineStyle'].map(
+          (key) => [key, ['solid']],
+        ),
+        ...['borderColor', 'borderBlockColor', 'borderInlineColor'].map(
+          (key) => [key, [token('colors.accent')]],
+        ),
+        ...['margin', 'padding', 'inset'].flatMap((key) =>
+          ['', 'Block', 'Inline'].map((axis) => [key + axis, [a]]),
+        ),
+        ['gap', [a]],
+        ['borderRadius', [token('radii.standard')]],
+      ].map(([key, value]) => [key, { [key]: value }]),
+    );
+    const { injected } = compile({
+      n: {
+        border: [{ borderStyle: 'solid' }],
+        font: [{ fontSize: 'small', fontFamily: 'serif' }],
+        animation: 'none',
+        transition: 'none',
+        background: [{ backgroundColor: token('colors.accent') }],
+        flex: 'none',
+      },
+      ...additional,
+    });
+    const sources = Object.values(injected).map(({ ltr, generatedResets }) => ({
+      owner: { role: 'page', file: 'page.js' },
+      css: ltr,
+      generatedResets,
+    }));
+    const result = targets.evaluateTargets({ resolution, sources });
+    expect(result.errors).toEqual([]);
+    for (const feature of [
+      'property:border-image-source',
+      'property:font-language-override',
+      'property:animation-timeline',
+      'property:transition-behavior',
+      'property:background-image',
+    ]) {
+      expect(result.facts.features).toContainEqual(
+        expect.objectContaining({
+          feature,
+          required: false,
+          generatedReset: true,
+        }),
+      );
+    }
+    const explicit = targets.evaluateTargets({
+      resolution,
+      sources: [
+        ...sources,
+        {
+          owner: { role: 'page', file: 'explicit.js' },
+          css: '.x{transition-behavior:initial}',
+        },
+      ],
+    });
+    expect(explicit.facts.features).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          feature: 'property:transition-behavior',
+          required: true,
+        }),
+        expect.objectContaining({
+          feature: 'property:transition-behavior',
+          required: false,
+          generatedReset: true,
+        }),
+      ]),
+    );
+  },
+);
+
 test('recipe diagnostics retain canonical spelling hints and constituent paths', () => {
   const errors = diagnostics(() =>
     compiler.buildDesignSystem({
@@ -272,26 +396,27 @@ test('recipe diagnostics retain canonical spelling hints and constituent paths',
   ]);
 });
 
-// Captured against the #154 pre-merge head 85230dddf146133e3af1905cc374787b8d976b9c.
+// The property-specificity digest still matches #154. The other modes
+// include the added tombstones that align native and composite slots.
 test.each([
   [{}, 'e6eef5c71b8338bb94af71dd7ec1bd17d7c8e0da25926c707563c105c5ace687'],
   [
     { styleResolution: 'application-order' },
-    'a7b7a2773e462a14be233a2c948c2e7e48117edb8dda2a01bcb1e80db019f1d1',
+    'cea4ac16410ec9171aada068ac07ef9cedba02a00a15bc5d78a6ca9c6997b75f',
   ],
   [
     { styleResolution: 'legacy-expand-shorthands' },
-    'fa021c3b4a13de87644d88a66a180526ed14e9b25a6106f4a0ff6d8e62b183fe',
+    'bc5d8789997df18518074c68aae706e2fb7b91311d24b8879988e0ff4be9a410',
   ],
   [
     {
       styleResolution: 'legacy-expand-shorthands',
       enableLogicalStylesPolyfill: true,
     },
-    '67741b63675b5ad27e8422f750634cf168cacfe35814538f1f16d3823ff74afe',
+    '29220db41dd214b3440bc664730450635000e83d69442db1d048ae1801d9586c',
   ],
 ])(
-  'the 206 unchanged default values preserve class, conflict slot, CSS and priority in %j',
+  'class, conflict slot, CSS and priority for 206 default values in %j',
   (options, expected) => {
     const values = {
       colors: '#123456',

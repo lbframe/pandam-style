@@ -11,6 +11,86 @@
   ],
   "reviews": [
     {
+      "path": "css.properties.border-bottom-left-radius",
+      "engines": ["firefox"],
+      "note": "6e5e7748fa152faf",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox 50."
+    },
+    {
+      "path": "css.properties.border-bottom-left-radius",
+      "engines": ["firefox_android"],
+      "note": "5229dd369546fa25",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox for Android 50."
+    },
+    {
+      "path": "css.properties.border-bottom-right-radius",
+      "engines": ["firefox"],
+      "note": "6e5e7748fa152faf",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox 50."
+    },
+    {
+      "path": "css.properties.border-bottom-right-radius",
+      "engines": ["firefox_android"],
+      "note": "5229dd369546fa25",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox for Android 50."
+    },
+    {
+      "path": "css.properties.border-left-style",
+      "engines": ["firefox", "firefox_android"],
+      "note": "52e047118ef31a09",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox 50."
+    },
+    {
+      "path": "css.properties.border-right-style",
+      "engines": ["firefox", "firefox_android"],
+      "note": "52e047118ef31a09",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox 50."
+    },
+    {
+      "path": "css.properties.border-top-style",
+      "engines": ["firefox"],
+      "note": "79e02e8213973449",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox 50."
+    },
+    {
+      "path": "css.properties.border-top-style",
+      "engines": ["firefox_android"],
+      "note": "a39717a9561229b3",
+      "disposition": "irrelevant",
+      "effectiveFrom": "50",
+      "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox for Android 50."
+    },
+    {
+      "path": "css.properties.flex-basis",
+      "engines": ["firefox"],
+      "note": "75948f819f4e1252",
+      "disposition": "irrelevant",
+      "effectiveFrom": "28",
+      "rationale": "The note records that Firefox 28 added multiline flexbox."
+    },
+    {
+      "path": "css.properties.flex-basis",
+      "engines": ["firefox_android"],
+      "note": "946eda11aa20a913",
+      "disposition": "irrelevant",
+      "effectiveFrom": "28",
+      "rationale": "The note records that Firefox for Android 28 added multiline flexbox."
+    },
+    {
       "path": "css.at-rules.media.hover",
       "engines": [
         "chrome_android",
