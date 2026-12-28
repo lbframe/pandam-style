@@ -71,6 +71,38 @@ const cssReport = (h) =>
   JSON.parse(fs.readFileSync(path.join(h.outDir, 'build-report.json'), 'utf8'))
     .incremental.css;
 
+test('all priority groups follow their class through edits and last-owner removal', () => {
+  const h = openProject('valid', CSS);
+  editFile(
+    h,
+    path.relative(h.src('.'), h.sharedDefinitionPath),
+    'conditions: {',
+    "conditions: { either: ':hover, :active',",
+  );
+  const definition = h.reloadDefinition();
+  const check = (label, changes) => {
+    const result = differential(h, label, changes);
+    expect(result.validation.ok).toBe(true);
+    expect(result.findings).toEqual([]);
+  };
+  check('start', { definition });
+  const original = css(h);
+  for (const file of ['a.js', 'b.js']) {
+    writeModule(h, file, '_either: {opacity: 0.35}');
+    check('add ' + file);
+    expect(css(h).match(/opacity:\.35\}/g)).toHaveLength(2);
+  }
+  writeModule(h, 'a.js', '_either: {opacity: 0.45}');
+  check('change');
+  expect(css(h).match(/opacity:\.45\}/g)).toHaveLength(2);
+  for (const file of ['a.js', 'b.js']) {
+    fs.unlinkSync(h.src('src/' + file));
+    check('remove ' + file);
+    expect(css(h)).not.toContain('opacity:.45');
+  }
+  expect(css(h)).toBe(original);
+});
+
 function editFile(h, rel, from, to) {
   const file = h.src(rel);
   const before = fs.readFileSync(file, 'utf8');

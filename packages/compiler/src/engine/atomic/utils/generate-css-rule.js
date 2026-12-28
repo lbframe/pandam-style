@@ -23,40 +23,36 @@ const THUMB_VARIANTS = [
   '::-ms-thumb',
 ];
 
-function buildNestedCSSRule(
+type SelectorBucket = { standard: Array<string>, vendor: Array<string> };
+
+// Vendor pseudo-elements must be independent rules. An unsupported selector
+// would otherwise invalidate the whole list in browsers that reject it.
+function groupSelectors(
   className: string,
-  decls: string,
+  base: string,
   pseudos: $ReadOnlyArray<string>,
-  atRules: $ReadOnlyArray<string>,
-  constRules: $ReadOnlyArray<string>,
-): string {
-  const combinedAtRules = atRules.concat(constRules);
-  const base = ('.' + className).repeat(combinedAtRules.length + 1);
-  if (!pseudos.length) {
-    return combinedAtRules.reduce(
-      (rule, at) => `${at}{${rule}}`,
-      `${base}{${decls}}`,
-    );
-  }
+): Map<number, SelectorBucket> {
   const { branches } = selectorProduct(pseudos);
   if (branches == null) throw new Error('Unvalidated selector intersection');
-  const selectors: Array<string> = [];
-  const vendor: Array<string> = [];
-  for (const { suffix, element } of branches) {
+  const groups = new Map<number, SelectorBucket>();
+  for (const { suffix, element, parts } of branches) {
+    // Preserve the original boundaries between nested conditions. A compound
+    // selector can have a different priority from the sum of its components.
+    const priority = parts.reduce((sum, arm) => sum + getPriority(arm), 0);
+    let group = groups.get(priority);
+    if (!group) {
+      group = { standard: [], vendor: [] };
+      groups.set(priority, group);
+    }
     const selector =
       base + (suffix.includes(':where(') ? '.' + className : '') + suffix;
-    // Keep vendor-specific selectors in independent rules. A browser that
-    // rejects one selector would otherwise discard the entire selector list.
     if (element === '::thumb') {
-      for (const variant of THUMB_VARIANTS) vendor.push(selector + variant);
-    } else if (element.startsWith('::-')) vendor.push(selector + element);
-    else selectors.push(selector + element);
+      for (const variant of THUMB_VARIANTS)
+        group.vendor.push(selector + variant);
+    } else if (element.startsWith('::-')) group.vendor.push(selector + element);
+    else group.standard.push(selector + element);
   }
-  const rules = selectors.length ? [selectors.join(', '), ...vendor] : vendor;
-  return combinedAtRules.reduce(
-    (rule, at) => `${at}{${rule}}`,
-    rules.map((selector) => `${selector}{${decls}}`).join(''),
-  );
+  return groups;
 }
 
 export function generateCSSRule(
@@ -101,22 +97,42 @@ export function generateDeclarationRule(
     .map((pair) => pair.join(':'))
     .join(';');
 
-  const ltrRule = buildNestedCSSRule(
-    className,
-    ltrDecls,
-    pseudos,
-    atRules,
-    constRules,
-  );
-  const rtlRule = !rtlDecls
-    ? null
-    : buildNestedCSSRule(className, rtlDecls, pseudos, atRules, constRules);
-
+  const wrappers = atRules.concat(constRules);
+  const base = ('.' + className).repeat(wrappers.length + 1);
   const priority =
     getPriority(key) +
-    pseudos.map(getPriority).reduce((a, b) => a + b, 0) +
     atRules.map(getPriority).reduce((a, b) => a + b, 0) +
     constRules.map(getPriority).reduce((a, b) => a + b, 0);
-
-  return { priority, ltr: ltrRule, rtl: rtlRule };
+  const wrap = (css: string) =>
+    wrappers.reduce((rule, at) => `${at}{${rule}}`, css);
+  if (!pseudos.length) {
+    return {
+      priority,
+      ltr: wrap(`${base}{${ltrDecls}}`),
+      rtl: rtlDecls ? wrap(`${base}{${rtlDecls}}`) : null,
+    };
+  }
+  const groups = groupSelectors(className, base, pseudos);
+  const rules: Array<InjectableStyle> = [];
+  for (const [weight, { standard, vendor }] of groups) {
+    const selectorGroups = vendor.map((selector) => [selector]);
+    if (standard.length) selectorGroups.unshift(standard);
+    const render = (decls: string) =>
+      wrap(
+        selectorGroups
+          .map((selectors) => `${selectors.join(', ')}{${decls}}`)
+          .join(''),
+      );
+    rules.push({
+      priority: priority + weight,
+      ltr: render(ltrDecls),
+      rtl: rtlDecls ? render(rtlDecls) : null,
+      ...(groups.size > 1 || standard.length + vendor.length > 1
+        ? { selectorGroups, selectorConditions: pseudos }
+        : {}),
+    });
+  }
+  return rules.length === 1
+    ? rules[0]
+    : { ...rules[0], additionalRules: rules.slice(1) };
 }

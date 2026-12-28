@@ -20,6 +20,10 @@ export function selectorArms(css) {
     start = 0;
   for (let i = 0; i < css.length; i++) {
     const ch = css[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
     if (quote) {
       if (ch === quote) quote = '';
     } else if (ch === '"' || ch === "'") quote = ch;
@@ -37,7 +41,7 @@ export function selectorArms(css) {
 // The same bounded product is used at admission, emission and target checks.
 // Keep the terminal pseudo-element separate while adding further qualifiers.
 export function selectorProduct(selectors) {
-  let branches = [{ suffix: '', element: '' }];
+  let branches = [{ suffix: '', element: '', parts: [] }];
   for (const selector of selectors) {
     const arms = selectorArms(selector);
     if (branches.length * arms.length > MAX_CONDITIONS ** 2)
@@ -52,6 +56,7 @@ export function selectorProduct(selectors) {
         next.push({
           suffix: prior.suffix + suffix,
           element: element || prior.element,
+          parts: [...prior.parts, arm],
         });
       }
     }

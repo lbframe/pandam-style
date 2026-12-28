@@ -2061,7 +2061,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
         sha256: c6b7c527e6e662b39cec234abf627ddedcbff291e3f4ef90d2a8e4e57502ba92
       - path: packages/compiler/src/design-system/registry/build-system.js
-        sha256: 5f67790929501061bbfbe8b85346529cbbe3284fa52dbf1c65b66561d7a17a15
+        sha256: f57309b6056d77eacd26f73849f17812f18de61a47dc7414c538a428550f1eb8
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 854004dce8a5365836a9da07c675a27af673bc35cb40efb373c801573d362617
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -2371,9 +2371,9 @@ reviewedOverrides:
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/engine/atomic/create-set.js
-        sha256: d2ca738098b84786b88e9741cb2bae6f0abe165ce66c15ad848b48631398cb4f
+        sha256: 71c9088868c1f576f31d9386b4b697e128f57ed80ffaa0a453773aab534d23fb
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: 0b43b5b848df7ba8e3def42c808e3b21dc6465c609a85d34ce3421fd43595e23
+        sha256: 749decd513447b442886caa8ef172071e1575c00fc6c114d17346da9164c2f3b
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 0ac28f50058b76ec85044b09ed98750eb19defdf97a6f494a5c8d95b5e7a2cad
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -2398,9 +2398,9 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/pass-state.js
         sha256: a1b4d7da3e22a13c4e51b42d37482e3165286ba7ab70a95ba550819c672dfa55
       - path: packages/compiler/src/engine/atomic/create-set.js
-        sha256: d2ca738098b84786b88e9741cb2bae6f0abe165ce66c15ad848b48631398cb4f
+        sha256: 71c9088868c1f576f31d9386b4b697e128f57ed80ffaa0a453773aab534d23fb
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: 0b43b5b848df7ba8e3def42c808e3b21dc6465c609a85d34ce3421fd43595e23
+        sha256: 749decd513447b442886caa8ef172071e1575c00fc6c114d17346da9164c2f3b
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 0ac28f50058b76ec85044b09ed98750eb19defdf97a6f494a5c8d95b5e7a2cad
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -2429,9 +2429,9 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/pass-state.js
         sha256: a1b4d7da3e22a13c4e51b42d37482e3165286ba7ab70a95ba550819c672dfa55
       - path: packages/compiler/src/engine/atomic/create-set.js
-        sha256: d2ca738098b84786b88e9741cb2bae6f0abe165ce66c15ad848b48631398cb4f
+        sha256: 71c9088868c1f576f31d9386b4b697e128f57ed80ffaa0a453773aab534d23fb
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: 0b43b5b848df7ba8e3def42c808e3b21dc6465c609a85d34ce3421fd43595e23
+        sha256: 749decd513447b442886caa8ef172071e1575c00fc6c114d17346da9164c2f3b
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 0ac28f50058b76ec85044b09ed98750eb19defdf97a6f494a5c8d95b5e7a2cad
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -3238,9 +3238,9 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 24695d5dcab13c6613e1d6e89b5d8a930bd68e68dabcd73ec0a2abb2be2334ba
       - path: packages/compiler/src/targets/project.js
-        sha256: 07b141c345991e089943371d26c6f13cad1eb01b0dfcfc08d429c9e3c84cfdd9
+        sha256: 7a6f5e9fe37088986e0b4fd798ee04bf6baa11851350f4625c29fbe4800879f8
       - path: packages/compiler/src/targets/evaluate.js
-        sha256: 7131ee8fea285c433908dbc30634fbecefc3c28fdc3b9d0af372d836d0ed6185
+        sha256: a6bfa4d770e2c6f759314f4424b1932a30c0419c4bd12c31bb98d15f68a28618
       - path: packages/compiler/__tests__/pandamstyle/targets-project-test.js
         sha256: c6e1e531e5b13519f9c5ecc14d672a1a670f28aa5ad2493f64876cb40b947d93
       - path: packages/compiler/src/agent/registry.js
@@ -3320,13 +3320,13 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/snapshot.js
         sha256: 3aa335ece0953a5eea8e46049ca45bb50e1fec001fe0b303dad3660a5bbb26f0
       - path: packages/compiler/src/targets/evaluate.js
-        sha256: 7131ee8fea285c433908dbc30634fbecefc3c28fdc3b9d0af372d836d0ed6185
+        sha256: a6bfa4d770e2c6f759314f4424b1932a30c0419c4bd12c31bb98d15f68a28618
       - path: packages/compiler/__tests__/pandamstyle/conditions-test.js
-        sha256: d7ee3af0fbc11a9778ffda71131e23b527068ebceaf4b0b0afe0e7a2f4e51992
+        sha256: 302358d6081a3456878d1a0dc74d7fa9f3641ffd4cd0f173b64dec904ef29efa
       - path: packages/compiler/src/design-system/policy/value-safety.js
         sha256: 0868017af9860a38515bf9d7cef82d0d2f3e5db198cf2d07dd07032491c449cc
       - path: packages/compiler/src/design-system/policy/condition-names.js
-        sha256: 4a08498283e18bd946bdd3c7b3f88bdc878f31c97014fd444faa8b5bf7e26420
+        sha256: 39b58a79ee08fe8cbae9b6c462d20875bba23a5a041380a5bf4ca6bf650c5a78
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 854004dce8a5365836a9da07c675a27af673bc35cb40efb373c801573d362617
       - path: packages/compiler/src/design-system/registry/index.js
@@ -3336,7 +3336,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/atomic/utils/convert-to-className.js
         sha256: 057c34b9e0c1fe1578e231dbe61d31e8c9f014c526453a167b7cce6d45d912ff
       - path: packages/compiler/src/engine/atomic/utils/generate-css-rule.js
-        sha256: 95af6540f9d1e546e413c7059ad92b8b4d31d6f0cb421f21667b0084205dd113
+        sha256: b1a100da5f2b97cde805032a964e8d869513dab84545c00d568b9d61ff19ed32
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.design-system-themes
@@ -3412,7 +3412,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/describe.js
         sha256: 8394ff330d781603b8484a44d2ac61c99c40b8ab2aedfec46323cd3973165788
       - path: packages/compiler/src/design-system/registry/build-system.js
-        sha256: 5f67790929501061bbfbe8b85346529cbbe3284fa52dbf1c65b66561d7a17a15
+        sha256: f57309b6056d77eacd26f73849f17812f18de61a47dc7414c538a428550f1eb8
       - path: packages/compiler/src/design-system/policy/descriptors.js
         sha256: fe11f6e8dba7ad2f989d5db2f4262013fa532e3bb6f204ab186f76ebc9556465
       - path: packages/compiler/src/engine/lowering/styles.js

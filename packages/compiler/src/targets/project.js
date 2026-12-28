@@ -49,12 +49,14 @@ function ruleSources(rules, owner) {
         owner,
         css: rule.ltr,
         generatedResets: rule.generatedResets,
+        selectorConditions: rule.selectorConditions,
       });
     if (typeof rule?.rtl === 'string')
       sources.push({
         owner,
         css: rule.rtl,
         generatedResets: rule.generatedResets,
+        selectorConditions: rule.selectorConditions,
       });
   }
   return sources;
@@ -178,6 +180,8 @@ function pageContentKey(rules, ruleOrigins) {
     hash.update(rule?.ltr ?? '\u0001');
     hash.update('\u0000');
     hash.update(rule?.rtl ?? '\u0001');
+    if (rule?.selectorConditions != null)
+      hash.update('\u0000' + JSON.stringify(rule.selectorConditions));
     if (rule?.generatedResets != null)
       hash.update('\u0000' + rule.generatedResets.join(','));
     hash.update(

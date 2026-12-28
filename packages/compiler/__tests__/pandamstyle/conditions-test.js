@@ -156,6 +156,151 @@ test('untrusted token objects are refused as values and unknown conditions as na
   ]);
 });
 
+function collect(injected, useLayers) {
+  return compiler.processStylexRules(
+    Object.entries(injected).map(([key, { priority, ...rule }]) => [
+      key,
+      rule,
+      priority,
+    ]),
+    { useLayers },
+  );
+}
+
+test('the strongest matching state wins for every subset, layer mode and author order', () => {
+  const d = compiler.buildDesignSystem({
+    ...definition,
+    conditions: {
+      ...definition.conditions,
+      active: ':active',
+      either: ':hover, :active',
+    },
+  });
+  const rows = [];
+  for (const useLayers of [true, false]) {
+    for (const reverse of [true, false]) {
+      const winners = [];
+      for (const names of [['either'], ['hover', 'active']]) {
+        const entries = names.map((name) => ['_' + name, { opacity: 0.5 }]);
+        entries.push(['_focus', { opacity: 0.75 }]);
+        const n = {
+          opacity: 1,
+          ...Object.fromEntries(reverse ? entries.reverse() : entries),
+        };
+        const { compiled, injected } = d.create({ n });
+        if (names.length === 1) {
+          expect(d.props(compiled.n).className.split(' ')).toHaveLength(3);
+          expect(Object.keys(injected)).toHaveLength(4);
+        }
+        // Substitute equal-specificity attributes only after collection, so
+        // all eight state combinations can be held stable in one document.
+        winners.push([
+          d.props(compiled.n).className,
+          collect(injected, useLayers).replace(
+            /:(hover|focus|active)/g,
+            '[data-$1]',
+          ),
+        ]);
+      }
+      rows.push(...winners);
+    }
+  }
+  const html = `<!doctype html><style></style><div></div><script>
+    const el = document.querySelector('div');
+    const results = ${JSON.stringify(rows)}.map(([cls, text]) => {
+      el.className = cls;
+      document.querySelector('style').textContent = text;
+      return Array.from({length: 8}, (_, mask) => {
+        ['hover', 'focus', 'active'].forEach((key, i) =>
+          el.toggleAttribute('data-' + key, Boolean(mask & (1 << i))));
+        return Number(getComputedStyle(el).opacity);
+      });
+    });
+    document.title = JSON.stringify(results);
+  </script>`;
+  const child = spawnSync(
+    process.env.PMS_CHROMIUM ?? 'chromium',
+    [
+      '--headless',
+      '--disable-gpu',
+      '--dump-dom',
+      'data:text/html;charset=utf-8,' + encodeURIComponent(html),
+    ],
+    { encoding: 'utf8', timeout: 30000 },
+  );
+  if (child.status !== 0) throw new Error(child.stderr || String(child.error));
+  expect(JSON.parse(child.stdout.match(/<title>(.*?)<\/title>/)[1])).toEqual(
+    rows.map(() => [1, 0.5, 0.75, 0.75, 0.5, 0.5, 0.5, 0.5]),
+  );
+});
+
+test('direction and specificity reach every branch and vendor sibling, outside the query', () => {
+  const d = compiler.buildDesignSystem({
+    ...definition,
+    conditions: {
+      ...definition.conditions,
+      pair: '::before, ::after',
+      thumb: '::thumb',
+      probe: '@supports selector(::before)',
+      before: '::before',
+      attrs: '[data-text="a,b"], [data-ready]',
+    },
+  });
+  for (const [name, count] of [
+    ['pair', 2],
+    ['thumb', 3],
+    ['before', 1],
+    ['attrs', 2],
+  ]) {
+    const { injected } = compiler.compileStyles({
+      registry: d.registry,
+      varsByToken: d.varsByToken,
+      namespaces: {
+        n: {
+          display: 'block',
+          _probe: { ['_' + name]: { marginInlineStart: token('spacing.gap') } },
+        },
+      },
+      options: {
+        styleResolution: 'legacy-expand-shorthands',
+        enableLogicalStylesPolyfill: true,
+      },
+    });
+    for (const useLayers of [true, false]) {
+      const result = collect(injected, useLayers);
+      expect(result.split('@supports selector(::before){')).toHaveLength(3);
+      expect(result.split("html:not([dir='rtl']) ")).toHaveLength(count + 1);
+      expect(result.split("html[dir='rtl'] ")).toHaveLength(count + 1);
+      if (name !== 'attrs') {
+        expect(result.split(':not(#\\#)::')).toHaveLength(
+          useLayers ? 1 : 2 * count + 1,
+        );
+      }
+    }
+  }
+});
+
+test('target diagnostics name the authored selector list after splitting', () => {
+  const d = compiler.buildDesignSystem({
+    ...definition,
+    conditions: { hover: ':hover', complex: ':hover, :has(a)' },
+  });
+  const { injected } = d.create({ n: { _complex: { opacity: 1 } } });
+  const { targets } = compiler;
+  const { record } = targets.resolveTargets({
+    profiles: ['project:old'],
+    define: { old: { query: 'firefox 115' } },
+  });
+  const { errors } = targets.evaluateTargets({
+    resolution: record,
+    sources: targets.pageTargetSources('page.js', Object.entries(injected)),
+    conditions: Object.values(d.registry.conditions),
+  });
+  expect(errors.map((error) => error.context.conditions)).toEqual([
+    ['complex'],
+  ]);
+});
+
 test('every list branch is anchored and keeps its terminal pseudo-element', () => {
   const d = compiler.buildDesignSystem({
     ...definition,
@@ -190,7 +335,7 @@ test('every list branch is anchored and keeps its terminal pseudo-element', () =
   );
   expect(render(['pair'])).toBe('.x::before, .x::after{opacity:1}');
   expect(render(['state'])).toBe(
-    '.x:hover::before, .x:focus::before{opacity:1}',
+    '.x:hover::before{opacity:1}\n.x:focus::before{opacity:1}',
   );
   expect(render(['pair', 'list'])).toBe(render(['list', 'pair']));
   for (const branch of [
@@ -202,13 +347,14 @@ test('every list branch is anchored and keeps its terminal pseudo-element', () =
     expect(render(['pair', 'list'])).toContain('.x' + branch);
   expect(render(['wide', 'pair'])).toContain('.x.x::before, .x.x::after');
   expect(render(['state', 'ready'])).toMatch(
-    /\.x:hover\[data-ready\]::before, \.x:focus\[data-ready\]::before/,
+    /\.x:hover\[data-ready\]::before\{opacity:1\}\n\.x:focus\[data-ready\]::before/,
   );
   expect(render(['inner'])).toContain('.x:is(:hover, :focus)::before');
   expect(render(['qualified'])).toContain('.x[data-text="a,b"]::before');
   expect(render(['mixed'])).toContain(
-    '.x[data-open], .x.x:where([data-active], :focus)::after',
+    '.x.x:where([data-active], :focus)::after',
   );
+  expect(render(['mixed'])).toContain('.x[data-open]{opacity:1}');
   expect(render(['ancestors'])).toContain('.x:is([data-open] *)');
   expect(render(['pop'])).toContain('.x:popover-open');
   expect(render(['scroll'])).toContain('.x::-webkit-scrollbar');
@@ -311,8 +457,8 @@ test('both block and responsive forms admit eight leaves and refuse nine', () =>
     ),
   });
   for (const block of [true, false]) {
-    const build = (n) => {
-      const nested = names
+    const build = (n, keys = names) => {
+      const nested = keys
         .slice(0, n)
         .reduceRight(
           (v, k) => ({ [(block ? '_' : '') + k]: v }),
@@ -322,6 +468,12 @@ test('both block and responsive forms admit eight leaves and refuse nine', () =>
     };
     expect(build(8).compiled.n).toBeDefined();
     expect(diagnostics(() => build(9))[0].context.reason).toBe('depth');
+    // A ninth leaf would also fail in joinConditions. An unknown name
+    // distinguishes the traversal limit from that independent bound.
+    const unknown = [...names.slice(0, 8), 'missing'];
+    expect(diagnostics(() => build(9, unknown))[0].context.reason).toBe(
+      'depth',
+    );
   }
 });
 
@@ -398,7 +550,9 @@ test('named intersections preserve class identity across block, map and alias fo
     'margin-inline-end:',
   ])
     expect(combined).toContain(text);
-  expect(css({ _list: { opacity: 1 } })).toMatch(/(\.x[\w]+):hover, \1:focus/);
+  expect(css({ _list: { opacity: 1 } })).toMatch(
+    /(\.x[\w]+):hover\{opacity:1\}\n\1:focus/,
+  );
   expect(css({ _rtl: { opacity: 1 } })).toMatch(
     /\.x[\w]+:is\(\[dir=rtl\] \*\)/,
   );

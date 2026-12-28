@@ -182,11 +182,13 @@ function conditionsUsing(context, conditions) {
         ({ css }) =>
           typeof css === 'string' &&
           css.length > 0 &&
-          fragments.some((fragment) =>
-            fragment
-              .replace(/\s+/g, '')
-              .includes(css.replace(/^&/, '').replace(/\s+/g, '')),
-          ),
+          (context.selectorConditions && !css.startsWith('@')
+            ? context.selectorConditions.includes(css)
+            : fragments.some((fragment) =>
+                fragment
+                  .replace(/\s+/g, '')
+                  .includes(css.replace(/^&/, '').replace(/\s+/g, '')),
+              )),
       ),
     )
     .map(({ name }) => name)
@@ -233,7 +235,13 @@ function useKeyOf(record) {
  */
 function ownerGroupsOf(sources) {
   const building = new Map();
-  for (const { owner, css, grammars, generatedResets } of sources) {
+  for (const {
+    owner,
+    css,
+    grammars,
+    generatedResets,
+    selectorConditions,
+  } of sources) {
     const oKey = ownerKey(owner);
     const gKey = `${owner.role}|${owner.file ?? ''}|${roleOf(owner)}`;
     // Claims attach to the CSS the compiler emits: the transformed text.
@@ -253,7 +261,14 @@ function ownerGroupsOf(sources) {
         group = new Map();
         use.groups.set(gKey, group);
       }
-      if (!group.has(oKey)) group.set(oKey, { owner, context: entry.context });
+      if (!group.has(oKey))
+        group.set(oKey, {
+          owner,
+          context:
+            selectorConditions == null
+              ? entry.context
+              : { ...entry.context, selectorConditions },
+        });
     }
   }
   const uses = new Map();

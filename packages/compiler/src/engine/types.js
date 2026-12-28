@@ -21,7 +21,11 @@ export type NestedStyleValue = StyleValue | PrimitiveStyles | CompositeValue;
 export type RawStyles = $ReadOnly<{ [string]: NestedStyleValue }>;
 export type PrimitiveStyles = $ReadOnly<{ [string]: NestedStyleValue }>;
 
+export type SelectorGroups = $ReadOnlyArray<$ReadOnlyArray<string>>;
 export type InjectableStyle = {
+  +additionalRules?: $ReadOnlyArray<InjectableStyle>,
+  +selectorGroups?: SelectorGroups,
+  +selectorConditions?: $ReadOnlyArray<string>,
   +priority: number,
   +ltr: string,
   +rtl: null | string,
