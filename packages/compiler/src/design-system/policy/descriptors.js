@@ -57,6 +57,10 @@
 import { createHash } from 'crypto';
 import { compileGrammar } from './grammar';
 import {
+  EXTRA_SIZE_PROPERTIES,
+  scalarTokenCategory,
+} from './scalar-token-bindings';
+import {
   BORDER_SIDES,
   COMPOSITE_ALIASES,
   compositeForm,
@@ -64,7 +68,7 @@ import {
   nativeApplicationSlots,
 } from './composite-forms';
 
-export const CATALOG_VERSION = 3;
+export const CATALOG_VERSION = 4;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -143,6 +147,18 @@ function scalar(text, minCount = 1, maxCount = minCount) {
 
 const NON_NEGATIVE = '<length-percentage [0,\u221E]>';
 const SIGNED = '<length-percentage>';
+const LENGTH = '<length [0,\u221E]>';
+const OPACITY = '<number [0,1]> | <percentage [0,100]>';
+const COLOR_VALUES = [
+  'currentColor',
+  'transparent',
+  'Canvas',
+  'CanvasText',
+  'ButtonFace',
+  'ButtonText',
+  'Highlight',
+  'HighlightText',
+];
 
 // Each row: [key, grammar, family, { std, def, form, longhands, direction }].
 // `def` is the Alpha 1 domain; `std` adds what a design system may approve.
@@ -153,7 +169,8 @@ const COLOR = (key, grammar, family, extra = {}) => [
   family,
   {
     def: { tokens: ['colors'] },
-    std: { values: ['currentColor', 'transparent'], tokens: ['colors'] },
+    std: { values: COLOR_VALUES, tokens: ['colors'] },
+    opaqueValues: COLOR_VALUES,
     ...extra,
   },
 ];
@@ -617,6 +634,16 @@ const ROWS = [
       },
     },
   ),
+  ...EXTRA_SIZE_PROPERTIES.map((key) => {
+    const max = key.startsWith('max');
+    return SET(
+      key,
+      `${max ? 'none' : 'auto'} | <size> | min-content | max-content | fit-content`,
+      'sizing',
+      max ? ['none'] : ['auto'],
+      ['min-content', 'max-content', 'fit-content'],
+    );
+  }),
   SET(
     'position',
     'static | relative | absolute | sticky | fixed',
@@ -773,6 +800,13 @@ const ROWS = [
   // a number in [0, 1] (percentages are follow-up work), and `flex` its
   // single-number form (the full shorthand belongs to CE-02.3).
   SET('opacity', '<number [0,1]>', 'effects', OPACITY_GRID),
+  SET('zIndex', 'auto | <stack-level>', 'position', ['auto']),
+  SET('outlineWidth', '<line-width> | thin | medium | thick', 'outlines', [
+    'thin',
+    'medium',
+    'thick',
+  ]),
+  SET('aspectRatio', 'auto | <ratio>', 'media-objects', ['auto']),
   SET(
     'flex',
     'none | <number [0,\u221E]>',
@@ -982,30 +1016,24 @@ const SCALARS = {
   maxWidth: scalar(NON_NEGATIVE),
 };
 
+// Non-numeric shapes reuse the verdict memo, but supply shape facts instead
+// of scalar components. These properties have no legacy token categories.
+const TYPED_SCALARS = {
+  sizes: scalar(NON_NEGATIVE),
+  opacities: scalar(OPACITY),
+  zIndices: scalar('<integer>'),
+  borderWidths: scalar(LENGTH),
+  ratios: { constraints: [], count: [1, 1] },
+  transforms: { constraints: [], count: [1, 1] },
+  filters: { constraints: [], count: [1, 1] },
+};
+
 // CE-02.2: the reviewed `standard` values that only an opaque grammar branch
 // matches (a property reference, a multiplier, a function or another data
 // type). They are admitted as exact strings, never by grammar. A catalog test
 // checks that this table is exactly the residue of `standard.values` that no
 // keyword or numeric branch matches.
 const OPAQUE_VALUES = {
-  color: ['currentColor', 'transparent'],
-  backgroundColor: ['currentColor', 'transparent'],
-  borderColor: ['currentColor', 'transparent'],
-  borderTopColor: ['currentColor', 'transparent'],
-  borderRightColor: ['currentColor', 'transparent'],
-  borderBottomColor: ['currentColor', 'transparent'],
-  borderLeftColor: ['currentColor', 'transparent'],
-  borderBlockStartColor: ['currentColor', 'transparent'],
-  borderBlockEndColor: ['currentColor', 'transparent'],
-  borderInlineStartColor: ['currentColor', 'transparent'],
-  borderInlineEndColor: ['currentColor', 'transparent'],
-  borderInlineColor: ['currentColor', 'transparent'],
-  borderBlockColor: ['currentColor', 'transparent'],
-  outlineColor: ['currentColor', 'transparent'],
-  textDecorationColor: ['currentColor', 'transparent'],
-  caretColor: ['currentColor', 'transparent'],
-  fill: ['currentColor', 'transparent'],
-  stroke: ['currentColor', 'transparent'],
   padding: ['0'],
   paddingInline: ['0'],
   paddingInlineStart: ['0'],
@@ -1143,7 +1171,16 @@ function row([key, grammar, family, spec]) {
   const admitted = status === 'standard' && form !== 'rejected-composite';
   const compiled = compileGrammar(grammar);
   GRAMMARS.set(key, compiled);
-  const def = admitted ? domain(spec.def) : null;
+  const typedCategory = scalarTokenCategory(key);
+  const scalarPolicy = SCALARS[key] ?? TYPED_SCALARS[typedCategory] ?? null;
+  const def = admitted
+    ? domain({
+        ...spec.def,
+        ...(typedCategory == null
+          ? {}
+          : { tokens: union(spec.def?.tokens ?? NONE, [typedCategory]) }),
+      })
+    : null;
   const std = admitted
     ? {
         ...domain({
@@ -1166,8 +1203,14 @@ function row([key, grammar, family, spec]) {
     contexts: ELEMENT,
     standard: std,
     default: def,
-    scalar: admitted ? (SCALARS[key] ?? null) : null,
-    opaqueValues: admitted ? (OPAQUE_VALUES[key] ?? NONE) : NONE,
+    scalar: !admitted
+      ? null
+      : typedCategory === 'sizes'
+        ? { ...scalarPolicy, keywords: compiled.keywords }
+        : scalarPolicy,
+    opaqueValues: admitted
+      ? (spec.opaqueValues ?? OPAQUE_VALUES[key] ?? NONE)
+      : NONE,
     form,
     longhands: spec.longhands ?? null,
     family,

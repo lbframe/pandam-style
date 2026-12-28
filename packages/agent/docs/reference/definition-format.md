@@ -102,6 +102,19 @@ Use `ref` for token aliases. Values refuse `var()`, `url()`, comments, escapes,
 rule delimiters and `!important`. Numeric tokens must fit the property in every
 theme. A `-4px` spacing token works on margins and offsets.
 
+The built-in typed scalar categories include `sizes` for physical and
+logical sizes and flex basis, `opacities` for opacity, `zIndices` for stacking,
+`borderWidths` for border and outline widths, and `ratios` for aspect ratio.
+`transforms` and `filters` accept a checked subset on their corresponding
+properties. For example, declare `sizes: { measure: { value: '62ch' } }`
+in the definition and use `maxInlineSize: token('sizes.measure')` in a page.
+The same token may be used in a condition, a recipe or a compatible composite.
+
+A size value may be a nonnegative dimension, percentage or zero, or a typed
+`calc`, `min`, `max` or `clamp` expression. Its resolved base and theme values
+must fit the property's grammar. Use `ref` for a whole-value alias. Literal
+expressions in page styles and resource references inside math are refused.
+
 ### Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite

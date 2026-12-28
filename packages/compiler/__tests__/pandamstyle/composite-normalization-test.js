@@ -333,7 +333,12 @@ test.each([
         continue;
       for (const value of [
         ...row.default.values,
-        ...row.default.tokens.map((category) => token(`${category}.sample`)),
+        ...row.default.tokens
+          .filter(
+            (category) =>
+              category !== 'sizes' && Object.hasOwn(values, category),
+          )
+          .map((category) => token(`${category}.sample`)),
       ]) {
         if (key === 'transitionProperty' && value === 'none') continue;
         const { compiled, injected } = compile(

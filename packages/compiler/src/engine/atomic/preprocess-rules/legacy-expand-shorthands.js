@@ -448,13 +448,6 @@ const aliases = {
   insetInlineStart: shorthands.start,
   insetInlineEnd: shorthands.end,
 
-  blockSize: (val: TStyleValue): TReturn => [['height', val]],
-  inlineSize: (val: TStyleValue): TReturn => [['width', val]],
-  minBlockSize: (val: TStyleValue): TReturn => [['minHeight', val]],
-  minInlineSize: (val: TStyleValue): TReturn => [['minWidth', val]],
-  maxBlockSize: (val: TStyleValue): TReturn => [['maxHeight', val]],
-  maxInlineSize: (val: TStyleValue): TReturn => [['maxWidth', val]],
-
   borderStart: (val: TStyleValue): TReturn => [['borderInlineStart', val]],
   borderEnd: (val: TStyleValue): TReturn => [['borderInlineEnd', val]],
 

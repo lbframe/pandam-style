@@ -56,12 +56,23 @@ const CATEGORIES = [
   'durations',
   'easings',
   'sizes',
+  'opacities',
+  'zIndices',
+  'borderWidths',
+  'ratios',
+  'transforms',
+  'filters',
 ];
 // Token values valid for their category's properties (CE-02.2 checks a
 // token's numeric value at use): a number for weights, a time for durations.
 const TOKEN_VALUES = {
   fontWeights: ['400', '700'],
   durations: ['100ms', '200ms'],
+  opacities: ['0.4', '0.8'],
+  zIndices: ['1', '2'],
+  ratios: ['1 / 1', '2 / 1'],
+  transforms: ['translateX(1px)', 'translateX(2px)'],
+  filters: ['blur(1px)', 'blur(2px)'],
 };
 const TOKENS = Object.fromEntries(
   CATEGORIES.map((category) => {
@@ -462,8 +473,8 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    expect(new Set(cases.map(([key]) => key)).size).toBe(124);
-    expect(cases.length).toBeGreaterThan(124);
+    expect(new Set(cases.map(([key]) => key)).size).toBe(135);
+    expect(cases.length).toBeGreaterThan(135);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {
@@ -1008,7 +1019,7 @@ describe('ce021-unauthorized consumer', () => {
       list.map(([code, rule]) => [code, rule]),
     );
     expect(codes).toEqual([
-      [['PMS_FORBIDDEN_VALUE', 'structural-domain']],
+      [['PMS_FORBIDDEN_VALUE', 'property-domain']],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
       // An object value under a key is read as a condition map, as in Alpha
       // 1 (CE-00.2 negative CE-NEG-UNKNOWN-SELECTOR-01 records it): the

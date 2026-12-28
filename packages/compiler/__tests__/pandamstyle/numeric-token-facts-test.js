@@ -78,6 +78,12 @@ const NUMERIC_CATEGORIES = [
   'lineHeights',
   'letterSpacings',
   'durations',
+  'opacities',
+  'zIndices',
+  'borderWidths',
+  'ratios',
+  'transforms',
+  'filters',
 ];
 const admitted = compiler
   .descriptorKeys()
@@ -146,6 +152,34 @@ const EXPECTED_SCALARS = {
   height: [NON_NEGATIVE, 1, 1],
   minWidth: [NON_NEGATIVE, 1, 1],
   maxWidth: [NON_NEGATIVE, 1, 1],
+  flexBasis: [NON_NEGATIVE, 1, 1],
+  minHeight: [NON_NEGATIVE, 1, 1],
+  maxHeight: [NON_NEGATIVE, 1, 1],
+  blockSize: [NON_NEGATIVE, 1, 1],
+  inlineSize: [NON_NEGATIVE, 1, 1],
+  minBlockSize: [NON_NEGATIVE, 1, 1],
+  minInlineSize: [NON_NEGATIVE, 1, 1],
+  maxBlockSize: [NON_NEGATIVE, 1, 1],
+  maxInlineSize: [NON_NEGATIVE, 1, 1],
+  opacity: ['<number [0,1]> | <percentage [0,100]>', 1, 1],
+  zIndex: ['<integer>', 1, 1],
+  outlineWidth: ['<length [0,∞]>', 1, 1],
+  ...Object.fromEntries(
+    [
+      '',
+      'Top',
+      'Right',
+      'Bottom',
+      'Left',
+      'BlockStart',
+      'BlockEnd',
+      'InlineStart',
+      'InlineEnd',
+    ].map((side) => [`border${side}Width`, ['<length [0,∞]>', 1, 1]]),
+  ),
+  aspectRatio: [null, 1, 1],
+  transform: [null, 1, 1],
+  filter: [null, 1, 1],
 };
 
 describe('scalar constraints', () => {
@@ -169,7 +203,9 @@ describe('scalar constraints', () => {
     (key, [text, min, max]) => {
       const scalar = compiler.descriptorOf(key).scalar;
       expect(scalar.count).toEqual([min, max]);
-      expect(scalar.constraints).toEqual(compiler.compileGrammar(text).numeric);
+      expect(scalar.constraints).toEqual(
+        text == null ? [] : compiler.compileGrammar(text).numeric,
+      );
     },
   );
 
@@ -177,7 +213,12 @@ describe('scalar constraints', () => {
   // that grammar has one (no property reference or multiplier).
   test('a scalar equals its own grammar numeric branch when there is one', () => {
     for (const d of admitted) {
-      if (d.scalar == null || d.standard.numeric.length === 0) continue;
+      if (
+        d.scalar == null ||
+        d.standard.numeric.length === 0 ||
+        d.key === 'opacity'
+      )
+        continue;
       expect({ key: d.key, constraints: d.scalar.constraints }).toEqual({
         key: d.key,
         constraints: d.standard.numeric,

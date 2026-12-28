@@ -35,8 +35,9 @@ entry:      { css?, values?, tokens?, form?, origin?, composite?, aliases? }
   (`{ min, max?, legacy: true }`) with finite bounds, and its generated
   declarations require `range` on those rows. Version 3 entries carry
   `values` there instead, so a version 2 reader cannot read them: the version
-  changed. `properties.catalogVersion` is 1 in CE-02.1, 2 in CE-02.2 and 3
-  in CE-02.3. Catalog version 3 adds optional `composite` shape and reset
+  changed. `properties.catalogVersion` is 1 in CE-02.1, 2 in CE-02.2, 3
+  in CE-02.3 and 4 in CE-03.1. Catalog version 4 adds typed category bindings
+  to the existing `tokens` member. Version 3 adds optional `composite` shape and reset
   metadata and `aliases` diagnostic spellings. The manifest schema stays at 3.
 - A reader validates exactly its own manifest schema version and refuses a
   newer one explicitly (`manifest schema version N is newer than this

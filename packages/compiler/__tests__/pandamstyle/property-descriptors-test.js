@@ -245,7 +245,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 3,
+      catalogVersion: 4,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -289,7 +289,7 @@ describe('the effective property table', () => {
     }).toThrow(TypeError);
     expect(newOutcome('width', 'auto')).toEqual([
       'PMS_FORBIDDEN_VALUE',
-      'structural-domain',
+      'property-domain',
     ]);
   });
 
@@ -317,7 +317,7 @@ describe('the effective property table', () => {
       expect(row.origin).toBe('default');
       expect(row.contexts).toEqual(['element']);
     }
-    expect(counts).toEqual({ admitted: 124, composite: 21, platform: 3 });
+    expect(counts).toEqual({ admitted: 135, composite: 21, platform: 3 });
   });
 
   // CE-02.2: every domain is finite; no row carries a range.
@@ -341,10 +341,12 @@ describe('the effective property table', () => {
     ['flexGrow', FLEX_INTEGERS],
     ['flexShrink', FLEX_INTEGERS],
   ])('%s default is finite in every serialization', (key, values) => {
-    expect(rowOf(key).domain).toEqual({ values, tokens: [], resources: [] });
+    const tokens = key === 'opacity' ? ['opacities'] : [];
+    expect(rowOf(key).domain).toEqual({ values, tokens, resources: [] });
     const manifest = ds.snapshot.tooling.manifest;
     const entry = {
       values,
+      ...(tokens.length > 0 ? { tokens } : {}),
       ...(rowOf(key).composite == null
         ? {}
         : { composite: rowOf(key).composite }),
@@ -362,7 +364,7 @@ describe('the effective property table', () => {
     expect(embedded.properties.byProperty[key]).toEqual(entry);
     expect(
       compiler.repairDomainOf(ds.snapshot, { kind: 'property', property: key }),
-    ).toEqual({ values, tokens: [], resources: [] });
+    ).toEqual({ values, tokens, resources: [] });
     const declarations = compiler.generateDesignSystemDeclarations(ds.snapshot);
     expect(declarations).toContain(
       `readonly ${JSON.stringify(key)}: ${values.map((v) => JSON.stringify(v)).join(' | ')};`,
@@ -554,7 +556,7 @@ describe('descriptors agree with their other sources', () => {
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      38,
+      49,
     );
   });
 
@@ -763,6 +765,12 @@ describe('CSS shorthand expansion warnings', () => {
     durations: '150ms',
     easings: 'ease-in-out',
     sizes: '16rem',
+    opacities: '0.5',
+    zIndices: '1',
+    borderWidths: '1px',
+    ratios: '16 / 9',
+    transforms: 'translateX(1px)',
+    filters: 'blur(1px)',
   };
   const definition = {
     systemId: 'css-shorthand-warnings',
@@ -887,15 +895,15 @@ describe('CSS shorthand expansion warnings', () => {
         propertyValidationMode: 'throw',
       };
       for (const [system, sampleCount] of [
-        [defaults, 286],
-        [approved, 562],
+        [defaults, 327],
+        [approved, 731],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(148);
+        expect(effective).toHaveLength(159);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
-          124,
+          135,
         );
         const cases = effective.flatMap(({ key, domain }) =>
           domain == null ? [] : samples(domain).map((value) => [key, value]),
@@ -1059,15 +1067,38 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
   });
 
   test.each(ALPHA1_NAMES.map((name) => [name]))(
-    '%s: every probe has the Alpha 1 outcome, code and rule (CE-02.2 deltas aside)',
+    '%s: previous outcomes with explicit finite numeric and token binding deltas',
     (property) => {
+      const addedCategory = {
+        width: 'sizes',
+        height: 'sizes',
+        minWidth: 'sizes',
+        maxWidth: 'sizes',
+        opacity: 'opacities',
+        borderWidth: 'borderWidths',
+        transform: 'transforms',
+        filter: 'filters',
+      }[property];
       for (const value of probesOf(property)) {
+        let expected = ce022Outcome(ds.registry, property, value);
+        if (addedCategory != null && expected?.[1] === 'structural-domain') {
+          const tokenId = compiler.tokenPathOf(value, 'author');
+          const entry = ds.registry.tokens[tokenId];
+          expected =
+            tokenId == null
+              ? ['PMS_FORBIDDEN_VALUE', 'property-domain']
+              : entry?.visibility !== 'public'
+                ? ['PMS_UNKNOWN_TOKEN', 'registry.tokens']
+                : entry.category !== addedCategory
+                  ? ['PMS_INVALID_TOKEN_CATEGORY', 'category-strict']
+                  : null;
+        }
         expect({
           value: describeValue(value),
           outcome: newOutcome(property, value),
         }).toEqual({
           value: describeValue(value),
-          outcome: ce022Outcome(ds.registry, property, value),
+          outcome: expected,
         });
       }
     },
@@ -1100,7 +1131,9 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
           'PMS_FORBIDDEN_VALUE',
           newRow.domain.tokens.length === 0
             ? 'structural-domain'
-            : 'category-strict',
+            : newRow.domain.values.length === 0
+              ? 'category-strict'
+              : 'property-domain',
         ]);
         return;
       }

@@ -406,6 +406,13 @@ value when statically available. Each constituent is validated before
 conflict resolution. Historical spellings use `supported-properties.alias`
 and show the canonical authoring key in `context.replacement`.
 
+CE-03.1 typed token grammar failures use the existing `PMS_FORBIDDEN_VALUE`
+and `category-strict` rule. The reason is `token-value-out-of-domain` with
+`context.cause` such as `grammar`, `unit-not-applicable`, `non-integer` or
+`out-of-bounds`. A non-finite value uses the existing `non-finite` reason.
+`context.theme` identifies the resolved value that fails, or is null for
+the base value.
+
 Lifecycle and ABI codes use the same structured format, with an empty `fixes`
 list and a null identity. Unknown repairs return
 `kind: 'unknown', applicable: false` with

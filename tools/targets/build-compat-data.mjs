@@ -33,6 +33,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../pms/is-main.mjs';
 import { compositePropertyNames } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
+import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -128,6 +129,7 @@ export function includedProperties(bcdProperties = null) {
     }
   }
   for (const name of compositePropertyNames()) add(name);
+  for (const name of scalarTokenPropertyNames()) add(name);
   for (const name of Object.keys(
     readJson(ACCOUNTING).totals.registryEntriesExercised,
   )) {

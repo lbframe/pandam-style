@@ -220,6 +220,22 @@ const REFUSED = {
 };
 
 describe('CE-02.2 incremental validity equals a full rebuild', () => {
+  test('a typed dimension expression flips its verdict and recovers', () => {
+    const { h, definition } = project(
+      {
+        'src/ce031.js': "inlineSize: token('sizes.ce031')",
+      },
+      (d) => {
+        d.tokens.sizes = {
+          ce031: { value: 'calc(22px + 10%)', visibility: 'public' },
+        };
+      },
+    );
+    const bad = edited(definition, (d) => {
+      d.tokens.sizes.ce031.value = 'calc(22px + 1s)';
+    });
+    expect(flips(h, [bad, definition])).toEqual([REFUSED, OK]);
+  });
   test('a token used only in a CE-02.3 composite invalidates and recovers', () => {
     const { h, definition } = project(
       {
