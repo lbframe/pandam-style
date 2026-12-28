@@ -6,11 +6,12 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { before } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createProjectSession } from '@pandamstyle/compiler';
 import { EXIT_STATUS } from '../../packages/agent/src/cli.js';
 import { INVOCATION_OPTIONS } from '../../packages/agent/src/invocation.js';
 import {
@@ -189,6 +190,18 @@ const WRONG = {
     to: "opacity: { values: ['some'] }",
     refusal: /the compiler answers PMS_INVALID_PROPERTY_DOMAIN/,
   },
+  'an example that selects a resource its entry shuts out': {
+    file: PROPERTY_VALUES,
+    from: "conditions: { reducedMotion: '@media (prefers-reduced-motion: reduce)' },",
+    to: "conditions: { reducedMotion: '@media print' },\npropertyDomains: { animationName: { values: ['none'] } },",
+    refusal: /the compiler answers PMS_INVALID_RESOURCE/,
+  },
+  'an example that uses `none` without its approval': {
+    file: PROPERTY_VALUES,
+    from: "propertyDomains: { transform: { values: ['none'], tokens: ['transforms'] } },",
+    to: '',
+    refusal: /the compiler answers PMS_FORBIDDEN_VALUE/,
+  },
   'a host option that the adapter refuses': {
     file: 'docs/agent-migration.md',
     from: "'consult', 'simulate', 'mutate-sources'",
@@ -274,6 +287,157 @@ const refuses = ([name, { file, from, to, refusal }]) =>
     );
   });
 Object.entries(WRONG).forEach(refuses);
+
+/** The diagnostic codes and the rules of a project with these files under src. */
+async function compiled(t, definition, sources) {
+  const rootDir = await mkdtemp(join(tmpdir(), 'pms-doc-facts-'));
+  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  await mkdir(join(rootDir, 'src'));
+  for (const [file, text] of Object.entries(sources))
+    await writeFile(join(rootDir, 'src', file), text);
+  const session = createProjectSession({
+    rootDir,
+    definition: { systemId: 'doc-facts@1', ...definition },
+    roots: ['src'],
+  });
+  t.after(() => session.close());
+  const { revision } = await session.initialize();
+  const { ok, diagnostics } = await session.validate(revision);
+  if (!ok) return { codes: diagnostics.map(({ code }) => code), rules: [] };
+  await session.compile(revision);
+  const css = await readFile(join(rootDir, '.pandamstyle/styles.css'), 'utf8');
+  return { codes: [], rules: css.split('\n') };
+}
+
+const GENERATED = '../.pandamstyle/design.pandamstyle.js';
+
+test('a style of another file is refused, and a component of it is not', async (t) => {
+  const own = `import { create, props } from '${GENERATED}';
+export const styles = create({ band: { display: 'flex' } });
+export const Band = () => <div {...props(styles.band)} />;\n`;
+  const page = (body) => ({
+    'band.jsx': own,
+    'page.jsx': `import { props } from '${GENERATED}';
+import { Band, styles } from './band.jsx';
+export const Page = () => ${body};\n`,
+  });
+  const other = await compiled(t, {}, page('<p {...props(styles.band)} />'));
+  assert.deepEqual([...new Set(other.codes)], ['PMS_UNVERIFIED_PROPS_SOURCE']);
+  const component = await compiled(t, {}, page('<Band />'));
+  assert.deepEqual(component.codes, []);
+});
+
+test('the conditions have the order that the page states', async (t) => {
+  /** The conditions from the lightest to the heaviest rule. */
+  const order = async (conditions, values = {}) => {
+    const names = Object.fromEntries(
+      conditions.map((text, index) => [`c${index}`, text]),
+    );
+    // Written from the heaviest: the place in the map must not matter.
+    const arms = Object.keys(names)
+      .reverse()
+      .map((name) => `${name}: '${values[names[name]] ?? '16px'}'`);
+    const { codes, rules } = await compiled(
+      t,
+      { conditions: names },
+      {
+        'page.jsx': `import { create, props } from '${GENERATED}';
+const styles = create({ box: { width: { ${arms.join(', ')} } } });
+export const page = props(styles.box);\n`,
+      },
+    );
+    assert.deepEqual(codes, []);
+    const place = (text) => {
+      const index = rules.findIndex(
+        (rule) => rule.includes('{width:') && rule.includes(text),
+      );
+      assert(index >= 0, `no rule has ${text}`);
+      return index;
+    };
+    return [...conditions].sort((one, two) => place(one) - place(two));
+  };
+
+  const section = files
+    .get(PROPERTY_VALUES)
+    .split('### Order of conditions')[1]
+    .split('### ')[0];
+  const pseudoClasses = [
+    ...section
+      .slice(
+        section.indexOf('Common pseudo-classes'),
+        section.indexOf('So `:active` wins'),
+      )
+      .matchAll(/`(:[a-z-]+)`/g),
+  ].map(([, name]) => name);
+  assert.equal(pseudoClasses.length, 8);
+  const stated = [
+    '@supports (display: grid)',
+    ...pseudoClasses,
+    '@media (forced-colors: active)',
+    '@container (min-width: 20rem)',
+    '[aria-disabled="true"]',
+    '::before',
+  ];
+  assert.deepEqual(await order(stated), stated);
+  for (const widths of [
+    ['@media (min-width: 480px)', '@media (min-width: 768px)'],
+    ['@media (max-width: 768px)', '@media (max-width: 480px)'],
+  ])
+    for (const [one, two] of [
+      ['20px', '24px'],
+      ['24px', '20px'],
+    ])
+      assert.deepEqual(
+        await order(widths, { [widths[0]]: one, [widths[1]]: two }),
+        widths,
+      );
+  // When one of these pairs gets an order, the page has to state it.
+  for (const pair of [
+    ['@media (min-width: 30rem)', '@media (min-width: 48rem)'],
+    ['@media (prefers-contrast: more)', '@media (forced-colors: active)'],
+    ['[data-a]', '[data-b]'],
+    ['@container (min-width: 20rem)', '@container (min-width: 40rem)'],
+    ['@supports (display: grid)', '@supports (display: flex)'],
+  ]) {
+    const [one, two] = pair;
+    assert.notDeepEqual(
+      await order(pair, { [one]: '20px', [two]: '24px' }),
+      await order(pair, { [one]: '24px', [two]: '20px' }),
+      `${one} and ${two} have an order`,
+    );
+  }
+});
+
+test('a definition reports its errors in the stages that the page states', async (t) => {
+  const stages = [
+    { tokens: { colors: { ink: { value: 'var(--ink)' } } } },
+    { themes: { dark: { tokens: { colors: { no: { value: 'red' } } } } } },
+    { propertyDomains: { width: { values: ['wide'] } } },
+    { resources: { shell: { kind: 'tracks', value: [] } } },
+    { recipes: { key: { base: { width: 'wide' } } } },
+  ];
+  const page = {
+    'page.jsx': `import { create } from '${GENERATED}';
+export const styles = create({ box: { colour: 'red' } });\n`,
+  };
+  const seen = [];
+  for (let first = 0; first <= stages.length; first += 1) {
+    const { codes } = await compiled(
+      t,
+      Object.assign({}, ...stages.slice(first)),
+      page,
+    );
+    seen.push([...new Set(codes)].join());
+  }
+  assert.deepEqual(seen, [
+    'PMS_FORBIDDEN_VALUE',
+    'PMS_UNKNOWN_TOKEN',
+    'PMS_INVALID_PROPERTY_DOMAIN',
+    'PMS_INVALID_RESOURCE',
+    'PMS_FORBIDDEN_VALUE',
+    'PMS_UNSUPPORTED_PROPERTY',
+  ]);
+});
 
 test('a schema that changed makes the examples stale', async () => {
   const changed = structuredClone(reference);
