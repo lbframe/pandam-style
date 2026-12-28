@@ -748,7 +748,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/repair/source-write-adapter.js
         sha256: 0a0d742b0cc42f5afb080dad0aeff314217c54170f91bd1c99047b1e3b1953a4
       - path: packages/compiler/__tests__/pandamstyle/source-journal-test.js
-        sha256: 1cf11639ac9c16611cccf2cf1e3e2b0022261d42f9f5e95d002a3fb34a4ce967
+        sha256: 4c86936c56ebaa69c723e805f52b4cbc9ee0b1ff6382595d96b41ebced25dc16
       - path: packages/compiler/src/agent/binding.js
         sha256: eeb5f6e3f2a296abc16e0e3f5f9c344c228e5f2ebb9ea5891f41b3b09ed8b54d
       - path: packages/compiler/src/agent/repair/apply.js
@@ -3718,6 +3718,12 @@ normativeCoverage:
     sha256: 7c0a6a956ade73e3e905ff3142f8a08c8053a3b788fb79b0ed8e394fd2171c47
     disposition: no-implementation-obligation
     reason: "Explains how to apply the definition format and generated ABI when migrating declarations. Those contracts and the composite normalization tests carry the implementation evidence."
+    reviewWhen: "When this section changes scope or adds another implementation obligation."
+  - path: docs/agent-migration.md
+    section: selectors-and-relationships-ce-072
+    sha256: 6f0242fb6053c57dc9dad02212a8c34992ca1f1ec976856dcbf5347e640ec6ea
+    disposition: no-implementation-obligation
+    reason: "Tells the migrating agent what changes for focus states, selector lists, refused selectors and marker conditions. The selector sections of the compiler API and the selector tests carry the implementation evidence."
     reviewWhen: "When this section changes scope or adds another implementation obligation."
   - path: docs/agent-migration.md
     section: rollback-expectations
