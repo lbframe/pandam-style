@@ -1233,3 +1233,36 @@ test('relationships keep logical sides in every direction and writing mode', () 
   expect(pages).toHaveLength(14);
   expect(results.every(([values]) => values.includes('9px'))).toBe(true);
 }, 240000);
+
+test('a relationship that needs :has() is named where a target lacks it', () => {
+  const d = build(
+    Object.fromEntries(
+      Object.keys(RELATIONS).map((name) => [name, relation(name, ':hover')]),
+    ),
+  );
+  const { targets } = compiler;
+  const { record } = targets.resolveTargets({
+    profiles: ['project:old'],
+    define: { old: { query: 'firefox 115' } },
+  });
+  const needs = Object.keys(RELATIONS).filter((name) => {
+    const { injected } = d.create({ n: { ['_' + name]: { opacity: 0.5 } } });
+    const last = Object.entries(injected).slice(-1);
+    const { errors } = targets.evaluateTargets({
+      resolution: record,
+      sources: targets.pageTargetSources('page.js', last),
+      conditions: Object.values(d.registry.conditions),
+    });
+    if (errors.length === 0) return false;
+    expect(
+      errors.map(({ context }) => [context.feature, context.conditions]),
+    ).toEqual([['selector::has', [name]]]);
+    return true;
+  });
+  expect(needs).toEqual([
+    'descendant',
+    'child',
+    'sibling-after',
+    'next-sibling',
+  ]);
+});

@@ -40,7 +40,8 @@ const browser = spawn(
     '--remote-debugging-port=0',
     'about:blank',
   ],
-  { stdio: 'ignore' },
+  // Its own process group, so its helpers can be stopped with it.
+  { stdio: 'ignore', detached: true },
 );
 const stopped = new Promise((resolve) => {
   browser.once('exit', resolve);
@@ -163,9 +164,18 @@ async function main() {
 }
 
 async function finish(code) {
-  browser.kill();
+  try {
+    process.kill(-browser.pid, 'SIGKILL');
+  } catch {
+    // The group has already ended.
+  }
   await stopped;
-  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+  try {
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 10 });
+  } catch (error) {
+    // A leftover temporary profile says nothing about the pages.
+    console.error(`could not remove ${work}: ${error.message}`);
+  }
   process.exit(code);
 }
 
