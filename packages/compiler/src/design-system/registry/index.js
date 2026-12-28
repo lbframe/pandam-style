@@ -25,7 +25,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { count } from '../../observability/metrics';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
 import { recordNumericFacts } from '../policy/numeric-facts';
-import { joinConditions, parseCondition } from '../policy/conditions';
+import {
+  joinConditions,
+  parseCondition,
+  parseRelation,
+} from '../policy/conditions';
 import {
   conditionHint,
   isBaseCondition,
@@ -207,6 +211,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     tokens = {},
     themes = {},
     conditions = {},
+    markers = [],
     recipes = {},
   } = definition;
   const tokensOut = {};
@@ -570,8 +575,12 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   // indirect aliases invalidate too. Rebuild the ordered list and references
   // from this revision's input even when only key order changed.
   const prior = authorTexts?.conditions;
+  // A relationship also depends on the markers and on the system they hash.
+  const markerInputs = markers.length === 0 ? null : [systemId, ...markers];
   const resolvedConditions =
-    prior != null && isDeepStrictEqual(prior.inputs, conditions)
+    prior != null &&
+    isDeepStrictEqual(prior.inputs, conditions) &&
+    isDeepStrictEqual(prior.markers, markerInputs)
       ? prior.resolved
       : new Map();
   const conditionReference = definitionReferences(
@@ -616,6 +625,29 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
           height: 1 + Math.max(...branches.map(({ height }) => height)),
         };
       }
+    } else if (c?.marker !== undefined || c?.relation !== undefined) {
+      count('condition_parses');
+      const parsed =
+        c.atRule != null
+          ? { problem: { reason: 'shape', offset: 0 } }
+          : !markers.includes(c.marker)
+            ? { problem: { reason: 'marker', offset: 0 } }
+            : parseRelation(
+                {
+                  systemId,
+                  marker: c.marker,
+                  relation: c.relation,
+                  selector: c.selector,
+                },
+                inspect,
+              );
+      result =
+        parsed.atom == null
+          ? parsed
+          : {
+              ...joinConditions([{ children: [parsed.atom] }]),
+              height: 1,
+            };
     } else if (c?.selector != null && c?.atRule != null) {
       result = { problem: { reason: 'shape', offset: 0 } };
     } else {
@@ -686,7 +718,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   if (authorTexts != null) {
     authorTexts.conditions =
       diagnostics.length === beforeConditions && conditionOrder.length > 0
-        ? { inputs: conditions, resolved: resolvedConditions }
+        ? {
+            inputs: conditions,
+            markers: markerInputs,
+            resolved: resolvedConditions,
+          }
         : null;
   }
 
@@ -768,6 +804,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     // Present only when declared, so a definition without enhancements keeps
     // the registry digest it always had.
     ...(enhancements.length === 0 ? {} : { enhancements }),
+    ...(markers.length === 0 ? {} : { markers }),
     // Likewise: a definition without property domains keeps its digest.
     ...(Object.keys(propertyDomains).length === 0 ? {} : { propertyDomains }),
   };
@@ -806,6 +843,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     themeMetadata,
     conditions: conds,
     conditionOrder,
+    markers: [...markers],
     recipes: recs,
     enhancements,
     propertyDomains,

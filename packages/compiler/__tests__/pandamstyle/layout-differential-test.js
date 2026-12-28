@@ -15,6 +15,7 @@
  * combinations of the values that `main` admits, by default or approved, under
  * a selector list, `:not()`, `@supports`, `@media` and a pseudo-element. The
  * three block-end longhands are left out: CE-04.1 changes them on purpose.
+ * `:focus-visible` is left out too: CE-07.2 changes its priority on purpose.
  *
  * `PMS_DIFFERENTIAL_CASES` widens the run; the digests hold for 400 only.
  */
@@ -40,7 +41,7 @@ const definition = {
     ratios: { v: open('16 / 9') },
   },
   conditions: {
-    list: ':hover, :focus-visible',
+    list: ':hover, :active',
     not: ':not(:disabled)',
     before: '::before',
     grid: '@supports (display: grid)',
@@ -201,15 +202,15 @@ function compileAll(styles, options) {
 test.each([
   [
     'property-specificity',
-    '36bc9c1312f1b4e6aebe80c4e3e53caeacc4565bb88e78e663715c1c713648f1',
+    '58f9218393bc16ea38e3cbdb741fe6985cb03b4a6b7b623228d85f37603c1e2d',
   ],
   [
     'application-order',
-    '196f7f9238f30682c4649bd1917d2e4696b644c64effc5f2fcffd5673db0bb2d',
+    'fafc27b0c49b1a684fd92d6256dd516162de43d69b6103d8751006e6ba7a02b8',
   ],
   [
     'legacy-expand-shorthands',
-    '5182101899b659219aa5b473e2babd7bb6d89a36b494fdd82b8c0a79fec75e9c',
+    '0d6444bb455985aeeef7549ab38fa55c211ba0bca9c16208f2c5dd77b3e30db4',
   ],
 ])('%s output is the one of main', (styleResolution, expected) => {
   const result = compileAll(namespaces(styleResolution), { styleResolution });

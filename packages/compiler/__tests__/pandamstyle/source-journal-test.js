@@ -463,6 +463,8 @@ test.each([
       outfile: bundle,
       platform: 'node',
       bundle: true,
+      // The hash module carries type annotations.
+      loader: { '.js': 'ts' },
     });
     function runChild() {
       const { status, stderr } = spawnSync(
