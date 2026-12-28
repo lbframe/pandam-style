@@ -14,11 +14,14 @@
 //   node tools/coverage/cli.mjs check --set <file> [--policy <file>]
 //   node tools/coverage/cli.mjs calibrate [--policy <file>]
 //   node tools/coverage/cli.mjs account --css <file> [--policy <file>]
+//   node tools/coverage/cli.mjs effective [--check]
 //
 // `extract` reads a stylesheet as data and writes a publishable declaration
 // set. `check` re-derives a committed set from its raw fields. `calibrate`
 // checks the committed consumer sets against the reported baseline counts.
-// `account` prints the accounting of an authored stylesheet.
+// `account` prints the accounting of an authored stylesheet. `effective`
+// compiles the committed sets with the built compiler (CE-15.0) and writes the
+// record; with `--check` it writes nothing and fails when the record is stale.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,6 +41,14 @@ import {
   serializeSet,
 } from './declaration-set.mjs';
 import { makeDigester } from './digest.mjs';
+import {
+  EFFECTIVE,
+  loadCompiler,
+  loadEffectiveInputs,
+  measureEffective,
+  recordProblems,
+  serializeEffective,
+} from './effective.mjs';
 import { privateFile } from './private-paths.mjs';
 import { loadApproved } from './publication.mjs';
 
@@ -122,8 +133,33 @@ export function loadCalibrationSets(baseline) {
   );
 }
 
+function effective(flags) {
+  if (flags.some((flag) => flag !== '--check'))
+    throw new Error('Usage: cli.mjs effective [--check]');
+  const files = loadEffectiveInputs(readJson(path.join(REPO, BASELINE_RECORD)));
+  const record = measureEffective(loadCompiler(), files);
+  const problems = recordProblems(record, files);
+  const text = serializeEffective(record);
+  const target = path.join(REPO, EFFECTIVE);
+  if (flags.length === 0 && problems.length === 0)
+    fs.writeFileSync(target, text);
+  else if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== text)
+    problems.push(
+      `${EFFECTIVE} is stale: run \`node tools/coverage/cli.mjs effective\` and review the difference`,
+    );
+  console.log(JSON.stringify(record.totals, null, 1));
+  if (problems.length > 0) {
+    console.error(problems.join('\n'));
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
+  if (command === 'effective') {
+    effective(rest);
+    return;
+  }
   const args = parseArgs(rest);
   const { policy } = await loadAlpha1Policy(args.policy);
   const registry = loadRegistry();
@@ -221,7 +257,7 @@ async function main() {
     console.log(JSON.stringify(set.counts, null, 1));
   } else {
     throw new Error(
-      'Usage: cli.mjs extract|check|calibrate|corpus|account ...',
+      'Usage: cli.mjs extract|check|calibrate|corpus|account|effective ...',
     );
   }
 }

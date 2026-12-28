@@ -59,7 +59,10 @@ badges under CSP. It is a different, separate check, and nothing here uses it.
 | `classify.mjs`        | pinned Alpha 1 policy loader, Alpha 1 buckets, composite longhands, registry binding, flags |
 | `declaration-set.mjs` | builds and re-derives a publishable declaration set                                         |
 | `accounting.mjs`      | accounts for every declaration of the corpus reference stylesheets                          |
-| `cli.mjs`             | `extract`, `check`, `calibrate`, `corpus` and `account` commands                            |
+| `effective.mjs`       | CE-15.0: compiles the sets with the built compiler, results, owners, conditions, record     |
+| `expressions.mjs`     | the ways to write one declaration, from the compiler's descriptors                          |
+| `css-equality.mjs`    | expands and compares CSS, from the CSS specifications only                                  |
+| `cli.mjs`             | `extract`, `check`, `calibrate`, `corpus`, `account` and `effective` commands               |
 
 ## Commands
 
@@ -69,6 +72,9 @@ node tools/coverage/cli.mjs corpus        # regenerate tests/core-evolution/corp
 node tools/coverage/cli.mjs check --set <declaration set>
 node tools/coverage/cli.mjs account --css <stylesheet>
 node tests/core-evolution/validate-corpus.mjs --self-test
+node tools/coverage/cli.mjs effective           # needs `yarn build`; writes the record
+node tools/coverage/cli.mjs effective --check   # fails when the record is stale
+node --test tools/coverage/effective-checks.mjs
 ```
 
 These need the repository install
@@ -98,6 +104,39 @@ Declarations are identified by their ordinal within the input, for example
 map, which must sit outside the repository. The maintainer keeps it with the
 private inputs, and the tool refuses a path inside the repository. Only the
 map's SHA-256 (`input.positionMapSha256`) is published.
+
+## Effective classification
+
+`effective` is a second classification of the two committed sets, beside the
+Alpha 1 one (CE-15.0). It changes nothing in the sets or in `calibrate`. It
+writes
+[`effective.v1.json`](../../tests/core-evolution/corpus/calibration/effective.v1.json);
+the [summary](../../docs/architecture/core-evolution-effective-coverage.md) has
+the counts and the limits.
+
+Every distinct declaration is written in the ways that `expressions.mjs`
+proposes, from the descriptors of the built compiler. Two design systems hold
+all of them: one approves nothing, the other approves what a way asks for. The
+first way that compiles, and whose CSS equals the design, gives the result:
+
+- `default`, `token`, `approval`, `composite` (`form` is `record` or `tuple`),
+  `resource` (`form` is the kind) or `rewrite` (`rule` names why it is the same
+  CSS). A keyword that a property takes is an approval before it is a token.
+- `none` when no way does. `reason` and `owner` come from the `OWNERS` table: an
+  issue number, or `no-ticket`. A `none` that no entry names fails the command
+  and the test. `refusal` is the code that the compiler gives for the literal.
+
+`var()` is replaced by the value that the same set declares. `targets` names a
+feature that the default browser targets lack: a warning, since the measure
+declares no target. The rules of `rewrite`:
+
+- `shorthand-as-longhands`: `text-decoration: underline` as its line and color.
+  The compiler has no property for the style and the thickness, so both keep
+  their initial value.
+- `prefixed-form-written-by-compiler`: `-webkit-user-select` as `userSelect`.
+
+When a change of the compiler makes the record stale, run the command, read the
+difference, and update the summary.
 
 ## Publication rules
 
@@ -148,8 +187,9 @@ first, and so is a condition that holds a disallowed token. Further rules:
 
 Every record derived from or describing the consumer has a closed surface. That
 covers the declaration sets, `baseline.v1.json`, `accounting.v1.json`,
-`scope-findings.v1.json`, `approved-identifiers.v1.json` and
-`publication-review.v1.json`. Each string field is one of the following:
+`scope-findings.v1.json`, `approved-identifiers.v1.json`,
+`publication-review.v1.json` and `effective.v1.json`. Each string field is one
+of the following:
 
 - an enum;
 - an anchored pattern with a maximum length (digests, commits, ordinal ids,

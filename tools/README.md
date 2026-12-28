@@ -19,7 +19,8 @@ The tools in this directory support PandamStyle development and qualification.
   type, and promises that nobody handles.
 - `tools/coverage/` contains the CE-00.2 declaration classifier, calibrated
   against the reported consumer baseline. It measures policy coverage only, not
-  rendering; see its [README](coverage/README.md).
+  rendering; see its [README](coverage/README.md). Its `effective` command
+  compiles the same declarations with the built compiler (CE-15.0).
 - `tools/baselines/` contains the CE-00.3 tooling for the frozen Alpha 1
   baseline epoch: the digest-bound archive store, measurement workloads and
   harness, and the non-regression budget gate; see its
