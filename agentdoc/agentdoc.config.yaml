@@ -2004,7 +2004,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
         sha256: 0c59a3019858657aef8c4fc7d925004ba364057048bde497999a26a9d2b43a58
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
-        sha256: 2fca70e3638f576c765609dd4d7a4f663f4b2f164d7c29fc128ef91d769b9443
+        sha256: d774597c968610f920fe8035fb68bccea27d2f128f2fc8c9d879c84e28a740d1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
