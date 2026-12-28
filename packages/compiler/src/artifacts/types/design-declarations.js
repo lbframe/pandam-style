@@ -476,12 +476,16 @@ function resourceTypes(snapshot) {
   const resources = Object.entries(snapshot.vocabulary.resources);
   const byProperty = new Map();
   const layers = new Set();
+  const layered = new Map();
   for (const [id, resource] of resources) {
     for (const key of resource.properties) {
       if (!byProperty.has(key)) byProperty.set(key, []);
       byProperty.get(key).push(id);
     }
-    if (resourceKinds[resource.kind].layers != null) layers.add(resource.kind);
+    if (resourceKinds[resource.kind].layers != null) {
+      layers.add(resource.kind);
+      layered.set(resource.kind, resource.properties);
+    }
   }
   const declarations = byProperty.get(DECLARATION_SET_KEY);
   byProperty.delete(DECLARATION_SET_KEY);
@@ -495,7 +499,7 @@ function resourceTypes(snapshot) {
   const variants = new Map();
   for (const kind of layers) {
     const { type } = resourceKinds[kind].layers;
-    for (const property of resourceKinds[kind].properties) {
+    for (const property of layered.get(kind)) {
       variants.set(property, `readonly [${type},...${type}[]]`);
     }
   }

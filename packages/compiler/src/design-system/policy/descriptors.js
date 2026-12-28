@@ -71,6 +71,7 @@ import {
   compositeMembers,
 } from './composite-forms';
 import { LAYOUT_ROWS } from './layout-domains';
+import { SURFACE_ROWS } from './surface-domains';
 
 export const CATALOG_VERSION = 5;
 
@@ -1026,6 +1027,23 @@ const ROWS = [
       },
       ...(entry.scalar == null ? {} : { scalar: scalar(entry.scalar) }),
       ...(entry.bundle == null ? {} : { bundle: entry.bundle }),
+      ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
+    },
+  ]),
+
+  // CE-05.1: opt-in border, outline and table rows
+  // (policy/surface-domains.js).
+  ...SURFACE_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: catalogGrammar(entry.grammar).keywords,
+        tokens: entry.tokens,
+      },
+      ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
       ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
     },
   ]),

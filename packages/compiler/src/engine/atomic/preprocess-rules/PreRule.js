@@ -13,6 +13,7 @@ import { convertStyleToClassName } from '../utils/convert-to-className';
 import { generateDeclarationRule } from '../utils/generate-css-rule';
 import { CompositeValue } from './CompositeValue';
 import createHash from '../hash';
+import { getRecordStep } from '../../ordering/property-priorities';
 import dashify from '../utils/dashify';
 import transformValue from '../utils/transform-value';
 import { arrayEquals } from '../utils/object-utils';
@@ -112,6 +113,7 @@ export class PreRule implements IPreRule {
         atRules,
         constRules,
         options,
+        getRecordStep(key),
       );
       return [
         [

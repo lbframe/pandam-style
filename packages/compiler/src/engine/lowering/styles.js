@@ -34,6 +34,7 @@ import {
   resourceFieldsOf,
   structuredResourceProperty,
   tupleComponentIndex,
+  resourceKinds,
 } from '../../design-system/policy/composite-forms';
 import {
   resourceLookup,
@@ -498,7 +499,7 @@ function resourceUse(input, value, property, child) {
   const { node, code } = resourceLookup(
     registry.resourceGraph,
     value,
-    (kind) => resourceSupports(kind, property),
+    (kind) => resourceSupports(kind, property, registry.propertyDomains),
     allowPrivateTokens,
     role,
   );
@@ -616,10 +617,14 @@ function checkDeclaration(input) {
     Array.isArray(value) &&
     (input.namedResource || registry.resourceGraph != null)
   ) {
-    const kind = structuredResourceProperty(property);
+    const kind = structuredResourceProperty(property, registry.propertyDomains);
+    // CE-05.1: a kind's `approved` property takes layers where the system
+    // approves it; on any other row an override is the whole domain.
     if (
       kind != null &&
-      (row == null || row.origin === 'default') &&
+      (row == null ||
+        row.origin === 'default' ||
+        resourceKinds[kind].approved?.includes(property)) &&
       (input.namedResource || registry.resourceGraph.layerKinds.includes(kind))
     ) {
       if (!input.namedResource) input.onResource?.(kind, 'resource-layer');
