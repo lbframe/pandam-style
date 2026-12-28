@@ -1,0 +1,29 @@
+/* What PandamStyle cannot write yet, one rule for each ticket. */
+
+/* #66 (CE-06.2): PMS_UNSUPPORTED_PROPERTY, listStyleType. */
+[data-testid='feed'] {
+  list-style-type: none;
+}
+
+/* #66 (CE-06.2): "fontVariantNumeric" is not a property the compiler describes. */
+[data-testid='nav-count'] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* #66 (CE-06.2): `font: inherit`. "font" is a refused composite form, and the
+   compiler describes none of these longhands. */
+[data-testid='input-name'],
+[data-testid='input-email'],
+[data-testid='input-code'],
+[data-testid='input-notes'],
+[data-testid='select-plan'] {
+  font-style: inherit;
+  font-variant: inherit;
+  font-stretch: inherit;
+  font-size-adjust: inherit;
+  font-kerning: inherit;
+  font-optical-sizing: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  font-language-override: inherit;
+}
