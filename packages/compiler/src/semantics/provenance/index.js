@@ -54,6 +54,8 @@ export const Provenance = {
   COMPILED_STYLE: 'CompiledStyleRef',
   /** A theme object of the generated module: `themes.light`. */
   THEME: 'ThemeRef',
+  /** A marker of the generated module: `markers.card`. */
+  MARKER: 'MarkerRef',
   /** A recipe selector result: `recipes.button({ variant: 'primary' })`. */
   RECIPE_SELECTION: 'RecipeSelectionRef',
   RECIPE_SLOTS: 'RecipeSlotsContainer',
@@ -79,6 +81,7 @@ export const Provenance = {
 const ADMITTED = new Set([
   Provenance.COMPILED_STYLE,
   Provenance.THEME,
+  Provenance.MARKER,
   Provenance.RECIPE_SELECTION,
   Provenance.CONDITIONAL,
 ]);
@@ -284,6 +287,17 @@ export function provenanceOf(nodePath, ctx, seen = new Set()) {
       return admitted(Provenance.THEME, { theme: themeAccess[1] });
     }
 
+    // `markers.card` - a marker of the generated module (CE-07.2).
+    const markerAccess = resolveDesignAccess(cur, ctx, 'markers');
+    if (markerAccess != null) {
+      if (markerAccess.length !== 2) {
+        return UNKNOWN(
+          'a marker must be selected by name, not as the whole marker table',
+        );
+      }
+      return admitted(Provenance.MARKER, { marker: markerAccess[1] });
+    }
+
     // `styles.page` / `styles.page.className` - a namespace of a create() result.
     if (base.kind === Provenance.COMPILED_STYLE) {
       return admitted(Provenance.COMPILED_STYLE, { member: prop });
@@ -295,6 +309,9 @@ export function provenanceOf(nodePath, ctx, seen = new Set()) {
     }
     if (base.kind === Provenance.THEME) {
       return UNKNOWN('a theme object has no style member to compose');
+    }
+    if (base.kind === Provenance.MARKER) {
+      return UNKNOWN('a marker has no style member to compose');
     }
     if (base.kind === Provenance.RECIPE_SELECTION) {
       return UNKNOWN('a recipe selection result has no style member');

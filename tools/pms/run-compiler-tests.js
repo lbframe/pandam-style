@@ -69,6 +69,7 @@ const IN_BAND_SUITES = [
   'verified-repairs-test.js',
   'repair-apply-operation-test.js',
   'repair-operations-test.js',
+  'selectors-test.js',
 ].map((name) => `${SUITES}/pandamstyle/${name}`);
 
 /** The tracked suites and those on disk, as paths from the repository root. */

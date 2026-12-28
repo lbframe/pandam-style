@@ -46,6 +46,9 @@ export const Account = ({ dark, tone }) => (
   `check` refuses raw selector and at-rule keys.
 - A `private` token is not for components: `check` calls it unknown.
 - `props()` takes one slot (`card.label`), never `card`. The later argument wins.
+- A condition that names a marker matches only where an element applies it:
+  `props(markers.card, styles.root)`, with `markers` from the generated module.
+  The manifest names the marker of each such condition. Never type its class.
 - Do not edit generated files, cast a refusal away, or change what was not asked.
 - If the definition lacks a word, stop and report it. Do not invent it, write a raw
   value, or edit the definition without authorization.
