@@ -64,7 +64,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.reference-property-domains
     value: implemented
-    reason: "The effective property domain replaces its approved token and literal choices. Typed scalar grammar checks resolved values at producer and consumer use sites."
+    reason: "The effective property domain replaces its approved token and literal choices. Typed scalar grammar checks resolved values at producer and consumer use sites. Text rows are opt-in, and a bundle lowers a value with the declarations it needs into one class; the layout suite compares ellipsis and clamp with plain CSS."
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/scalar-token-bindings.js
@@ -77,6 +77,14 @@ reviewedOverrides:
         sha256: 0f873586f9ca8328348badf4ec2a74881fefcfe4ac3b5ea6730089347867faf4
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 2953361f53133455aaeada6564d98421c5fbe1121225693ede0ddf59121780ab
+      - path: packages/compiler/src/design-system/policy/text-domains.js
+        sha256: 17dd7148b2281f2e12ae8d8c424f92423092ddc08a2903b24c0b14f408ff2c9d
+      - path: packages/compiler/src/design-system/policy/composite-forms.js
+        sha256: 04031e60fca4b054a31df0a071df97e1c11d7665f4c9af44fb7e786af114a15b
+      - path: packages/compiler/__tests__/pandamstyle/text-domains-test.js
+        sha256: 196cd8bc5ddec9ccf0cbe2628f6014ae7d1ddbd6337fc842fc9c081ee81d6858
+      - path: packages/compiler/__tests__/pandamstyle/text-layout-test.js
+        sha256: 4d7630b670bce6715ce88474ac7732f4ba42881438b86646e0ac464f94d36d2a
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.reference-composite-declarations
@@ -88,27 +96,6 @@ reviewedOverrides:
         sha256: 04031e60fca4b054a31df0a071df97e1c11d7665f4c9af44fb7e786af114a15b
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 2953361f53133455aaeada6564d98421c5fbe1121225693ede0ddf59121780ab
-  - fact: requirement-satisfaction
-    subject: component:pandamstyle/compiler
-    key: requirement.reference-text-flow
-    value: implemented
-    reason: "Source review finds opt-in text rows, and bundles that lower a value with the declarations it needs into one class, in the default resolution mode only. The layout suite compares ellipsis and clamp with plain CSS."
-    reviewWhen: "When any pinned implementation or cited normative section changes."
-    evidence:
-      - path: packages/compiler/src/design-system/policy/text-domains.js
-        sha256: 17dd7148b2281f2e12ae8d8c424f92423092ddc08a2903b24c0b14f408ff2c9d
-      - path: packages/compiler/src/design-system/policy/composite-forms.js
-        sha256: 04031e60fca4b054a31df0a071df97e1c11d7665f4c9af44fb7e786af114a15b
-      - path: packages/compiler/src/design-system/policy/domains.js
-        sha256: 0f873586f9ca8328348badf4ec2a74881fefcfe4ac3b5ea6730089347867faf4
-      - path: packages/compiler/src/engine/lowering/styles.js
-        sha256: 2953361f53133455aaeada6564d98421c5fbe1121225693ede0ddf59121780ab
-      - path: packages/compiler/src/engine/ordering/property-priorities.js
-        sha256: 591c1d37f7c848b7f56140d4c230f52a6639eae3e6a3852b0c2fffcbbd9f8f66
-      - path: packages/compiler/__tests__/pandamstyle/text-domains-test.js
-        sha256: 196cd8bc5ddec9ccf0cbe2628f6014ae7d1ddbd6337fc842fc9c081ee81d6858
-      - path: packages/compiler/__tests__/pandamstyle/text-layout-test.js
-        sha256: 4d7630b670bce6715ce88474ac7732f4ba42881438b86646e0ac464f94d36d2a
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.agent-cli-options

@@ -52,7 +52,7 @@ Length units include viewport and container units. Size expressions can nest
 products by a number and division by a nonzero number. Every resolved base and
 theme value must fit its property. Use `ref` for a whole-value alias.
 
-## Text flow, ellipsis and clamp
+### Text flow, ellipsis and clamp
 
 `textAlign` and `whiteSpace` have a default domain. The properties below have
 none: a project has one only when `propertyDomains` approves a member.

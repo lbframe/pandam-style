@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 50e17ecc4924b034ee26036472df66cb3d12c23562c8c7e1c92f3afbef4ea817
+        sha256: 4f5556d857f19be219a8e4e2e2b222544e0c1626703a41e8406ad8cb0ea59427
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
@@ -455,13 +455,6 @@ spec:
         path: docs/reference/property-values.md
         section: composite-declarations
         sha256: 9c9e8060fb3e4351c18c74298ec61a2bd5cfb831520f495544a6861efbee4cc7
-    - id: reference-text-flow
-      key: requirement.reference-text-flow
-      value: implemented
-      source:
-        path: docs/reference/property-values.md
-        section: text-flow-ellipsis-and-clamp
-        sha256: 0a472fbb87fb5df8b4b8fdc53d34639f0c79d72c7ff0a41ca4a39d7e6bf89cc7
   context:
     docs:
       - docs/reference/compiler-api.md
