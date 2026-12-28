@@ -136,6 +136,58 @@ test.each([0, 1, 3])(
   },
 );
 
+test('reuse successful condition trees only for an equivalent graph', async () => {
+  const definition = baseDefinition();
+  const session = open(definition);
+  try {
+    const initial = await observe(() => initialize(session));
+    expect(initial.count('condition_parses')).toBe(2);
+    let revision = initial.result.revision;
+    const { wide, hover } = definition.conditions;
+    const both = { all: ['wide', 'hover'] };
+    for (const [conditions, parses] of [
+      [{ wide, hover }, 0],
+      [{ hover, wide }, 0],
+      [{ wide, hover, both }, 2],
+      [{ wide, hover: ':focus', both }, 2],
+      [{ wide, hover }, 2],
+      [{}, 0],
+      [{ hover }, 1],
+    ]) {
+      const next = baseDefinition();
+      next.tokens.spacing.md.value = '13px';
+      next.conditions = conditions;
+      const base = revision;
+      const measured = await observe(() =>
+        edit(session, base, { definition: next }),
+      );
+      revision = measured.result.revision;
+      expect(measured.count('condition_parses')).toBe(parses);
+      expect(measured.count('condition_key_probes')).toBe(0);
+      const fresh = open(next);
+      try {
+        expect(await files(session, measured.result)).toEqual(
+          await files(fresh, await initialize(fresh)),
+        );
+      } finally {
+        await fresh.close();
+      }
+    }
+    const invalid = baseDefinition();
+    invalid.conditions = { hover: { selector: ':hover', all: undefined } };
+    const bad = await edit(session, revision, { definition: invalid });
+    const fresh = open(invalid);
+    try {
+      expect(bad.ok).toBe(false);
+      expect(bad.diagnostics).toEqual((await initialize(fresh)).diagnostics);
+    } finally {
+      await fresh.close();
+    }
+  } finally {
+    await session.close();
+  }
+});
+
 test('artifact reads, candidate binding and publication serialize once per revision', async () => {
   const session = open(baseDefinition());
   let checked = await initialize(session);

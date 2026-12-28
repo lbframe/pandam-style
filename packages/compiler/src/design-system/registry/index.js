@@ -21,6 +21,8 @@ import {
   patternConflicts,
 } from '../policy/domains';
 import { createHash } from 'crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { count } from '../../observability/metrics';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
 import { recordNumericFacts } from '../policy/numeric-facts';
 import { joinConditions, parseCondition } from '../policy/conditions';
@@ -564,7 +566,14 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
 
   // Resolve by name before publication. Ingress has already copied the
   // author-owned condition objects and removed metadata.
-  const resolvedConditions = new Map();
+  // Only successful resolutions are shared. Compare the entire graph, so
+  // indirect aliases invalidate too. Rebuild the ordered list and references
+  // from this revision's input even when only key order changed.
+  const prior = authorTexts?.conditions;
+  const resolvedConditions =
+    prior != null && isDeepStrictEqual(prior.inputs, conditions)
+      ? prior.resolved
+      : new Map();
   const conditionReference = definitionReferences(
     'condition',
     conditions,
@@ -611,6 +620,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       result = { problem: { reason: 'shape', offset: 0 } };
     } else {
       const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
+      count('condition_parses');
       const parsed = parseCondition(def, inspect);
       const atom = parsed.atom;
       if (atom == null) result = parsed;
@@ -627,6 +637,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       resolvedConditions.set(name, result);
     return result;
   }
+  const beforeConditions = diagnostics.length;
   const conds = {};
   const conditionOrder = [];
   for (const name of Object.keys(conditions)) {
@@ -670,6 +681,13 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       tree,
     };
     conditionOrder.push(name);
+  }
+
+  if (authorTexts != null) {
+    authorTexts.conditions =
+      diagnostics.length === beforeConditions && conditionOrder.length > 0
+        ? { inputs: conditions, resolved: resolvedConditions }
+        : null;
   }
 
   // Recipes: base + axes + defaults; axisOrder = declaration order (ARC-10).

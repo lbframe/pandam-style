@@ -198,9 +198,14 @@ function conditionMapKeys(value, refKind) {
 // This also gives repair discovery the same occupied condition/property pairs.
 function walkStyleConditions(registry, styles, refKind, write, refuse) {
   const { conditions } = registry;
+  const { descriptors } = effectivePropertiesOf(registry);
+  function rawKey(key) {
+    count('condition_key_probes');
+    return rawConditionKey(key);
+  }
   function select(name, tree, path, names, property, block) {
     if (!block && isBaseCondition(name)) return tree;
-    const raw = rawConditionKey(name);
+    const raw = rawKey(name);
     if (raw || !Object.hasOwn(conditions, name)) {
       refuse(raw ? 'raw' : 'unknown', name, path, names, property);
       return null;
@@ -250,7 +255,9 @@ function walkStyleConditions(registry, styles, refKind, write, refuse) {
       const next = [...path, key];
       if (isPrototypeName(key)) {
         write(key, value, tree, next, names, path[0]);
-      } else if (rawConditionKey(key)) {
+      } else if (Object.hasOwn(descriptors, key)) {
+        valueEntries(key, value, tree, next, names, path[0], names.length);
+      } else if (rawKey(key)) {
         refuse('raw', key, next, [...names, key], null);
       } else if (key.startsWith('_') && key.length > 1) {
         const name = key.slice(1);
