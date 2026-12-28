@@ -3303,9 +3303,11 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.design-system-conditions
     value: implemented
-    reason: "Source review finds property/category and finite structural-domain validation, consumer token visibility checks, static transformation and binding-based provenance rejection. This corroborates these constraint mechanisms; it is not execution or exhaustive semantic qualification."
+    reason: "Source review finds property/category and finite structural-domain validation, consumer token visibility checks, static transformation and binding-based provenance rejection. Condition safety accepts less-than comparisons only within parenthesized media and container ranges and shares the same predicate across condition definitions and style blocks."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
+      - path: packages/compiler/src/design-system/policy/value-safety.js
+        sha256: 0868017af9860a38515bf9d7cef82d0d2f3e5db198cf2d07dd07032491c449cc
       - path: packages/compiler/src/design-system/policy/descriptors.js
         sha256: 89696c67b7997c5d0d67032d102eb14c26daf1ebd5193df9bb6dce9c696c50ed
       - path: packages/compiler/src/design-system/policy/domains.js
@@ -3705,7 +3707,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-migration.md
     section: finite-numeric-domains-ce-022-behavior-change
-    sha256: 9f2d592111e7c72876e96a6c5eca0c9eea499d4121589be7fbe41889a0a5d59a
+    sha256: e65c17f77b29003b4ee4d23cbb1268e0691cdd79fc6fbcc145f141dbdde1e9f1
     disposition: no-implementation-obligation
     reason: "Describes executable numeric and value-shape migrations. The compiler tests cover their behavior, and the guide adds no separate implementation obligation."
     reviewWhen: "When this section changes scope or adds another implementation obligation."

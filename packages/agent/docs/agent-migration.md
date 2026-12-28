@@ -282,8 +282,15 @@ run by `tools/policy/migration-examples.mjs`); byte equality compares
   raw condition-block key that is not safe is refused where it is written.
 - A `--*` key in a style object is `supported-properties.custom-property`,
   and an unrecognized vendor-prefixed key `supported-properties.vendor-extension`.
-- Numbers: an admitted literal has at most 4 fraction digits, so two distinct
-  values never collapse into one class as Alpha 1's rounding allowed.
+- Numeric properties refuse token components with more than 4 fraction
+  digits. With design-system approval, use a token with an accepted value
+  such as `0.0094em` for `0.00938em` or `1.3333` for `1.33333`.
+- Keep `@supports (color: oklch(...))` in the existing stylesheet when its
+  feature test is required. An owned color token can use `oklch()`.
+- Media conditions refuse `calc()`. Use an equivalent threshold when it
+  can be evaluated ahead of time, such as `42rem` for `calc(40rem + 2rem)`.
+- Keep `::part()` rules in the existing stylesheet, or apply a class
+  inside the shadow component when you control its markup.
 - A number is never given a unit: `width: 16` is refused
   (`reason: number-not-length`); write the approved `'16px'`.
 - Generated declarations lose their `number` branch: the four rows are typed
