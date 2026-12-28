@@ -169,6 +169,7 @@ import {
   clearModuleOverlay,
   createModuleGraphContext,
   moduleSummaryOfCode,
+  moduleSummaryOfFile,
   relayAnswerKey,
   registerServiceOwnedGeneratedArtifact,
   resolveDesignSystemModule,
@@ -1606,13 +1607,21 @@ export function createProjectSession(config, isolatedInputs) {
       summary = { unreadable: true, edges: [], importSources: [] };
     } else {
       const start = perfNow();
-      summary = moduleSummaryOfCode(entry.text);
-      const elapsed = perfNow() - start;
-      count('parse_calls');
-      count('parsed_files');
-      // Attributed to the pipeline where the parse happened, so the parse
-      // accounting stays directly comparable with a full build's.
-      recordParse(file, 'module-graph', elapsed);
+      // The service-owned module is never transformed. Coverage and binding
+      // resolution can read the same AST for these exact overlay bytes.
+      // parseModuleFile counts the parse and validate clears it each revision.
+      if (
+        file === state.generatedModulePath &&
+        state.overlay.get(file) === entry.text
+      ) {
+        summary = moduleSummaryOfFile(file);
+      } else {
+        summary = moduleSummaryOfCode(entry.text);
+        const elapsed = perfNow() - start;
+        count('parse_calls');
+        count('parsed_files');
+        recordParse(file, 'module-graph', elapsed);
+      }
       bump('files_reparsed');
     }
     bump('coverage_summaries_rebuilt');
