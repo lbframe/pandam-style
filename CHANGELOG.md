@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Compiler (#480): a full compile needs less memory, about 6 MB at its peak on the
+  `ce-corpus` workload, and the import of the compiler is about a quarter shorter.
+  Babel is loaded with `require`, and its first pass is no longer printed. The
+  outputs do not change. When a dependency of the compiler is not installed, the
+  import still fails and names it, with the code `MODULE_NOT_FOUND` instead of
+  `ERR_MODULE_NOT_FOUND`.
 - Layout (#51): `propertyDomains` can approve `visibility`, `contentVisibility`,
   `contain`, `isolation`, `flexWrap`, `order`, `alignContent`, `justifyItems`,
   `justifySelf` and the `place*` shorthands, percentages and lengths on every

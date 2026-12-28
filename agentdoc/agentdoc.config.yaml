@@ -1601,7 +1601,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
         sha256: fb1bbf7db08556c53ff44cdcf65adf67b50c12ca148a49d3c1ffd04567f34f8e
       - path: packages/compiler/src/frontend/babel/compile-file.js
-        sha256: ebe5dd950ee463d10d0c5bf661fa401ebb683d5e03b7d29bb5eaabeafd228c7b
+        sha256: ea8385ea36d431e463256e251128f73a68b87e5b8445317d9384f9c0451d69e4
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: 43e8d8a13de44c0844411831fd5c49f22e476e408fd4b953b7048a3cef7ab39a
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
@@ -2863,7 +2863,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/envelope.js
         sha256: 5b910a7f4d741262db2a2d5885ec2c41198607078d0e12edfee90e82dd61b36e
       - path: packages/compiler/rollup.config.mjs
-        sha256: 1fdc3d6e113be441a4c62aafe5d7238259b3d426090201e42debe79907f1a7eb
+        sha256: a701123fb85c41422c08e339ba1a5c1842935886265d547fde92882d75426a86
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
