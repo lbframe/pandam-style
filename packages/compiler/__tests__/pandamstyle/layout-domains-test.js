@@ -41,6 +41,11 @@ const TOKENS = {
     solid: open('1px solid'),
     pair: open('4px auto'),
     inherit: open('inherit'),
+    hash: open('#fff'),
+    paint: open('rgb(0, 0, 0)'),
+    list: open('4px, 8px'),
+    least: open('min(1px, 2px)'),
+    two: open('calc(1px) calc(2px)'),
     sum: open('calc(1px + 1px)'),
   },
   sizes: { measure: open('62ch') },
@@ -402,6 +407,13 @@ describe('a `spacing` token keyword is usable only where the row takes it', () =
       red: false,
       solid: false,
       inherit: false,
+      hash: false,
+      paint: false,
+      list: false,
+      least: true,
+      two:
+        TWO.includes(key) ||
+        ['padding', 'paddingBlock', 'paddingInline', 'gap'].includes(key),
     };
     const taken = {};
     for (const name of Object.keys(expected)) {

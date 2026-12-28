@@ -108,7 +108,8 @@ propertyDomains: {
   positions and anchor centering are not admitted. A `place*` shorthand takes
   one keyword that both of its longhands take.
 - A `spacing` token that holds a keyword is usable only where the property
-  takes it: `auto` on margins and insets, `normal` on gaps.
+  takes it: `auto` on margins and insets, `normal` on gaps. One that holds a
+  colour, a list or a function that gives no length is usable on none of them.
 - An `alignItems` or `justifyContent` override must keep the values that the
   patterns emit.
 - In the default style resolution, block and inline longhands emit their logical

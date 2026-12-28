@@ -129,41 +129,62 @@ function factsOfText(record, text) {
   return facts;
 }
 
-const IDENTIFIABLE = new Set([
-  'whitespace-token',
-  'EOF-token',
+const LENGTH_TOKENS = new Set([
   'number-token',
   'percentage-token',
   'dimension-token',
-  'ident-token',
 ]);
+// The approved functions that give a length; their content stays unchecked.
+const MATH_FUNCTIONS = new Set(['calc', 'min', 'max', 'clamp']);
 
 /**
- * The facts of a value made of numbers and identifiers, at least one of the
- * latter (CE-04.1): `{ identifiers, count }`, in lowercase. Null for any other
- * shape (a function, a hash, a list), which stays unchecked.
+ * The facts of a `spacing` value that is not a list of numbers (CE-04.1):
+ * `{ identifiers, count, foreign }` over its top-level components, identifiers
+ * in lowercase. `foreign` marks a component no layout row takes: a hash, a
+ * string, a list separator or a function that gives no length. Null when the
+ * value is one math function, which stays unchecked.
  */
 function identifierFacts(tokens) {
   const identifiers = [];
   let count = 0;
+  let depth = 0;
+  let foreign = false;
   for (const [type, , , , data] of tokens) {
-    if (!IDENTIFIABLE.has(type)) return null;
-    if (type === 'whitespace-token' || type === 'EOF-token') continue;
-    count++;
-    if (type === 'ident-token') {
-      identifiers.push(String(data.value).toLowerCase());
+    if (type === 'function-token' || type === '(-token') {
+      if (depth === 0) {
+        count++;
+        foreign ||= !MATH_FUNCTIONS.has(String(data?.value).toLowerCase());
+      }
+      depth++;
+    } else if (type === ')-token') {
+      depth--;
+    } else if (
+      depth > 0 ||
+      type === 'whitespace-token' ||
+      type === 'EOF-token'
+    ) {
+      continue;
+    } else {
+      count++;
+      if (type === 'ident-token') {
+        identifiers.push(String(data.value).toLowerCase());
+      } else if (!LENGTH_TOKENS.has(type)) {
+        foreign = true;
+      }
     }
   }
-  if (identifiers.length === 0) return null;
+  if (identifiers.length === 0 && !foreign && count < 2) return null;
   return Object.freeze({
     identifiers: Object.freeze(identifiers),
     count,
+    foreign,
   });
 }
 
 function factsForCategory(record, text, category) {
-  // A `spacing` token is shared by rows that take different keywords, so its
-  // identifiers are facts too. A numeric value takes the same path as before.
+  // A `spacing` token is shared by rows that take different keywords, so what
+  // is not a number in it is a fact too. A numeric value takes the same path as
+  // before.
   const identified = category === 'spacing' && typeof text === 'string';
   if (!TYPED_CATEGORIES.has(category)) {
     const numeric = factsOfText(record, text);
@@ -259,7 +280,10 @@ function checkFacts(scalar, entries) {
       }
       // The row's own keywords: its size keywords, or `identifiers`.
       const taken = scalar.identifiers ?? scalar.keywords;
-      if (facts.identifiers.some((id) => !taken?.includes(id))) {
+      if (
+        facts.foreign ||
+        facts.identifiers.some((id) => !taken?.includes(id))
+      ) {
         return {
           reason: 'token-value-out-of-domain',
           theme,

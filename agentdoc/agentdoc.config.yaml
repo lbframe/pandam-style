@@ -72,7 +72,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/scalar-token-grammar.js
         sha256: 7539362b627f6945a724209c6f35de7c05c9d41903ea73e2ec59df73dcc28ae3
       - path: packages/compiler/src/design-system/policy/numeric-facts.js
-        sha256: eb3f8b5e41da0427fe0063f473d5f08cf7c09ff99ee56705f68594858fe1712f
+        sha256: cce07d902596b3f4da049609fc8abfb54d4156bf4a669cfa2c00bc05d6fe87ed
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: b5022c64063f2b27e48f64749ca7268fb1724b1e64191b7f18a4d114123679de
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -218,7 +218,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/scalar-token-grammar.js
         sha256: 7539362b627f6945a724209c6f35de7c05c9d41903ea73e2ec59df73dcc28ae3
       - path: packages/compiler/src/design-system/policy/numeric-facts.js
-        sha256: eb3f8b5e41da0427fe0063f473d5f08cf7c09ff99ee56705f68594858fe1712f
+        sha256: cce07d902596b3f4da049609fc8abfb54d4156bf4a669cfa2c00bc05d6fe87ed
       - path: packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js
         sha256: 4f26c3e230c6f91d1bdfd3361fe952d0634cf62955005bc883382379d51aaf6b
       - path: packages/compiler/src/design-system/policy/composite-forms.js

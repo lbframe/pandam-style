@@ -11,7 +11,8 @@
   and `insetBlockEnd` emit the logical property instead of the bottom side: use
   `marginBottom`, `paddingBottom` or `bottom` for the physical side. A `spacing`
   token that holds a keyword, such as `auto` on `paddingTop`, is refused on a
-  property that does not take it, where it emitted invalid CSS before.
+  property that does not take it, and one that holds a colour or a list is
+  refused on every spacing property. Both emitted invalid CSS before.
 - Agent (#444): `pandamstyle-agent <operation> --owner standalone` answers without a
   session module and without `--rev session`. The definition, the roots and the
   output directory come from the Vite, Rsbuild or Next configuration, which the
