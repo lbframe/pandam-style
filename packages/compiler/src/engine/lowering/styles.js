@@ -46,7 +46,6 @@ import transformValue from '../atomic/utils/transform-value';
 import generateLtr from '../atomic/direction/generate-ltr';
 import {
   admittedValues,
-  CSS_WIDE_KEYWORDS,
   effectivePropertiesOf,
   isPrototypeName,
   literalAllowed,
@@ -57,6 +56,7 @@ import {
 } from '../../design-system/policy/domains';
 import {
   numericFactsOf,
+  resourceColorIsValid,
   scalarOf,
   tokenValueRefusal,
 } from '../../design-system/policy/numeric-facts';
@@ -77,7 +77,6 @@ import { recognizedProperty } from '../../design-system/policy/recognized';
 // Benchmark-only measurement hooks (Spike 1).
 import { count, perfCollector } from '../../observability/metrics';
 import { applyTransforms } from '../../targets/transforms';
-import parseCssValue from 'postcss-value-parser';
 
 // Stable variable identity: systemId + tokenId (D-03). The upstream hash
 // is computed over `${exportId}.${key}`, independent of the checkout path.
@@ -487,6 +486,7 @@ function valueKeysOf(...keys) {
 function resourceUse(input, value, property, child) {
   const {
     registry,
+    role,
     allowPrivateTokens,
     onResource,
     locate,
@@ -499,6 +499,7 @@ function resourceUse(input, value, property, child) {
     value,
     (kind) => resourceSupports(kind, property),
     allowPrivateTokens,
+    role,
   );
   if (node == null) {
     diagnostics.push(
@@ -553,10 +554,10 @@ function checkStructuredLayers(input, kind) {
       });
       if (lowered == null) return null;
       input.onResource?.(tokenId, 'resource-component');
-      const themes = Object.values(input.registry.themes).filter((theme) =>
-        Object.hasOwn(theme, tokenId),
-      );
       if (grammar === 'length') {
+        const themes = Object.values(input.registry.themes).filter((theme) =>
+          Object.hasOwn(theme, tokenId),
+        );
         const entries = numericFactsOf(input.registry, tokenId);
         if (
           entries.length !== themes.length + 1 ||
@@ -567,27 +568,7 @@ function checkStructuredLayers(input, kind) {
           refuse(path, 'length-required');
           return null;
         }
-      } else if (
-        [
-          input.registry.resolvedValues[tokenId],
-          ...themes.map((theme) => theme[tokenId]),
-        ].some((text) => {
-          const parts = parseCssValue(text ?? '').nodes.filter(
-            ({ type }) => type !== 'space',
-          );
-          if (parts.length !== 1) return true;
-          const { type, value: part } = parts[0];
-          return (
-            type !== 'function' &&
-            (type !== 'word' ||
-              CSS_WIDE_KEYWORDS.includes(part.toLowerCase()) ||
-              part.toLowerCase() === 'revert-layer' ||
-              !/^(?:#[\da-f]{3,4}|#[\da-f]{6}|#[\da-f]{8}|[a-z][a-z-]*)$/i.test(
-                part,
-              ))
-          );
-        })
-      ) {
+      } else if (!resourceColorIsValid(input.registry, tokenId)) {
         refuse(path, 'single-color-required');
         return null;
       }
@@ -1223,6 +1204,7 @@ export function compileStyles({
         resourceUse(
           {
             registry,
+            role,
             allowPrivateTokens,
             onResource,
             diagnose,

@@ -241,7 +241,6 @@ const contracts = new Map([
     ['PMS_INVALID_RESOURCE/registry.resources', 'resource-reference-shape'],
     ['PMS_MISSING_RESOURCE/registry.resources', 'resource-unavailable'],
     ['PMS_RESOURCE_KIND/registry.resources', 'resource-kind-mismatch'],
-    ['PMS_PRIVATE_RESOURCE/registry.resources', 'resource-unavailable'],
     [
       'PMS_INVALID_RESOURCE/supported-properties.resource-form',
       'resource-value-shape',

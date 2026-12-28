@@ -96,6 +96,29 @@ const definition = {
   },
 };
 
+test.each([
+  ['rgb(18, 52, 86)', null],
+  ['#123 #456', 'single-color-required'],
+  ['inherit', 'single-color-required'],
+])('resource layer checks the resolved theme color %s', (value, reason) => {
+  const themed = {
+    ...definition,
+    themes: { dark: { tokens: { colors: { accent: { value } } } } },
+  };
+  if (reason == null) {
+    expect(
+      compiler
+        .buildDesignSystem(themed)
+        .create({ n: { boxShadow: ref('shadow') } }).injected,
+    ).not.toEqual({});
+  } else {
+    expect(refused(() => compiler.buildDesignSystem(themed))).toMatchObject({
+      code: 'PMS_INVALID_RESOURCE',
+      context: { reason },
+    });
+  }
+});
+
 function refused(run) {
   try {
     run();
@@ -377,7 +400,7 @@ test('the Project Service and consult surfaces redact private resource names and
     const verdict = await project.session.validate(rev);
     expect(verdict.diagnostics).toContainEqual(
       expect.objectContaining({
-        code: 'PMS_PRIVATE_RESOURCE',
+        code: 'PMS_MISSING_RESOURCE',
         location: expect.objectContaining({
           line: 2,
           column:

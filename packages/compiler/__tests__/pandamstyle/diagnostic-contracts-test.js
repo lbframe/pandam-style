@@ -113,11 +113,6 @@ const PAGES = {
         'resource-kind-mismatch',
       ],
       [
-        'PMS_PRIVATE_RESOURCE/registry.resources',
-        '$use: ["$resource", "contractSentinel"]',
-        'resource-unavailable',
-      ],
-      [
         'PMS_INVALID_RESOURCE/supported-properties.resource-form',
         'backgroundImage: []',
         'resource-value-shape',

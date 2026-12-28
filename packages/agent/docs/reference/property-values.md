@@ -118,6 +118,7 @@ An undeclared, incompatible or cyclic reference stops compilation. A public
 resource cannot reference a private resource or select a private token.
 Recipes can use private resources for their compiled styles. The generated
 resource vocabulary contains only public names, kinds and properties.
+In page code, private and undeclared names receive the same diagnostic.
 
 Find public resources and their applicable properties in `manifest.resources`
 when the definition declares them. Select one with a static `['$resource', name]`

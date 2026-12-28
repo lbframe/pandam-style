@@ -30,12 +30,20 @@ export function resourceMessage(code) {
   return messages[code];
 }
 
-export function resourceLookup(graph, value, expected, allowPrivate) {
+export function resourceLookup(
+  graph,
+  value,
+  expected,
+  allowPrivate,
+  role = 'consumer',
+) {
   if (value.length !== 2 || typeof value[1] !== 'string') {
     return { code: Codes.INVALID_RESOURCE };
   }
   const node = graph?.nodes[value[1]];
-  if (node == null) return { code: Codes.MISSING_RESOURCE };
+  if (node == null || (role === 'consumer' && node.visibility === 'private')) {
+    return { code: Codes.MISSING_RESOURCE };
+  }
   if (!allowPrivate && node.visibility === 'private') {
     return { code: Codes.PRIVATE_RESOURCE };
   }
@@ -159,6 +167,7 @@ export function buildResourceGraph(input, registry) {
           value,
           path.length === 0 ? (kind) => kind === node.kind : null,
           allowPrivate,
+          'system',
         );
         if (target == null) resourceDefinitionError(code, node, [...path, '1']);
         if (pending.has(target.id)) {

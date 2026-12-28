@@ -30,13 +30,14 @@ import { tokenize } from '@csstools/css-tokenizer';
 import { descriptorOf } from './descriptors';
 import { componentReason } from './literals';
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
-import { scalarShapeFacts } from './scalar-token-grammar';
+import { scalarShapeFacts, isSingleColor } from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
 
 /** The fact of a single non-finite identifier (`NaN`, `Infinity`). */
 export const NON_FINITE = Object.freeze({ nonFinite: true });
 const NON_FINITE_NAMES = new Set(['nan', 'infinity', '-infinity']);
 const TYPED_CATEGORIES = new Set(SCALAR_TOKEN_CATEGORIES);
+const RESOURCE_COLOR = Symbol('resourceColor');
 
 /** The numeric facts of one value text, or null (an unchecked shape). */
 export function numericFactsOfValue(text, tokens = null) {
@@ -155,6 +156,33 @@ function factsForCategory(record, text, category) {
 }
 
 const NO_FACTS = Object.freeze([]);
+
+/** Use the typed text memo only when a layer consumes a color. */
+export function resourceColorIsValid(registry, tokenId) {
+  const record = factsByRegistry.get(registry) ?? recordNumericFacts(registry);
+  let facts = record.typedFacts.get(RESOURCE_COLOR);
+  if (facts == null) {
+    facts = new Map();
+    record.typedFacts.set(RESOURCE_COLOR, facts);
+  }
+  function valid(text) {
+    let result = facts.get(text);
+    if (result === undefined) {
+      result =
+        record.previousTypedFacts?.get(RESOURCE_COLOR)?.get(text) ??
+        isSingleColor(text);
+      facts.set(text, result);
+    }
+    return result;
+  }
+  return (
+    valid(registry.resolvedValues[tokenId]) &&
+    record.themeNames.every((name) => {
+      const theme = registry.themes[name];
+      return !Object.hasOwn(theme, tokenId) || valid(theme[tokenId]);
+    })
+  );
+}
 
 /** The numeric facts of one token: `[{ theme, facts }]`, possibly empty. */
 export function numericFactsOf(registry, tokenId) {
