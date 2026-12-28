@@ -17,8 +17,9 @@
 //
 // Included paths:
 //   - `css.properties.<p>` (with every subfeature) for the properties Alpha 1
-//     admits (registry `alpha1.kind` is not `unsupported`), the registry entries
-//     the accepted CE-00.2 corpus and both Wacando declaration sets exercise,
+//     admits (registry `alpha1.kind` is not `unsupported`), the composite,
+//     scalar-token and opt-in layout properties, the registry entries the
+//     accepted CE-00.2 corpus and both Wacando declaration sets exercise,
 //     and `custom-property`;
 //   - `css.selectors`, `css.at-rules` and `css.types`, because condition
 //     definitions and token values can emit any selector, at-rule, function or
@@ -32,8 +33,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../pms/is-main.mjs';
+import { textPropertyNames } from '../../packages/compiler/src/design-system/policy/text-domains.js';
 import { compositePropertyNames } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
 import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
+import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -130,6 +133,7 @@ export function includedProperties(bcdProperties = null) {
   }
   for (const name of compositePropertyNames()) add(name);
   for (const name of scalarTokenPropertyNames()) add(name);
+  for (const name of layoutPropertyNames()) add(name);
   for (const name of Object.keys(
     readJson(ACCOUNTING).totals.registryEntriesExercised,
   )) {
@@ -140,6 +144,8 @@ export function includedProperties(bcdProperties = null) {
       if (declaration.registry?.entry != null) add(declaration.registry.entry);
     }
   }
+  // CE-06.1: the opt-in text rows and what their bundles declare.
+  for (const name of textPropertyNames()) add(name);
   return [...names].sort();
 }
 

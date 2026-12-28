@@ -1143,3 +1143,52 @@ metadata for a revision. Generated design-system output imports the public
 `@pandamstyle/core` entry at runtime. The generated module and its declarations
 are compiler-owned; consumers MUST NOT modify them. Run the qualified host
 build/dev path to validate them as one generation.
+
+### Markers and relationships
+
+`markers` lists the names through which one element's style can depend on
+another element. A condition names one of them, a relation, and a state:
+
+```js fragment:definition
+markers: ['card', 'field'],
+conditions: {
+  cardHover: { marker: 'card', relation: 'ancestor', selector: ':hover' },
+  fieldChecked: { marker: 'field', relation: 'sibling-before', selector: ':checked' },
+},
+```
+
+| `relation` | the styled element matches when the marked element, in the state, is |
+| --- | --- |
+| `ancestor` | one of its ancestors (group) |
+| `parent` | its parent |
+| `descendant` | inside it, at any depth |
+| `child` | its child |
+| `sibling-before` | an earlier sibling (peer) |
+| `previous-sibling` | the sibling just before it |
+| `sibling-after` | a later sibling |
+| `next-sibling` | the sibling just after it |
+
+The state is one compound of admitted pseudo-classes and attributes, without
+classes, ids, types, combinators, lists, pseudo-elements or `:has()`. The page
+applies the marker with `props(markers.card, styles.root)` and uses the
+condition like any other: `_cardHover: { opacity: 1 }`.
+
+A marker matches its own name only. Between two instances of one marker, CSS
+decides: `ancestor` also matches through a nested instance and `sibling-before`
+matches after any earlier one. Use `parent`, `child`, `previous-sibling` or
+`next-sibling` to stay within one instance.
+
+For one property, the element's own state beats a relationship. Among
+relationships, the order is `ancestor`, `parent`, `descendant`, `child`,
+`sibling-before`, `previous-sibling`, `sibling-after`, `next-sibling`, each
+beating the ones before it. An attribute condition beats a pseudo-class, and a
+pseudo-element is ordered above both. The four `descendant`, `child`,
+`sibling-after` and `next-sibling` relations need `:has()` in every target.
+
+### Selector validity
+
+A browser drops a whole rule for one selector it cannot read, so the registry
+refuses a nested `:has()`, a combinator that opens a selector outside `:has()`,
+a type selector or `*` that does not open its compound, the `s` attribute flag
+and a list in `@supports selector()`. In a list, arms share a rule only when
+they need the same selectors beyond CSS level 3.

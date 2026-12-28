@@ -380,8 +380,8 @@ const UNSUPPORTED_RULES = Object.freeze({
 /**
  * PMS_UNSUPPORTED_PROPERTY for a property without an admitted domain: a
  * platform-extension row (recognition-only in CE-02.1, whatever the target
- * profile), a recognized name, or an unrecognized one (prototype keys
- * included).
+ * profile), a recognized name (an opt-in row that the system does not approve
+ * included), or an unrecognized one (prototype keys included).
  */
 // CE-02.2 §4.3: a vendor-prefixed authoring key with no recognized row, and
 // the authoring key of the standard property it would prefix.
@@ -430,7 +430,8 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       }),
     );
   }
-  const recognized = row == null ? recognizedProperty(property) : null;
+  const platform = row?.status === 'platform' ? row : null;
+  const recognized = platform == null ? recognizedProperty(property) : null;
   if (row == null && recognized == null && VENDOR_KEY.test(property)) {
     const standard = propertyRow(properties, unprefixedKey(property));
     return diagnose(
@@ -449,7 +450,7 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
     );
   }
   const disposition =
-    row != null
+    platform != null
       ? 'scoped-platform-extension'
       : (recognized?.disposition ?? null);
   const rule =
@@ -461,13 +462,13 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       if (disposition != null) context.disposition = disposition;
       context.admitted = propertyDomainsOf(properties).keys;
     } else {
-      context.css = row?.css ?? recognized.css;
+      context.css = platform?.css ?? recognized.css;
       context.disposition = disposition;
       if (recognized?.replacement != null) {
         context.replacement = recognized.replacement;
       }
       if (rule === 'supported-properties.platform-extension') {
-        context.platform = row?.platform ?? null;
+        context.platform = platform?.platform ?? null;
       }
     }
     return {
@@ -626,7 +627,8 @@ function checkDeclaration(input) {
     }
   }
   const form = row?.composite;
-  if (form == null) return checkValue(input);
+  // A bundle (CE-06.1) is written as a plain value: `checkValue` lowers it.
+  if (form == null || form.kind === 'bundle') return checkValue(input);
   const preset = value === 'none' && Object.hasOwn(form.preset ?? {}, value);
   if (!Array.isArray(value) && !preset) return checkValue(input);
   if (preset && row.domain != null && row.origin !== 'default') {
@@ -777,6 +779,7 @@ function checkValue({
   diagnose,
   diagnostics,
   onToken,
+  styleResolution,
   namespace,
   blockKey = null,
   entryKey = null,
@@ -818,7 +821,45 @@ function checkValue({
   // imitating the internal shape is not proof.
   const tokenId = tokenPathOf(value, refKind);
   if (tokenId == null || literalOnly) {
-    if (tokenId == null && literalAllowed(domain, value)) return value;
+    if (tokenId == null && literalAllowed(domain, value)) {
+      const form = row.composite;
+      if (form?.kind !== 'bundle') return value;
+      // CE-06.1: the other declarations this value needs, in one class.
+      const sets = form.sets[typeof value === 'number' ? '<integer>' : value];
+      if (sets == null) return value;
+      const message = compositeModeMessage(styleResolution);
+      // An entry of `revert` only gives back what another value set, and a
+      // mode without bundles set nothing.
+      if (
+        message != null &&
+        Object.values(sets).every((own) => own === 'revert')
+      ) {
+        return value;
+      }
+      if (message == null) {
+        const own = form.property ?? property;
+        return new CompositeValue(
+          Object.entries(
+            Object.hasOwn(sets, own) ? sets : { ...sets, [own]: value },
+          ),
+        );
+      }
+      const facts = { property, styleResolution };
+      diagnostics.push(
+        diagnose(
+          Codes.UNSUPPORTED_PROPERTY_FORM,
+          'supported-properties.composite-mode',
+          () => ({
+            message,
+            source: where,
+            context: { ...facts, conditionPath },
+          }),
+          undefined,
+          facts,
+        ),
+      );
+      return null;
+    }
     // CE-02.2: why the literal is refused, computed on this path only, and
     // the in-domain spelling of a value written differently, first.
     const refusal = tokenId == null ? refusalReason(row, value) : null;

@@ -38,6 +38,26 @@ export function selectorArms(css) {
   return arms;
 }
 
+// Selectors every supported engine parses (CSS level 3).
+const LEVEL_3 = new Set(
+  'active after before checked disabled empty enabled first-child first-letter first-line first-of-type focus hover last-child last-of-type link not nth-child nth-last-child nth-last-of-type nth-of-type only-child only-of-type root target visited'.split(
+    ' ',
+  ),
+);
+
+// A browser drops a whole rule for one selector it does not know. This names
+// what a selector needs beyond level 3: arms that need the same can share.
+export function recentSelectors(selector) {
+  const bare = selector.replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, '');
+  // `:not()` and `:lang()` lists, and `of` in `:nth-child()`, are level 4.
+  const needs = new Set(
+    /:(?:not|lang)\([^)]*,|\sof\s/i.test(bare) ? ['level-4'] : [],
+  );
+  for (const [, name] of bare.matchAll(/::?([a-zA-Z-]+)/g))
+    if (!LEVEL_3.has(name.toLowerCase())) needs.add(name.toLowerCase());
+  return [...needs].sort().join(' ');
+}
+
 // The same bounded product is used at admission, emission and target checks.
 // Keep the terminal pseudo-element separate while adding further qualifiers.
 export function selectorProduct(selectors) {
@@ -70,6 +90,10 @@ export function conditionHint(reason) {
     return 'Use separate rules for different pseudo-elements.';
   if (reason === 'selector-limit')
     return 'Split the intersection into groups of at most 64 selector branches.';
+  if (reason === 'marker')
+    return "Declare the marker in the definition's markers list.";
+  if (reason === 'relation')
+    return 'Use ancestor, parent, descendant, child, sibling-before, previous-sibling, sibling-after or next-sibling.';
   if (reason === 'selector')
     return 'Keep qualifiers on the styled element and put a single pseudo-element last. Write an ancestor as [data-open] & or keep other selectors in a stylesheet.';
   return '';

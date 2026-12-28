@@ -130,8 +130,67 @@ function factsOfText(record, text) {
   return facts;
 }
 
+const LENGTH_TOKENS = new Set([
+  'number-token',
+  'percentage-token',
+  'dimension-token',
+]);
+// The approved functions that give a length; their content stays unchecked.
+const MATH_FUNCTIONS = new Set(['calc', 'min', 'max', 'clamp']);
+
+/**
+ * The facts of a `spacing` value that is not a list of numbers (CE-04.1):
+ * `{ identifiers, count, foreign }` over its top-level components, identifiers
+ * in lowercase. `foreign` marks a component no layout row takes: a hash, a
+ * string, a list separator or a function that gives no length. Null when the
+ * value is one math function, which stays unchecked.
+ */
+function identifierFacts(tokens) {
+  const identifiers = [];
+  let count = 0;
+  let depth = 0;
+  let foreign = false;
+  for (const [type, , , , data] of tokens) {
+    if (type === 'function-token' || type === '(-token') {
+      if (depth === 0) {
+        count++;
+        foreign ||= !MATH_FUNCTIONS.has(String(data?.value).toLowerCase());
+      }
+      depth++;
+    } else if (type === ')-token') {
+      depth--;
+    } else if (
+      depth > 0 ||
+      type === 'whitespace-token' ||
+      type === 'EOF-token'
+    ) {
+      continue;
+    } else {
+      count++;
+      if (type === 'ident-token') {
+        identifiers.push(String(data.value).toLowerCase());
+      } else if (!LENGTH_TOKENS.has(type)) {
+        foreign = true;
+      }
+    }
+  }
+  if (identifiers.length === 0 && !foreign && count < 2) return null;
+  return Object.freeze({
+    identifiers: Object.freeze(identifiers),
+    count,
+    foreign,
+  });
+}
+
 function factsForCategory(record, text, category) {
-  if (!TYPED_CATEGORIES.has(category)) return factsOfText(record, text);
+  // A `spacing` token is shared by rows that take different keywords, so what
+  // is not a number in it is a fact too. A numeric value takes the same path as
+  // before.
+  const identified = category === 'spacing' && typeof text === 'string';
+  if (!TYPED_CATEGORIES.has(category)) {
+    const numeric = factsOfText(record, text);
+    if (numeric !== null || !identified) return numeric;
+  }
   let factsByText = record.typedFacts.get(category);
   if (factsByText == null) {
     factsByText = new Map();
@@ -146,8 +205,9 @@ function factsForCategory(record, text, category) {
       inspected?.tokens ??
       (typeof text === 'string' ? tokenize({ css: text }) : []);
     const numeric = numericFactsOfValue(text, tokens);
-    facts =
-      numeric === NON_FINITE
+    facts = identified
+      ? identifierFacts(tokens)
+      : numeric === NON_FINITE
         ? numeric
         : Object.freeze(scalarShapeFacts(category, tokens, numeric));
   }
@@ -236,6 +296,30 @@ function checkFacts(scalar, entries) {
     if (facts === NON_FINITE) {
       return { reason: 'non-finite', theme, component: 0 };
     }
+    if (facts.identifiers !== undefined) {
+      const [min, max] = scalar.count;
+      if (facts.count < min || facts.count > max) {
+        return {
+          reason: 'token-value-out-of-domain',
+          theme,
+          cause: 'component-count',
+          count: facts.count,
+        };
+      }
+      // The row's own keywords: its size keywords, or `identifiers`.
+      const taken = scalar.identifiers ?? scalar.keywords;
+      if (
+        facts.foreign ||
+        facts.identifiers.some((id) => !taken?.includes(id))
+      ) {
+        return {
+          reason: 'token-value-out-of-domain',
+          theme,
+          cause: 'grammar',
+        };
+      }
+      continue;
+    }
     if (facts.shape === true) {
       const cause =
         facts.keyword != null && !scalar.keywords?.includes(facts.keyword)
@@ -317,7 +401,13 @@ export function useContextsOf(properties, category) {
       }
       const scalar = descriptorOf(key)?.scalar ?? null;
       if (scalar == null) continue;
-      const shape = JSON.stringify(scalar);
+      // `identifiers` is left out: it only judges identifier tokens, whose
+      // identifiers are part of the use-verdict key itself.
+      const shape = JSON.stringify([
+        scalar.constraints,
+        scalar.count,
+        scalar.keywords,
+      ]);
       if (seen.has(shape)) continue;
       seen.add(shape);
       contexts.push(key);
@@ -356,11 +446,13 @@ export function tokenUseVerdicts(registry, tokenId, properties) {
   }
   let key = byEntries.get(entries);
   if (key === undefined) {
-    key = JSON.stringify(
-      contexts.map((property) =>
-        tokenValueRefusal(registry, property, tokenId),
-      ),
+    const verdicts = contexts.map((property) =>
+      tokenValueRefusal(registry, property, tokenId),
     );
+    for (const { facts } of entries) {
+      if (facts.identifiers !== undefined) verdicts.push(facts.identifiers);
+    }
+    key = JSON.stringify(verdicts);
     byEntries.set(entries, key);
   }
   return key;

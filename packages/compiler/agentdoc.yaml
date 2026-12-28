@@ -76,7 +76,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
@@ -90,14 +90,14 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: agent-use-forbidden-patterns
       key: requirement.agent-use-forbidden-patterns
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -419,14 +419,14 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: generated-artifacts
-        sha256: 1de2a61e62b697625a5ebd1cb9f426d94f4abbf339f65db1c72d1c0961096c51
+        sha256: 6acf5f785c3a0f9057cdd8caae27316f80a43ccceb11cb163397ff467f2647de
     - id: design-system-conditions
       key: requirement.design-system-conditions
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: bdf69aa9ca7cf97f7baa14cd631dd8c5c0c86850a211c63a5f5db916edc1f5d8
+        sha256: f923bfe2c9340ded1288db42c9c84d107f20355adde1f57a64082266a66f4f15
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented
@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 50e17ecc4924b034ee26036472df66cb3d12c23562c8c7e1c92f3afbef4ea817
+        sha256: fa82f6b14a1a3131c8f56fcbfd0f44a7c10b6e86da49f16d31dcdf1ded1c43cf
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented

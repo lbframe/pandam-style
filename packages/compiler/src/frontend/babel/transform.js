@@ -56,6 +56,7 @@ import {
   equivalentConditions,
   parseCondition,
 } from '../../design-system/policy/conditions';
+import { markerRef } from '../../design-system/policy/markers';
 import { isAdmitted, provenanceOf } from '../../semantics/provenance/index';
 // Benchmark-only measurement hooks (Spike 1).
 import { phase as perfPhase } from '../../observability/metrics';
@@ -1162,6 +1163,30 @@ function transformThemeAccess(memberPath, ctx, ds) {
   return true;
 }
 
+/** `markers.card` -> the marker's compiled reference (CE-07.2). */
+function transformMarkerAccess(memberPath, ctx, ds) {
+  const access = resolveDesignAccess(memberPath, ctx, 'markers');
+  if (access == null || access.length !== 2) return false;
+  const name = access[1];
+  const { systemId, markers } = ds.registry;
+  if (!markers.includes(name)) {
+    reject(
+      ctx,
+      Codes.UNKNOWN_CONDITION,
+      `Unknown marker: ${name}.`,
+      memberPath,
+      'registry.markers',
+      { markerName: name, admitted: [...markers] },
+    );
+    return true;
+  }
+  addSemanticUnit(ctx, `marker:${name}`, memberPath);
+  addSemanticUnit(ctx, 'runtime-identity');
+  memberPath.replaceWith(literalOf(markerRef(systemId, name)));
+  ctx.used = true;
+  return true;
+}
+
 /**
  * `props(...)` becomes the call to core's composition runtime.
  *
@@ -1257,7 +1282,8 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
 export function transformUsage({ path, ctx, ds, programPath }) {
   if (
     (path.isMemberExpression() || path.isOptionalMemberExpression?.()) &&
-    transformThemeAccess(path, ctx, ds)
+    (transformThemeAccess(path, ctx, ds) ||
+      transformMarkerAccess(path, ctx, ds))
   ) {
     return;
   }

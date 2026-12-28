@@ -767,7 +767,15 @@ describe('the S1 call sites', () => {
         .split(',')
         .map((s) => s.trim().split(/\s|=/)[0])
         .filter(Boolean),
-    ).toEqual(['systemId', 'tokens', 'themes', 'conditions', 'recipes']);
+    ).toEqual([
+      'systemId',
+      'tokens',
+      'themes',
+      'conditions',
+      // CE-07.2: a list of names, with no CSS text of its own.
+      'markers',
+      'recipes',
+    ]);
   });
 });
 
@@ -1194,13 +1202,6 @@ const S2_TOKENS = {
 };
 const S2_DARK = { colors: { a: { value: 'light-dark(#fff, #000)' } } };
 const WIDE = '@media (min-width: 40rem)';
-// The remaining legacy block-end spellings emit physical sides. CE-02.3
-// corrected the three starts, which now emit their canonical logical names.
-const BLOCK_AXIS = {
-  'padding-block-end': 'padding-bottom',
-  'margin-block-end': 'margin-bottom',
-  'inset-block-end': 'bottom',
-};
 const DIRECTION_SELECTOR = '[dir=rtl]';
 
 describe('S2: every emitted rule re-reads as its source declares', () => {
@@ -1274,7 +1275,9 @@ describe('S2: every emitted rule re-reads as its source declares', () => {
         entry != null &&
         typeof value === 'string' &&
         entry.values.includes(value);
-      const property = BLOCK_AXIS[row.css] ?? row.css;
+      // In the default mode every logical longhand emits its own name
+      // (CE-02.3 for the block starts, CE-04.1 for the block ends).
+      const property = row.css;
       expected[cls] = [
         {
           prelude: preludeOf(context, cls),

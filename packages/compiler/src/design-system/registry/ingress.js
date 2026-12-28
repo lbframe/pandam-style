@@ -25,6 +25,7 @@
  */
 
 import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
+import { isMarkerName } from '../policy/markers';
 
 const TOKEN_REF = Symbol.for('pandamstyle.tokenRef');
 const INDEX_KEY = /^(?:0|[1-9][0-9]*)$/;
@@ -36,6 +37,7 @@ const NAMED = {
     'tokens',
     'themes',
     'conditions',
+    'markers',
     'recipes',
     'resources',
     'enhancements',
@@ -44,7 +46,7 @@ const NAMED = {
   ],
   leaf: ['value', 'ref', 'visibility', 'meta'],
   theme: ['extends', 'tokens', 'meta'],
-  condition: ['selector', 'atRule', 'all', 'meta'],
+  condition: ['selector', 'atRule', 'all', 'marker', 'relation', 'meta'],
   recipe: [
     'base',
     'variants',
@@ -149,11 +151,30 @@ export function assertCollections(definition) {
   for (const name of ['tokens', 'themes', 'conditions', 'recipes'])
     if (definition[name] === null)
       throw new PmsError([shapeDiagnostic('null-collection', [name])]);
+  assertMarkers(definition.markers);
   Object.values(definition.tokens ?? {}).forEach((category, index) => {
     if (category == null)
       throw new PmsError([
         shapeDiagnostic('null-collection', ['tokens', { index }]),
       ]);
+  });
+}
+
+// CE-07.2: `markers` is a finite list of distinct names.
+function assertMarkers(markers) {
+  if (markers === undefined) return;
+  if (!Array.isArray(markers))
+    throw new PmsError([shapeDiagnostic('marker-list', ['markers'])]);
+  const seen = new Set();
+  markers.forEach((name, index) => {
+    if (!isMarkerName(name) || seen.has(name))
+      throw new PmsError([
+        shapeDiagnostic(seen.has(name) ? 'marker-duplicate' : 'marker-name', [
+          'markers',
+          { index },
+        ]),
+      ]);
+    seen.add(name);
   });
 }
 

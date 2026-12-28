@@ -12,7 +12,10 @@
 import type { EngineOptions, InjectableStyle } from '../../types';
 import { defaultOptions } from '../../ordering/defaults';
 
-import { selectorProduct } from '../../../design-system/policy/condition-names';
+import {
+  recentSelectors,
+  selectorProduct,
+} from '../../../design-system/policy/condition-names';
 import generateLtr from '../direction/generate-ltr';
 import generateRtl from '../direction/generate-rtl';
 import getPriority from '../../ordering/property-priorities';
@@ -23,9 +26,13 @@ const THUMB_VARIANTS = [
   '::-ms-thumb',
 ];
 
-type SelectorBucket = { standard: Array<string>, vendor: Array<string> };
+// `shared` selectors are listed by what they need; each `vendor` one is alone.
+type SelectorBucket = {
+  shared: Map<string, Array<string>>,
+  vendor: Array<string>,
+};
 
-// Vendor pseudo-elements must be independent rules. An unsupported selector
+// Vendor and recent selectors must be independent rules. An unsupported one
 // would otherwise invalidate the whole list in browsers that reject it.
 function groupSelectors(
   className: string,
@@ -41,7 +48,8 @@ function groupSelectors(
     const priority = parts.reduce((sum, arm) => sum + getPriority(arm), 0);
     let group = groups.get(priority);
     if (!group) {
-      group = { standard: [], vendor: [] };
+      // Level 3 needs nothing and stays first.
+      group = { shared: new Map([['', []]]), vendor: [] };
       groups.set(priority, group);
     }
     const selector =
@@ -50,7 +58,12 @@ function groupSelectors(
       for (const variant of THUMB_VARIANTS)
         group.vendor.push(selector + variant);
     } else if (element.startsWith('::-')) group.vendor.push(selector + element);
-    else group.standard.push(selector + element);
+    else {
+      const needs = recentSelectors(selector + element);
+      const list = group.shared.get(needs);
+      if (list) list.push(selector + element);
+      else group.shared.set(needs, [selector + element]);
+    }
   }
   return groups;
 }
@@ -114,9 +127,12 @@ export function generateDeclarationRule(
   }
   const groups = groupSelectors(className, base, pseudos);
   const rules: Array<InjectableStyle> = [];
-  for (const [weight, { standard, vendor }] of groups) {
-    const selectorGroups = vendor.map((selector) => [selector]);
-    if (standard.length) selectorGroups.unshift(standard);
+  for (const [weight, { shared, vendor }] of groups) {
+    const selectorGroups = [
+      ...Array.from(shared.values()).filter((list) => list.length > 0),
+      ...vendor.map((selector) => [selector]),
+    ];
+    const count = selectorGroups.reduce((n, list) => n + list.length, 0);
     const render = (decls: string) =>
       wrap(
         selectorGroups
@@ -127,7 +143,7 @@ export function generateDeclarationRule(
       priority: priority + weight,
       ltr: render(ltrDecls),
       rtl: rtlDecls ? render(rtlDecls) : null,
-      ...(groups.size > 1 || standard.length + vendor.length > 1
+      ...(groups.size > 1 || count > 1
         ? { selectorGroups, selectorConditions: pseudos }
         : {}),
     });

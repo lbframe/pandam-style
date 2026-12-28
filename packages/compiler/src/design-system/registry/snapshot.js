@@ -231,6 +231,10 @@ export function createCanonicalDesignSystemSnapshot({
     semanticTokens: publicSemanticTokenCatalog(tokens),
     tokenCategories,
     conditions,
+    // Present only when declared, like the other CE-07.2 projections.
+    ...(registry.markers.length === 0
+      ? {}
+      : { markers: [...registry.markers] }),
     themes: themeIds.filter((name) => name !== 'base'),
     themeDetails,
     recipes: recipesCatalog,
@@ -309,6 +313,9 @@ export function createCanonicalDesignSystemSnapshot({
         semanticTokens,
         conditions,
         conditionNames,
+        ...(manifest.markers === undefined
+          ? {}
+          : { markers: manifest.markers }),
         themes: themeIds,
         themeDetails,
         publicRecipeIds,
@@ -330,6 +337,9 @@ export function createCanonicalDesignSystemSnapshot({
           recipeAxes: candidateDomains.recipes.byRecipe,
           themes: candidateDomains.themes,
           conditions: candidateDomains.conditions,
+          ...(manifest.markers === undefined
+            ? {}
+            : { markers: manifest.markers }),
           patterns: candidateDomains.patterns,
           properties: propertyDomains.byProperty,
         },
@@ -441,6 +451,8 @@ export function repairDomainOf(snapshot, query = {}) {
       return domains.themes;
     case 'condition':
       return domains.conditions;
+    case 'marker':
+      return domains.markers ?? [];
     case 'pattern':
       return query.patternId == null
         ? domains.patterns

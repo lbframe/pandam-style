@@ -818,6 +818,17 @@ const contracts = new Map([
     },
   ],
   [
+    'PMS_UNKNOWN_CONDITION/registry.markers',
+    {
+      phases: ['transform'],
+      subject: ['markerName'],
+      reason: 'site-admissibility-unproven',
+      kind: 'unknown',
+      target: ['markerName'],
+      step: 'discover',
+    },
+  ],
+  [
     'PMS_TARGET_CAPABILITY_UNKNOWN/targets.capability.evidence',
     {
       subject: ['feature', 'profile'],

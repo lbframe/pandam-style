@@ -256,12 +256,18 @@ describe('the root jest configuration is not a broad ignore', () => {
         // Guardrails: generated wrong definitions and pages.
         'packages/compiler/__tests__/pandamstyle/hostile-definitions-test.js',
         'packages/compiler/__tests__/pandamstyle/hostile-pages-test.js',
+        // CE-04.1 layout domains, their geometry and the parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/layout-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/layout-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/layout-geometry-test.js',
         // CE-01.2 transformation stage.
         'packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-test.js',
         // #130 Babel path-cache eviction.
         'packages/compiler/__tests__/pandamstyle/babel-path-cache-test.js',
+        // #480 modules a full compile loads and prints.
+        'packages/compiler/__tests__/pandamstyle/compile-loading-test.js',
         // CE-02.1 property descriptors.
         'packages/compiler/__tests__/pandamstyle/property-descriptors-test.js',
         'packages/compiler/__tests__/pandamstyle/property-domains-test.js',
@@ -281,8 +287,15 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js',
         // CE-03.2 named resources.
         'packages/compiler/__tests__/pandamstyle/resources-test.js',
+        // CE-06.1 text domains, their line layout and the parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/text-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/text-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/text-layout-test.js',
+        'packages/compiler/__tests__/pandamstyle/text-reset-test.js',
         // CE-07.1 canonical conditions.
         'packages/compiler/__tests__/pandamstyle/conditions-test.js',
+        // CE-07.2 selectors and relationships.
+        'packages/compiler/__tests__/pandamstyle/selectors-test.js',
         // AG-01.2 audit read, compute and materialize.
         'packages/compiler/__tests__/pandamstyle/agent-apply-refusals-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js',

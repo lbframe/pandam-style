@@ -571,3 +571,115 @@ describe('project session: memory stays bounded over a long session', () => {
     h.session.close();
   }, 600000);
 });
+
+// CE-07.2: `markers` is exported only while the definition lists markers, so
+// the export names of the generated module can change during a session.
+describe('project session: the export names of the generated module', () => {
+  const GENERATED = '../generated/design.pandamstyle';
+  const FILE = 'src/marks.js';
+
+  // The page as its author leaves it: `names` imported, `marker` applied.
+  const page = ({ from, names, marker }) =>
+    `import { ${names} } from '${from}';\n` +
+    `export const x = props(${marker == null ? '' : `markers.${marker}`});\n`;
+
+  test.each([
+    ['a direct import', GENERATED, true],
+    ['a relay module', './marks-relay', true],
+    ['an unused import', GENERATED, false],
+  ])(
+    'follow the marker list through %s, as a fresh build does',
+    (_label, from, applies) => {
+      const h = openProject('valid');
+      write(h.src('src/marks-relay.js'), `export * from '${GENERATED}';\n`);
+      write(h.src(FILE), page({ from, names: 'props', marker: null }));
+      const original = read(h.definitionPath);
+
+      // One revision: the definition's marker list and the page's source.
+      function step(label, markers, names, marker) {
+        write(
+          h.definitionPath,
+          markers == null
+            ? original
+            : original.replace(
+                "systemId: 'conformance@0.1',",
+                `systemId: 'conformance@0.1',\n  markers: ${JSON.stringify(markers)},`,
+              ),
+        );
+        write(
+          h.src(FILE),
+          page({ from, names, marker: applies ? marker : null }),
+        );
+        const result = differential(h, label, {
+          definition: h.reloadDefinition(),
+        });
+        expect([label, result.findings]).toEqual([label, []]);
+        return {
+          rules: [
+            ...new Set(result.validation.diagnostics.map((d) => d.rule)),
+          ].sort(),
+          counters: result.validation.counters,
+        };
+      }
+      const both = 'markers, props';
+      const unknown = applies ? ['registry.markers'] : [];
+
+      expect(step('no list', null, 'props', null).rules).toEqual([]);
+      expect(step('first marker', ['card'], 'props', null).rules).toEqual([]);
+      expect(step('applied', ['card'], both, 'card').rules).toEqual([]);
+      // The same export names: the views are left alone.
+      const renamed = step('renamed', ['tile'], both, 'card');
+      expect(renamed.rules).toEqual(unknown);
+      expect(renamed.counters.designSystemViewsRecomputed).toBe(0);
+      expect(step('new name', ['tile'], both, 'tile').rules).toEqual([]);
+      expect(step('second', ['tile', 'field'], both, 'tile').rules).toEqual([]);
+      const removed = step('one removed', ['tile'], both, 'tile');
+      expect(removed.rules).toEqual([]);
+      expect(removed.counters.designSystemViewsRecomputed).toBe(0);
+      expect(step('list removed', null, both, 'tile').rules).toContain(
+        'module.forwarding',
+      );
+      // Revision after revision, not only the one that removed the list.
+      expect(step('still removed', null, both, 'tile').rules).toContain(
+        'module.forwarding',
+      );
+      expect(step('put back', ['tile'], both, 'tile').rules).toEqual([]);
+
+      // The same again with the page left untouched: only the definition moves.
+      expect(step('untouched, gone', null, both, 'tile').rules).toContain(
+        'module.forwarding',
+      );
+      expect(step('untouched, back', ['tile'], both, 'tile').rules).toEqual([]);
+      h.session.close();
+    },
+  );
+
+  test.each([
+    ['a direct import', GENERATED],
+    ['a relay module', './marks-relay'],
+  ])(
+    'refuse an unused import once the list is removed, through %s',
+    (_label, from) => {
+      const h = openProject('valid');
+      write(h.src('src/marks-relay.js'), `export * from '${GENERATED}';\n`);
+      const original = read(h.definitionPath);
+      write(
+        h.definitionPath,
+        original.replace(
+          "systemId: 'conformance@0.1',",
+          "systemId: 'conformance@0.1',\n  markers: ['card'],",
+        ),
+      );
+      const names = 'markers, props';
+      write(h.src(FILE), page({ from, names, marker: null }));
+      expect(h.revise({ definition: h.reloadDefinition() }).ok).toBe(true);
+      write(h.definitionPath, original);
+      const result = differential(h, 'list removed', {
+        definition: h.reloadDefinition(),
+      });
+      expect(result.findings).toEqual([]);
+      expect(result.validation.ok).toBe(false);
+      h.session.close();
+    },
+  );
+});
