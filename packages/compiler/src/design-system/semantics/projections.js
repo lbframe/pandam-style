@@ -64,9 +64,9 @@ function projectDiscovery(snapshot) {
   const view = semanticsViewOf(snapshot);
   const manifest = snapshot.tooling.manifest;
   const conditions = new Map(
-    manifest.conditions.map(({ name, definition, kind }) => [
+    manifest.conditions.map(({ name, definition, kind, tree }) => [
       name,
-      { definition, kind },
+      { definition, kind, tree },
     ]),
   );
   const indexes = new Map();

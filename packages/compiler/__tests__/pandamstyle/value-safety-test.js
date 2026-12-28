@@ -354,12 +354,17 @@ describe('S1 at every entry point', () => {
     }
   });
 
-  test('a safe raw key still compiles, as Alpha 1 records (SF-02, CE-07.1)', () => {
+  test('a raw key that passes S1 still requires a declared condition', () => {
     const result = compile({
       n: { '[dir=rtl] &': { color: compiler.token('colors.a') } },
     });
-    expect(result.diagnostics).toEqual([]);
-    expect(result.css).toContain('[dir=rtl]');
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'PMS_UNKNOWN_CONDITION',
+        rule: 'conditions.raw-key',
+      }),
+    ]);
+    expect(result.css).toBe(null);
   });
 
   test.each([
@@ -512,7 +517,7 @@ describe('custom-property and vendor keys', () => {
     for (const namespaces of [
       { n: { '--x': 'red' } },
       { n: { _hover: { '--x': 'red' } } },
-      { n: { ':hover': { '--x': 'red' } } },
+      { n: { _hover: { '--x': 'red' } } },
     ]) {
       let error;
       try {
@@ -557,6 +562,8 @@ describe('the S1 call sites', () => {
 
   test('are exactly the enumerated entry points', () => {
     expect(callers()).toEqual([
+      // Definition and raw-key checks share the condition parser.
+      ['design-system/policy/conditions.js', 1],
       // propertyDomains literals; a refused consumer literal's reason.
       ['design-system/policy/domains.js', 2],
       // The three definitions, their documentation comment, the call of
@@ -567,7 +574,6 @@ describe('the S1 call sites', () => {
       // across a session's rebuilds).
       ['design-system/registry/index.js', 1],
       // Condition-block keys of style objects (consumers, recipes).
-      ['engine/lowering/styles.js', 1],
     ]);
   });
 
@@ -851,7 +857,7 @@ describe('S1 tokenizes every author text exactly once', () => {
         role: 'consumer',
       }),
     );
-    expect(result).not.toBeInstanceOf(Error);
+    expect(result).toBeInstanceOf(Error);
     expect(countIn(texts, key)).toBe(1);
   });
 });
@@ -1010,12 +1016,12 @@ const BLOCK_AXIS = {
   'margin-block-end': 'margin-bottom',
   'inset-block-end': 'bottom',
 };
-const RAW_KEY = '[dir=rtl] &';
+const DIRECTION_SELECTOR = '[dir=rtl]';
 
 describe('S2: every emitted rule re-reads as its source declares', () => {
   const ds = compiler.buildDesignSystem({
     systemId: 'ce022-s2',
-    conditions: { hover: ':hover', wide: WIDE },
+    conditions: { hover: ':hover', wide: WIDE, direction: DIRECTION_SELECTOR },
     tokens: S2_TOKENS,
     themes: { dark: { tokens: S2_DARK } },
   });
@@ -1029,7 +1035,7 @@ describe('S2: every emitted rule re-reads as its source declares', () => {
     base: (key, value) => ({ [key]: value }),
     hover: (key, value) => ({ [key]: { hover: value } }),
     wide: (key, value) => ({ [key]: { wide: value } }),
-    raw: (key, value) => ({ [RAW_KEY]: { [key]: value } }),
+    direction: (key, value) => ({ _direction: { [key]: value } }),
   };
   const preludeOf = (context, cls) =>
     ({
@@ -1037,7 +1043,7 @@ describe('S2: every emitted rule re-reads as its source declares', () => {
       hover: [`.${cls}:hover`],
       // An at-rule condition doubles the class (its specificity step).
       wide: [WIDE, `.${cls}.${cls}`],
-      raw: [`.${cls}${RAW_KEY}`],
+      direction: [`.${cls}${DIRECTION_SELECTOR}`],
     })[context];
 
   const namespaces = {};
@@ -1217,7 +1223,7 @@ describe('S2: every emitted rule re-reads as its source declares', () => {
 // Through the Project Service: source-located, with the raw-key fixture.
 
 describe('the breakout key through the Project Service', () => {
-  test('is refused at its line, and the safe raw key compiles', () => {
+  test('unsafe and unauthorized raw condition keys are refused at their lines', () => {
     const h = openProject('valid');
     const calls = [
       "create({ n: { ':hover}body{display:none}/*': { color: token('colors.text.primary') } } })",
@@ -1244,7 +1250,7 @@ describe('the breakout key through the Project Service', () => {
     );
     expect(byLine).toEqual([
       [['PMS_UNKNOWN_CONDITION', 'value-safety.breakout']],
-      [],
+      [['PMS_UNKNOWN_CONDITION', 'conditions.raw-key']],
     ]);
   });
 });

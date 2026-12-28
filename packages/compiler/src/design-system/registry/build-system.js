@@ -325,14 +325,12 @@ export function designSystemTargetSources(injected, varsByToken = null) {
 }
 
 /**
- * Registry conditions as `{ name, definition }` (the registry stores
- * `{ name, definition, kind }`), for diagnostics context.
+ * The condition catalog used by target evaluation and diagnostics.
  */
 export function conditionDefinitions(registry) {
-  return (registry.conditionOrder ?? []).map((name) => ({
-    name,
-    definition: registry.conditions[name]?.definition ?? null,
-  }));
+  return (registry.conditionOrder ?? []).map(
+    (name) => registry.conditions[name],
+  );
 }
 
 const designSystemFactsCache = new WeakMap();

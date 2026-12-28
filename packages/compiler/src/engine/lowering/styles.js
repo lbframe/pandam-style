@@ -38,7 +38,18 @@ import {
   scalarOf,
   tokenValueRefusal,
 } from '../../design-system/policy/numeric-facts';
-import { unsafeValueClass } from '../../design-system/policy/value-safety';
+import {
+  conditionKey,
+  EMPTY_CONDITION,
+  equivalentConditions,
+  joinConditions,
+  parseCondition,
+} from '../../design-system/policy/conditions';
+import {
+  isBaseCondition,
+  MAX_CONDITIONS,
+  rawConditionKey,
+} from '../../design-system/policy/condition-names';
 import { recognizedProperty } from '../../design-system/policy/recognized';
 // Benchmark-only measurement hooks (Spike 1).
 import { count, perfCollector } from '../../observability/metrics';
@@ -107,8 +118,6 @@ export function compileTokens(registry, options = {}) {
   };
 }
 
-const BASE_CONDITION = 'default';
-
 /** Resolve a token before a style use can read its category or compiled value. */
 export function lookupStyleToken(registry, tokenId, role) {
   const entry = Object.hasOwn(registry.tokens, tokenId)
@@ -166,15 +175,6 @@ function admittedTokens(registry, property, categories, allowPrivateTokens) {
   return admitted;
 }
 
-/** A registered condition name: an own key of the registry's conditions. */
-function hasCondition(registry, name) {
-  return typeof name === 'string' && Object.hasOwn(registry.conditions, name);
-}
-
-function isBaseCondition(name) {
-  return name === 'base' || name === BASE_CONDITION;
-}
-
 function conditionMapKeys(value, refKind) {
   return value !== null &&
     typeof value === 'object' &&
@@ -184,88 +184,100 @@ function conditionMapKeys(value, refKind) {
     : [];
 }
 
-function conditionBlockKind(key, value) {
-  if (key.startsWith('_') && value !== null && typeof value === 'object') {
-    return 'named';
+// Both declaration shapes append authorized trees in exactly the same way.
+// This also gives repair discovery the same occupied condition/property pairs.
+function walkStyleConditions(registry, styles, refKind, write, refuse) {
+  const { conditions } = registry;
+  function select(name, tree, path, names, property, block) {
+    if (!block && isBaseCondition(name)) return tree;
+    const raw = rawConditionKey(name);
+    if (raw || !Object.hasOwn(conditions, name)) {
+      refuse(raw ? 'raw' : 'unknown', name, path, names, property);
+      return null;
+    }
+    const joined =
+      tree === EMPTY_CONDITION
+        ? { tree: conditions[name].tree }
+        : joinConditions([tree, conditions[name].tree]);
+    if (joined.tree == null)
+      refuse(joined.problem.reason, name, path, names, property);
+    return joined.tree ?? null;
   }
-  if (key.startsWith(':') || key.startsWith('@') || key.startsWith('[')) {
-    return 'literal';
+  function valueEntries(prop, value, tree, path, names, block, depth) {
+    const keys = conditionMapKeys(value, refKind);
+    if (keys.length === 0) {
+      write(prop, value, tree, path, names, block);
+      return;
+    }
+    for (const [index, name] of keys.entries()) {
+      const next = [...path, name];
+      const nextNames = [...names, name];
+      if (depth >= MAX_CONDITIONS) {
+        refuse('depth', name, next, nextNames, prop);
+      } else if (
+        isBaseCondition(name) &&
+        keys.slice(0, index).some(isBaseCondition)
+      ) {
+        refuse('duplicate', name, next, nextNames, prop);
+      } else {
+        const branch = select(name, tree, next, nextNames, prop, false);
+        if (branch != null)
+          valueEntries(
+            prop,
+            value[name],
+            branch,
+            next,
+            nextNames,
+            block,
+            depth + 1,
+          );
+      }
+    }
   }
-  return null;
+  function visit(style, tree, path, names) {
+    for (const key of Object.keys(style)) {
+      const value = style[key];
+      const next = [...path, key];
+      if (isPrototypeName(key)) {
+        write(key, value, tree, next, names, path[0]);
+      } else if (rawConditionKey(key)) {
+        refuse('raw', key, next, [...names, key], null);
+      } else if (key.startsWith('_') && key.length > 1) {
+        const name = key.slice(1);
+        const nextNames = [...names, name];
+        if (names.length >= MAX_CONDITIONS) {
+          refuse('depth', name, next, nextNames, null);
+        } else if (
+          value == null ||
+          typeof value !== 'object' ||
+          Array.isArray(value)
+        ) {
+          refuse('shape', name, next, nextNames, null);
+        } else {
+          const branch = select(name, tree, next, nextNames, null, true);
+          if (branch != null) visit(value, branch, next, nextNames);
+        }
+      } else {
+        valueEntries(key, value, tree, next, names, path[0], names.length);
+      }
+    }
+  }
+  visit(styles, EMPTY_CONDITION, [], []);
 }
 
-// A substitution must preserve other declarations that lower to the same
-// condition definition and property in this namespace.
 export function occupiedStyleConditions(registry, styles, properties, refKind) {
   const occupied = new Set();
-  for (const [key, value] of Object.entries(styles)) {
-    const blockKind = conditionBlockKind(key, value);
-    if (blockKind == null) {
-      if (!properties.has(key)) continue;
-      for (const name of conditionMapKeys(value, refKind)) {
-        if (!isBaseCondition(name) && hasCondition(registry, name)) {
-          occupied.add(registry.conditions[name].definition);
-        }
-      }
-      continue;
-    }
-
-    const name = key.slice(1);
-    if (blockKind === 'named' && !hasCondition(registry, name)) continue;
-    if (
-      value != null &&
-      Object.keys(value).some((prop) => properties.has(prop))
-    ) {
-      occupied.add(
-        blockKind === 'literal' ? key : registry.conditions[name].definition,
-      );
-    }
-  }
+  walkStyleConditions(
+    registry,
+    styles,
+    refKind,
+    (property, _value, tree) => {
+      if (tree !== EMPTY_CONDITION && properties.has(property))
+        occupied.add(conditionKey(tree));
+    },
+    () => {},
+  );
   return occupied;
-}
-
-/**
- * Normalizes a declaration value into { condition, tokenRef|literal } entries.
- * Property-oriented public form ({ base, <cond> }) normalized into blocks (D-05).
- */
-function expandValue(
-  property,
-  value,
-  registry,
-  source,
-  namespace,
-  refKind,
-  diagnose,
-  diagnostics,
-) {
-  const keys = conditionMapKeys(value, refKind);
-  // Keep raw values, including objects with no statically named keys. An
-  // empty condition map would silently drop the declaration.
-  if (keys.length === 0) return [[null, value, null]];
-  const entries = [];
-  for (const name of keys) {
-    const base = isBaseCondition(name);
-    if (!base && !hasCondition(registry, name)) {
-      diagnostics.push(
-        diagnose(Codes.UNKNOWN_CONDITION, 'conditions.named-only', () => ({
-          message: `Unknown condition "${name}" on ${property}.`,
-          source,
-          context: {
-            namespace,
-            property,
-            condition: name,
-            conditionPath: [name],
-            admitted:
-              registry.vocabularyDomains?.conditionNames ??
-              Object.keys(registry.conditions),
-          },
-        })),
-      );
-      continue;
-    }
-    entries.push([base ? null : name, value[name], name]);
-  }
-  return entries;
 }
 
 // Rule of an unsupported property, by its CE-00.1 disposition. Recognition
@@ -411,7 +423,8 @@ function checkDeclaration(input) {
   }
 
   const start = diagnostics.length;
-  const path = valueKeysOf(namespace, blockKey, property, entryKey);
+  const path =
+    input.valueKeys ?? valueKeysOf(namespace, blockKey, property, entryKey);
   const fail = (child, reason) => {
     diagnostics.push(
       diagnose(
@@ -748,13 +761,13 @@ function checkValue({
 // safety predicate: memoised per key string per registry, so each distinct
 // key is tokenized once per design-system revision.
 const conditionKeySafety = new WeakMap();
-function unsafeConditionKey(registry, key) {
+function inspectRawCondition(registry, key) {
   let byKey = conditionKeySafety.get(registry);
   if (byKey == null) {
     byKey = new Map();
     conditionKeySafety.set(registry, byKey);
   }
-  if (!byKey.has(key)) byKey.set(key, unsafeValueClass(key, 'condition'));
+  if (!byKey.has(key)) byKey.set(key, parseCondition(key));
   return byKey.get(key);
 }
 
@@ -800,166 +813,24 @@ export function compileStyles({
   for (const nsName of Object.keys(namespaces)) {
     const ns = namespaces[nsName];
     const outNs = {};
-    for (const key of Object.keys(ns)) {
-      const value = ns[key];
-      // An Object.prototype name is never a property nor a condition block:
-      // refused here, before the `_condition` and `:`/`@`/`[` dispatch.
-      if (isPrototypeName(key)) {
-        diagnostics.push(
-          unsupportedProperty(
-            key,
-            effectivePropertiesOf(registry),
-            null,
-            locate?.(nsName, key, null) ?? source,
-            diagnose,
-          ),
-        );
-        continue;
-      }
-      // Author syntax `_hover` (carried over from Panda): named condition resolved
-      // to its canonical definition before lowering.
-      const blockKind = conditionBlockKind(key, value);
-      if (blockKind === 'named') {
-        const condName = key.slice(1);
-        const condDef = hasCondition(registry, condName)
-          ? registry.conditions[condName].definition
-          : null;
-        if (condDef == null) {
-          diagnostics.push(
-            diagnose(Codes.UNKNOWN_CONDITION, 'conditions.named-only', () => ({
-              message: `Unknown condition "${condName}" (block ${key}).`,
-              source: locate?.(nsName, key, null) ?? source,
-              context: {
-                namespace: nsName,
-                condition: condName,
-                conditionPath: [condName],
-                admitted:
-                  registry.vocabularyDomains?.conditionNames ??
-                  Object.keys(registry.conditions),
-              },
-            })),
-          );
-          continue;
-        }
-        if (!Object.prototype.hasOwnProperty.call(outNs, condDef)) {
-          setOwnStyleValue(outNs, condDef, {});
-        }
-        const conditionStyles = outNs[condDef];
-        for (const prop of Object.keys(value)) {
-          const lowered = checkDeclaration({
-            property: prop,
-            value: value[prop],
-            role,
-            allowPrivateTokens,
-            registry,
-            varsByToken,
-            source,
-            refKind,
-            systemId,
-            locate:
-              locate &&
-              ((child) =>
-                locate(
-                  nsName,
-                  key,
-                  null,
-                  child == null ? null : [prop, ...child],
-                )),
-            namespace: nsName,
-            blockKey: key,
-            conditionPath: [condName],
-            diagnose,
-            diagnostics,
-            onToken,
-          });
-          if (lowered === null) {
-            delete conditionStyles[prop];
-          } else {
-            setOwnStyleValue(conditionStyles, prop, lowered);
-          }
-        }
-        continue;
-      }
-      if (blockKind === 'literal') {
-        // The literal key reaches the emitted selector verbatim.
-        const unsafe = unsafeConditionKey(registry, key);
-        if (unsafe != null) {
-          diagnostics.push(
-            diagnose(
-              Codes.UNKNOWN_CONDITION,
-              `value-safety.${unsafe.reason}`,
-              () => ({
-                message: `The condition block ${JSON.stringify(key)} is not safe CSS (${unsafe.reason}${unsafe.function === undefined ? '' : `: ${unsafe.function}`}).`,
-                source: locate?.(nsName, key, null) ?? source,
-                context: {
-                  key,
-                  reason: unsafe.reason,
-                  offset: unsafe.offset,
-                  ...(unsafe.function === undefined
-                    ? {}
-                    : { function: unsafe.function }),
-                  conditionPath: [key],
-                },
-              }),
-              undefined,
-              { reason: unsafe.reason, offset: unsafe.offset },
-            ),
-          );
-          continue;
-        }
-        for (const prop of Object.keys(value)) {
-          const lowered = checkDeclaration({
-            property: prop,
-            value: value[prop],
-            role,
-            allowPrivateTokens,
-            registry,
-            varsByToken,
-            source,
-            refKind,
-            systemId,
-            locate:
-              locate &&
-              ((child) =>
-                locate(
-                  nsName,
-                  key,
-                  null,
-                  child == null ? null : [prop, ...child],
-                )),
-            namespace: nsName,
-            blockKey: key,
-            conditionPath: [key],
-            diagnose,
-            diagnostics,
-            onToken,
-          });
-          if (lowered !== null) {
-            if (!Object.prototype.hasOwnProperty.call(outNs, key)) {
-              setOwnStyleValue(outNs, key, {});
-            }
-            setOwnStyleValue(outNs[key], prop, lowered);
-          }
-        }
-        continue;
-      }
-      for (const [condName, inner, entryKey] of expandValue(
-        key,
-        value,
-        registry,
-        source,
+    const sourceAt = (path, names, atKey = false) =>
+      locate?.(
         nsName,
-        refKind,
-        diagnose,
-        diagnostics,
-      )) {
-        const condDef =
-          condName == null || !hasCondition(registry, condName)
-            ? null
-            : registry.conditions[condName].definition;
+        path[0],
+        path.length === 2 && !path[0].startsWith('_')
+          ? (names[0] ?? null)
+          : null,
+        path.length > 1 ? path.slice(1) : null,
+        atKey,
+      ) ?? source;
+    walkStyleConditions(
+      registry,
+      ns,
+      refKind,
+      (property, value, tree, path, conditionPath, blockKey) => {
         const lowered = checkDeclaration({
-          property: key,
-          value: inner,
+          property,
+          value,
           role,
           allowPrivateTokens,
           registry,
@@ -967,33 +838,114 @@ export function compileStyles({
           source,
           refKind,
           systemId,
-          locate:
-            locate &&
-            ((child) =>
-              locate(
-                nsName,
-                key,
-                condName,
-                child == null ? null : valueKeysOf(entryKey, ...child),
-              )),
+          locate: (child) =>
+            sourceAt(child == null ? path : [...path, ...child], conditionPath),
           namespace: nsName,
-          entryKey,
-          conditionPath: condName == null ? [] : [condName],
+          blockKey,
+          entryKey: blockKey == null ? path[1] : null,
+          valueKeys: [nsName, ...path],
+          conditionPath,
           diagnose,
           diagnostics,
           onToken,
         });
-        if (lowered === null) continue;
-        if (condDef == null) {
-          setOwnStyleValue(outNs, key, lowered);
-        } else {
-          if (!Object.prototype.hasOwnProperty.call(outNs, condDef)) {
-            setOwnStyleValue(outNs, condDef, {});
-          }
-          setOwnStyleValue(outNs[condDef], key, lowered);
+        if (lowered === null && blockKey == null) return;
+        let destination = outNs;
+        // All keys on this path come from resolved immutable registry trees.
+        for (const { css } of tree.children) {
+          if (!Object.hasOwn(destination, css))
+            setOwnStyleValue(destination, css, {});
+          destination = destination[css];
         }
-      }
-    }
+        if (lowered === null) delete destination[property];
+        else setOwnStyleValue(destination, property, lowered);
+      },
+      (reason, name, path, conditionPath, property) => {
+        const where = sourceAt(path, conditionPath, true);
+        const context = {
+          namespace: nsName,
+          ...(property == null ? {} : { property }),
+          condition: name,
+          conditionPath,
+        };
+        if (reason === 'raw') {
+          const parsed = inspectRawCondition(registry, name);
+          if (parsed.unsafe != null) {
+            const { reason: unsafe, offset, function: fn } = parsed.unsafe;
+            diagnostics.push(
+              diagnose(
+                Codes.UNKNOWN_CONDITION,
+                `value-safety.${unsafe}`,
+                () => ({
+                  message: `The condition key ${JSON.stringify(name)} is not safe CSS (${unsafe}${fn == null ? '' : `: ${fn}`}).`,
+                  source: where,
+                  context: {
+                    ...context,
+                    key: name,
+                    reason: unsafe,
+                    offset,
+                    ...(fn == null ? {} : { function: fn }),
+                  },
+                }),
+                undefined,
+                { reason: unsafe, offset },
+              ),
+            );
+            return;
+          }
+          const equivalent = equivalentConditions(registry.conditions, parsed);
+          const hint =
+            equivalent.length === 0
+              ? 'Use a declared condition or request one with extend.request.'
+              : `Use ${equivalent.map((entry) => (property == null ? `_${entry}` : entry)).join(' or ')}.`;
+          const replacement =
+            equivalent[0] == null
+              ? undefined
+              : property == null
+                ? `_${equivalent[0]}`
+                : equivalent[0];
+          diagnostics.push(
+            diagnose(
+              Codes.UNKNOWN_CONDITION,
+              'conditions.raw-key',
+              () => ({
+                message: `Raw condition key ${JSON.stringify(name)} is not allowed. ${hint}`,
+                source: where,
+                context: { ...context, key: name, admitted: equivalent },
+              }),
+              undefined,
+              { replacement },
+            ),
+          );
+          return;
+        }
+        const unknown = reason === 'unknown';
+        diagnostics.push(
+          diagnose(
+            Codes.UNKNOWN_CONDITION,
+            unknown ? 'conditions.named-only' : 'conditions.intersection',
+            () => ({
+              message: unknown
+                ? `Unknown condition "${name}".`
+                : `Invalid condition path (${reason}).`,
+              source: where,
+              context: {
+                ...context,
+                ...(unknown
+                  ? {
+                      admitted:
+                        registry.vocabularyDomains?.conditionNames ??
+                        Object.keys(registry.conditions),
+                    }
+                  : { reason }),
+              },
+            }),
+            undefined,
+            unknown ? undefined : { reason },
+          ),
+        );
+      },
+    );
     setOwnStyleValue(normalized, nsName, outNs);
   }
 

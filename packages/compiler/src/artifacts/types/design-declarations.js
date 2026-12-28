@@ -343,7 +343,7 @@ function patternTypeLines(snapshot) {
     return `${literal(patternId)}(options?: ${typeName}): StyleRef;`;
   });
   return [
-    'export type PmsResponsive<Value> = Value | Readonly<{ base?: Value; default?: Value } & Partial<Record<PmsConditionName, Value>>>;',
+    'export type PmsResponsive<Value> = Value | PmsConditionMap<Value>;',
     `export type PatternName = ${union(patternIds)};`,
     ...declarations,
     `export declare const patterns: Readonly<{ ${namespaceMembers.join(' ')} }>;`,
@@ -353,7 +353,7 @@ function patternTypeLines(snapshot) {
 function manifestConditionsType(snapshot) {
   const rows = snapshot.vocabulary.conditions.map(
     (condition) =>
-      `Readonly<{ name: ${literal(condition.name)}; definition: ${literal(condition.definition)}; kind: ${literal(condition.kind)} }>`,
+      `Readonly<{ name: ${literal(condition.name)}; definition: ${literal(condition.definition)}; kind: ${literal(condition.kind)}; tree: PmsConditionTree }>`,
   );
   return rows.length === 0 ? 'readonly []' : `readonly [${rows.join(', ')}]`;
 }
@@ -530,14 +530,19 @@ export function generateEnforcedDeclarations(snapshot) {
     'type CategoryTokenReference<Category extends string> = Category extends PublicTokenCategory ? CoreTokenRef<Category, TokenPathByCategory<Category>> : never;',
     "type ScalarValue<Property extends string> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never);",
     'type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never);',
-    "type ConditionValue<Property extends StyleProperty> = Partial<Record<PmsConditionName | 'base' | 'default', PropertyValue<Property>>>;",
+    "export type PmsConditionTree = Readonly<{ kind: 'all'; children: readonly Readonly<{ kind: 'selector' | 'media' | 'supports' | 'container'; css: string }>[] }>;",
+    "type ConditionKey = PmsConditionName | 'base' | 'default';",
+    'type ConditionBlock = `_${PmsConditionName}`;',
+    'type PmsConditionMap<Value> = Readonly<{ [Key in ConditionKey]?: Value | PmsConditionMap<Value> }>;',
     `type ManifestProperty = StyleProperty | ${union(refusedForms)};`,
     "type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed'; aliases?: readonly string[]; composite?: Readonly<{ kind: 'tuple'; slots: readonly string[]; min: number; preset?: Readonly<Record<string, unknown>> } | { kind: 'record'; fields: Readonly<Record<string, readonly string[]>>; resets: readonly string[]; required: readonly string[]; preset?: Readonly<Record<string, unknown>> }> } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;",
-    'export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | ConditionValue<Property> };',
+    'export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | PmsConditionMap<PropertyValue<Property>> } & { [Key in ConditionBlock]?: PmsStyleRule };',
     'export type PmsStyleSheet = Readonly<Record<string, PmsStyleRule>>;',
+    'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
+    'type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : never };',
     '',
     'export declare function token<Path extends PublicTokenPath>(path: Path): CoreTokenRef<TokenCategoryForPath<Path>, Path>;',
-    'export declare function create<Sheet extends PmsStyleSheet>(sheet: Sheet): Readonly<{ [Namespace in keyof Sheet]: StyleRef }>;',
+    'export declare function create<Sheet extends PmsStyleSheet>(sheet: Sheet & { [Namespace in keyof Sheet]: CheckedRule<Sheet[Namespace]> }): Readonly<{ [Namespace in keyof Sheet]: StyleRef }>;',
     'export type PmsCompositionInput = StyleRef | ThemeRef | readonly PmsCompositionInput[] | null | undefined | false;',
     'export declare const props: (...inputs: readonly PmsCompositionInput[]) => Readonly<{ className: string }> | Readonly<Record<string, never>>;',
     `export declare const recipes: ${recipeMap};`,

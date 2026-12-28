@@ -15,6 +15,8 @@
       "src/artifacts/types/design-declarations.js",
       "src/design-system/patterns/compile.js",
       "src/design-system/policy/composite-forms.js",
+      "src/design-system/policy/condition-names.js",
+      "src/design-system/policy/conditions.js",
       "src/design-system/policy/descriptors.js",
       "src/design-system/policy/domains.js",
       "src/design-system/policy/grammar.js",
@@ -135,6 +137,7 @@
     "src/api/config.js": [
       "src/api/config.js",
       "src/design-system/patterns/compile.js",
+      "src/design-system/policy/condition-names.js",
       "src/design-system/tokens/ref.js",
       "src/protocol/diagnostics.js"
     ],

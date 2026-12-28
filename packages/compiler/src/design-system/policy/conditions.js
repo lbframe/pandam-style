@@ -1,0 +1,497 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { inspectAuthorText } from './value-safety';
+import { MAX_CONDITIONS } from './condition-names';
+import { unitsOfType } from '../../targets/units';
+
+const ORDER = { container: 0, media: 1, supports: 2, selector: 3 };
+const PSEUDOS = new Set(
+  'active any-link autofill blank checked default defined disabled empty enabled first-child first-of-type focus focus-visible focus-within fullscreen hover indeterminate in-range invalid last-child last-of-type link only-child only-of-type open optional out-of-range placeholder-shown read-only read-write required root target user-invalid user-valid valid visited'.split(
+    ' ',
+  ),
+);
+const ELEMENTS = new Set(
+  'after backdrop before file-selector-button first-letter first-line marker placeholder selection thumb -webkit-slider-thumb -moz-range-thumb -ms-thumb'.split(
+    ' ',
+  ),
+);
+const MEDIA_KEYWORDS = {
+  'any-hover': 'hover none',
+  'any-pointer': 'coarse fine none',
+  'color-gamut': 'srgb p3 rec2020',
+  'display-mode':
+    'browser fullscreen minimal-ui picture-in-picture standalone window-controls-overlay',
+  'dynamic-range': 'high standard',
+  'forced-colors': 'active none',
+  hover: 'hover none',
+  'inverted-colors': 'inverted none',
+  orientation: 'landscape portrait',
+  pointer: 'coarse fine none',
+  'prefers-color-scheme': 'dark light',
+  'prefers-contrast': 'custom less more no-preference',
+  'prefers-reduced-data': 'no-preference reduce',
+  'prefers-reduced-motion': 'no-preference reduce',
+  'prefers-reduced-transparency': 'no-preference reduce',
+  scripting: 'enabled initial-only none',
+  update: 'fast none slow',
+};
+const DIMENSIONS =
+  /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size|aspect-ratio|resolution|color|color-index|monochrome)$/;
+const LENGTH_UNITS = new Set(unitsOfType('length'));
+const NUMBER = /^(\d+(?:\.\d+)?|\.\d+)([a-z]+)?$/;
+const ATTRIBUTE =
+  /^([\w-]+)(?:\s*(?:[~|^$*]?=)\s*(?:"[^"]*"|'[^']*'|[\w-]+)(?:\s+[is])?)?$/i;
+const NAME = /^-?[a-z_][\w-]*/i;
+
+const TRIVIA = new Set(['whitespace-token', 'EOF-token']);
+const CLOSE = new Set([')-token', ']-token']);
+const OPEN = new Set(['(-token', '[-token', 'function-token']);
+
+// S1 has already checked balance and token kinds. Keep CSS groups intact while
+// reading lists and qualifiers, including commas and whitespace in strings.
+function groups(tokens) {
+  const out = [];
+  const stack = [out];
+  for (const [type, text] of tokens) {
+    if (type === 'EOF-token') continue;
+    if (CLOSE.has(type)) {
+      stack.pop();
+      continue;
+    }
+    const node = { type, text };
+    stack[stack.length - 1].push(node);
+    if (OPEN.has(type)) {
+      node.items = [];
+      stack.push(node.items);
+    }
+  }
+  return out;
+}
+
+function textOf(nodes) {
+  return nodes
+    .map(({ type, text, items }) =>
+      items == null
+        ? text
+        : text + textOf(items) + (type === '[-token' ? ']' : ')'),
+    )
+    .join('');
+}
+
+function splitList(nodes) {
+  const list = [[]];
+  for (const node of nodes) {
+    if (node.type === 'comma-token') list.push([]);
+    else list[list.length - 1].push(node);
+  }
+  return list;
+}
+
+function compact(nodes) {
+  return nodes.filter(({ type }) => !TRIVIA.has(type));
+}
+
+function functionalPseudo(node, element, depth) {
+  const name = node.text.slice(0, -1).toLowerCase();
+  const arg = textOf(node.items).trim();
+  if (element) return false;
+  if (['has', 'is', 'not', 'where'].includes(name))
+    return selectorList(node.items, true, depth + 1);
+  if (name === 'dir') return /^(ltr|rtl)$/i.test(arg);
+  if (name === 'lang')
+    return splitList(node.items).every((item) =>
+      /^[\w*-]+$/.test(textOf(item).trim()),
+    );
+  return (
+    /^(?:nth|nth-last)-(?:child|of-type)$/.test(name) &&
+    /^(?:odd|even|[+-]?\d+|[-+]?(?:\d+)?n(?:\s*[+-]\s*\d+)?)(?:\s+of\s+.+)?$/i.test(
+      arg,
+    ) &&
+    (!/\sof\s/i.test(arg) ||
+      selectorList(
+        node.items.slice(
+          node.items.findIndex((part) => part.text.toLowerCase() === 'of') + 1,
+        ),
+        true,
+        depth + 1,
+      ))
+  );
+}
+
+function selectorList(nodes, relative = false, depth = 1) {
+  const arms = splitList(nodes);
+  if (
+    depth > MAX_CONDITIONS ||
+    arms.length > MAX_CONDITIONS ||
+    new Set(arms.map((arm) => textOf(arm).trim())).size !== arms.length
+  )
+    return false;
+  return arms.every((arm) => {
+    const terms = compact(arm);
+    if (terms.length === 0) return false;
+    if (!relative && !['colon-token', '[-token'].includes(terms[0].type))
+      return false;
+    for (let index = 0; index < terms.length; index += 1) {
+      const { type, text, items } = terms[index];
+      if (type === '[-token' && ATTRIBUTE.test(textOf(items).trim())) continue;
+      if (type === 'colon-token') {
+        const element = terms[index + 1]?.type === 'colon-token';
+        index += element ? 2 : 1;
+        const term = terms[index];
+        if (
+          term?.type === 'ident-token' &&
+          (element ? ELEMENTS : PSEUDOS).has(term.text.toLowerCase())
+        )
+          continue;
+        if (
+          term?.type === 'function-token' &&
+          functionalPseudo(term, element, depth)
+        )
+          continue;
+        return false;
+      }
+      if (
+        relative &&
+        (type === 'ident-token' || type === 'hash-token' || text === '*')
+      )
+        continue;
+      if (
+        relative &&
+        text === '.' &&
+        terms[index + 1]?.type === 'ident-token'
+      ) {
+        index += 1;
+        continue;
+      }
+      if (
+        relative &&
+        /^[>~+]$/.test(text) &&
+        index < terms.length - 1 &&
+        !/^[>~+]$/.test(terms[index + 1].text)
+      )
+        continue;
+      return false;
+    }
+    return true;
+  });
+}
+
+function featureValue(name, value) {
+  const feature = name.replace(/^(min|max)-/, '');
+  if (feature === 'aspect-ratio') {
+    const terms = value.split('/').map((term) => term.trim());
+    return (
+      terms.length <= 2 &&
+      terms.every((term) => /^\d+(?:\.\d+)?$/.test(term)) &&
+      (terms.length === 1 || Number(terms[1]) > 0)
+    );
+  }
+  if (['color', 'color-index', 'monochrome'].includes(feature))
+    return /^\d+$/.test(value);
+  const match = NUMBER.exec(value);
+  if (match == null) return false;
+  const [, number, unit] = match;
+  if (feature === 'resolution')
+    return ['dpi', 'dpcm', 'dppx', 'x'].includes(unit);
+  return LENGTH_UNITS.has(unit) || (unit == null && Number(number) === 0);
+}
+
+function featureAtom(text, kind) {
+  const [whole, name, value] =
+    /^(?:([\w-]+)(?:\s*:\s*(.+))?)$/.exec(text) ?? [];
+  if (kind === 'supports')
+    return name != null && value != null && !name.startsWith('--');
+  if (Object.hasOwn(MEDIA_KEYWORDS, name))
+    return (
+      (kind === 'media' || name === 'orientation') &&
+      (value == null || MEDIA_KEYWORDS[name].split(' ').includes(value))
+    );
+  if (whole != null && DIMENSIONS.test(name))
+    return value == null
+      ? !/^(?:min|max)-/.test(name)
+      : featureValue(name, value);
+  const sides = text.split(/\s*(?:<=|>=|[=<>])\s*/);
+  const operators = text.match(/<=|>=|[=<>]/g) ?? [];
+  const feature = sides.find(
+    (side) => DIMENSIONS.test(side) && !/^(?:min|max)-/.test(side),
+  );
+  return (
+    sides.length >= 2 &&
+    sides.length <= 3 &&
+    feature != null &&
+    sides.filter((side) => DIMENSIONS.test(side)).length === 1 &&
+    sides.every((side) => feature === side || featureValue(feature, side)) &&
+    (sides.length !== 3 ||
+      (feature === sides[1] &&
+        operators[0] !== '=' &&
+        operators[0][0] === operators[1][0]))
+  );
+}
+
+function queryArm(nodes, kind, depth) {
+  const terms = compact(nodes);
+  let index = 0;
+  if (depth > MAX_CONDITIONS || terms.length === 0) return false;
+  const prefix = terms[0].text.toLowerCase();
+  if (['not', 'only'].includes(prefix)) {
+    if (prefix === 'only' && kind !== 'media') return false;
+    index += 1;
+  }
+  const head = terms[index]?.text.toLowerCase();
+  if (prefix === 'only' && !['all', 'print', 'screen'].includes(head))
+    return false;
+  if (kind === 'media' && ['all', 'print', 'screen'].includes(head)) {
+    index += 1;
+    if (index === terms.length) return true;
+    if (terms[index++].text.toLowerCase() !== 'and') return false;
+  } else if (
+    kind === 'container' &&
+    terms[index]?.type === 'ident-token' &&
+    NAME.test(head)
+  ) {
+    index += 1;
+  }
+  let connector;
+  const seen = new Set();
+  for (; index < terms.length; index += 2) {
+    const node = terms[index];
+    const name = node.text.toLowerCase();
+    const test =
+      node.items == null ? '' : textOf(node.items).trim().toLowerCase();
+    const id = name + test.replace(/\s+/g, '');
+    if (seen.has(id)) return false;
+    seen.add(id);
+    if (node.type === '(-token') {
+      if (!featureAtom(test, kind) && !queryArm(node.items, kind, depth + 1))
+        return false;
+    } else if (kind === 'supports' && name === 'selector(') {
+      if (!selectorList(node.items, true)) return false;
+    } else if (kind === 'container' && name === 'style(') {
+      if (!/^--[\w-]+(?:\s*:\s*[^:]+)?$/.test(test)) return false;
+    } else if (kind === 'container' && name === 'scroll-state(') {
+      if (!/^(?:stuck|snapped|scrollable)\s*:\s*[\w-]+$/.test(test))
+        return false;
+    } else {
+      return false;
+    }
+    if (index + 1 === terms.length) return true;
+    const next = terms[index + 1].text.toLowerCase();
+    if (
+      !['and', 'or'].includes(next) ||
+      (connector != null && connector !== next)
+    )
+      return false;
+    connector = next;
+  }
+  return false;
+}
+
+function fail(reason, offset = 0) {
+  return { problem: { reason, offset } };
+}
+
+export function parseCondition(text, inspect = null) {
+  if (typeof text !== 'string' || text.trim() === '' || text.length > 1024)
+    return fail('shape');
+  const { tokens, unsafe } =
+    inspect == null
+      ? inspectAuthorText(text, 'condition')
+      : inspect(text, 'condition');
+  if (unsafe != null) return { unsafe };
+  const nodes = groups(tokens);
+  const first = compact(nodes)[0];
+  let css = text.trimStart();
+  let kind = 'selector';
+  if (first?.type === 'at-keyword-token') {
+    kind = first.text.toLowerCase().slice(1);
+    if (!['media', 'supports', 'container'].includes(kind))
+      return fail('at-rule');
+    const tests = splitList(nodes.slice(nodes.indexOf(first) + 1));
+    if (
+      tests.length > (kind === 'media' ? MAX_CONDITIONS : 1) ||
+      !tests.every((arm) => queryArm(arm, kind, 1))
+    )
+      return fail('query');
+  } else {
+    const suffix = text.trim();
+    const endAnchor = /^\[([^\]]+)\]\s+&$/.exec(suffix);
+    if (endAnchor != null && ATTRIBUTE.test(endAnchor[1])) {
+      css = `:is([${endAnchor[1]}] *)`;
+    } else if (!selectorList(nodes)) {
+      return fail('selector');
+    } else if (splitList(nodes).length > 1) {
+      css = `:is(${suffix})`;
+    }
+  }
+  return { atom: { kind, css } };
+}
+
+// Cosmetic punctuation spacing is removed outside of quoted attribute values.
+function atomKey({ kind, css }) {
+  const parts = css.split(/("[^"]*"|'[^']*')/);
+  return (
+    kind +
+    ':' +
+    parts
+      .map((part, index) =>
+        index % 2 === 1
+          ? part
+          : (kind === 'media' ? part.toLowerCase() : part)
+              .trim()
+              .replace(/\s+/g, ' ')
+              .replace(/\s*([:()[\],=<>])\s*/g, '$1'),
+      )
+      .join('')
+  );
+}
+
+export const EMPTY_CONDITION = Object.freeze({
+  kind: 'all',
+  children: Object.freeze([]),
+});
+export const conditionKey = (tree) =>
+  JSON.stringify(tree.children.map(atomKey));
+
+function rangeFacts({ css, kind }) {
+  if (!['media', 'container'].includes(kind) || /,|\bor\b|\bnot\b/.test(css))
+    return [];
+  const container =
+    kind === 'container'
+      ? (/^@container\s+([\w-]+)\s+\(/.exec(css)?.[1] ?? '')
+      : '';
+  const out = [];
+  for (const [, bound, name, size, unit] of css.matchAll(
+    /\(\s*(min|max)-([\w-]+)\s*:\s*([\d.]+)([a-z]+|%)\s*\)/gi,
+  ))
+    out.push({
+      key: `${kind}:${container}:${name.toLowerCase()}:${unit.toLowerCase()}`,
+      lower: bound.toLowerCase() === 'min',
+      value: Number(size),
+      inclusive: true,
+    });
+  for (const [, clause] of css.matchAll(/\(([^()]*)\)/g)) {
+    const after = /([\w-]+)\s*([<>]=?)\s*([\d.]+)([a-z]+|%)/i.exec(clause);
+    const before = /([\d.]+)([a-z]+|%)\s*([<>]=?)\s*([\w-]+)/i.exec(clause);
+    if (after != null) {
+      const [, name, compare, size, unit] = after;
+      out.push({
+        key: `${kind}:${container}:${name.toLowerCase()}:${unit.toLowerCase()}`,
+        lower: compare[0] === '>',
+        value: Number(size),
+        inclusive: compare.length === 2,
+      });
+    }
+    if (before != null) {
+      const [, size, unit, compare, name] = before;
+      out.push({
+        key: `${kind}:${container}:${name.toLowerCase()}:${unit.toLowerCase()}`,
+        lower: compare[0] === '<',
+        value: Number(size),
+        inclusive: compare.length === 2,
+      });
+    }
+  }
+  return out;
+}
+
+function narrowRange(ranges, { key, lower, value, inclusive }) {
+  const range = ranges.get(key) ?? {};
+  const edge = lower ? 'start' : 'end';
+  const prior = range[edge];
+  if (
+    prior == null ||
+    (lower ? value > prior.value : value < prior.value) ||
+    (value === prior.value && !inclusive)
+  )
+    range[edge] = { value, inclusive };
+  ranges.set(key, range);
+  const { start, end } = range;
+  return (
+    start == null ||
+    end == null ||
+    start.value < end.value ||
+    (start.value === end.value && start.inclusive && end.inclusive)
+  );
+}
+
+function exclusiveFacts(node) {
+  const { css, kind } = node;
+  if (kind === 'selector') {
+    const [sign, simple] = /^:not\((:[a-z-]+)\)$/.test(css)
+      ? [false, css.slice(5, -1)]
+      : [true, css];
+    const facts = /^:[a-z-]+$/.test(simple)
+      ? [[`selector:${simple}`, sign]]
+      : [];
+    if (sign && /^:(?:enabled|disabled|link|visited)$/.test(simple)) {
+      facts.push([
+        simple === ':enabled' || simple === ':disabled' ? 'enabled' : 'link',
+        simple,
+      ]);
+    }
+    const attr =
+      /^\[(dir|aria-[\w-]+|data-[\w-]+)=(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))\]$/.exec(
+        css,
+      );
+    if (attr)
+      facts.push([`attribute:${attr[1]}`, attr[2] ?? attr[3] ?? attr[4]]);
+    return facts;
+  }
+  if (kind !== 'media' || /,|\bor\b|\bnot\b/.test(css)) return [];
+  const media = /^@media\s+(?:only\s+)?(print|screen)\b/i.exec(css);
+  const facts = media ? [['media-type', media[1].toLowerCase()]] : [];
+  for (const [, feature, value] of css
+    .toLowerCase()
+    .matchAll(/\(\s*([\w-]+)\s*:\s*([\w-]+)\s*\)/g))
+    if (Object.hasOwn(MEDIA_KEYWORDS, feature))
+      facts.push([`media:${feature}`, value]);
+  return facts;
+}
+
+export function joinConditions(trees) {
+  const children = trees.flatMap((tree) => tree.children);
+  if (children.length > MAX_CONDITIONS) return fail('depth');
+  const keyed = new Map();
+  const facts = new Map();
+  const ranges = new Map();
+  for (const node of children) {
+    const key = atomKey(node);
+    if (keyed.has(key)) return fail('duplicate');
+    keyed.set(key, node);
+    for (const [name, value] of exclusiveFacts(node)) {
+      if (facts.has(name) && facts.get(name) !== value)
+        return fail('contradiction');
+      facts.set(name, value);
+    }
+    if (!rangeFacts(node).every((range) => narrowRange(ranges, range)))
+      return fail('contradiction');
+  }
+  const sorted = [...keyed.keys()].sort((a, b) => {
+    const byKind = ORDER[keyed.get(a).kind] - ORDER[keyed.get(b).kind];
+    return byKind || (a < b ? -1 : a > b ? 1 : 0);
+  });
+  return {
+    tree: Object.freeze({
+      kind: 'all',
+      children: Object.freeze(
+        sorted.map((key) => Object.freeze(keyed.get(key))),
+      ),
+    }),
+  };
+}
+
+export function equivalentConditions(conditions, { atom }) {
+  if (atom == null) return [];
+  const key = atomKey(atom);
+  return Object.values(conditions)
+    .filter(
+      ({ tree }) =>
+        tree.children.length === 1 && atomKey(tree.children[0]) === key,
+    )
+    .map(({ name }) => name);
+}

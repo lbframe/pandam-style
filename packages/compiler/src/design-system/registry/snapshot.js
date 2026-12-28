@@ -160,6 +160,7 @@ export function createCanonicalDesignSystemSnapshot({
     name,
     definition: registry.conditions[name].definition,
     kind: registry.conditions[name].kind,
+    tree: registry.conditions[name].tree,
   }));
   const themeIds = [
     'base',

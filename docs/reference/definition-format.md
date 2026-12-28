@@ -102,8 +102,16 @@ digest when it is declared.
 
 ## Conditions
 
-`conditions` maps names to safe selector or at-rule text. `base` is the default
-key of a responsive map. Literal condition blocks use the same safety check.
+`conditions` maps names to approved selector, media, supports or container
+text. Only the definition author supplies this text. A definition can also
+name an intersection with `{ all: ['wide', 'hover'] }`. One name in `all`
+creates an alias. The manifest exposes the same normalized condition tree.
+
+Pages, recipes and patterns use names. Use `_wide: { _hover: { opacity: 1 } }`
+in a style block or `opacity: { base: 0.8, wide: { hover: 1 } }` in a
+property map. A map can omit the base. `base` and `default` name the same arm.
+The compiler rejects paths over eight conditions, repeated conditions in the
+same path, contradictory intersections and raw selector or query keys.
 
 ## Themes
 

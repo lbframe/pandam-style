@@ -76,7 +76,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
+        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
@@ -90,14 +90,14 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
+        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
     - id: agent-use-forbidden-patterns
       key: requirement.agent-use-forbidden-patterns
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
+        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 81bb2aa2e2d1aba7ded4905d5e11e490c3ddab12f3d4154e877ac232b5cb13f6
+        sha256: e880c759b1f6b21d45c2314d03be2b8f355924dd6e86eb9693430b5f2e0b63c6
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -272,7 +272,7 @@ spec:
       source:
         path: docs/architecture/generated-design-system-abi-v1.md
         section: identity-and-consistency
-        sha256: aaef7d353d6139111aca00898c59906b2f9f0c17bfdff3953853911466e31596
+        sha256: 2724f084356ae11a3784e1aca4c500fb6fb52024d480ffed7fa3977b14226f8d
     - id: package-architecture-v1-generated-output-and-publication
       key: requirement.package-architecture-v1-generated-output-and-publication
       value: implemented
@@ -426,7 +426,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: fa054a1832598b8885c979da892b4fee3f3e780e0622cfb2a15df62d2d2c5571
+        sha256: acc033a810c91e2886b6c2f5b911e57c203188c7aad7b7b340d05cec646f9abd
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented

@@ -336,10 +336,10 @@ export const b = recipes.usereader({});
     ['a plain declaration', (color) => ({ color })],
     ['a condition map', (color) => ({ color: { stuck: color } })],
     ['a named condition block', (color) => ({ _stuck: { color } })],
-    ['a literal condition block', (color) => ({ ':hover': { color } })],
+    ['nested condition blocks', (color) => ({ _stuck: { _hover: { color } } })],
   ])('reads the token of a recipe in %s', async (_form, styleOf) => {
     const definition = base();
-    definition.conditions = { stuck: ':focus-visible' };
+    definition.conditions = { stuck: ':focus-visible', hover: ':hover' };
     definition.recipes.form = recipe(styleOf(compiler.token('colors.other')));
     expect(
       reached(await observe(definition), 'token:colors.other'),

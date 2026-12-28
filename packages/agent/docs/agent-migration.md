@@ -278,8 +278,12 @@ run by `tools/policy/migration-examples.mjs`); byte equality compares
 
 - Author text must be safe CSS (S1): a token value, theme value or condition
   with a raw `;`, `{`, `}` or `\`, a comment, `!important`, `url()`, `var()`,
-  `env()` or another unapproved function is refused at registry build, and a
-  raw condition-block key that is not safe is refused where it is written.
+  `env()` or another unapproved function is refused at registry build.
+- Move selector and query text to `conditions`. For example, replace the page
+  key `':hover': { opacity: 1 }` with `_hover: { opacity: 1 }` after the author
+  declares `hover: ':hover'`. Move `'@media (min-width: 40rem)'` to
+  `wide: '@media (min-width: 40rem)'` in the definition and use `_wide` in
+  the page. Put an overlapping hover rule under `_wide` and then `_hover`.
 - A `--*` key in a style object is `supported-properties.custom-property`,
   and an unrecognized vendor-prefixed key `supported-properties.vendor-extension`.
 - Numbers: an admitted literal has at most 4 fraction digits, so two distinct

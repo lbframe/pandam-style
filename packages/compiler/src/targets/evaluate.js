@@ -176,14 +176,16 @@ function conditionsUsing(context, conditions) {
     ...(context.atRules ?? []).map((a) => `@${a.name} ${a.prelude}`),
   ];
   return conditions
-    .filter(({ definition }) =>
-      fragments.some(
-        (fragment) =>
-          typeof definition === 'string' &&
-          definition.length > 0 &&
-          fragment
-            .replace(/\s+/g, '')
-            .includes(definition.replace(/^&/, '').replace(/\s+/g, '')),
+    .filter(({ definition, tree }) =>
+      (tree?.children ?? [{ css: definition }]).every(
+        ({ css }) =>
+          typeof css === 'string' &&
+          css.length > 0 &&
+          fragments.some((fragment) =>
+            fragment
+              .replace(/\s+/g, '')
+              .includes(css.replace(/^&/, '').replace(/\s+/g, '')),
+          ),
       ),
     )
     .map(({ name }) => name)
@@ -714,7 +716,22 @@ function valueCandidates(property, domainOf, resolution) {
 
 function conditionCandidates(conditions, resolution) {
   return conditions
-    .filter(({ definition }) => {
+    .filter(({ definition, tree }) => {
+      if (tree != null) {
+        const selector =
+          '.x' +
+          tree.children
+            .filter(({ kind }) => kind === 'selector')
+            .map(({ css }) => css)
+            .join('');
+        const css = tree.children
+          .filter(({ kind }) => kind !== 'selector')
+          .reduce(
+            (rule, { css }) => `${css}{${rule}}`,
+            `${selector}{color:red}`,
+          );
+        return nativeEverywhere(css, resolution);
+      }
       if (typeof definition !== 'string') return false;
       const css = definition.startsWith('@')
         ? `${definition}{.x{color:red}}`

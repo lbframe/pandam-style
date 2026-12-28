@@ -51,6 +51,11 @@ import {
   setOwnKey,
 } from './evaluate';
 import { isPrototypeName } from '../../design-system/policy/domains';
+import {
+  conditionKey,
+  equivalentConditions,
+  parseCondition,
+} from '../../design-system/policy/conditions';
 import { isAdmitted, provenanceOf } from '../../semantics/provenance/index';
 // Benchmark-only measurement hooks (Spike 1).
 import { phase as perfPhase } from '../../observability/metrics';
@@ -339,7 +344,7 @@ function occupiedPatternConditions({ conditions }, values) {
   const occupied = new Set();
   for (const name of Object.keys(values)) {
     if (isNamedCondition(name) && Object.hasOwn(conditions, name)) {
-      occupied.add(conditions[name].definition);
+      occupied.add(conditionKey(conditions[name].tree));
     }
   }
   return occupied;
@@ -378,7 +383,7 @@ function conditionChoices(ctx, ds, compile, occupied) {
       ? null
       : repairDomainOf(ds.snapshot, { kind: 'condition' });
   return siteChoices(ctx, ds, conditions, (name) =>
-    occupied.has(ds.registry.conditions[name].definition)
+    occupied.has(conditionKey(ds.registry.conditions[name].tree))
       ? null
       : compile(name),
   );
@@ -390,6 +395,7 @@ function conditionDiagnostics(errors, ctx, ds, callPath, scope, rule, siteOf) {
   return errors.map((entry) => {
     if (entry.code !== Codes.UNKNOWN_CONDITION || entry.rule !== rule)
       return entry;
+    if ((entry.context.conditionPath?.length ?? 0) > 1) return entry;
     const { keys, form, compile, occupied } = siteOf(entry.context);
     const key = conditionKeyPath(argument, keys);
     return {
@@ -559,6 +565,7 @@ function transformCreateCall(callPath, ctx, ds) {
   // The verdict of every declaration depends on the effective property
   // domains, whether it passes or fails: recorded before compiling.
   addSemanticUnit(ctx, 'property-domains');
+  addSemanticUnit(ctx, 'conditions');
   const source = fullLoc(ctx, callPath);
   let result;
   try {
@@ -568,7 +575,11 @@ function transformCreateCall(callPath, ctx, ds) {
         ctx,
         ds,
         source,
-        (ns, prop, cond, child) => {
+        (ns, prop, cond, child, atKey) => {
+          if (atKey) {
+            const key = conditionKeyPath(argPath, [ns, prop, ...(child ?? [])]);
+            if (key != null) return fullLoc(ctx, key);
+          }
           if (child != null) {
             for (let length = child.length; length >= 0; length--) {
               const node = authoredValuePath(argPath, [
@@ -610,7 +621,6 @@ function transformCreateCall(callPath, ctx, ds) {
   }
   if (ctx.diags.length > priorCount) return;
   addSemanticUnit(ctx, 'runtime-identity');
-  addSemanticUnit(ctx, 'conditions');
   registerRules(ctx.pluginPass, result.injected, callPath);
   callPath.replaceWith(
     literalOf(toRuntimeRefs(result.compiled, ds.registry.systemId)),
@@ -736,6 +746,8 @@ function compilePattern(
 ) {
   const ir = createPatternIR(patternId, parameters, {
     registry: ds.registry,
+    aliasesOf: (text) =>
+      equivalentConditions(ds.registry.conditions, parseCondition(text)),
     refKind: 'compiler',
     source,
     locate,
@@ -766,8 +778,12 @@ function compilePattern(
     ds,
     source,
     locate &&
-      ((_namespace, property, condition) =>
-        locate(parameterFor[property] ?? property, condition)),
+      ((_namespace, property, condition, child, atKey) =>
+        locate(
+          parameterFor[property] ?? property,
+          child ?? condition,
+          atKey ? 'condition-key' : null,
+        )),
   );
 }
 
@@ -786,7 +802,8 @@ function patternParameterDiagnostics(
   return errors.map((entry) => {
     if (
       entry.code !== Codes.INVALID_PATTERN_PARAMETER ||
-      entry.context.problem !== 'parameter-value'
+      entry.context.problem !== 'parameter-value' ||
+      (entry.context.conditionPath?.length ?? 0) > 1
     ) {
       return entry;
     }
@@ -807,7 +824,7 @@ function patternParameterDiagnostics(
       delete other[condition];
       if (
         occupiedPatternConditions(ds.registry, other).has(
-          ds.registry.conditions[condition].definition,
+          conditionKey(ds.registry.conditions[condition].tree),
         )
       ) {
         return entry;
@@ -869,6 +886,14 @@ function transformPatternCall(callPath, ctx, ds) {
     if (problem === 'unknown-parameter') {
       const key = conditionKeyPath(args[0], [parameter]);
       return fullLoc(ctx, key ?? args[0] ?? callPath);
+    }
+    if (Array.isArray(condition)) {
+      const path = [parameter, ...condition];
+      const node =
+        problem === 'condition-key'
+          ? conditionKeyPath(args[0], path)
+          : authoredValuePath(args[0], path);
+      return fullLoc(ctx, node ?? args[0] ?? callPath);
     }
     let valuePath = args[0];
     for (const key of [parameter, condition]) {

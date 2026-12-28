@@ -115,6 +115,10 @@ const RECIPE_STYLE_MESSAGES = {
   [Codes.UNKNOWN_CONDITION]: {
     'conditions.named-only':
       'A recipe style uses an undeclared condition. Check the named conditions in the design system.',
+    'conditions.raw-key':
+      'A recipe style uses a raw condition key. Use a declared condition or request one.',
+    'conditions.intersection':
+      'A recipe style uses an invalid condition intersection.',
   },
   [Codes.UNKNOWN_TOKEN]: {
     'registry.tokens':
@@ -165,7 +169,10 @@ export function recipeStyleDiagnostic(code, policyRule, site, facts) {
   return definitionDiagnostic({
     code,
     rule: `definition.recipes.css.${policyRule}`,
-    message,
+    message:
+      policyRule === 'conditions.raw-key' && facts?.replacement != null
+        ? `${message} Use ${facts.replacement} here.`
+        : message,
     ...site,
     ...facts,
     ...(code === Codes.UNKNOWN_TOKEN ? { token: null } : {}),

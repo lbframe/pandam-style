@@ -372,7 +372,7 @@ describe('CE-02.2 incremental validity equals a full rebuild', () => {
     ]);
   });
 
-  test('S1 on a raw condition key depends on the source alone', () => {
+  test('a raw condition stays refused until the source uses its approved name', () => {
     const { h, definition } = project();
     const file = h.src('src/ce022-raw.js');
     const write = (key) =>
@@ -388,6 +388,7 @@ describe('CE-02.2 incremental validity equals a full rebuild', () => {
     for (const [key, change] of [
       [':hover}body{display:none}/*', 'added'],
       ['[dir=rtl] &', 'changed'],
+      ['_hover', 'changed'],
       [':hover}body{display:none}/*', 'changed'],
     ]) {
       write(key);
@@ -402,6 +403,7 @@ describe('CE-02.2 incremental validity equals a full rebuild', () => {
       results.push([result.ok, result.mismatches]);
     }
     expect(results).toEqual([
+      [false, []],
       [false, []],
       [true, []],
       [false, []],

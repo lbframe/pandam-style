@@ -390,7 +390,10 @@ CE-02.2 value and ownership refusals retain the protocol version.
   `unsafe-text`.
 - Unsafe token or theme values are `PMS_FORBIDDEN_VALUE`; unsafe conditions
   are `PMS_UNKNOWN_CONDITION`. The `value-safety.*` rule carries the class, and
-  its context includes the reason and offset. A recipe condition uses the
+  its context includes the reason and offset. An otherwise safe raw key gets
+  `conditions.raw-key` or `patterns.raw-condition-key`. The message names a
+  matching declared condition when available. `conditions.intersection`
+  reports an invalid nested path. A recipe condition uses the
   `definition.recipes.css.` prefix and the safe definition reference.
 - A `--*` key uses `supported-properties.custom-property`. An unrecognized
   vendor key uses `supported-properties.vendor-extension`, with a replacement

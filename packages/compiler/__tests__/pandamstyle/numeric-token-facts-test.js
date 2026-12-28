@@ -575,7 +575,7 @@ describe('the same refusal in every authoring context', () => {
       },
     ],
     ['named block', { n: { _hover: { paddingTop: neg } } }],
-    ['engine block', { n: { ':hover': { paddingTop: neg } } }],
+    ['nested blocks', { n: { _wide: { _hover: { paddingTop: neg } } } }],
     ['at-rule map', { n: { paddingTop: { wide: neg } } }],
   ])('%s', (_, namespaces) => {
     for (const role of ['consumer', 'system']) {

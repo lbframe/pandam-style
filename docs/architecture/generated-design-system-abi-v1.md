@@ -87,3 +87,9 @@ compiler reports a structured diagnostic and requires regeneration.
 Type declarations describe the authored public token paths, property and
 condition constraints, recipe domains, themes, and supported layout APIs. They
 improve editor feedback; compiler validation remains authoritative.
+
+Each manifest condition publishes a tree of kind `all` with canonically
+ordered `selector`, `media`, `supports` or `container` children. Each child
+has its approved CSS text. A singleton retains its `definition` string.
+An intersection has kind `intersection` and a null `definition`. The tree
+also supplies condition target facts and the generated `PmsConditionTree` type.

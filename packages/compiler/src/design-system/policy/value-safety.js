@@ -96,6 +96,7 @@ const CONDITION_DELIMS = new Set([
   ...VALUE_DELIMS,
   '&',
   '>',
+  '<',
   '~',
   '=',
   '^',

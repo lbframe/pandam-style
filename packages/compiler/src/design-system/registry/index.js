@@ -23,6 +23,8 @@ import {
 import { createHash } from 'crypto';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
 import { recordNumericFacts } from '../policy/numeric-facts';
+import { joinConditions, parseCondition } from '../policy/conditions';
+import { isBaseCondition, MAX_CONDITIONS } from '../policy/condition-names';
 import { authorTextInspector } from '../policy/value-safety';
 import {
   recipeVisibility,
@@ -556,39 +558,89 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     };
   }
 
-  // Conditions: name -> canonical definition, P0 subset (D-14).
-  const conds = {};
-  const conditionOrder = [];
+  // Resolve by name before publication. Ingress has already copied the
+  // author-owned condition objects and removed metadata.
+  const resolvedConditions = new Map();
   const conditionReference = definitionReferences(
     'condition',
     conditions,
     () => 'public',
   );
-  for (const name of Object.keys(conditions)) {
+  function resolveCondition(name, path) {
+    if (path.includes(name)) return { problem: { reason: 'cycle', offset: 0 } };
+    if (path.length >= MAX_CONDITIONS)
+      return { problem: { reason: 'depth', offset: 0 } };
+    if (resolvedConditions.has(name)) {
+      const cached = resolvedConditions.get(name);
+      return cached.height + path.length > MAX_CONDITIONS
+        ? { problem: { reason: 'depth', offset: 0 } }
+        : cached;
+    }
     const c = conditions[name];
-    const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
-    if (typeof def !== 'string' || def === '') {
+    let result;
+    if (
+      isBaseCondition(name) ||
+      !/^[\w-]+$/.test(name) ||
+      !Object.hasOwn(conditions, name)
+    ) {
+      result = { problem: { reason: 'name', offset: 0 } };
+    } else if (c != null && typeof c === 'object' && Object.hasOwn(c, 'all')) {
+      if (
+        c.selector != null ||
+        c.atRule != null ||
+        !Array.isArray(c.all) ||
+        c.all.length === 0 ||
+        c.all.length > MAX_CONDITIONS ||
+        Array.from(c.all).some((entry) => typeof entry !== 'string')
+      ) {
+        result = { problem: { reason: 'shape', offset: 0 } };
+      } else {
+        const branches = c.all.map((entry) =>
+          resolveCondition(entry, [...path, name]),
+        );
+        result = branches.find((branch) => branch.tree == null) ?? {
+          ...joinConditions(branches.map(({ tree }) => tree)),
+          height: 1 + Math.max(...branches.map(({ height }) => height)),
+        };
+      }
+    } else if (c?.selector != null && c?.atRule != null) {
+      result = { problem: { reason: 'shape', offset: 0 } };
+    } else {
+      const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
+      const parsed = parseCondition(def, inspect);
+      const atom = parsed.atom;
+      if (atom == null) result = parsed;
+      else if (
+        (c?.selector != null && atom.kind !== 'selector') ||
+        (c?.atRule != null && atom.kind === 'selector')
+      ) {
+        result = { problem: { reason: 'shape', offset: 0 } };
+      } else {
+        result = { ...joinConditions([{ children: [atom] }]), height: 1 };
+      }
+    }
+    if (result.tree != null || path.length === 0)
+      resolvedConditions.set(name, result);
+    return result;
+  }
+  const conds = {};
+  const conditionOrder = [];
+  for (const name of Object.keys(conditions)) {
+    const { tree, problem, unsafe } = resolveCondition(name, []);
+    if (problem != null) {
       diagnostics.push(
         definitionDiagnostic({
           code: Codes.UNKNOWN_CONDITION,
           rule: 'definition.conditions.shape',
-          message: 'A condition requires a selector or at-rule.',
+          message: `Invalid condition definition (${problem.reason}).`,
           field: 'conditions',
           entity: conditionReference(name),
+          reason: problem.reason,
+          offset: problem.offset,
         }),
       );
       continue;
     }
-    const kind =
-      typeof c === 'object' &&
-      c != null &&
-      c.selector == null &&
-      c.atRule != null
-        ? 'at-rule'
-        : def.trimStart().startsWith('@')
-          ? 'at-rule'
-          : 'selector';
-    const unsafe = inspect(def, 'condition').unsafe;
     if (unsafe != null) {
       diagnostics.push(
         valueSafetyDiagnostic(
@@ -600,7 +652,18 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       );
       continue;
     }
-    conds[name] = { name, definition: def, kind };
+    const atom = tree.children.length === 1 ? tree.children[0] : null;
+    conds[name] = {
+      name,
+      definition: atom?.css ?? null,
+      kind:
+        atom == null
+          ? 'intersection'
+          : atom.kind === 'selector'
+            ? 'selector'
+            : 'at-rule',
+      tree,
+    };
     conditionOrder.push(name);
   }
 
@@ -666,7 +729,14 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     themeDefs,
     themeParents,
     themeOverrides,
-    conds,
+    // Singleton trees are a derivation of the previously hashed CSS. Keep
+    // that identity while including the members of new intersections.
+    conds: Object.fromEntries(
+      Object.entries(conds).map(([name, { tree, ...condition }]) => [
+        name,
+        condition.kind === 'intersection' ? { ...condition, tree } : condition,
+      ]),
+    ),
     // Condition order is retained because it can affect stable projection and
     // cascade tie-breaking even though the condition map is canonicalized by
     // key for the digest.
