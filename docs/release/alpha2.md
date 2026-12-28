@@ -118,7 +118,7 @@ CSS that stayed in a separate stylesheet, or was written in another way:
 Faults, all present in this version:
 
 - A refusal often does not name the token, the resource or the property (#497).
-- `:active` wins over `:disabled`, and conditions of equal weight have no useful
+- `:active` wins over `:disabled`, and some conditions of equal weight have no useful
   order. See the next section.
 - A system color that a browser target lacks needs a policy written with a generated
   name (#498).
@@ -126,18 +126,22 @@ Faults, all present in this version:
 
 ### Two conditions that match together
 
-The place of a condition in a map does not decide which one wins. Between two
-conditions of the same weight, the emitted order can follow the declared value. This
-includes two breakpoints in `rem` or `em`:
+The place of a condition in a map does not decide which one wins. Two breakpoints
+have the order of their widths, in `px`, `rem` and `em` (#504). With Alpha 1, only
+those in `px` had it:
 
-| Style, on a wide screen | Width that Chromium computes |
-| --- | --- |
-| `width: { medium: '20px', wide: '24px' }` | `24px` |
-| `width: { medium: '24px', wide: '20px' }` | `24px`: the smaller breakpoint wins |
+| Style, on a wide screen | Alpha 1 | Now |
+| --- | --- | --- |
+| `width: { medium: '20px', wide: '24px' }` | `24px` | `24px` |
+| `width: { medium: '24px', wide: '20px' }` | `24px`: the smaller breakpoint wins | `20px` |
 
 Here `medium` is `@media (min-width: 30rem)` and `wide` is
-`@media (min-width: 48rem)`. Two breakpoints in `px` have the right order. Alpha 1
-does the same, so an upgrade changes nothing here (#504). Nest the conditions, as
+`@media (min-width: 48rem)`. A breakpoint in `px` against one in `rem` or `em` is
+ordered with `1rem` as `16px`, and `PMS_MIXED_WIDTH_UNITS` warns about the pair.
+
+Between other conditions of the same weight, such as `prefers-contrast` with
+`forced-colors` or two ranges in `px`, the emitted order can still follow the declared
+value. Nest the conditions, as
 [the order of conditions](../reference/property-values.md#order-of-conditions) shows.
 
 ### Open issues that a project can meet
@@ -180,6 +184,9 @@ fixtures are still refused, one of them with another code (last table).
 | `marginBlockEnd`, `paddingBlockEnd`, `insetBlockEnd` | Output changes in the default style resolution: the logical property, no longer the bottom side | `marginBottom`, `paddingBottom`, `bottom` |
 | `marginTop` and `marginBlockStart` on one element | Output changes: the physical one wins. With Alpha 1 the later one won | One of the two |
 | `userSelect: 'none'` | Output changes: `-webkit-user-select` comes before `user-select` | Nothing |
+| Two breakpoints in `rem` or `em` that match together on one property, also in range syntax | Output can change: the larger `min-width` wins, and the smaller `max-width`. With Alpha 1 the declared value could decide | Nothing. Check the page on a wide and on a narrow screen |
+| A breakpoint in `rem` or `em` with one in `px`, on one property | The same, with `1rem` as `16px`, and the warning `PMS_MIXED_WIDTH_UNITS` | Both in one unit |
+| A breakpoint in `rem` or `em` with a media condition without a width, such as `prefers-contrast`, on one property | Output can change: the condition without a width wins, as it does with `px` | Nothing, or nest them to choose the value |
 | `:focus-visible` or `:focus-within` with `:hover` on one property | Output changes: the focus state wins. With Alpha 1, `:hover` won | Nothing, or nest `hover` in the focus condition to give it back its place |
 
 ### Definition
@@ -238,7 +245,8 @@ These were compared, and no refusal and no other output was found:
   has other CSS.
 - The order of the other properties, in one style that holds all of them, for the
   three style resolutions, with and without CSS layers.
-- The order of 40 conditions on one property, except the two focus states.
+- The order of 40 conditions on one property, except the two focus states and the
+  widths in `rem` or `em`.
 - Token values of the color, font family, shadow and easing categories, 30 in all.
 - Slots, compound variants, theme parents and `useCSSLayers`, in the fixtures.
 

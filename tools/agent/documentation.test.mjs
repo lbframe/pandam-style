@@ -382,6 +382,16 @@ export const page = props(styles.box);\n`,
   for (const widths of [
     ['@media (min-width: 480px)', '@media (min-width: 768px)'],
     ['@media (max-width: 768px)', '@media (max-width: 480px)'],
+    ['@media (min-width: 9rem)', '@media (min-width: 30rem)'],
+    ['@media (max-width: 30em)', '@media (max-width: 9rem)'],
+    ['@media (min-width: 60rem)', '@media (max-width: 30rem)'],
+    ['@media (width >= 48rem)', '@media (width > 48rem)'],
+    ['@media (min-width: 60rem)', '@media (9rem <= width <= 48rem)'],
+    ['@media (9rem <= width <= 48rem)', '@media (30rem <= width <= 48rem)'],
+    ['@media (30rem <= width <= 60rem)', '@media (30rem <= width <= 48rem)'],
+    ['@media (min-width: 30rem)', '@media (min-width: 768px)'],
+    ['@media (min-width: 768px)', '@media (prefers-contrast: more)'],
+    ['@media (min-width: 48rem)', '@media (prefers-contrast: more)'],
   ])
     for (const [one, two] of [
       ['20px', '24px'],
@@ -393,7 +403,10 @@ export const page = props(styles.box);\n`,
       );
   // When one of these pairs gets an order, the page has to state it.
   for (const pair of [
-    ['@media (min-width: 30rem)', '@media (min-width: 48rem)'],
+    ['@media (200px <= width <= 768px)', '@media (480px <= width <= 600px)'],
+    ['@media not (max-width: 480px)', '@media not (max-width: 768px)'],
+    ['@media (min-width: 30rem), print', '@media (min-width: 48rem), print'],
+    ['@media (min-width: 9cm)', '@media (min-width: 30cm)'],
     ['@media (prefers-contrast: more)', '@media (forced-colors: active)'],
     ['[data-a]', '[data-b]'],
     ['@container (min-width: 20rem)', '@container (min-width: 40rem)'],

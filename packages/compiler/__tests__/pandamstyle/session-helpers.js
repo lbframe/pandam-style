@@ -461,9 +461,13 @@ function differential(harness, label, changes = {}) {
   let fullDiagnostics = [];
   try {
     // A successful rebuild still reports its non-blocking diagnostics (CE-01.1
-    // target warnings and infos); the session reports the same ones.
+    // target warnings and infos, and #504 widths in mixed units); the session
+    // reports the same ones.
     const result = harness.full();
-    fullDiagnostics = (result?.targetDiagnostics ?? [])
+    fullDiagnostics = [
+      ...(result?.targetDiagnostics ?? []),
+      ...(result?.widthWarnings ?? []),
+    ]
       .map((d) => d.code)
       .sort();
   } catch (err) {

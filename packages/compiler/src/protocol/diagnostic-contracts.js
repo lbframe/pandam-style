@@ -1048,6 +1048,11 @@ const definitionContracts = new Map([
     scope: 'configuration',
     kind: 'edit-configuration',
   }),
+  // The queries are declared in the definition, also when a page combines them.
+  ...rowsOf(
+    { PMS_MIXED_WIDTH_UNITS: ['conditions.mixed-width-units'] },
+    { scope: 'definition', kind: 'edit-design-system-definition' },
+  ),
   [
     'PMS_TARGET_ENHANCEMENT_DEGRADED/targets.enhancement.degraded',
     {

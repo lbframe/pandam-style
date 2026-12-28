@@ -26,6 +26,7 @@ import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { effectivePropertiesOf } from '../policy/domains';
+import { definitionWidthWarning } from '../policy/width-units';
 import { QUALIFIED_PLATFORM_PROFILES } from '../policy/interaction-domains';
 import { reuseNumericFacts } from '../policy/numeric-facts';
 import { designSystemTargetFacts, unitSummary } from '../../targets/evaluate';
@@ -148,6 +149,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     (entry) => entry.visibility,
   );
   const recipes = {};
+  const widthWarnings = [...registry.widthWarnings];
   perfPhase('ds_recipe_compile_ms', () => {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
       recipes[recipeId] = defineRecipe(
@@ -158,7 +160,11 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
         },
         (style, namespace, field, compoundIndex) => {
           count('ds_recipe_style_compilations');
-          const { compiled, injected: rules } = compileStyles({
+          const {
+            compiled,
+            injected: rules,
+            mixedWidths,
+          } = compileStyles({
             registry,
             varsByToken,
             namespaces: { [namespace]: style },
@@ -181,6 +187,17 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
             options,
           });
           Object.assign(recipeInjected, rules);
+          const isPublic = registry.recipes[recipeId].visibility === 'public';
+          // The first recipe or token is enough.
+          for (const { property, pair } of mixedWidths)
+            if (!widthWarnings.some(({ key }) => key === pair.key))
+              widthWarnings.push(
+                definitionWidthWarning(pair, isPublic, {
+                  entity: recipeReference(recipeId),
+                  field,
+                  ...(isPublic ? { property } : {}),
+                }),
+              );
           return compiled[namespace];
         },
       );
@@ -258,6 +275,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     manifest,
     renderCss: () => renderCss(injected),
     injected,
+    widthWarnings,
   };
 }
 
