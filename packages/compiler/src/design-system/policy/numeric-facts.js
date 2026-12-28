@@ -12,11 +12,12 @@
  * cannot take: a `-4px` spacing token is a valid margin and an invalid
  * padding. At registry build, each base value and each theme's resolved value
  * is tokenized once (CSS Syntax 3, `@csstools/css-tokenizer`) into its numeric
- * facts: null when the value is not a whitespace-separated list of numeric
- * tokens (`calc()`, colors and mixed lists are unchecked until CE-03 typed
- * category grammar), else the list of `{ value, unit }` components with the
+ * facts: null when an untyped value is not a whitespace-separated list of
+ * numeric tokens, else the list of `{ value, unit }` components with the
  * decoded number, so magnitude, bounds and precision are checkable. A single
- * `nan`/`infinity`/`-infinity` identifier is the non-finite fact.
+ * `nan`/`infinity`/`-infinity` identifier is the non-finite fact. CE-03.1 values
+ * that need category grammar carry shape facts in the same memo. Their extra
+ * cache key is the resolved category.
  *
  * At use, every component, in the base and in every theme, must satisfy the
  * row's `scalar` (policy/descriptors.js): its component count, units, bounds,

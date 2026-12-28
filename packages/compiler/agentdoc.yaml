@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 032e5d33c2ba1eaf98b116668a0ab76651537bc381eb0110c68b494aa14bf4bc
+        sha256: 81bb2aa2e2d1aba7ded4905d5e11e490c3ddab12f3d4154e877ac232b5cb13f6
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -258,7 +258,7 @@ spec:
       source:
         path: docs/architecture/generated-design-system-abi-v1.md
         section: generated-artifacts
-        sha256: e42edfff09b7b5d6ab13caf3ea6dd8425fdbf07314cc64fe01b075b913014026
+        sha256: 0b63fc86b37d7cd07f01896ebdab29da50df730c040d4acea962d278b68dee2a
     - id: generated-design-system-abi-v1-runtime-references
       key: requirement.generated-design-system-abi-v1-runtime-references
       value: implemented
@@ -370,7 +370,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 34491babdcf1db5215ab4cc5477d8fb01d36db8bdfbfc2ce1f647292f8b8087d
+        sha256: c5326f7dac882b38f848135356e8bec77ec40e1b243b732c14e378d5a7d45fd4
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
@@ -426,7 +426,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 34491babdcf1db5215ab4cc5477d8fb01d36db8bdfbfc2ce1f647292f8b8087d
+        sha256: c5326f7dac882b38f848135356e8bec77ec40e1b243b732c14e378d5a7d45fd4
     - id: design-system-conditions
       key: requirement.design-system-conditions
       value: implemented

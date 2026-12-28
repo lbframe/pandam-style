@@ -986,17 +986,28 @@ const S2_TOKENS = {
     a: { value: 'cubic-bezier(0.4, 0, 0.2, 1)', visibility: 'public' },
   },
   spacing: { a: { value: 'calc(1rem + 2px)', visibility: 'public' } },
+  sizes: {
+    a: {
+      value: 'clamp(12rem, min(80dvw, 100cqi), calc(420px + 1em))',
+      visibility: 'public',
+    },
+  },
+  zIndices: { a: { value: -12, visibility: 'public' } },
+  opacities: { a: { value: '60%', visibility: 'public' } },
+  borderWidths: { a: { value: '2px', visibility: 'public' } },
+  ratios: { a: { value: '16 / 9', visibility: 'public' } },
+  transforms: {
+    a: { value: 'translateX(1px) scale(0.9)', visibility: 'public' },
+  },
+  filters: { a: { value: 'blur(1px) grayscale(0.2)', visibility: 'public' } },
 };
 const S2_DARK = { colors: { a: { value: 'light-dark(#fff, #000)' } } };
 const WIDE = '@media (min-width: 40rem)';
-// The engine's preprocess lowers the block-axis logical longhands to their
-// physical side (horizontal writing modes); the inline axis stays logical.
+// The remaining legacy block-end spellings emit physical sides. CE-02.3
+// corrected the three starts, which now emit their canonical logical names.
 const BLOCK_AXIS = {
-  'padding-block-start': 'padding-top',
   'padding-block-end': 'padding-bottom',
-  'margin-block-start': 'margin-top',
   'margin-block-end': 'margin-bottom',
-  'inset-block-start': 'top',
   'inset-block-end': 'bottom',
 };
 const RAW_KEY = '[dir=rtl] &';

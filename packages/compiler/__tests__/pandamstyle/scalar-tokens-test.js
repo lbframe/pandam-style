@@ -127,6 +127,8 @@ test.each([
   ['opacities', 'opacity', '130%', 'out-of-bounds'],
   ['opacities', 'opacity', '0.5px', 'unit-not-applicable'],
   ['zIndices', 'zIndex', '1.5', 'non-integer'],
+  ['zIndices', 'zIndex', '1.0', 'non-integer'],
+  ['zIndices', 'zIndex', '1e1', 'non-integer'],
   ['borderWidths', 'borderTopWidth', '3%', 'unit-not-applicable'],
   ['ratios', 'aspectRatio', '16 / 0', 'out-of-bounds'],
   ['transforms', 'transform', 'translate(1s)', 'unit-not-applicable'],
@@ -161,8 +163,11 @@ test('typed grammar facts are category-scoped, references stay private, and comp
     ...definition,
     tokens: {
       ...tokens,
-      borderWidths: { ...tokens.borderWidths, invalid: { value: '46ch 62ch' } },
-      sizes: { ...tokens.sizes, same: { value: '46ch 62ch' } },
+      borderWidths: {
+        ...tokens.borderWidths,
+        invalid: { value: 'calc(2px + 1px)' },
+      },
+      sizes: { ...tokens.sizes, same: { value: 'calc(2px + 1px)' } },
     },
   });
   const errors = refusals(() =>
@@ -171,8 +176,8 @@ test('typed grammar facts are category-scoped, references stay private, and comp
         n: {
           width: token('sizes.private'),
           opacity: token('sizes.icon'),
-          border: [{ borderWidth: token('borderWidths.invalid') }],
           height: token('sizes.same'),
+          border: [{ borderWidth: token('borderWidths.invalid') }],
         },
       },
       ds,
@@ -181,7 +186,7 @@ test('typed grammar facts are category-scoped, references stay private, and comp
   expect(errors.map(({ code }) => code)).toEqual([
     'PMS_UNKNOWN_TOKEN',
     'PMS_INVALID_TOKEN_CATEGORY',
-    ...Array(5).fill('PMS_FORBIDDEN_VALUE'),
+    ...Array(4).fill('PMS_FORBIDDEN_VALUE'),
   ]);
   expect(errors.slice(2, 6).map(({ context }) => context.property)).toEqual([
     'borderTopWidth',

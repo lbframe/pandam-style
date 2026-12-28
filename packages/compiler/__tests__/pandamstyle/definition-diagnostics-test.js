@@ -459,7 +459,7 @@ test.each([
   [
     'PMS_UNSUPPORTED_PROPERTY',
     'supported-properties.not-admitted',
-    { zIndex: secret },
+    { objectFit: secret },
   ],
   [
     'PMS_UNSUPPORTED_PROPERTY',

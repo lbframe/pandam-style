@@ -261,6 +261,14 @@ export function scalarShapeFacts(category, tokens, numericFacts) {
       ),
     };
   }
+  if (
+    category === 'zIndices' &&
+    tokens.some(
+      ([type, , , , data]) =>
+        type === 'number-token' && data.type !== 'integer',
+    )
+  )
+    return { shape: true, cause: 'non-integer' };
   if (numericFacts != null) return numericFacts;
   if (category !== 'sizes') return { shape: true, cause: 'grammar' };
   const parts = significant(tokens);
