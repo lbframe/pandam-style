@@ -1,5 +1,8 @@
 # Architecture rationale
 
+The [core evolution scope decision of 2026-12-28](architecture/core-evolution-scope-2026-12-28.md)
+records the current execution scope of the reviewed plan.
+
 ## Constraint before composition
 
 The [product contract](PRODUCT.md) makes the design system an authority boundary.
