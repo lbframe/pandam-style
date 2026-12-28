@@ -557,16 +557,8 @@ function checkValue({
   }
 
   const domain = row.domain;
-  // The rule names the shape of the domain, as Alpha 1 did: `category-strict`
-  // for a token-only domain, `structural-domain` for literal values,
-  // `property-domain` for a domain that mixes both.
   const tokenOnly = domain.tokens.length > 0 && domain.values.length === 0;
   const literalOnly = domain.tokens.length === 0;
-  const valueRule = tokenOnly
-    ? 'category-strict'
-    : literalOnly
-      ? 'structural-domain'
-      : 'property-domain';
   const categories = domain.tokens;
   const category = categories.length === 1 ? categories[0] : null;
 
@@ -594,11 +586,13 @@ function checkValue({
         : admitted.indexOf(refusal.canonical);
     if (at > 0) admitted.unshift(...admitted.splice(at, 1));
     const facts = refusal == null ? undefined : { reason: refusal.reason };
-    if (literalOnly) {
+    // The default opacity grid keeps its literal repair contract when a
+    // typed token is also available. Explicit domains use their own shape.
+    if (literalOnly || (property === 'opacity' && row.origin === 'default')) {
       diagnostics.push(
         diagnose(
           Codes.FORBIDDEN_VALUE,
-          valueRule,
+          'structural-domain',
           () => ({
             message: `${JSON.stringify(value)} is not a value that ${property} takes.`,
             source: where,
@@ -623,7 +617,7 @@ function checkValue({
     diagnostics.push(
       diagnose(
         Codes.FORBIDDEN_VALUE,
-        valueRule,
+        tokenOnly ? 'category-strict' : 'property-domain',
         () => ({
           message: tokenOnly
             ? `${JSON.stringify(value)} is not allowed for ${property}. It takes a token of ${category ?? categories.join(' or ')}.`

@@ -64,6 +64,34 @@ function refusals(run) {
   throw new Error('Expected a policy refusal');
 }
 
+test('default opacity retains structural literal repairs alongside typed tokens', () => {
+  const [outsideGrid, nested] = refusals(() =>
+    styles({ root: { opacity: 0.33 }, state: { _hover: { opacity: 0.61 } } }),
+  );
+  for (const diagnostic of [outsideGrid, nested]) {
+    expect(diagnostic).toMatchObject({
+      code: 'PMS_FORBIDDEN_VALUE',
+      rule: 'structural-domain',
+      context: {
+        reason: 'not-in-domain',
+        admitted: expect.arrayContaining([0, 0.35, 0.6, 1]),
+      },
+    });
+  }
+  const custom = compiler.buildDesignSystem({
+    ...definition,
+    propertyDomains: { opacity: { values: [0, 1], tokens: ['opacities'] } },
+  });
+  expect(
+    refusals(() => styles({ root: { opacity: 0.33 } }, custom))[0],
+  ).toMatchObject({ rule: 'property-domain', context: { admitted: [0, 1] } });
+  expect(
+    Object.values(
+      styles({ root: { opacity: token('opacities.muted') } }).injected,
+    )[0].ltr,
+  ).toContain(system.varsByToken['opacities.muted']);
+});
+
 test.each([
   ['width', 'dot'],
   ['height', 'icon'],
