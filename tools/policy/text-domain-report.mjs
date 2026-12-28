@@ -57,6 +57,35 @@ for (const p of webref.properties) {
   if (p.syntax && !syntax.has(p.name)) syntax.set(p.name, p.syntax);
 }
 
+const types = new Map();
+for (const t of webref.types) {
+  if (t.syntax && !types.has(t.name)) types.set(t.name, t.syntax);
+}
+
+// The CSS syntax with its property and type references written out.
+function expand(text, depth = 0, seen = new Set()) {
+  if (depth > 6) return text;
+  return text.replace(
+    /<'([a-z-]+)'>|<([a-z-]+)(?:\s*\[[^\]]*\])?>/g,
+    (whole, property, type) => {
+      const key = property ? `p:${property}` : `t:${type}`;
+      const inner = property ? syntax.get(property) : types.get(type);
+      return inner == null || seen.has(key)
+        ? whole
+        : `[ ${expand(inner, depth + 1, new Set([...seen, key]))} ]`;
+    },
+  );
+}
+
+const keywordsOf = (text) => [
+  ...new Set(
+    text
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/[a-z-]+\(/g, ' ')
+      .match(/(?<![\w-])[a-z][a-z0-9-]*(?![\w-(])/gi) ?? [],
+  ),
+];
+
 const kebab = (key) =>
   key
     .replace(/^Webkit/, '-webkit')
@@ -132,6 +161,14 @@ function rowOf(group, key) {
     approvable: standard == null ? '' : [...values, ...numeric].join(' '),
     css: syntax.get(css) ?? '',
     facts: facts(css),
+    missing:
+      standard == null
+        ? today === 'no'
+          ? 'the property'
+          : ''
+        : keywordsOf(expand(syntax.get(css) ?? ''))
+            .filter((k) => !values.includes(k))
+            .join(' '),
   };
 }
 
@@ -147,6 +184,7 @@ const header = [
   'approvable',
   'CSS syntax',
   'support chrome/firefox/safari',
+  'missing',
 ];
 console.log(
   [
@@ -154,7 +192,16 @@ console.log(
     `|${header.map(() => '---').join('|')}|`,
     ...rows.map(
       (r) =>
-        `| ${[r.group, r.key, r.today, r.default, r.approvable, r.css, r.facts]
+        `| ${[
+          r.group,
+          r.key,
+          r.today,
+          r.default,
+          r.approvable,
+          r.css,
+          r.facts,
+          r.missing,
+        ]
           .map(cell)
           .join(' | ')} |`,
     ),
