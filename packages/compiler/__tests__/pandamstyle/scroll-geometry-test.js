@@ -557,6 +557,17 @@ async function launch([width, height]) {
   return { send, close, dir };
 }
 
+/** Asks again until there is an answer: a loaded machine takes its time. */
+async function until(read) {
+  const end = Date.now() + 30000;
+  for (;;) {
+    const value = await read();
+    if (value) return value;
+    if (Date.now() > end) throw new Error('the page did not load');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 // Runs in the page. `show` lays a scene out; `observe` reads it.
 const PAGE = `
   const host = document.getElementById('host');
@@ -674,10 +685,7 @@ async function measureMode({ scenes, compiledCss }, viewport, only) {
       return result.value;
     };
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    for (let i = 0; ; i++) {
-      if (await evaluate('typeof window.show === "function"')) break;
-      if (i > 200) throw new Error('the page did not load');
-    }
+    await until(() => evaluate('typeof window.show === "function"'));
     const press = async (key) => {
       const event = {
         key,
@@ -856,14 +864,15 @@ test.each(Object.keys(MODES))(
         targetId,
         flatten: true,
       });
-      for (let i = 0; computed == null && i < 200; i++) {
+      const title = await until(async () => {
         const { result } = await browser.send(
           'Runtime.evaluate',
           { expression: 'document.title', returnByValue: true },
           sessionId,
         );
-        if (result.value.startsWith('[')) computed = JSON.parse(result.value);
-      }
+        return result.value.startsWith('[') && result.value;
+      });
+      computed = JSON.parse(title);
     } finally {
       await browser.close();
     }
