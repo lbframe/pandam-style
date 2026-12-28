@@ -72,25 +72,23 @@ propertyDomains: {
 `verticalAlign` acts on inline and table-cell elements. `hyphens: 'auto'` needs
 the element's language in the markup.
 
-`textOverflow: 'ellipsis'` and `lineClamp` need other declarations, and set them
-themselves. Approving the value approves them, whatever the domains of those
-properties.
+`textOverflow` and `lineClamp` set what their values need, whatever those
+properties' domains, and take no CSS-wide keyword.
 
 | Page value | Declarations |
 | --- | --- |
 | `textOverflow: 'ellipsis'` | `overflow: hidden`, `white-space: nowrap`, `text-overflow: ellipsis` |
+| `textOverflow: 'clip'` | `overflow: revert`, `white-space: revert`, `text-overflow: clip` |
 | `lineClamp: 3` | `display: -webkit-box`, `-webkit-box-orient: vertical`, `overflow: hidden`, `-webkit-line-clamp: 3` |
 | `lineClamp: 'none'` | `display: block`, `overflow: visible`, `-webkit-line-clamp: initial` |
 
-- A `display`, `overflow` or `whiteSpace` that a page declares wins over these,
-  in either order. Do not declare `display` beside `lineClamp`, except `'none'`:
-  any other value cancels the clamp.
-- They clip what is wider than the box and break no word. For a long unbroken
-  word add `overflowWrap: 'anywhere'`.
-- As composites, they exist in `property-specificity` only.
-- Browser targets judge each emitted property and keyword. On the default
-  profile, `textWrapStyle`, `textWrapMode` and `whiteSpaceCollapse` are
-  refused, and so is `textWrap` other than `'balance'`. Write
+- `'clip'` undoes `'ellipsis'`, also under a condition.
+- A page's own `display`, `overflow` or `whiteSpace` wins over these. Beside
+  `lineClamp`, declare no `textOverflow`, and no `display` but `'none'`.
+- Neither breaks words: add `overflowWrap: 'anywhere'` for long ones.
+- Both need `property-specificity`; elsewhere only `'clip'` compiles, alone.
+- The default browser targets refuse `textWrapStyle`, `textWrapMode`,
+  `whiteSpaceCollapse`, and `textWrap` other than `'balance'`. Write
   `textWrap: 'balance'` to balance lines and `whiteSpace` to control wrapping
   and spaces. `'pretty'` has no equivalent.
 - An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
