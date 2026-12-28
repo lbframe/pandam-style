@@ -301,7 +301,10 @@ closed field and may identify declarations through canonical addresses.
 `context.path` is the place in the declaration, such as
 `["variants", "size", "sm", "padding"]`. `definition.resources` has the same two
 fields. When the declaration is private, `refused` is absent and each authored
-key of `path` is `{ index }`. A public declaration that refers to a private one
+key of `path` is `{ index }`. Private is read from the raw definition first, so
+a malformed declaration is private too: when it is inside or under a private
+group or token, when a theme overrides a private token, and when its
+`visibility` has a wrong value or a misspelled name. A public declaration that refers to a private one
 gets `refused: { kind, visibility: 'private' }`, without the name.
 The registry can know these addresses before a design system builds. To use
 one with `describe`, first obtain a current revision with a design system.

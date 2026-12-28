@@ -123,7 +123,8 @@
 - Diagnostics (#497): a refusal of a token, a resource or a value names it, and a
   refusal in a definition gives its place, `variants.size.sm.padding` for
   example, in the message, `context.refused` and `context.path`. The codes do not
-  change. A private name is never shown, and a page gets the same answer for a
+  change. What a private
+  declaration holds is never shown, also when it is malformed, and a page gets the same answer for a
   private resource and for a missing one.
 - Browser targets (#498): the policy for a color keyword that a token holds is
   written with the name of the token, `value:token(colors.mark)/mark`. The old

@@ -14,7 +14,7 @@
 import { props as coreProps } from '@pandamstyle/core';
 
 import { buildRegistry } from './index';
-import { cut } from './refusals';
+import { cut, privacyIn } from './refusals';
 import { compileResourceRules, refusedIn } from './resource-rules';
 import { createCanonicalDesignSystemSnapshot, deepFreeze } from './snapshot';
 import {
@@ -132,9 +132,10 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     injected: tokenStyles,
   } = tokenCompilation;
 
+  const isPrivate = privacyIn(registry);
   const variableKeys = refuseVariableKeys(
     registry.enhancements,
-    registry.tokens,
+    (tokenId) => isPrivate('token', tokenId),
     varsByToken,
   );
   if (variableKeys.length > 0) throw new PmsError(variableKeys);
@@ -151,12 +152,12 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   const recipeReference = definitionReferences(
     'recipe',
     registry.recipes,
-    (entry) => entry.visibility,
+    (_recipe, id) => (isPrivate('recipe', id) ? 'private' : 'public'),
   );
   const tokenReference = definitionReferences(
     'token',
     registry.tokens,
-    (entry) => entry.visibility,
+    (_token, id) => (isPrivate('token', id) ? 'private' : 'public'),
   );
   const recipes = {};
   perfPhase('ds_recipe_compile_ms', () => {
@@ -184,7 +185,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
             diagnose: (code, rule, details, tokenId, facts) => {
               const { source: place, context } = details();
               const refused = refusedIn(registry, context);
-              const isPublic = recipe.visibility !== 'private';
+              const isPublic = !isPrivate('recipe', recipeId);
               // The body of a named resource is not a part of the recipe.
               const inResource =
                 place.at(-1) === '1' && place.at(-2) === DECLARATION_SET_KEY;
@@ -195,7 +196,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
                   entity: recipeReference(recipeId),
                   field,
                   compoundIndex,
-                  path: recipePath(declared, [...path, ...place]),
+                  path: recipePath(declared, [...path, ...place], !isPublic),
                   ...(isPublic && refused !== undefined ? { refused } : {}),
                   ...(isPublic &&
                   context.property !== undefined &&
@@ -206,7 +207,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
                     ? {}
                     : { token: tokenReference(tokenId) }),
                 },
-                facts,
+                isPublic ? facts : withoutKeys(facts),
               );
             },
             options,
@@ -291,6 +292,18 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     renderCss: () => renderCss(injected),
     injected,
   };
+}
+
+/** The facts of a refused style without the keys that a private recipe holds. */
+function withoutKeys(facts) {
+  const {
+    property: _property,
+    shorthand: _shorthand,
+    componentPath: _componentPath,
+    replacement: _replacement,
+    ...others
+  } = facts ?? {};
+  return others;
 }
 
 function styleCreator(registry, varsByToken, options, injected) {

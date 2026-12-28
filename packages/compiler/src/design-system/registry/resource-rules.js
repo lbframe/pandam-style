@@ -9,7 +9,7 @@ import { compileStyles, lowerKeyframes } from '../../engine/lowering/styles';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
 import { Codes } from '../../protocol/diagnostics';
 import { resourceKinds, DECLARATION_SET_KEY } from '../policy/composite-forms';
-import { refusedName, refusedValue } from './refusals';
+import { privacyIn, refusedName, refusedValue } from './refusals';
 import { resourceDefinitionError } from './resources';
 
 const frameKey = /^(?:from|to|(?:100|[1-9]?\d)(?:\.\d{1,4})?%)$/;
@@ -19,9 +19,7 @@ const record = (value) =>
 /** The refused name or value that the policy found, private names hidden. */
 export function refusedIn(registry, context) {
   if (context == null) return undefined;
-  const isPrivate = (kind, id) =>
-    (kind === 'token' ? registry.tokens[id] : registry.resourceGraph?.nodes[id])
-      ?.visibility === 'private';
+  const isPrivate = privacyIn(registry);
   if (context.refused !== undefined) return context.refused;
   if (context.tokenId !== undefined)
     return refusedName(

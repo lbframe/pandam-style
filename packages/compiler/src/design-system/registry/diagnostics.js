@@ -30,7 +30,7 @@ export function definitionReferences(
   return (name) => {
     if (ambiguous?.has(name) || !Object.hasOwn(declarations, name)) return null;
     const address = { [kind]: name };
-    if (visibilityOf(declarations[name]) !== 'private') {
+    if (visibilityOf(declarations[name], name) !== 'private') {
       if (name.length === 0 || name.length > ADDRESS_PART_LIMIT) return null;
       // The address selector bounds JSON string bytes, excluding its quotes.
       const bytes = Buffer.byteLength(JSON.stringify(name), 'utf8') - 2;
@@ -41,7 +41,7 @@ export function definitionReferences(
         .filter(
           (key) =>
             !ambiguous?.has(key) &&
-            visibilityOf(declarations[key]) === 'private',
+            visibilityOf(declarations[key], key) === 'private',
         )
         .map((key) => addressKey({ [kind]: key }))
         .sort();

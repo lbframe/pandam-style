@@ -55,7 +55,7 @@ function policyError(message, context) {
  */
 function tokenKeyFault(tokenId, token, shown) {
   if (token == null)
-    return `Enhancement policy ${shown} matches no token: ${JSON.stringify(tokenId)} is not declared. If the token was renamed, write its new name in the key.`;
+    return `Enhancement policy ${shown} matches no token: ${tokenId == null ? 'its token' : JSON.stringify(tokenId)} is not declared. If the token was renamed, write its new name in the key.`;
   return holdsColor(token.category)
     ? null
     : `Enhancement policy ${shown} matches no value: its token holds no color.`;
@@ -66,13 +66,13 @@ function tokenKeyFault(tokenId, token, shown) {
  * name changes with the token, the system and the class prefix, so such a
  * policy could cover nothing, or something else, without a word (#498).
  */
-export function refuseVariableKeys(enhancements, tokens, varsByToken) {
+export function refuseVariableKeys(enhancements, isPrivateToken, varsByToken) {
   return enhancements.flatMap(({ feature }) => {
     const held = readVariableKey(feature);
     if (held == null) return [];
     const tokenId = tokenVariables(varsByToken).get(held.variable);
     const expected =
-      tokenId != null && tokens[tokenId].visibility === 'public'
+      tokenId != null && !isPrivateToken(tokenId)
         ? tokenKeyOf(tokenId, held.rest)
         : null;
     return [
@@ -88,7 +88,11 @@ export function refuseVariableKeys(enhancements, tokens, varsByToken) {
  * Normalizes `definition.enhancements` against the declared `tokens`. Returns
  * `{ enhancements, diagnostics }`.
  */
-export function normalizeEnhancements(value, tokens = null) {
+export function normalizeEnhancements(
+  value,
+  tokens = null,
+  isPrivateToken = (id) => tokens?.[id]?.visibility === 'private',
+) {
   const diagnostics = [];
   if (value == null) return { enhancements: [], diagnostics };
   if (!Array.isArray(value)) {
@@ -130,11 +134,13 @@ export function normalizeEnhancements(value, tokens = null) {
         ? tokens[tokenId]
         : null;
     // A key that names a private token is refused by its place only.
-    const isPrivate = token?.visibility === 'private';
+    const isPrivate = tokenId !== undefined && isPrivateToken(tokenId);
     const shown = isPrivate ? `enhancements[${index}]` : String(policy.feature);
     const named = isPrivate ? {} : { feature: policy.feature };
     const fault =
-      tokenId === undefined ? null : tokenKeyFault(tokenId, token, shown);
+      tokenId === undefined
+        ? null
+        : tokenKeyFault(isPrivate ? null : tokenId, token, shown);
     if (fault != null) {
       diagnostics.push(policyError(fault, { index, ...named }));
       return;

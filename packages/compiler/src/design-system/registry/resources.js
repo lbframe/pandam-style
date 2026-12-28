@@ -18,7 +18,9 @@ import { digestTypedData } from '../semantics/fingerprints';
 import { tokenPathOf } from '../tokens/ref';
 import {
   cut,
+  hiddenPath,
   namedMessage,
+  privacyIn,
   refusedName,
   refusedValue,
   shownPath,
@@ -88,6 +90,9 @@ export function resourceSupports(node, property, propertyDomains) {
   );
 }
 
+// The nodes whose declaration is private, as `refusals.js` reads it.
+const hiddenNodes = new WeakSet();
+
 /**
  * `facts` holds the refused name or value and its property. A private
  * resource is refused without either.
@@ -98,8 +103,8 @@ export function resourceDefinitionError(
   path,
   { refused, property, ...facts } = {},
 ) {
-  const known = node == null || node.visibility === 'public';
-  const shown = shownPath(path);
+  const known = node == null || !hiddenNodes.has(node);
+  const shown = known ? shownPath(path) : hiddenPath(node.value, path);
   throw new PmsError([
     diagnostic({
       code,
@@ -109,10 +114,7 @@ export function resourceDefinitionError(
       message: namedMessage(resourceMessage(code), {
         refused: known ? refused : undefined,
         path: node == null ? ['resources'] : shown,
-        owner:
-          node == null
-            ? null
-            : refusedName('resource', node.id, node.visibility !== 'public'),
+        owner: node == null ? null : refusedName('resource', node.id, !known),
       }),
       context: {
         field: 'resources',
@@ -127,7 +129,7 @@ export function resourceDefinitionError(
 }
 
 function publicAddress(node) {
-  return node.visibility === 'public' ? node.id : { index: node.index };
+  return hiddenNodes.has(node) ? { index: node.index } : node.id;
 }
 
 /** What makes a declaration no resource, or null. */
@@ -161,6 +163,7 @@ export function buildResourceGraph(input, registry) {
     });
   }
   const rows = Object.entries(input);
+  const isPrivate = privacyIn(registry);
   if (rows.length === 0) return null;
   count('resource_graph_builds');
   const nodes = Object.create(null);
@@ -172,19 +175,10 @@ export function buildResourceGraph(input, registry) {
   };
   for (const [index, [id, declaration]] of rows.entries()) {
     const node = { id, index, visibility: declaration?.visibility ?? 'public' };
+    if (isPrivate('resource', id)) hiddenNodes.add(node);
     const fault = declarationFault(id, declaration);
-    if (fault != null) {
-      // Only a declaration that says it is public, or says nothing, is named.
-      resourceDefinitionError(
-        Codes.INVALID_RESOURCE,
-        {
-          ...node,
-          visibility: node.visibility === 'public' ? 'public' : 'private',
-        },
-        [],
-        fault,
-      );
-    }
+    if (fault != null)
+      resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], fault);
     const { kind, value } = declaration;
     if (resourceKinds[kind].external) {
       resourceDefinitionError(Codes.MISSING_RESOURCE, node, ['kind'], {
@@ -226,7 +220,7 @@ export function buildResourceGraph(input, registry) {
           : null;
         if (token == null)
           resourceDefinitionError(Codes.MISSING_RESOURCE, node, path, {
-            refused: refusedName('token', tokenId),
+            refused: refusedName('token', tokenId, isPrivate('token', tokenId)),
           });
         if (!allowPrivate && token.visibility === 'private') {
           resourceDefinitionError(Codes.PRIVATE_RESOURCE, node, path, {
@@ -247,10 +241,7 @@ export function buildResourceGraph(input, registry) {
         );
         if (target == null)
           resourceDefinitionError(code, node, [...path, '1'], {
-            refused: refusedValue(
-              value,
-              (_kind, id) => nodes[id]?.visibility === 'private',
-            ),
+            refused: refusedValue(value, isPrivate),
           });
         if (pending.has(target.id)) {
           const cycle = [...stack.slice(stack.indexOf(target)), target].map(

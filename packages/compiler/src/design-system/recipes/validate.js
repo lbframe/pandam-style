@@ -10,7 +10,12 @@ import {
   definitionDiagnostic,
   definitionReferences,
 } from '../registry/diagnostics';
-import { hiddenPath, refusedValue, shownPath } from '../registry/refusals';
+import {
+  hiddenPath,
+  privacyOfRecipe,
+  refusedValue,
+  shownPath,
+} from '../registry/refusals';
 
 const record = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -26,14 +31,17 @@ export const recipeVisibility = (recipe) =>
   recipe?.visibility === 'private' ? 'private' : 'public';
 
 /** The place in a recipe that a refusal shows: positions in a private one. */
-export const recipePath = (recipe, path, named = 1) =>
-  recipeVisibility(recipe) === 'private'
-    ? hiddenPath(recipe, path, named)
-    : shownPath(path);
+export const recipePath = (recipe, path, isPrivate) =>
+  isPrivate ? hiddenPath(recipe, path, 1) : shownPath(path);
 
 // Normalize only finite domains. CSS remains compiler input and never travels
 // into a runtime selector; sparse slot maps are completed while compiling.
-export function validateRecipeDefinition(recipeId, config, referenceOf) {
+export function validateRecipeDefinition(
+  recipeId,
+  config,
+  referenceOf,
+  privacy = privacyOfRecipe(recipeId, config),
+) {
   const fail = (
     code,
     rule,
@@ -46,7 +54,10 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
   ) => {
     const render =
       referenceOf ??
-      definitionReferences('recipe', { [recipeId]: config }, recipeVisibility);
+      definitionReferences('recipe', { [recipeId]: config }, () =>
+        privacy.recipe(recipeId) ? 'private' : 'public',
+      );
+    const isPrivate = privacy.recipe(recipeId);
     throw new PmsError([
       definitionDiagnostic({
         code,
@@ -54,10 +65,16 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
         field,
         message,
         entity: render(recipeId),
-        ...(path.length === 0 ? {} : { path: recipePath(config, path) }),
-        ...(recipeVisibility(config) === 'private' || refused === undefined
+        ...(path.length === 0
           ? {}
-          : { refused: refusedValue(refused) }),
+          : { path: recipePath(config, path, isPrivate) }),
+        ...(isPrivate || refused === undefined
+          ? {}
+          : {
+              refused: refusedValue(refused, (kind, name) =>
+                privacy[kind](name),
+              ),
+            }),
         compoundIndex,
         earlierCompoundIndex,
       }),

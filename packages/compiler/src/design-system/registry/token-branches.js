@@ -38,11 +38,11 @@ const BRANCH_MESSAGES = {
  * resolves a declaration. `theme` is null for the base tokens.
  */
 export function tokenBranches({
-  tokens,
   conditions,
   conditionTable,
   tokenReference,
   themeReference,
+  isPublicToken,
   inspect,
   diagnostics,
 }) {
@@ -52,8 +52,7 @@ export function tokenBranches({
 
   function refuse(theme, tokenId, path, reason, unsafe = null) {
     const token = tokenReference(tokenId);
-    const isPublic =
-      Object.hasOwn(tokens, tokenId) && tokens[tokenId].visibility === 'public';
+    const isPublic = isPublicToken(tokenId);
     const last = path.at(-1)?.name;
     const site = {
       ...(isPublic && reason === 'unknown'
