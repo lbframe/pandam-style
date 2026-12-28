@@ -575,6 +575,41 @@ describe('order, resets and removals', () => {
   });
 });
 
+// CE-06.1's ellipsis and clamp write `overflow`: an axis of the page wins.
+describe('the text bundles and the overflow rows', () => {
+  const ds = build({
+    ...ALL,
+    textOverflow: { values: ['ellipsis', 'clip'] },
+    lineClamp: { values: [2, 'none'] },
+  });
+
+  test.each([
+    ['textOverflow', 'ellipsis'],
+    ['lineClamp', 2],
+  ])('%s: %s and overflowX, in either order', (key, value) => {
+    for (const [first, second] of [
+      [{ [key]: value }, { overflowX: 'auto' }],
+      [{ overflowX: 'auto' }, { [key]: value }],
+    ]) {
+      const left = applied(ds, first, second, 'property-specificity');
+      expect(left.join(';')).toContain('overflow-x:auto');
+      expect(left.join(';')).toContain('overflow:hidden');
+    }
+    const priority = Object.fromEntries(
+      Object.values(
+        compile(ds, { [key]: value, overflowX: 'auto' }).injected,
+      ).map((rule) => [
+        rule.ltr.slice(rule.ltr.indexOf('{') + 1, -1),
+        rule.priority,
+      ]),
+    );
+    const bundle = Object.keys(priority).find((text) =>
+      text.includes('overflow:hidden'),
+    );
+    expect(priority['overflow-x:auto']).toBeGreaterThan(priority[bundle]);
+  });
+});
+
 describe('target facts', () => {
   const { targets } = compiler;
   function findings(property, value, profile = null) {

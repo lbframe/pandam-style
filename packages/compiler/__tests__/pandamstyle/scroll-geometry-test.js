@@ -545,7 +545,13 @@ async function launch([width, height]) {
     const exited = new Promise((resolve) => child.once('exit', resolve));
     child.kill();
     await exited;
-    fs.rmSync(dir, { recursive: true, force: true });
+    // A helper process of the browser may still be writing its profile.
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 20,
+      retryDelay: 100,
+    });
   };
   return { send, close, dir };
 }

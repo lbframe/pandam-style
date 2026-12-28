@@ -484,6 +484,16 @@ const KEYWORD_LONGHANDS = new Map(
 
 function keywordFeature(property, keyword, fn = null, grammar = null) {
   if (property.startsWith('@')) return null;
+  // CE-06.1: no statement records `display: -webkit-box`. It is the container
+  // of the legacy line clamp, so the `-webkit-line-clamp` statement judges it.
+  if (property === 'display' && keyword === '-webkit-box') {
+    return record(
+      `value:${property}/${keyword}`,
+      'value',
+      `property:${property}`,
+      [bcd('css.properties.line-clamp', { prefix: '-webkit-' })],
+    );
+  }
   const owner = propertyFeature(property);
   if (owner.base == null || owner.feature === 'property:custom-property') {
     return typeKeywordFeature(property, keyword, fn, grammar);

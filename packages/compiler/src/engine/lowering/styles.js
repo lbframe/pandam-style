@@ -27,9 +27,24 @@ import {
 } from '../../protocol/diagnostics';
 import { tokenPathOf } from '../../design-system/tokens/ref';
 import { compositeAliasOf } from '../../design-system/policy/descriptors';
-import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
+import {
+  DECLARATION_SET_KEY,
+  isResourceReference,
+  lowerResourceLayers,
+  resourceFieldsOf,
+  structuredResourceProperty,
+  tupleComponentIndex,
+} from '../../design-system/policy/composite-forms';
+import {
+  resourceLookup,
+  resourceMessage,
+  resourceSupports,
+} from '../../design-system/registry/resources';
 import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-domains';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
+import dashify from '../atomic/utils/dashify';
+import transformValue from '../atomic/utils/transform-value';
+import generateLtr from '../atomic/direction/generate-ltr';
 import {
   admittedValues,
   effectivePropertiesOf,
@@ -41,6 +56,8 @@ import {
   describeConstraint,
 } from '../../design-system/policy/domains';
 import {
+  numericFactsOf,
+  resourceColorIsValid,
   scalarOf,
   tokenValueRefusal,
 } from '../../design-system/policy/numeric-facts';
@@ -197,7 +214,15 @@ function conditionMapKeys(value, refKind) {
 
 // Both declaration shapes append authorized trees in exactly the same way.
 // This also gives repair discovery the same occupied condition/property pairs.
-function walkStyleConditions(registry, styles, refKind, write, refuse) {
+function walkStyleConditions(
+  registry,
+  styles,
+  refKind,
+  write,
+  refuse,
+  include,
+  onCondition,
+) {
   const { conditions } = registry;
   const { descriptors } = effectivePropertiesOf(registry);
   function rawKey(key) {
@@ -217,12 +242,25 @@ function walkStyleConditions(registry, styles, refKind, write, refuse) {
         : joinConditions([tree, conditions[name].tree]);
     if (joined.tree == null)
       refuse(joined.problem.reason, name, path, names, property);
+    else onCondition?.(name, path);
     return joined.tree ?? null;
   }
-  function valueEntries(prop, value, tree, path, names, block, depth) {
-    const keys = conditionMapKeys(value, refKind);
+  function valueEntries(
+    prop,
+    value,
+    tree,
+    path,
+    names,
+    block,
+    depth,
+    resourceSite,
+  ) {
+    const keys = conditionMapKeys(
+      value,
+      resourceSite == null ? refKind : 'author',
+    );
     if (keys.length === 0) {
-      write(prop, value, tree, path, names, block);
+      write(prop, value, tree, path, names, block, resourceSite);
       return;
     }
     for (const [index, name] of keys.entries()) {
@@ -246,18 +284,32 @@ function walkStyleConditions(registry, styles, refKind, write, refuse) {
             nextNames,
             block,
             depth + 1,
+            resourceSite,
           );
       }
     }
   }
-  function visit(style, tree, path, names) {
+  function visit(style, tree, path, names, resourceSite = null) {
     for (const key of Object.keys(style)) {
       const value = style[key];
       const next = [...path, key];
-      if (isPrototypeName(key)) {
-        write(key, value, tree, next, names, path[0]);
+      if (key === DECLARATION_SET_KEY && isResourceReference(value)) {
+        const site = resourceSite ?? next;
+        const body = include?.(value, site, names);
+        if (body != null) visit(body, tree, path, names, site);
+      } else if (isPrototypeName(key)) {
+        write(key, value, tree, next, names, path[0], resourceSite);
       } else if (Object.hasOwn(descriptors, key)) {
-        valueEntries(key, value, tree, next, names, path[0], names.length);
+        valueEntries(
+          key,
+          value,
+          tree,
+          next,
+          names,
+          path[0],
+          names.length,
+          resourceSite,
+        );
       } else if (rawKey(key)) {
         refuse('raw', key, next, [...names, key], null);
       } else if (key.startsWith('_') && key.length > 1) {
@@ -273,10 +325,20 @@ function walkStyleConditions(registry, styles, refKind, write, refuse) {
           refuse('shape', name, next, nextNames, null);
         } else {
           const branch = select(name, tree, next, nextNames, null, true);
-          if (branch != null) visit(value, branch, next, nextNames);
+          if (branch != null)
+            visit(value, branch, next, nextNames, resourceSite);
         }
       } else {
-        valueEntries(key, value, tree, next, names, path[0], names.length);
+        valueEntries(
+          key,
+          value,
+          tree,
+          next,
+          names,
+          path[0],
+          names.length,
+          resourceSite,
+        );
       }
     }
   }
@@ -294,6 +356,13 @@ export function occupiedStyleConditions(registry, styles, properties, refKind) {
         occupied.add(conditionKey(tree));
     },
     () => {},
+    (value) =>
+      resourceLookup(
+        registry.resourceGraph,
+        value,
+        (kind) => resourceSupports(kind, DECLARATION_SET_KEY),
+        false,
+      ).node?.body,
   );
   return occupied;
 }
@@ -416,6 +485,102 @@ function valueKeysOf(...keys) {
   return keys.filter((key) => key != null);
 }
 
+function resourceUse(input, value, property, child) {
+  const {
+    registry,
+    role,
+    allowPrivateTokens,
+    onResource,
+    locate,
+    source,
+    diagnose,
+    diagnostics,
+  } = input;
+  const { node, code } = resourceLookup(
+    registry.resourceGraph,
+    value,
+    (kind) => resourceSupports(kind, property),
+    allowPrivateTokens,
+    role,
+  );
+  if (node == null) {
+    diagnostics.push(
+      diagnose(
+        code,
+        'registry.resources',
+        () => ({
+          message: resourceMessage(code),
+          source: locate?.([...child, '1']) ?? source,
+          context: { property },
+        }),
+        undefined,
+        { property },
+      ),
+    );
+  } else onResource?.(node.id);
+  return node;
+}
+
+function checkStructuredLayers(input, kind) {
+  const { property, value, locate, source, diagnose, diagnostics } = input;
+  const start = diagnostics.length;
+  const refuse = (path, reason) => {
+    diagnostics.push(
+      diagnose(
+        Codes.INVALID_RESOURCE,
+        'supported-properties.resource-form',
+        () => ({
+          message: resourceMessage(Codes.INVALID_RESOURCE),
+          source: locate?.(path) ?? source,
+          context: { property, componentPath: path, reason },
+        }),
+        undefined,
+        { property, componentPath: path, reason },
+      ),
+    );
+  };
+  const result = lowerResourceLayers(
+    kind,
+    value,
+    (key, component, path, grammar) => {
+      const tokenId = tokenPathOf(component, input.refKind);
+      if (tokenId == null) {
+        refuse(path, 'expected-token');
+        return null;
+      }
+      const lowered = checkValue({
+        ...input,
+        property: key,
+        value: component,
+        locate: () => locate?.(path),
+      });
+      if (lowered == null) return null;
+      input.onResource?.(tokenId, 'resource-component');
+      if (grammar === 'length') {
+        const themes = Object.values(input.registry.themes).filter((theme) =>
+          Object.hasOwn(theme, tokenId),
+        );
+        const entries = numericFactsOf(input.registry, tokenId);
+        if (
+          entries.length !== themes.length + 1 ||
+          entries.some(
+            ({ facts }) => facts.length !== 1 || facts[0].unit === '%',
+          )
+        ) {
+          refuse(path, 'length-required');
+          return null;
+        }
+      } else if (!resourceColorIsValid(input.registry, tokenId)) {
+        refuse(path, 'single-color-required');
+        return null;
+      }
+      return lowered;
+    },
+    refuse,
+  );
+  return diagnostics.length === start ? result : null;
+}
+
 function checkDeclaration(input) {
   const {
     property,
@@ -445,8 +610,38 @@ function checkDeclaration(input) {
   // The common scalar path stays on the existing validator.
   if (!Array.isArray(value) && value !== 'none') return checkValue(input);
   const row = propertyRow(effectivePropertiesOf(registry), property);
+  if (isResourceReference(value)) {
+    const node = resourceUse(input, value, property, []);
+    if (node == null) return null;
+    if (node.cssName != null) {
+      if (row?.origin === 'default') return node.cssName;
+      return checkValue(input);
+    }
+    return checkDeclaration({
+      ...input,
+      value: node.body,
+      refKind: 'author',
+      locate: () => locate?.(['1']),
+      namedResource: true,
+    });
+  }
+  if (
+    Array.isArray(value) &&
+    (input.namedResource || registry.resourceGraph != null)
+  ) {
+    const kind = structuredResourceProperty(property);
+    if (
+      kind != null &&
+      (row == null || row.origin === 'default') &&
+      (input.namedResource || registry.resourceGraph.layerKinds.includes(kind))
+    ) {
+      if (!input.namedResource) input.onResource?.(kind, 'resource-layer');
+      return checkStructuredLayers(input, kind);
+    }
+  }
   const form = row?.composite;
-  if (form == null) return checkValue(input);
+  // A bundle (CE-06.1) is written as a plain value: `checkValue` lowers it.
+  if (form == null || form.kind === 'bundle') return checkValue(input);
   const preset = value === 'none' && Object.hasOwn(form.preset ?? {}, value);
   if (!Array.isArray(value) && !preset) return checkValue(input);
   if (preset && row.domain != null && row.origin !== 'default') {
@@ -479,12 +674,15 @@ function checkDeclaration(input) {
     declarations.set(key, 'initial');
   }
   function write(key, component, child) {
-    const lowered = checkValue({
+    const check = isResourceReference(component)
+      ? checkDeclaration
+      : checkValue;
+    const lowered = check({
       ...input,
       property: key,
       value: component,
       valueKeys: [...path, ...child],
-      locate: () => locate?.(child),
+      locate: (part = []) => locate?.([...child, ...part]),
       diagnose: (code, rule, details, tokenId, facts) =>
         diagnose(
           code,
@@ -540,8 +738,11 @@ function checkDeclaration(input) {
     for (const key of form.required) {
       if (!Object.hasOwn(fields, key)) fail(['0'], `missing ${key}`);
     }
+    const suppliesResource = (key) =>
+      isResourceReference(fields[key]) &&
+      resourceFieldsOf(property)?.includes(key);
     for (const key of Object.keys(fields)) {
-      if (!Object.hasOwn(form.fields, key))
+      if (!Object.hasOwn(form.fields, key) && !suppliesResource(key))
         fail(['0', key], `unknown component ${key}`);
     }
     for (const [field, keys] of Object.entries(form.fields)) {
@@ -551,7 +752,10 @@ function checkDeclaration(input) {
         else reset(key);
       }
     }
-    for (const key of form.resets) reset(key);
+    for (const key of form.resets) {
+      if (suppliesResource(key)) write(key, fields[key], ['0', key]);
+      else reset(key);
+    }
   }
   if (diagnostics.length !== start) return null;
   return new CompositeValue([...declarations], generatedResets);
@@ -601,6 +805,7 @@ function checkValue({
   diagnose,
   diagnostics,
   onToken,
+  styleResolution,
   namespace,
   blockKey = null,
   entryKey = null,
@@ -642,7 +847,45 @@ function checkValue({
   // imitating the internal shape is not proof.
   const tokenId = tokenPathOf(value, refKind);
   if (tokenId == null || literalOnly) {
-    if (tokenId == null && literalAllowed(domain, value)) return value;
+    if (tokenId == null && literalAllowed(domain, value)) {
+      const form = row.composite;
+      if (form?.kind !== 'bundle') return value;
+      // CE-06.1: the other declarations this value needs, in one class.
+      const sets = form.sets[typeof value === 'number' ? '<integer>' : value];
+      if (sets == null) return value;
+      const message = compositeModeMessage(styleResolution);
+      // An entry of `revert` only gives back what another value set, and a
+      // mode without bundles set nothing.
+      if (
+        message != null &&
+        Object.values(sets).every((own) => own === 'revert')
+      ) {
+        return value;
+      }
+      if (message == null) {
+        const own = form.property ?? property;
+        return new CompositeValue(
+          Object.entries(
+            Object.hasOwn(sets, own) ? sets : { ...sets, [own]: value },
+          ),
+        );
+      }
+      const facts = { property, styleResolution };
+      diagnostics.push(
+        diagnose(
+          Codes.UNSUPPORTED_PROPERTY_FORM,
+          'supported-properties.composite-mode',
+          () => ({
+            message,
+            source: where,
+            context: { ...facts, conditionPath },
+          }),
+          undefined,
+          facts,
+        ),
+      );
+      return null;
+    }
     // CE-02.2: why the literal is refused, computed on this path only, and
     // the in-domain spelling of a value written differently, first.
     const refusal = tokenId == null ? refusalReason(row, value) : null;
@@ -864,6 +1107,10 @@ export function compileStyles({
   refKind = 'author',
   locate = null,
   onToken = null,
+  onResource = null,
+  onCondition = null,
+  onNormalized = null,
+  namedResource = false,
   diagnose = policyDiagnostic,
   options = {},
 }) {
@@ -890,7 +1137,7 @@ export function compileStyles({
       registry,
       ns,
       refKind,
-      (property, value, tree, path, conditionPath, blockKey) => {
+      (property, value, tree, path, conditionPath, blockKey, resourceSite) => {
         const lowered = checkDeclaration({
           styleResolution: options.styleResolution,
           property,
@@ -900,11 +1147,15 @@ export function compileStyles({
           registry,
           varsByToken,
           source,
-          refKind,
+          refKind: resourceSite == null ? refKind : 'author',
           systemId,
           locate: (child) =>
             sourceAt(
-              child == null ? path : [...path, ...child],
+              resourceSite == null
+                ? child == null
+                  ? path
+                  : [...path, ...child]
+                : [...resourceSite, '1'],
               conditionPath,
               false,
               child != null,
@@ -917,6 +1168,8 @@ export function compileStyles({
           diagnose,
           diagnostics,
           onToken,
+          onResource,
+          namedResource,
         });
         if (lowered === null && blockKey == null) return;
         let destination = outNs;
@@ -1014,6 +1267,24 @@ export function compileStyles({
           ),
         );
       },
+      (value, path, names) =>
+        resourceUse(
+          {
+            registry,
+            role,
+            allowPrivateTokens,
+            onResource,
+            diagnose,
+            diagnostics,
+            source,
+            locate: (child) =>
+              sourceAt([...path, ...child], names, false, true),
+          },
+          value,
+          DECLARATION_SET_KEY,
+          [],
+        )?.body,
+      onCondition,
     );
     setOwnStyleValue(normalized, nsName, outNs);
   }
@@ -1021,6 +1292,7 @@ export function compileStyles({
   if (diagnostics.length > 0) {
     throw new PmsError(diagnostics);
   }
+  onNormalized?.(normalized);
 
   const engineOptions = {
     ...normalizeEngineOptions(options),
@@ -1045,6 +1317,24 @@ export function compileStyles({
     );
   }
   return { compiled, injected, classPaths };
+}
+
+export function lowerKeyframes(name, frames, options) {
+  const engineOptions = normalizeEngineOptions(options);
+  const framesCss = frames
+    .map(([offset, declarations]) => {
+      const body = declarations
+        .map(([key, value]) =>
+          generateLtr(
+            [dashify(key), transformValue(key, value, engineOptions)],
+            engineOptions,
+          ).join(':'),
+        )
+        .join(';');
+      return `${offset}%{${body}}`;
+    })
+    .join('');
+  return { ltr: `@keyframes ${name}{${framesCss}}`, rtl: null, priority: 0 };
 }
 
 /** Collects and sorts injectable rules by priority -> CSS text. */

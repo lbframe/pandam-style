@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
@@ -48,7 +48,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -153,7 +153,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 72d9cc489c57e197b9b8ba93d5e73d76f38ea7d282539db82f69ce2ed633f8e9
+        sha256: 5bd7a33ebdcf085b3fa2bb3d9ff2516a0f885fcfa550f7ec6290b6c36f4d88dd
     - id: compiler-api-public-package-exports
       key: requirement.compiler-api-public-package-exports
       value: implemented
@@ -174,7 +174,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 72d9cc489c57e197b9b8ba93d5e73d76f38ea7d282539db82f69ce2ed633f8e9
+        sha256: 5bd7a33ebdcf085b3fa2bb3d9ff2516a0f885fcfa550f7ec6290b6c36f4d88dd
   context:
     docs:
       - docs/reference/README.md

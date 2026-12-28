@@ -96,6 +96,39 @@ const UNSAFE_CSS = {
 const rawCondition = (text) => `:hover ${text}`;
 const PAGES = {
   ...Object.fromEntries(
+    [
+      [
+        'PMS_INVALID_RESOURCE/registry.resources',
+        'border: ["$resource"]',
+        'resource-reference-shape',
+      ],
+      [
+        'PMS_MISSING_RESOURCE/registry.resources',
+        'border: ["$resource", "notDeclared"]',
+        'resource-unavailable',
+      ],
+      [
+        'PMS_RESOURCE_KIND/registry.resources',
+        'border: ["$resource", "publicGradient"]',
+        'resource-kind-mismatch',
+      ],
+      [
+        'PMS_INVALID_RESOURCE/supported-properties.resource-form',
+        'backgroundImage: []',
+        'resource-value-shape',
+      ],
+    ].map(([key, source, reason]) => [
+      key,
+      {
+        source: box(source),
+        cause: 'composition',
+        reason,
+        fixes: ['unknown not-applicable unknown'],
+        next: ['edit-source'],
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
     Object.entries(UNSAFE_CSS).map(([reason, text]) => [
       `PMS_UNKNOWN_CONDITION/value-safety.${reason}`,
       {
@@ -241,6 +274,14 @@ const PAGES = {
   'PMS_UNKNOWN_CONDITION/registry.themes': {
     source: `${HEADER}export const t = themes.absent;`,
     accepted: `${HEADER}export const t = themes.dark;`,
+    cause: 'unknown',
+    reason: 'site-admissibility-unproven',
+    fixes: ['unknown not-applicable unknown'],
+    next: ['discover'],
+  },
+  'PMS_UNKNOWN_CONDITION/registry.markers': {
+    source: `${HEADER}import { markers } from '../generated/design.pandamstyle';\nexport const m = markers.absent;`,
+    accepted: `${HEADER}import { markers } from '../generated/design.pandamstyle';\nexport const m = markers.card;`,
     cause: 'unknown',
     reason: 'site-admissibility-unproven',
     fixes: ['unknown not-applicable unknown'],
@@ -481,6 +522,7 @@ function openPage() {
   const base = openProject('valid');
   return openAgentProject('valid', {
     definition: definitionWith(base, (definition) => {
+      definition.markers = ['card'];
       definition.recipes.card = {
         slots: ['root', 'label'],
         base: { root: { display: 'flex' } },
@@ -494,6 +536,24 @@ function openPage() {
       definition.tokens.spacing.wrongUnit = { value: '2deg' };
       definition.propertyDomains = {
         margin: { values: ['auto'], tokens: ['spacing'] },
+      };
+      definition.resources = {
+        [PRIVATE]: {
+          kind: 'declarations',
+          value: { opacity: 1 },
+          visibility: 'private',
+        },
+        publicGradient: {
+          kind: 'gradient',
+          value: [
+            {
+              colors: [
+                compiler.token('colors.text.primary'),
+                compiler.token('colors.text.primary'),
+              ],
+            },
+          ],
+        },
       };
     }),
   });
@@ -828,6 +888,58 @@ const long = (count) => ({
 
 // One refused definition per rule, as an edit of the accepted one.
 const DEFINITIONS = {
+  'PMS_INVALID_RESOURCE/definition.resources': (d) => {
+    d.resources = { probe: { kind: 'border', value: 42 } };
+  },
+  'PMS_MISSING_RESOURCE/definition.resources': (d) => {
+    d.resources = {
+      probe: { kind: 'border', value: ['$resource', 'missing'] },
+    };
+  },
+  'PMS_RESOURCE_KIND/definition.resources': (d) => {
+    d.resources = {
+      probe: { kind: 'border', value: ['$resource', 'other'] },
+      other: { kind: 'declarations', value: {} },
+    };
+  },
+  'PMS_RESOURCE_CYCLE/definition.resources': (d) => {
+    d.resources = {
+      probe: { kind: 'declarations', value: { $use: ['$resource', 'probe'] } },
+    };
+  },
+  'PMS_PRIVATE_RESOURCE/definition.resources': (d) => {
+    d.resources = {
+      probe: { kind: 'border', value: ['$resource', PRIVATE] },
+      [PRIVATE]: { kind: 'border', visibility: 'private', value: [{}] },
+    };
+  },
+  'PMS_INVALID_RESOURCE/definition.recipes.css.registry.resources': (d) => {
+    d.recipes.probe = { base: { border: ['$resource'] } };
+  },
+  'PMS_MISSING_RESOURCE/definition.recipes.css.registry.resources': (d) => {
+    d.recipes.probe = { base: { border: ['$resource', 'missing'] } };
+  },
+  'PMS_RESOURCE_KIND/definition.recipes.css.registry.resources': (d) => {
+    d.resources = { probe: { kind: 'declarations', value: {} } };
+    d.recipes.probe = { base: { border: ['$resource', 'probe'] } };
+  },
+  'PMS_INVALID_RESOURCE/definition.recipes.css.supported-properties.resource-form':
+    (d) => {
+      d.resources = {
+        probe: {
+          kind: 'gradient',
+          value: [
+            {
+              colors: [
+                compiler.token('colors.text.primary'),
+                compiler.token('colors.text.primary'),
+              ],
+            },
+          ],
+        },
+      };
+      d.recipes.probe = { base: { backgroundImage: [] } };
+    },
   ...Object.fromEntries(
     Object.entries(UNSAFE_CSS).flatMap(([reason, text]) => [
       [

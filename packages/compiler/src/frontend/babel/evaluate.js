@@ -38,6 +38,9 @@ export const REQUIRED_HELPERS = [
   'patterns',
 ];
 
+// Exports a generated module has only when its definition asks for them.
+const OPTIONAL_HELPERS = ['markers'];
+
 // The entity kinds each design-system export gives access to. `create` and
 // `props` name none. The compiler resolves no read of the manifest.
 const ENTITY_KINDS = ['token', 'recipe', 'theme', 'pattern'];
@@ -257,7 +260,8 @@ function helperOf(binding, namespaceChain = []) {
       : helper;
   }
   return binding?.designSystem === true &&
-    REQUIRED_HELPERS.includes(binding.imported)
+    (REQUIRED_HELPERS.includes(binding.imported) ||
+      OPTIONAL_HELPERS.includes(binding.imported))
     ? {
         exportName: binding.imported,
         provenance: {

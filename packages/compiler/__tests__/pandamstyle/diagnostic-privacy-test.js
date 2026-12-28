@@ -27,6 +27,33 @@ const { auditDirOf, hashTree, sha256 } = require('./agent-audit-support');
 const file = 'src/privacy.js';
 const header =
   "import { create, token, recipes } from '../generated/design.pandamstyle';\n";
+const resourceGuess = 'privateResourceProbe';
+const resourceSelection = `['$resource', '${resourceGuess}']`;
+const resourceGuesses = [
+  `$use: ${resourceSelection}`,
+  `_hover: { $use: ${resourceSelection} }`,
+  `boxShadow: ${resourceSelection}`,
+  `boxShadow: { hover: ${resourceSelection} }`,
+  `backgroundImage: ${resourceSelection}`,
+  `border: ${resourceSelection}`,
+  `font: ${resourceSelection}`,
+  `animation: ${resourceSelection}`,
+  `animationName: ${resourceSelection}`,
+  `animation: [{ animationName: ${resourceSelection} }]`,
+  `opacity: ${resourceSelection}`,
+  `display: ${resourceSelection}`,
+];
+const resourcePage = `export const s = create({ ${resourceGuesses.map((style, index) => `probe${index}: { ${style} }`).join(',\n')} });`;
+
+const defineResourceProbe = (definition) => {
+  definition.resources = {
+    [resourceGuess]: {
+      kind: 'declarations',
+      visibility: 'private',
+      value: { opacity: 0.5 },
+    },
+  };
+};
 
 let sharedFixture;
 beforeAll(() => {
@@ -208,7 +235,119 @@ test('publication retains its attestation while the consultation omits artifact 
 
 const candidateTest = hasLoaderHooks() ? test : test.skip;
 
-async function simulate(tokenValue, input) {
+async function observeResourceProbe(present) {
+  const definition = evaluateDefinitionText(sharedFixture.sharedDefinitionPath);
+  if (present) defineResourceProbe(definition);
+  fs.writeFileSync(sharedFixture.src(file), header + resourcePage);
+  const session = sharedFixture.openPublicSession({
+    definition,
+    projectId: 'resource-privacy',
+  });
+  try {
+    const binding = await compiler.createAgentBinding({
+      session,
+      initialize: true,
+    });
+    const capability = binding.mintCapability({ grants: ['consult'] });
+    const dispatch = (name, data, extra) =>
+      binding.dispatch(request(name, data, extra), { capability });
+    const rev = (await session.current()).revision;
+    const responses = {
+      rawDiagnostics: (await session.validate(rev)).diagnostics,
+      check: await dispatch('check', { rev }, { view: 'detail' }),
+      summary: await dispatch('check', { rev }),
+      query: await dispatch('query', { rev, text: resourceGuess }),
+      context: await dispatch('context', {
+        rev,
+        task: { objective: { text: resourceGuess } },
+        budget: { bytes: 100000 },
+      }),
+      candidates: await dispatch('diagnostics.candidates', {
+        rev,
+        domain: { kind: 'category', category: 'spacing' },
+      }),
+      affected: await dispatch('diagnostics.affected', { rev }),
+      records: [],
+    };
+    expect(responses.check.result.document.diagnosticsTotal).toBe(
+      resourceGuesses.length,
+    );
+    expect(responses.check.outcome).toBe('constraint-violation');
+    expect(responses.summary.outcome).toBe('constraint-violation');
+    for (let index = 0; index < resourceGuesses.length; index++) {
+      responses.records.push(
+        await dispatch(
+          'records.read',
+          {
+            rev,
+            address: { kind: 'diagnostic', index },
+            page: { offset: 0, limit: 6592 },
+          },
+          { view: 'detail' },
+        ),
+      );
+    }
+    for (const response of [
+      responses.query,
+      responses.context,
+      responses.candidates,
+      responses.affected,
+      ...responses.records,
+    ]) {
+      expect({
+        operation: response.operation,
+        failure: response.failure,
+        outcome: response.outcome,
+      }).toMatchObject({ outcome: 'success' });
+    }
+    // The host declaration file retains its registry attestation (D12). Its
+    // public types must be identical for both definitions.
+    const system = compiler.buildDesignSystem(definition);
+    const types = compiler.generateDesignSystemDeclarations(system.snapshot);
+    expect(types).not.toContain(resourceGuess);
+    return {
+      ...responses,
+      types: types.replaceAll(
+        system.registry.registryDigest,
+        '<registry-attestation>',
+      ),
+    };
+  } finally {
+    await session.close();
+  }
+}
+
+test('all consumer resource reference forms give the same answer for a private and absent name', async () => {
+  const absent = await observeResourceProbe(false);
+  expect(JSON.stringify(await observeResourceProbe(false))).toBe(
+    JSON.stringify(absent),
+  );
+  expect(JSON.stringify(await observeResourceProbe(true))).toBe(
+    JSON.stringify(absent),
+  );
+  expect(absent.rawDiagnostics.map(({ code }) => code)).toEqual(
+    resourceGuesses.map(() => 'PMS_MISSING_RESOURCE'),
+  );
+}, 60_000);
+
+candidateTest(
+  'resource candidate responses give the same answer for a private and absent name',
+  async () => {
+    const absent = await simulate(null, resourcePage);
+    expect(absent.candidate.check.result.counts.diagnostics).toBe(
+      resourceGuesses.length,
+    );
+    expect(JSON.stringify(await simulate(null, resourcePage))).toBe(
+      JSON.stringify(absent),
+    );
+    expect(
+      JSON.stringify(await simulate(null, resourcePage, defineResourceProbe)),
+    ).toBe(JSON.stringify(absent));
+  },
+  60_000,
+);
+
+async function simulate(tokenValue, input, configure) {
   const session = sharedFixture.openPublicSession({
     projectId: 'diagnostic-privacy',
   });
@@ -236,6 +375,7 @@ async function simulate(tokenValue, input) {
         base: { secretSlot: { display: 'block' } },
       };
     }
+    configure?.(definition);
     await session.applyChanges({
       ...emptyMutation((await session.current()).revision),
       definition,

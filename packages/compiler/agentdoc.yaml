@@ -76,7 +76,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
@@ -90,14 +90,14 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: agent-use-forbidden-patterns
       key: requirement.agent-use-forbidden-patterns
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
+        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -370,21 +370,21 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 3c8fc0c664e416cccc628c353e32e2284b10a9b414fddb4fedd43475255c0944
+        sha256: 18a5c38b8a1b8008637cdfa88fec439e9bde0bf06fc45ce991ec04c52dbb688c
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 72d9cc489c57e197b9b8ba93d5e73d76f38ea7d282539db82f69ce2ed633f8e9
+        sha256: 5bd7a33ebdcf085b3fa2bb3d9ff2516a0f885fcfa550f7ec6290b6c36f4d88dd
     - id: authoring-layout-patterns
       key: requirement.authoring-layout-patterns
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: layout-patterns
-        sha256: fefca2a5418a9cf2c87ea192a006d73bf9cbcd9654db8567b02caf53ae24891a
+        sha256: e6baaa3c67dd21714a5ff4e704a32be28a58b69ced75045d2a16d577e776cf36
     - id: authoring-themes-and-generated-types
       key: requirement.authoring-themes-and-generated-types
       value: implemented
@@ -419,14 +419,14 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: generated-artifacts
-        sha256: 1de2a61e62b697625a5ebd1cb9f426d94f4abbf339f65db1c72d1c0961096c51
+        sha256: 6acf5f785c3a0f9057cdd8caae27316f80a43ccceb11cb163397ff467f2647de
     - id: design-system-conditions
       key: requirement.design-system-conditions
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: bdf69aa9ca7cf97f7baa14cd631dd8c5c0c86850a211c63a5f5db916edc1f5d8
+        sha256: 540bdd9ec5450a51e2ac653a2b2e6e9ce2a0ea7a7dc71ca7222f3ad135f6bbcb
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented
@@ -447,14 +447,14 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 02513ac4e01666b4d7ae9a006e4fb2a45c2ff0051dadb522cf05ce19253c004d
+        sha256: 5e1c81dac693f92f4638139f0fbf756d913e0f31820d0f77dc57b0f2fc9fc777
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: 9c9e8060fb3e4351c18c74298ec61a2bd5cfb831520f495544a6861efbee4cc7
+        sha256: 1211588f109cfeb8764e933be5b04f52c6bb9be9a83725f1001e963dad279a5c
   context:
     docs:
       - docs/reference/compiler-api.md

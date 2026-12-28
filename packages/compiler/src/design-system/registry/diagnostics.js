@@ -13,6 +13,7 @@ import {
 import { PROPERTY_SPECIFICITY_ONLY } from '../policy/layout-domains';
 import { conditionHint } from '../policy/condition-names';
 import { addressKey, canonicalAddress } from '../semantics/schema';
+import { resourceMessage } from './resources';
 
 const CYCLE_LIMIT = 16;
 const ADDRESS_PART_LIMIT = 256;
@@ -176,7 +177,7 @@ export function recipeStyleDiagnostic(code, policyRule, site, facts) {
           facts.styleResolution,
           PROPERTY_SPECIFICITY_ONLY.has(facts.property) ? facts.property : null,
         )
-      : RECIPE_STYLE_MESSAGES[code]?.[policyRule];
+      : (resourceMessage(code) ?? RECIPE_STYLE_MESSAGES[code]?.[policyRule]);
   if (message === undefined)
     throw new Error('Unregistered recipe style diagnostic.');
   return definitionDiagnostic({

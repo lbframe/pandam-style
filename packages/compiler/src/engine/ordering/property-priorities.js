@@ -7,6 +7,8 @@
  * @flow strict
  */
 
+import { readMarkerSelector } from '../../design-system/policy/markers';
+
 // Physical properties that have logical equivalents:
 const longHandPhysical = new Set<string>();
 // Logical properties *and* all other long hand properties:
@@ -19,6 +21,9 @@ const blockBorderLonghands = new Set(
     ['color', 'style', 'width'].map((part) => `border-block-${side}-${part}`),
   ),
 );
+// The longhands of `white-space` (CSS Text 4). `white-space` keeps its place
+// among the longhands, so its own longhands sit one step above it.
+const whiteSpaceLonghands = new Set(['text-wrap-mode', 'white-space-collapse']);
 // Shorthand properties that override longhand properties:
 const shorthandsOfLonghands = new Set<string>();
 // Shorthand properties that override other shorthand properties:
@@ -167,7 +172,9 @@ longHandLogical.add('outline-width');
 
 longHandLogical.add('pointer-events');
 longHandLogical.add('resize'); // horizontal, vertical, block, inline, both
-longHandLogical.add('text-overflow');
+// With `ellipsis`, a bundle of `overflow`, `white-space` and `text-overflow`
+// (CE-06.1): every declaration of those wins over it.
+shorthandsOfShorthands.add('text-overflow');
 longHandLogical.add('user-select');
 
 // CSS Box Alignment
@@ -418,7 +425,8 @@ longHandLogical.add('offset-rotate');
 // CSS Overflow
 longHandLogical.add('-webkit-box-orient');
 longHandLogical.add('-webkit-line-clamp');
-// longHandPhysical.add('line-clamp');
+// The clamp bundle (CE-06.1) sits under every property it declares.
+shorthandsOfShorthands.add('line-clamp');
 // longHandPhysical.add('max-lines');
 // longHandLogical.add('block-overflow');
 
@@ -554,7 +562,7 @@ longHandLogical.add('text-indent');
 longHandLogical.add('text-justify');
 longHandLogical.add('text-size-adjust');
 longHandLogical.add('text-transform');
-longHandLogical.add('text-wrap');
+shorthandsOfLonghands.add('text-wrap');
 longHandLogical.add('white-space');
 longHandLogical.add('white-space-collapse');
 // longHandLogical.add('white-space-trim');
@@ -657,9 +665,9 @@ longHandLogical.add('touch-action');
 //   ':past': 126,
 //   ':future': 127,
 //   ':hover': 130,
-//   ':focusWithin': 140,
+//   ':focus-within': 140,
 //   ':focus': 150,
-//   ':focusVisible': 160,
+//   ':focus-visible': 160,
 //   ':active': 170,
 // };
 
@@ -713,10 +721,23 @@ export const PSEUDO_CLASS_PRIORITIES: $ReadOnly<{ [string]: number }> = {
   ':past': 126,
   ':future': 127,
   ':hover': 130,
-  ':focusWithin': 140,
+  ':focus-within': 140,
   ':focus': 150,
-  ':focusVisible': 160,
+  ':focus-visible': 160,
   ':active': 170,
+};
+
+// CE-07.2 marker relationships: below every own state, and the immediate form
+// of a relationship above its transitive one. The state adds at most 1.7.
+export const RELATION_PRIORITIES: $ReadOnly<{ [string]: number }> = {
+  ancestor: 10,
+  parent: 12,
+  descendant: 15,
+  child: 17,
+  'sibling-before': 30,
+  'previous-sibling': 32,
+  'sibling-after': 40,
+  'next-sibling': 42,
 };
 
 type AtRulePriorities = {
@@ -837,8 +858,27 @@ export function getDefaultPriority(key: string): number | void {
   }
 }
 
+// A state weighs as its strongest pseudo-class; an attribute as an unlisted one.
+function getRelationPriority(key: string): number | void {
+  const read = readMarkerSelector(key);
+  if (read == null) return;
+  // Keep the top level: drop attribute selectors, then arguments inside out.
+  let top = read.state.replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, '');
+  while (/\([^()]*\)/.test(top)) top = top.replace(/\([^()]*\)/g, '');
+  const weight = Math.max(
+    ...(top.match(/:[a-z-]+/gi) ?? ['']).map(
+      (name) => PSEUDO_CLASS_PRIORITIES[name.toLowerCase()] ?? 40,
+    ),
+  );
+  return RELATION_PRIORITIES[read.relation] + weight / 100;
+}
+
 export default function getPriority(key: string): number {
-  if (blockBorderLonghands.has(key)) return 3001;
+  if (blockBorderLonghands.has(key) || whiteSpaceLonghands.has(key)) {
+    return 3001;
+  }
+  const relationPriority = getRelationPriority(key);
+  if (relationPriority != null) return relationPriority;
   const atRulePriority = getAtRulePriority(key);
   if (atRulePriority) return atRulePriority;
 

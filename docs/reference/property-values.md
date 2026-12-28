@@ -126,6 +126,47 @@ propertyDomains: {
   `overscrollBehavior` axes, `orphans`, `widows` and `breakBefore: avoid` give
   the target diagnostic.
 
+### Text flow, ellipsis and clamp
+
+`textAlign` and `whiteSpace` have a default domain. The properties below have
+none: a project has one only when `propertyDomains` approves a member.
+`verticalAlign`, `textIndent` (also with `spacing` tokens), `wordBreak`,
+`overflowWrap`, `hyphens`, `textOverflow`, `lineClamp`, `textWrap`,
+`textWrapStyle`, `textWrapMode` and `whiteSpaceCollapse`.
+
+```js fragment:definition
+propertyDomains: {
+  lineClamp: { values: [2, 3, 'none'] },
+  textOverflow: { values: ['ellipsis', 'clip'] },
+  overflowWrap: { values: ['anywhere', 'break-word'] },
+  textIndent: { values: ['2em'], tokens: ['spacing'] },
+},
+```
+
+`verticalAlign` acts on inline and table-cell elements. `hyphens: 'auto'` needs
+the element's language in the markup.
+
+`textOverflow` and `lineClamp` set what their values need, whatever those
+properties' domains, and take no CSS-wide keyword.
+
+| Page value | Declarations |
+| --- | --- |
+| `textOverflow: 'ellipsis'` | `overflow: hidden`, `white-space: nowrap`, `text-overflow: ellipsis` |
+| `textOverflow: 'clip'` | `overflow: revert`, `white-space: revert`, `text-overflow: clip` |
+| `lineClamp: 3` | `display: -webkit-box`, `-webkit-box-orient: vertical`, `overflow: hidden`, `-webkit-line-clamp: 3` |
+| `lineClamp: 'none'` | `display: block`, `overflow: visible`, `-webkit-line-clamp: initial` |
+
+- `'clip'` undoes `'ellipsis'`, also under a condition.
+- A page's own `display`, `overflow` or `whiteSpace` wins over these. Beside
+  `lineClamp`, declare no `textOverflow`, and no `display` but `'none'`.
+- Neither breaks words: add `overflowWrap: 'anywhere'` for long ones.
+- Both need `property-specificity`; elsewhere only `'clip'` compiles, alone.
+- The default browser targets refuse `textWrapStyle`, `textWrapMode`,
+  `whiteSpaceCollapse`, and `textWrap` other than `'balance'`. Write
+  `textWrap: 'balance'` to balance lines and `whiteSpace` to control wrapping
+  and spaces. `'pretty'` has no equivalent.
+- An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
+
 ## Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite forms
@@ -155,3 +196,58 @@ The compiler checks the configured mode before emitting any classes.
 Use canonical property names. The manifest's `aliases` lists historical
 spellings that are refused with a replacement. Composite strings such as
 `'1px solid red'` remain refused.
+
+### Named resource selections
+
+An optional `resources` collection declares reusable structured values and
+declaration sets. Each entry has a `kind`, a `value` and optional `visibility`
+of `public` (the default) or `private`. Names start with an ASCII letter or
+underscore and can contain up to 64 ASCII letters, digits, underscores and
+hyphens. To alias a resource, use `['$resource', name]` as the value and keep
+the same kind.
+
+```js fragment:definition
+resources: {
+  edge: { kind: 'border', value: [{ borderStyle: 'solid' }] },
+  surface: {
+    kind: 'declarations',
+    value: { border: ['$resource', 'edge'], display: 'flex' },
+  },
+},
+```
+
+| Kind | Checked value | Use in a style |
+| --- | --- | --- |
+| `shadow` | Ordered layers with `x`, `y`, `color`, optional `blur`, `spread` and boolean `inset` | `boxShadow` |
+| `gradient` | Ordered linear gradients, each with a `colors` list and optional `to …` direction | `backgroundImage` |
+| `border`, `font`, `animation` | The property’s existing one-item component tuple | `border`, `font`, `animation` respectively |
+| `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
+| `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
+
+Shadow lengths use zero or a `spacing` token with a single length in every
+theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
+Each gradient has two to sixteen colors, and each structured layer list has
+one to sixteen layers. Keyframes use static declarations and unique offsets.
+
+An undeclared, incompatible or cyclic reference stops compilation. A public
+resource cannot reference a private resource or select a private token.
+Recipes can use private resources for their compiled styles. The generated
+resource vocabulary contains only public names, kinds and properties.
+In page code, private and undeclared names receive the same diagnostic.
+
+Find public resources and their applicable properties in `manifest.resources`
+when the definition declares them. Select one with a static `['$resource', name]`
+tuple in the applicable property. A declaration set uses `$use` in the same
+position as an ordinary declaration. Put selections inside a named condition
+when they should apply only under that condition.
+
+For the definition above, select the set in a style with
+`$use: ['$resource', 'surface']`. The generated types include public resource
+names and their applicable properties.
+
+Named border, font and animation values follow the same mode, resets and
+conflicts as their direct component tuples. The declaration set is applied
+at the authored `$use` position and still uses the property policy. The
+definition of a public shadow or gradient also admits its checked layer
+form on the corresponding property. Existing scalar token references keep
+their CSS variable behavior.

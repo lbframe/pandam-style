@@ -183,6 +183,11 @@
         "css.selectors.focus-within.top-layer_ancestor_matching_boundary",
         "css.selectors.hover.top-layer_ancestor_matching_boundary"
       ]
+    },
+    {
+      "disposition": "base-form-unaffected",
+      "rationale": "The compiler emits -webkit-line-clamp as a line count or `initial` only (CE-06.1). Clamping by height is a value of the unprefixed line-clamp, which it never emits.",
+      "paths": ["css.properties.line-clamp.height-based_clamping"]
     }
   ]
 }

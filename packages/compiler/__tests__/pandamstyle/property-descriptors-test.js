@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 64,
+      optIn: 75,
     });
   });
 
@@ -586,7 +586,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1 and CE-04.3 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.3 and CE-06.1 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -595,10 +595,10 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
-    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1 and 52
-    // from CE-04.3.
+    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 52 from
+    // CE-04.3 and 11 opt-in text rows from CE-06.1.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      113,
+      124,
     );
   });
 
@@ -631,6 +631,12 @@ describe('descriptors agree with their other sources', () => {
   test('conflicts are the inverse of shorthand writes and reset constituents', () => {
     const byCss = new Map(rows.map((row) => [row.css, row.key]));
     const constituents = (row) => {
+      // A bundle that no system approves is absent from its row, not from
+      // the catalog (CE-06.1).
+      const catalog = compiler.descriptorOf(row.key).composite;
+      if (catalog?.kind === 'bundle') {
+        return [...new Set(Object.values(catalog.sets).flatMap(Object.keys))];
+      }
       if (row.composite?.kind === 'record')
         return [
           ...Object.values(row.composite.fields).flat(),
@@ -705,8 +711,8 @@ describe('descriptors agree with the engine tables', () => {
       });
     }
     // The engine has no `flex` expansion; CE-02.3 owns flex tuples. The
-    // `place*` shorthands stay native where the engine has no expansion, so
-    // their longhands win by priority.
+    // `place*` shorthands and `textWrap` stay native where the engine has no
+    // expansion, so their longhands win by priority.
     expect(unexpanded).toEqual([
       'flex',
       'placeItems',
@@ -721,6 +727,7 @@ describe('descriptors agree with the engine tables', () => {
       'scrollPaddingBlock',
       'scrollPaddingInline',
       'columns',
+      'textWrap',
     ]);
   });
 
@@ -947,7 +954,7 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(223);
+        expect(effective).toHaveLength(234);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

@@ -218,6 +218,11 @@ export function createCanonicalDesignSystemSnapshot({
     manifestSchemaVersion: MANIFEST_SCHEMA_VERSION,
   };
   const capabilities = { ...DESIGN_SYSTEM_CAPABILITIES };
+  const publicResources = registry.resourceGraph?.public;
+  const resourceVocabulary =
+    publicResources != null && Object.keys(publicResources).length > 0
+      ? { resources: publicResources }
+      : {};
   const manifest = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     ...identity,
@@ -226,11 +231,16 @@ export function createCanonicalDesignSystemSnapshot({
     semanticTokens: publicSemanticTokenCatalog(tokens),
     tokenCategories,
     conditions,
+    // Present only when declared, like the other CE-07.2 projections.
+    ...(registry.markers.length === 0
+      ? {}
+      : { markers: [...registry.markers] }),
     themes: themeIds.filter((name) => name !== 'base'),
     themeDetails,
     recipes: recipesCatalog,
     patterns: PATTERN_CATALOG,
     properties: propertyManifestOf(properties),
+    ...resourceVocabulary,
   };
   const propertyDomains = propertyDomainsOf(properties);
   const publicConditions = [...conditionNames];
@@ -263,6 +273,7 @@ export function createCanonicalDesignSystemSnapshot({
     conditions: publicConditions,
     patterns: { ids: [...PATTERN_IDS], byPattern: PATTERN_CATALOG },
     properties: propertyDomains,
+    ...resourceVocabulary,
   };
 
   // The target members arrive deep-frozen from their producers (resolution
@@ -294,6 +305,7 @@ export function createCanonicalDesignSystemSnapshot({
       properties,
       registry,
       vocabulary: {
+        ...resourceVocabulary,
         tokens,
         publicTokenPaths: publicTokens.map((token) => token.tokenId),
         tokenCategories,
@@ -301,6 +313,9 @@ export function createCanonicalDesignSystemSnapshot({
         semanticTokens,
         conditions,
         conditionNames,
+        ...(manifest.markers === undefined
+          ? {}
+          : { markers: manifest.markers }),
         themes: themeIds,
         themeDetails,
         publicRecipeIds,
@@ -322,6 +337,9 @@ export function createCanonicalDesignSystemSnapshot({
           recipeAxes: candidateDomains.recipes.byRecipe,
           themes: candidateDomains.themes,
           conditions: candidateDomains.conditions,
+          ...(manifest.markers === undefined
+            ? {}
+            : { markers: manifest.markers }),
           patterns: candidateDomains.patterns,
           properties: propertyDomains.byProperty,
         },
@@ -433,6 +451,8 @@ export function repairDomainOf(snapshot, query = {}) {
       return domains.themes;
     case 'condition':
       return domains.conditions;
+    case 'marker':
+      return domains.markers ?? [];
     case 'pattern':
       return query.patternId == null
         ? domains.patterns

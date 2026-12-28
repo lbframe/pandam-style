@@ -8,12 +8,153 @@
 const PHYSICAL_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 const borderParts = ['Width', 'Style', 'Color'];
 
+export const RESOURCE_MARKER = '$resource';
+export const DECLARATION_SET_KEY = '$use';
+
+const gradientDirections = [
+  'to top',
+  'to right',
+  'to bottom',
+  'to left',
+  'to top left',
+  'to top right',
+  'to bottom left',
+  'to bottom right',
+];
+const resourceColor = "type ResourceColor = CategoryTokenReference<'colors'>;";
+
+// Registration is shared by the graph, property lowering and public types.
+export const resourceKinds = Object.freeze({
+  shadow: {
+    properties: ['boxShadow'],
+    layers: {
+      fields: ['x', 'y', 'blur', 'spread', 'color', 'inset'],
+      tokenCategories: ['spacing', 'colors'],
+      lower: lowerShadowLayer,
+      types: [
+        resourceColor,
+        'type ShadowLength<Property extends "marginLeft" | "paddingLeft"> = 0 | "0" | (ScalarValue<Property> & CategoryTokenReference<"spacing">);',
+        'type ShadowLayer = Readonly<{x:ShadowLength<"marginLeft">;y:ShadowLength<"marginLeft">;blur?:ShadowLength<"paddingLeft">;spread?:ShadowLength<"marginLeft">;color:ResourceColor;inset?:boolean}>;',
+      ],
+      type: 'ShadowLayer',
+    },
+  },
+  gradient: {
+    properties: ['backgroundImage'],
+    layers: {
+      fields: ['direction', 'colors'],
+      tokenCategories: ['colors'],
+      lower: lowerGradientLayer,
+      types: [
+        resourceColor,
+        `type GradientLayer = Readonly<{direction?:${gradientDirections.map((direction) => JSON.stringify(direction)).join('|')};colors:readonly [ResourceColor,ResourceColor,...ResourceColor[]]}>;`,
+      ],
+      type: 'GradientLayer',
+    },
+  },
+  border: { properties: ['border'] },
+  font: { properties: ['font'] },
+  animation: { properties: ['animation'] },
+  declarations: { properties: [DECLARATION_SET_KEY] },
+  keyframes: {
+    properties: ['animationName'],
+    fieldsOf: 'animation',
+    frames: true,
+  },
+  asset: { properties: [], external: true },
+  anchor: { properties: [], external: true },
+});
+
+export function isResourceReference(value) {
+  return Array.isArray(value) && value[0] === RESOURCE_MARKER;
+}
+
+export function structuredResourceProperty(property) {
+  return Object.entries(resourceKinds).find(
+    ([, kind]) => kind.layers != null && kind.properties.includes(property),
+  )?.[0];
+}
+
+export function resourceFieldsOf(shorthand) {
+  return Object.values(resourceKinds).find(
+    (kind) => kind.fieldsOf === shorthand,
+  )?.properties;
+}
+
+// A layer can emit only fixed punctuation and ordinary checked declarations.
+// Zero is the only direct length. Other lengths and colors are token choices.
+export function lowerResourceLayers(kind, layers, component, refuse) {
+  if (layers.length === 0 || layers.length > 16) {
+    refuse([], 'layer-count');
+    return null;
+  }
+  const { fields, lower } = resourceKinds[kind].layers;
+  return Array.from(layers, (layer, index) => {
+    const path = [String(index)];
+    if (
+      layer == null ||
+      typeof layer !== 'object' ||
+      Array.isArray(layer) ||
+      Reflect.ownKeys(layer).some((key) => !fields.includes(key))
+    ) {
+      refuse(path, 'layer-shape');
+      return '';
+    }
+    return lower(layer, path, component, refuse);
+  }).join(',');
+}
+
+function lowerShadowLayer(
+  { x, y, blur = 0, spread = 0, color, inset },
+  path,
+  component,
+  refuse,
+) {
+  if (inset !== undefined && typeof inset !== 'boolean') {
+    refuse([...path, 'inset'], 'expected-boolean');
+  }
+  const length = (field, value) =>
+    value === 0 || value === '0'
+      ? '0'
+      : component(
+          field === 'blur' ? 'paddingLeft' : 'marginLeft',
+          value,
+          [...path, field],
+          'length',
+        );
+  return [
+    ...(inset === true ? ['inset'] : []),
+    length('x', x),
+    length('y', y),
+    length('blur', blur),
+    length('spread', spread),
+    component('color', color, [...path, 'color'], 'color'),
+  ].join(' ');
+}
+
+function lowerGradientLayer({ direction, colors }, path, component, refuse) {
+  if (direction !== undefined && !gradientDirections.includes(direction)) {
+    refuse([...path, 'direction'], 'gradient-direction');
+  }
+  if (!Array.isArray(colors) || colors.length < 2 || colors.length > 16) {
+    refuse([...path, 'colors'], 'gradient-colors');
+    return '';
+  }
+  const stops = Array.from(colors, (color, stop) =>
+    component('color', color, [...path, 'colors', String(stop)], 'color'),
+  );
+  return `linear-gradient(${[...(direction === undefined ? [] : [direction]), ...stops].join(',')})`;
+}
+
 export function tupleComponentIndex(index, length) {
   if (index < length) return index;
   return index === 3 && length > 1 ? 1 : 0;
 }
 
 export function compositeMembers(form) {
+  if (form.kind === 'bundle') {
+    return [...new Set(Object.values(form.sets).flatMap(Object.keys))];
+  }
   return form.kind === 'tuple'
     ? form.slots
     : [...Object.values(form.fields).flat(), ...form.resets];

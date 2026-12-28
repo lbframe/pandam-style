@@ -8,11 +8,30 @@
 import { unitsOfType } from '../../targets/units';
 import { numericConstraint } from './grammar';
 import { componentReason, MAGNITUDE } from './literals';
+import { CSS_WIDE_KEYWORDS } from './domains';
+import parseCssValue from 'postcss-value-parser';
 
 let number;
 let lengthPercentage;
 let transforms;
 let filters;
+
+/** A resource color occupies one component after author-text safety. */
+export function isSingleColor(text) {
+  const parts = parseCssValue(text ?? '').nodes.filter(
+    ({ type }) => type !== 'space',
+  );
+  if (parts.length !== 1) return false;
+  const { type, value } = parts[0];
+  if (type === 'function') return true;
+  const word = value.toLowerCase();
+  return (
+    type === 'word' &&
+    !CSS_WIDE_KEYWORDS.includes(word) &&
+    word !== 'revert-layer' &&
+    /^(?:#[\da-f]{3,4}|#[\da-f]{6}|#[\da-f]{8}|[a-z][a-z-]*)$/.test(word)
+  );
+}
 function numbers() {
   number ??= [numericConstraint('<number>')];
   return number;

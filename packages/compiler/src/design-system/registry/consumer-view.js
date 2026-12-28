@@ -83,6 +83,14 @@ function buildConsumerView({ registry, varsByToken }, options) {
     }
   }
 
+  if (registry.resourceGraph != null) {
+    for (const id of Object.keys(registry.resourceGraph.public)) {
+      for (const edge of registry.resourceGraph.nodes[id].dependencies) {
+        addTo(dependents, `${edge.kind}:${edge.id}`, `resource:${id}`);
+      }
+    }
+  }
+
   for (const recipeId of registry.vocabularyDomains.publicRecipeIds) {
     defineRecipe(
       { recipeId, systemId: registry.systemId, ...registry.recipes[recipeId] },
@@ -97,6 +105,17 @@ function buildConsumerView({ registry, varsByToken }, options) {
             if (isPublic(id))
               addTo(dependents, `token:${id}`, `recipe:${recipeId}`);
           },
+          onResource:
+            registry.resourceGraph == null
+              ? null
+              : (id, scope) => {
+                  if (
+                    scope == null &&
+                    Object.hasOwn(registry.resourceGraph.public, id)
+                  ) {
+                    addTo(dependents, `resource:${id}`, `recipe:${recipeId}`);
+                  }
+                },
           options,
         }).compiled[namespace],
     );
