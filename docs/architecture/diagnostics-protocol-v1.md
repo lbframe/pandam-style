@@ -502,8 +502,8 @@ and `missing` holds strings.
 
 No published file names a private token, recipe, axis or value. `styles.css`
 declares the resolved value of every token under a hashed variable name, private
-tokens included. `coveredRoots`, `externalRequests` and `relayEdges` hold
-paths of the build machine.
+tokens included. `coveredRoots` holds paths of the build machine. The paths of
+`externalRequests` and `relayEdges` start at the project root.
 
 ### Agent envelope codes
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Vite (#496): after a refused edit, the log of the development server and the page
+  give the diagnostics of that edit, as a build does, and no longer
+  `PMS_INVALID_REVISION: readArtifact() requires a valid current revision.` A page
+  that loads in that state keeps the last accepted stylesheet.
+- Vite and build report (#499): a build prints each warning once with its code, file
+  and line, and the number of its notes. In `build-report.json`, the paths of
+  `relayEdges`, `externalRequests` and `coverageConsistency.missing` start at the
+  project root, whatever the directory in which Node starts.
 - Tokens (#55): the `value` of a token, in the base or in a theme, can be a condition
   map, `{ default: '#fff', dark: token('colors.ink') }`, with the conditions made of
   `@media` and `@supports`. Any other condition, a map without `default` and a cycle

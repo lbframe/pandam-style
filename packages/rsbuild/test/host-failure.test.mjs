@@ -208,6 +208,83 @@ test(
 );
 
 test(
+  '#496 each refused edit gives its own cause, and a correction clears it',
+  linux,
+  async (t) => {
+    let file;
+    let errors = null;
+    const text = (extra = {}) =>
+      `export default ${JSON.stringify({ ...definition, ...extra })};\n`;
+    const h = await start(
+      t,
+      {
+        options: { definition: 'definition.mjs' },
+        // What Rspack prints and sends to the page.
+        setup: (api) =>
+          api.onAfterDevCompile(({ stats }) => {
+            errors = stats.toJson({ all: false, errors: true }).errors;
+          }),
+      },
+      async (fixture) => {
+        file = path.join(fixture.root, 'definition.mjs');
+        writeFileSync(file, text());
+      },
+    );
+    const css = path.join(h.fixture.root, '.pandamstyle/styles.css');
+    const accepted = await fs.readFile(css, 'utf8');
+    const refused = async (cause) => {
+      await waitFor(
+        () => errors?.some(({ message }) => cause.test(message)),
+        String(cause),
+      );
+      for (const { message } of errors) {
+        assert.match(message, cause);
+        assert.doesNotMatch(message, /PMS_INVALID_REVISION/);
+      }
+      assert.equal(await fs.readFile(css, 'utf8'), accepted);
+    };
+    // An invalid page is no host failure, so wait for the publication first.
+    const corrected = async (before) => {
+      await waitFor(
+        async () => (await h.status()).generationId > before.generationId,
+        'the publication',
+      );
+      const result = await repaired(h, before);
+      assert.deepEqual(errors, []);
+      return result;
+    };
+    const unknown = (name) =>
+      new RegExp(
+        `PMS_UNKNOWN_TOKEN: Unknown token: colors\\.${name}\\. \\(src/index\\.js:2:\\d+\\)`,
+      );
+    const colored = (name) =>
+      source()
+        .replace('create, props', 'create, props, token')
+        .replace("display: 'flex'", `color: token('colors.${name}')`);
+    writePage(h, colored('absent'));
+    await refused(unknown('absent'));
+    writePage(h, colored('other'));
+    await refused(unknown('other'));
+    save(h, 'grid');
+    const next = await corrected(h.first);
+    writeFileSync(
+      file,
+      text({
+        tokens: { colors: { bad: { $ref: 'colors.nowhere' } } },
+      }).replace('"$ref"', 'ref'),
+    );
+    await waitFor(() => errors?.length > 0, 'the refused definition');
+    for (const { message } of errors) {
+      assert.match(message, /PMS_UNKNOWN_TOKEN: A token references an undecl/);
+      assert.doesNotMatch(message, /PMS_INVALID_REVISION/);
+    }
+    writeFileSync(file, `${text()}// corrected\n`);
+    save(h, 'block');
+    await corrected(next);
+  },
+);
+
+test(
   'a reload that is not sent is a state until a later reload is sent',
   linux,
   async (t) => {
