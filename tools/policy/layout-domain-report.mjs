@@ -8,7 +8,10 @@
 // CE-04.1 (#51): for each layout property that the issue names, what the
 // compiler accepts and what CSS gives it.
 //
-//   node tools/policy/layout-domain-report.mjs [--summary] [--bundle <file>]
+//   node tools/policy/layout-domain-report.mjs [--set scroll] [--summary]
+//     [--bundle <file>]
+//
+// `--set scroll` reports the properties of CE-04.3 (#56) instead.
 //
 // Run after `yarn build`. `--bundle` reads another build's test bundle, such as
 // the one of the base branch. The CSS syntax is the one of the pinned
@@ -210,7 +213,74 @@ function rowOf(group, key) {
   };
 }
 
-const rows = GROUPS.flatMap(([group, keys]) =>
+const AXES = ['X', 'Y', 'Block', 'Inline'];
+const SCROLL_GROUPS = [
+  [
+    'overflow',
+    ['overflow', ...AXES.map((a) => 'overflow' + a), 'overflowClipMargin'],
+  ],
+  [
+    'overscroll',
+    ['overscrollBehavior', ...AXES.map((a) => 'overscrollBehavior' + a)],
+  ],
+  [
+    'snap, gutter, behavior',
+    [
+      'scrollSnapType',
+      'scrollSnapAlign',
+      'scrollSnapStop',
+      'scrollbarGutter',
+      'scrollBehavior',
+    ],
+  ],
+  ['scroll margins', family('scrollMargin')],
+  ['scroll paddings', family('scrollPadding')],
+  [
+    'tables',
+    [
+      'display',
+      'tableLayout',
+      'captionSide',
+      'emptyCells',
+      'borderCollapse',
+      'borderSpacing',
+    ],
+  ],
+  [
+    'multi-column',
+    [
+      'columns',
+      'columnCount',
+      'columnWidth',
+      'columnGap',
+      'columnFill',
+      'columnSpan',
+      'columnRule',
+      'breakBefore',
+      'breakAfter',
+      'breakInside',
+      'orphans',
+      'widows',
+    ],
+  ],
+  [
+    'containers, replaced elements',
+    [
+      'containerName',
+      'containerType',
+      'container',
+      'aspectRatio',
+      'objectFit',
+      'objectPosition',
+    ],
+  ],
+];
+const groups =
+  args[args.indexOf('--set') + 1] === 'scroll' && args.includes('--set')
+    ? SCROLL_GROUPS
+    : GROUPS;
+
+const rows = groups.flatMap(([group, keys]) =>
   keys.map((key) => rowOf(group, key)),
 );
 const cell = (text) => String(text).replace(/\|/g, '\\|') || '-';
@@ -233,7 +303,7 @@ if (args.includes('--summary')) {
         'absent',
         'with a CSS keyword missing',
       ],
-      GROUPS.map(([group]) => {
+      groups.map(([group]) => {
         const own = rows.filter((row) => row.group === group);
         const count = (today) =>
           own.filter((row) => row.today === today).length;

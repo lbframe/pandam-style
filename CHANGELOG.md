@@ -10,6 +10,13 @@
   without a condition map does not change. `{ value: token('colors.ink') }`, which
   was dropped without a message, is now the same as `ref`. Two conditions on
   `dynamic-range`, which one display can meet together, can now be combined.
+- Scrolling and data layout (#56): `propertyDomains` can approve overflow axes,
+  clipping, overscroll, scroll snap, scrollbar gutter, scroll margins and
+  paddings, scroll behavior, table and column properties, container name and
+  type, and the table values of `display`. No default domain changes. A style
+  that used none of them compiles as before. The diagnostic for an unknown
+  property in `propertyDomains` now lists the properties admitted by default
+  only, without the opt-in ones.
 - Compiler (#480): a full compile needs less memory, about 6 MB at its peak on the
   `ce-corpus` workload, and the import of the compiler is about a quarter shorter.
   Babel is loaded with `require`, and its first pass is no longer printed. The

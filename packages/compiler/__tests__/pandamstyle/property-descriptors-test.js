@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 23,
+      optIn: 75,
     });
   });
 
@@ -586,7 +586,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1 and CE-06.1 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.3 and CE-06.1 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -595,10 +595,10 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
-    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1 and 11
-    // opt-in text rows from CE-06.1.
+    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 52 from
+    // CE-04.3 and 11 opt-in text rows from CE-06.1.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      72,
+      124,
     );
   });
 
@@ -718,6 +718,15 @@ describe('descriptors agree with the engine tables', () => {
       'placeItems',
       'placeContent',
       'placeSelf',
+      // CE-04.3: native in the default mode, ordered by priority.
+      'overscrollBehavior',
+      'scrollMargin',
+      'scrollMarginBlock',
+      'scrollMarginInline',
+      'scrollPadding',
+      'scrollPaddingBlock',
+      'scrollPaddingInline',
+      'columns',
       'textWrap',
     ]);
   });
@@ -940,12 +949,12 @@ describe('CSS shorthand expansion warnings', () => {
       };
       for (const [system, sampleCount] of [
         [defaults, 327],
-        [approved, 746],
+        [approved, 756],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(182);
+        expect(effective).toHaveLength(234);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );
