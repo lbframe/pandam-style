@@ -624,7 +624,7 @@ function setOwnStyleValue(target, key, value) {
 
 // Definition producers use the same decisions without constructing the
 // consumer diagnostic's author strings or vocabulary lists.
-function policyDiagnostic(code, rule, details) {
+function policyDiagnostic(code, rule, details, _tokenId, _definitionFacts) {
   return diagnostic({ code, rule, phase: 'policy', ...details() });
 }
 
