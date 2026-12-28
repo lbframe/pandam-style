@@ -38,21 +38,24 @@ export function selectorArms(css) {
   return arms;
 }
 
-// Selectors every supported engine parses (CSS level 3). A browser drops a
-// whole rule for one selector it does not know, so only these share a rule.
-const LIST_SAFE = new Set(
+// Selectors every supported engine parses (CSS level 3).
+const LEVEL_3 = new Set(
   'active after before checked disabled empty enabled first-child first-letter first-line first-of-type focus hover last-child last-of-type link not nth-child nth-last-child nth-last-of-type nth-of-type only-child only-of-type root target visited'.split(
     ' ',
   ),
 );
 
-export function listSafe(selector) {
+// A browser drops a whole rule for one selector it does not know. This names
+// what a selector needs beyond level 3: arms that need the same can share.
+export function recentSelectors(selector) {
   const bare = selector.replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, '');
-  // `:not()` with a list and `of` in `:nth-child()` are level 4.
-  if (/:not\([^)]*,|\sof\s/i.test(bare)) return false;
-  return Array.from(bare.matchAll(/::?([a-zA-Z-]+)/g)).every(([, name]) =>
-    LIST_SAFE.has(name.toLowerCase()),
+  // `:not()` and `:lang()` lists, and `of` in `:nth-child()`, are level 4.
+  const needs = new Set(
+    /:(?:not|lang)\([^)]*,|\sof\s/i.test(bare) ? ['level-4'] : [],
   );
+  for (const [, name] of bare.matchAll(/::?([a-zA-Z-]+)/g))
+    if (!LEVEL_3.has(name.toLowerCase())) needs.add(name.toLowerCase());
+  return [...needs].sort().join(' ');
 }
 
 // The same bounded product is used at admission, emission and target checks.

@@ -322,7 +322,7 @@ test('the three resolution modes give one selector and one order', () => {
   ]);
 });
 
-test('only selectors every engine knows share a rule', () => {
+test('arms share a rule only when they need the same recent selectors', () => {
   const d = build({
     pair: '::before, ::after',
     marks: '::before, ::selection',
@@ -330,6 +330,7 @@ test('only selectors every engine knows share a rule', () => {
     level4: ':not([data-a], [data-b]), [data-c]',
     states: ':checked, :indeterminate',
     attrs: '[data-text="a:blank"], [data-ready]',
+    marked: ':has(a)::before, :has(a)::after',
   });
   const css = (name) =>
     rules(d, { ['_' + name]: { opacity: 0.5 } }).list.map((r) => r.css);
@@ -346,6 +347,10 @@ test('only selectors every engine knows share a rule', () => {
   ]);
   expect(css('attrs')).toEqual([
     '.x[data-text="a:blank"], .x[data-ready]{opacity:.5}',
+  ]);
+  // Splitting arms that fail together would protect nothing.
+  expect(css('marked')).toEqual([
+    '.x:has(a)::before, .x:has(a)::after{opacity:.5}',
   ]);
 });
 
@@ -1109,4 +1114,122 @@ test('an engine that lacks one recent or vendor selector keeps the other branche
   expect(lists.filter((_, i) => !kept[i])).toEqual([]);
   expect(lists).toHaveLength(32);
   expect(shared).toBe(0);
+}, 240000);
+
+test('relationship slots compose by props, recipes, slots and themes', () => {
+  const d = build(definition.conditions, {
+    tokens: { colors },
+    themes: { dark: { tokens: { colors: { blue: { value: GREEN } } } } },
+    recipes: {
+      row: {
+        slots: ['root', 'label'],
+        base: {
+          root: { opacity: { default: 1, cardOn: 0.5 } },
+          label: { _cardOn: { _before: { color: token('colors.red') } } },
+        },
+        variants: {
+          quiet: { true: { root: { opacity: { cardOn: 0.25 } } } },
+        },
+      },
+    },
+  });
+  const { compiled } = d.create({
+    a: { opacity: { default: 1, cardOn: 0.5 }, _peerOn: { opacity: 0.4 } },
+    b: { opacity: { cardOn: 0.2 } },
+  });
+  const classes = (...refs) => d.props(...refs).className.split(' ');
+  const [base, card, peer] = classes(compiled.a);
+  const [later] = classes(compiled.b);
+  expect(classes(compiled.a, compiled.b)).toEqual([base, peer, later]);
+  const theme = classes(d.themes.dark);
+  expect(classes(d.themes.dark, compiled.a)).toEqual([
+    ...theme,
+    base,
+    card,
+    peer,
+  ]);
+  expect(classes(compiled.b, compiled.a)).toEqual([base, card, peer]);
+  const row = d.recipes.row({ quiet: true });
+  expect(Object.keys(row).sort()).toEqual(['label', 'root']);
+  const css = d.renderCss();
+  expect(css).toContain(
+    `${d.registry.conditions.cardOn.definition}::before{color:var(`,
+  );
+});
+
+test('relationships keep logical sides in every direction and writing mode', () => {
+  const d = build(definition.conditions, {
+    tokens: { spacing: { gap: { value: '9px' } } },
+  });
+  const style = {
+    n: {
+      _cardOn: {
+        marginInlineStart: token('spacing.gap'),
+        paddingBlockStart: token('spacing.gap'),
+      },
+    },
+  };
+  const modes = [
+    { styleResolution: 'property-specificity' },
+    { styleResolution: 'application-order' },
+    { styleResolution: 'legacy-expand-shorthands' },
+    {
+      styleResolution: 'legacy-expand-shorthands',
+      enableLogicalStylesPolyfill: true,
+    },
+  ];
+  const card = markerClassOf('card');
+  const sides = {
+    read: "['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left'].map((p) => getComputedStyle(document.getElementById('x')).getPropertyValue(p))",
+  };
+  const page = (css, cls, dir, writing) => ({
+    html: document_(
+      `div{writing-mode:${writing}}${css}`,
+      `<div class="${card}" data-on><div id="x" class="${cls}">x</div></div>`,
+    ).replace('<!doctype html>', `<!doctype html><html dir="${dir}">`),
+    steps: [sides],
+  });
+  const pages = [];
+  const reference = [];
+  for (const dir of ['ltr', 'rtl']) {
+    for (const writing of ['horizontal-tb', 'vertical-rl']) {
+      for (const options of modes) {
+        // The polyfill is horizontal by design: compare it only there.
+        if (options.enableLogicalStylesPolyfill && writing !== 'horizontal-tb')
+          continue;
+        const { compiled, injected } = compiler.compileStyles({
+          registry: d.registry,
+          varsByToken: d.varsByToken,
+          namespaces: style,
+          options,
+        });
+        const cls = Object.values(compiled.n)
+          .filter((value) => typeof value === 'string')
+          .join(' ');
+        const rootVars = sheet(
+          Object.fromEntries(
+            Object.entries(d.injected).filter(([, rule]) =>
+              rule.ltr.startsWith(':root'),
+            ),
+          ),
+        );
+        pages.push(page(`${rootVars}${sheet(injected)}`, cls, dir, writing));
+        reference.push(
+          page(
+            '.plain[data-on] .x{margin-inline-start:9px;padding-block-start:9px}',
+            'x',
+            dir,
+            writing,
+          ),
+        );
+        reference.at(-1).html = reference
+          .at(-1)
+          .html.replace(`class="${card}"`, 'class="plain"');
+      }
+    }
+  }
+  const results = drive([...pages, ...reference]);
+  expect(results.slice(0, pages.length)).toEqual(results.slice(pages.length));
+  expect(pages).toHaveLength(14);
+  expect(results.every(([values]) => values.includes('9px'))).toBe(true);
 }, 240000);

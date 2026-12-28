@@ -767,7 +767,15 @@ describe('the S1 call sites', () => {
         .split(',')
         .map((s) => s.trim().split(/\s|=/)[0])
         .filter(Boolean),
-    ).toEqual(['systemId', 'tokens', 'themes', 'conditions', 'recipes']);
+    ).toEqual([
+      'systemId',
+      'tokens',
+      'themes',
+      'conditions',
+      // CE-07.2: a list of names, with no CSS text of its own.
+      'markers',
+      'recipes',
+    ]);
   });
 });
 
