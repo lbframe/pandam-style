@@ -18,6 +18,15 @@
 
 export const DIAG_SCHEMA_VERSION = 1;
 
+export function compositeModeMessage(styleResolution) {
+  if (
+    styleResolution !== 'application-order' &&
+    styleResolution !== 'legacy-expand-shorthands'
+  )
+    return null;
+  return `Composite values are unavailable in ${styleResolution}. Use admitted longhands or a native value, or set engineOptions.styleResolution to "property-specificity".`;
+}
+
 function normalizeLocation(source) {
   if (source == null) return { source: null, location: null };
   if (typeof source === 'string') {

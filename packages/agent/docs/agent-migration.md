@@ -309,6 +309,13 @@ design-system authorization.
 
 ## Composite declarations and logical sides (CE-02.3)
 
+Tuples, records and the `none` presets for flex, animation and transition
+require `engineOptions.styleResolution: 'property-specificity'` (the default).
+In `application-order` and `legacy-expand-shorthands` use the existing native
+value or write the admitted longhands. For example, replace `flex: 'none'`
+with `flexGrow: 0, flexShrink: 0, flexBasis: 'auto'` where the domain permits.
+The compiler checks this even when the generated types accept the form.
+
 - Keep `flex: 1` for the existing native declaration. Use `flex: 'none'` for
   grow and shrink of zero with an automatic basis, or `flex: [1, 1, '0%']`
   for three explicit components.
@@ -317,7 +324,7 @@ design-system authorization.
   resets any border image. Use explicit side properties if the image should
   stay in effect.
 - `marginBlockStart`, `paddingBlockStart` and `insetBlockStart` now emit
-  native logical properties in the default and application-order modes.
+  native logical properties in all three modes.
   For a physical top edge in every writing mode, use `marginTop`,
   `paddingTop` or `top`, respectively.
 - Replace `gridGap`, `marginStart` and `paddingHorizontal` with `gap`,

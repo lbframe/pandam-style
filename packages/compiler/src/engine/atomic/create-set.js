@@ -64,18 +64,13 @@ export default function lowerAtomicStyles(
     const classPathsInNamespace: { [string]: $ReadOnlyArray<string> } = {};
 
     validateNamespace(namespace);
-    const losses =
-      options.styleResolution === 'application-order' ||
-      options.styleResolution === 'legacy-expand-shorthands'
-        ? new Set<string>()
-        : undefined;
 
     // filterReverse to remove duplicate keys and keep the last one always.
     // This is the same behaviour as Object.fromEntries, except it maintains
     // order correctly and is more efficient.
     const seenProperties = new Set<string>();
     const flattenedNamespace: $ReadOnlyArray<$ReadOnly<[string, IPreRule]>> =
-      flattenRawStyleObject(namespace, options, losses).reduceRight(
+      flattenRawStyleObject(namespace, options).reduceRight(
         (arr, curr) => {
           if (seenProperties.has(curr[0])) {
             return arr;
@@ -90,7 +85,7 @@ export default function lowerAtomicStyles(
     const compiledNamespaceTuples: $ReadOnlyArray<TPropTuple> =
       flattenedNamespace.map(([key, value]) => {
         // Skip variables-as-keys to avoid regression to dynamic styles output
-        if (!key.startsWith('--') && !key.startsWith('\u0000order:')) {
+        if (!key.startsWith('--')) {
           return [`k${createShortHash('<>' + key)}`, value.compiled(options)];
         } else {
           return [key, value.compiled(options)];
@@ -124,17 +119,7 @@ export default function lowerAtomicStyles(
         if (typeof pmsCount === 'function') pmsCount('atom_contributions');
       }
     }
-    const compiled: {
-      [string]: null | string,
-      $$css: true,
-    } = { ...namespaceObj, $$css: true };
-    // Keep provenance separate from the enumerable class and removal
-    // map. The reference adapter carries it across serialization.
-    if (losses && losses.size)
-      Object.defineProperty(compiled, '$$orderLosses', {
-        value: [...losses].join(','),
-      });
-    resolvedNamespaces[namespaceName] = compiled;
+    resolvedNamespaces[namespaceName] = { ...namespaceObj, $$css: true };
     namespaceToClassPaths[namespaceName] = classPathsInNamespace;
   }
 

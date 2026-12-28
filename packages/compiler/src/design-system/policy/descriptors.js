@@ -33,7 +33,6 @@
  *   family        CE-00.1 registry family
  *   conflicts     derived: shorthand rows that set or reset this row
  *   composite     optional closed tuple or component record and its resets
- *   applicationSlots historical removals for native application-order forms
  *   direction     { axis: 'inline' | 'block', side: 'start' | 'end' | null }
  *                 | { corner } (logical) | { physical } | null
  *   targetFeature target feature key of the emitted property
@@ -65,7 +64,6 @@ import {
   COMPOSITE_ALIASES,
   compositeForm,
   compositeMembers,
-  nativeApplicationSlots,
 } from './composite-forms';
 
 export const CATALOG_VERSION = 4;
@@ -91,7 +89,6 @@ export const ENFORCED_FIELDS = Object.freeze([
   'family',
   'conflicts',
   'composite',
-  'applicationSlots',
   'direction',
   'targetFeature',
 ]);
@@ -114,7 +111,6 @@ const CATALOG_FIELDS = Object.freeze([
   'family',
   'conflicts',
   'composite',
-  'applicationSlots',
   'direction',
   'targetFeature',
 ]);
@@ -1216,7 +1212,6 @@ function row([key, grammar, family, spec]) {
     family,
     conflicts: NONE,
     composite,
-    applicationSlots: nativeApplicationSlots(key, composite),
     direction: spec.direction ?? null,
     targetFeature:
       status === 'platform'
@@ -1233,61 +1228,9 @@ function deepFreeze(value) {
   return value;
 }
 
-const compatibilityGroups = new Map();
 const CATALOG = (() => {
   const rows = ROWS.map(row);
   const byCss = new Map(rows.map((r) => [r.css, r.key]));
-  // A complete four-side bundle also covers logical members. An axis or
-  // side only covers the same coordinate system in every writing mode.
-  const family = (name) =>
-    /^(top|right|bottom|left)$/.test(name)
-      ? 'inset'
-      : name.replace(
-          /(?:BlockStart|BlockEnd|InlineStart|InlineEnd|TopLeft|TopRight|BottomLeft|BottomRight|StartStart|EndStart|StartEnd|EndEnd|Top|Bottom|Left|Right)/,
-          '',
-        );
-  const groups = new Map();
-  for (const { key, composite, direction } of rows) {
-    if (composite == null && direction == null) continue;
-    const members = composite == null ? [key] : compositeMembers(composite);
-    const parts = members.filter((name) => family(name) !== name);
-    if (!parts.length && key !== 'flex') continue;
-    const group =
-      key === 'flex'
-        ? 'flex'
-        : family(parts[0]).replace(
-            /^border(Width|Style|Color|Radius)$/,
-            'border',
-          );
-    if (!groups.has(group)) groups.set(group, new Map());
-    const entries = groups.get(group);
-    entries.set(key, members);
-    for (const member of key === 'flex' ? members : parts)
-      entries.set(member, [member]);
-  }
-  for (const [group, entries] of groups) {
-    const slots = [...entries.keys()];
-    for (const [key, members] of entries) {
-      const covered = new Set(members);
-      for (const name of slots) {
-        const whole = entries.get(family(name));
-        if (whole?.length === 4 && whole.every((k) => covered.has(k)))
-          covered.add(name);
-      }
-      compatibilityGroups.set(key, {
-        group,
-        slots,
-        families: [
-          ...new Set(
-            members.map((name) => (group === 'flex' ? group : family(name))),
-          ),
-        ],
-        clears: slots.filter((name) =>
-          entries.get(name).every((k) => covered.has(k)),
-        ),
-      });
-    }
-  }
   const conflicts = new Map();
   for (const r of rows) {
     const components =
@@ -1317,14 +1260,6 @@ export function descriptorOf(key) {
 
 export function compositeAliasOf(key) {
   return COMPOSITE_ALIASES.get(key) ?? null;
-}
-
-export function applicationSlotsOf(key) {
-  return descriptorOf(key)?.applicationSlots ?? NONE;
-}
-
-export function coveredShorthandsOf(key) {
-  return compatibilityGroups.get(key);
 }
 
 /**

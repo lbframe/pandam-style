@@ -5,7 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
+import {
+  Codes,
+  diagnostic,
+  PmsError,
+  compositeModeMessage,
+} from '../../protocol/diagnostics';
 import { tokenPathOf } from '../tokens/ref';
 
 const ALIGN = {
@@ -151,6 +156,28 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
   const scalar = (parameter, value, condition) => {
     const domain = schema[parameter];
     if (domain === 'spacing') {
+      if (Array.isArray(value)) {
+        const { styleResolution } = options;
+        const message = compositeModeMessage(styleResolution);
+        if (message != null) {
+          diagnostics.push(
+            diagnostic({
+              code: Codes.UNSUPPORTED_PROPERTY_FORM,
+              phase: 'patterns',
+              rule: 'supported-properties.composite-mode',
+              source: locate?.(parameter, condition) ?? source,
+              message,
+              context: {
+                property: parameter,
+                patternId,
+                condition,
+                styleResolution,
+              },
+            }),
+          );
+          return undefined;
+        }
+      }
       // Category, visibility and existence are checked by compileStyles.
       if (tokenPathOf(value, options.refKind ?? 'author') != null) return value;
       fail(

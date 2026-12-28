@@ -14,7 +14,6 @@ export type StyleEntry = readonly [
 
 export type StyleRef = Readonly<{
   kind: 'pandamstyle-style-ref';
-  orderLosses?: readonly string[];
   abiVersion: AbiVersion;
   systemId: string;
   entries: readonly StyleEntry[];

@@ -1506,12 +1506,7 @@ describe('one property authority in the source tree', () => {
   });
 
   test('only policy/ reads the catalog; others import only named helpers', () => {
-    const ALLOWED = new Set([
-      'platformExtensions',
-      'applicationSlotsOf',
-      'compositeAliasOf',
-      'coveredShorthandsOf',
-    ]);
+    const ALLOWED = new Set(['platformExtensions', 'compositeAliasOf']);
     for (const file of compilerFiles.filter((f) => !inPolicy(f))) {
       const text = fs.readFileSync(file, 'utf8');
       const re =

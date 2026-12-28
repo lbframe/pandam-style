@@ -293,13 +293,6 @@ export function selectRecipe(spec, selection) {
       kind: 'pandamstyle-style-ref',
       abiVersion: 1,
       systemId: spec.systemId,
-      ...(refs.some((ref) => ref.orderLosses)
-        ? {
-            orderLosses: Object.freeze(
-              refs.flatMap((ref) => ref.orderLosses ?? []),
-            ),
-          }
-        : {}),
       entries: Object.freeze(
         refs
           .flatMap((ref) => ref.entries)

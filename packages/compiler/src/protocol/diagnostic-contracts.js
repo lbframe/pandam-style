@@ -649,6 +649,17 @@ const contracts = new Map([
     },
   ],
   [
+    'PMS_UNSUPPORTED_PROPERTY_FORM/supported-properties.composite-mode',
+    {
+      subject: ['property'],
+      reason: 'composite-property-refused',
+      cause: established('composition'),
+      kind: 'use-longhand',
+      target: ['property'],
+      step: 'edit-source',
+    },
+  ],
+  [
     'PMS_UNSUPPORTED_PROPERTY/supported-properties.not-admitted',
     {
       subject: ['property'],
@@ -840,6 +851,7 @@ const definitionRules = {
   PMS_UNSUPPORTED_FEATURE: ['definition.recipes.jsx'],
   PMS_UNSUPPORTED_PROPERTY_FORM: [
     'definition.recipes.css.supported-properties.composite-forms',
+    'definition.recipes.css.supported-properties.composite-mode',
   ],
   PMS_UNSUPPORTED_PROPERTY: [
     'definition.recipes.css.supported-properties.not-admitted',
