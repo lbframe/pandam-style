@@ -311,8 +311,8 @@ const UNSUPPORTED_RULES = Object.freeze({
 /**
  * PMS_UNSUPPORTED_PROPERTY for a property without an admitted domain: a
  * platform-extension row (recognition-only in CE-02.1, whatever the target
- * profile), a recognized name, or an unrecognized one (prototype keys
- * included).
+ * profile), a recognized name (an opt-in row that the system does not approve
+ * included), or an unrecognized one (prototype keys included).
  */
 // CE-02.2 §4.3: a vendor-prefixed authoring key with no recognized row, and
 // the authoring key of the standard property it would prefix.
@@ -361,7 +361,8 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       }),
     );
   }
-  const recognized = row == null ? recognizedProperty(property) : null;
+  const platform = row?.status === 'platform' ? row : null;
+  const recognized = platform == null ? recognizedProperty(property) : null;
   if (row == null && recognized == null && VENDOR_KEY.test(property)) {
     const standard = propertyRow(properties, unprefixedKey(property));
     return diagnose(
@@ -380,7 +381,7 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
     );
   }
   const disposition =
-    row != null
+    platform != null
       ? 'scoped-platform-extension'
       : (recognized?.disposition ?? null);
   const rule =
@@ -392,13 +393,13 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       if (disposition != null) context.disposition = disposition;
       context.admitted = propertyDomainsOf(properties).keys;
     } else {
-      context.css = row?.css ?? recognized.css;
+      context.css = platform?.css ?? recognized.css;
       context.disposition = disposition;
       if (recognized?.replacement != null) {
         context.replacement = recognized.replacement;
       }
       if (rule === 'supported-properties.platform-extension') {
-        context.platform = row?.platform ?? null;
+        context.platform = platform?.platform ?? null;
       }
     }
     return {

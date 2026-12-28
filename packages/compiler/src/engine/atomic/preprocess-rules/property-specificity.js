@@ -161,7 +161,6 @@ const aliases = {
     ['containIntrinsicWidth', value],
   ],
 
-  marginBlockEnd: (value: TStyleValue): TReturn => [['marginBottom', value]],
   marginStart: (val: TStyleValue): TReturn => [['marginInlineStart', val]],
   marginEnd: (val: TStyleValue): TReturn => [['marginInlineEnd', val]],
   marginHorizontal: (val: TStyleValue): TReturn => [['marginInline', val]],
@@ -170,9 +169,6 @@ const aliases = {
   overflowBlock: (value: TStyleValue): TReturn => [['overflowY', value]],
   overflowInline: (value: TStyleValue): TReturn => [['overflowX', value]],
 
-  paddingBlockEnd: (rawValue: TStyleValue): TReturn => [
-    ['paddingBottom', rawValue],
-  ],
   paddingStart: (val: TStyleValue): TReturn => [['paddingInlineStart', val]],
   paddingEnd: (val: TStyleValue): TReturn => [['paddingInlineEnd', val]],
   paddingHorizontal: (val: TStyleValue): TReturn => [['paddingInline', val]],
@@ -185,7 +181,6 @@ const aliases = {
     ['scrollMarginBottom', value],
   ],
 
-  insetBlockEnd: (value: TStyleValue): TReturn => [['bottom', value]],
   start: (val: TStyleValue): TReturn => [['insetInlineStart', val]],
   end: (val: TStyleValue): TReturn => [['insetInlineEnd', val]],
 };
