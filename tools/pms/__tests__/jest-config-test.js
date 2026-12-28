@@ -256,6 +256,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         // Guardrails: generated wrong definitions and pages.
         'packages/compiler/__tests__/pandamstyle/hostile-definitions-test.js',
         'packages/compiler/__tests__/pandamstyle/hostile-pages-test.js',
+        // CE-04.1 layout domains, their geometry and the parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/layout-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/layout-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/layout-geometry-test.js',
         // CE-01.2 transformation stage.
         'packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js',
