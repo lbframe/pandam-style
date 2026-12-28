@@ -10,6 +10,7 @@ import {
   diagnostic,
   compositeModeMessage,
 } from '../../protocol/diagnostics';
+import { conditionHint } from '../policy/condition-names';
 import { addressKey, canonicalAddress } from '../semantics/schema';
 
 const CYCLE_LIMIT = 16;
@@ -180,7 +181,9 @@ export function recipeStyleDiagnostic(code, policyRule, site, facts) {
     message:
       policyRule === 'conditions.raw-key' && facts?.replacement != null
         ? `${message} Use ${facts.replacement} here.`
-        : message,
+        : policyRule === 'conditions.intersection'
+          ? (message + ' ' + conditionHint(facts?.reason)).trim()
+          : message,
     ...site,
     ...facts,
     ...(code === Codes.UNKNOWN_TOKEN ? { token: null } : {}),

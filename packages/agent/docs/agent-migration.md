@@ -284,6 +284,14 @@ run by `tools/policy/migration-examples.mjs`); byte equality compares
   declares `hover: ':hover'`. Move `'@media (min-width: 40rem)'` to
   `wide: '@media (min-width: 40rem)'` in the definition and use `_wide` in
   the page. Put an overlapping hover rule under `_wide` and then `_hover`.
+- Attach the generated class to the element being styled. Replace a descendant
+  rule such as `[data-open] [data-part]` with the condition `[data-open] &`
+  on the part itself. Keep other combinators in the existing stylesheet.
+  Quote numeric attribute values, for example `[data-step="2"]`.
+- Declare `:popover-open`, `::-webkit-scrollbar` and
+  `@container card not (width < 40rem)` as named conditions. Check the
+  browser targets for these features. Put each pseudo-element last in its
+  selector and use separate declarations for incompatible pseudo-elements.
 - A `--*` key in a style object is `supported-properties.custom-property`,
   and an unrecognized vendor-prefixed key `supported-properties.vendor-extension`.
 - Numeric properties refuse token components with more than 4 fraction

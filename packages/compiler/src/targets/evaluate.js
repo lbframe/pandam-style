@@ -22,6 +22,7 @@
 
 import crypto from 'crypto';
 
+import { selectorProduct } from '../design-system/policy/condition-names';
 import { applyTransforms } from './transforms';
 import { featuresOf } from './catalog';
 import { constructKey, extractConstructs } from './extract';
@@ -718,12 +719,15 @@ function conditionCandidates(conditions, resolution) {
   return conditions
     .filter(({ definition, tree }) => {
       if (tree != null) {
-        const selector =
-          '.x' +
+        const { branches } = selectorProduct(
           tree.children
             .filter(({ kind }) => kind === 'selector')
-            .map(({ css }) => css)
-            .join('');
+            .map(({ css }) => css),
+        );
+        if (branches == null) return false;
+        const selector = branches
+          .map(({ suffix, element }) => '.x' + suffix + element)
+          .join(', ');
         const css = tree.children
           .filter(({ kind }) => kind !== 'selector')
           .reduce(

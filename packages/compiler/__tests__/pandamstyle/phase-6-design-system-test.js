@@ -283,11 +283,20 @@ describe('Phase 6 canonical design-system projections', () => {
       }),
     );
     expect(snapshot.vocabulary.conditions).toEqual([
-      { name: 'hover', definition: ':hover', kind: 'selector' },
+      {
+        name: 'hover',
+        definition: ':hover',
+        kind: 'selector',
+        tree: { kind: 'all', children: [{ kind: 'selector', css: ':hover' }] },
+      },
       {
         name: 'wide',
         definition: '@media (min-width: 768px)',
         kind: 'at-rule',
+        tree: {
+          kind: 'all',
+          children: [{ kind: 'media', css: '@media (min-width: 768px)' }],
+        },
       },
     ]);
     expect(snapshot.tooling.manifest.tokens['colors.brand']).toEqual({

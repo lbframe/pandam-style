@@ -15,6 +15,7 @@ import transformValue from './transform-value';
 import { generateCSSRule } from './generate-css-rule';
 import { defaultOptions } from '../../ordering/defaults';
 import * as messages from '../messages';
+import { selectorArms } from '../../../design-system/policy/condition-names';
 import { sortAtRules, sortPseudos } from './rule-utils';
 
 // This function takes a single style rule and transforms it into a CSS rule.
@@ -49,7 +50,13 @@ export function convertStyleToClassName(
   const sortedPseudos = sortPseudos(pseudos ?? []);
   const sortedAtRules = sortAtRules([...atRules, ...constRules]);
 
-  const pseudoHashString = sortedPseudos.join('');
+  // A list intersected with a condition differs from the same condition
+  // appended only to its final arm. Preserve boundaries in that case.
+  const pseudoHashString =
+    sortedPseudos.length > 1 &&
+    sortedPseudos.some((s) => selectorArms(s).length > 1)
+      ? JSON.stringify(sortedPseudos)
+      : sortedPseudos.join('');
   const atRuleHashString = sortedAtRules.join('');
 
   // NOTE: 'null' is used to keep existing hashes stable.

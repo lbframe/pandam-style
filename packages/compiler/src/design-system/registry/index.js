@@ -24,7 +24,11 @@ import { createHash } from 'crypto';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
 import { recordNumericFacts } from '../policy/numeric-facts';
 import { joinConditions, parseCondition } from '../policy/conditions';
-import { isBaseCondition, MAX_CONDITIONS } from '../policy/condition-names';
+import {
+  conditionHint,
+  isBaseCondition,
+  MAX_CONDITIONS,
+} from '../policy/condition-names';
 import { authorTextInspector } from '../policy/value-safety';
 import {
   recipeVisibility,
@@ -632,7 +636,8 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         definitionDiagnostic({
           code: Codes.UNKNOWN_CONDITION,
           rule: 'definition.conditions.shape',
-          message: `Invalid condition definition (${problem.reason}).`,
+          message:
+            `Invalid condition definition (${problem.reason}). ${conditionHint(problem.reason)}`.trim(),
           field: 'conditions',
           entity: conditionReference(name),
           reason: problem.reason,

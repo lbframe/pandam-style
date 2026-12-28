@@ -156,6 +156,220 @@ test('untrusted token objects are refused as values and unknown conditions as na
   ]);
 });
 
+test('every list branch is anchored and keeps its terminal pseudo-element', () => {
+  const d = compiler.buildDesignSystem({
+    ...definition,
+    conditions: {
+      ...definition.conditions,
+      pair: '::before, ::after',
+      state: ':hover::before, :focus::before',
+      mixed: '[data-open], :where([data-active], :focus)::after',
+      qualified: '[data-text="a,b"]::before',
+      before: '::before',
+      after: '::after',
+      probe: '@supports selector(::before)',
+      inner: ':is(:hover, :focus)::before',
+      collision: ':focus, :hover:enabled',
+      rev: ':focus, :hover',
+      pop: ':popover-open',
+      scroll: '::-webkit-scrollbar',
+      step: '[data-step="2"]',
+      ancestors: '[data-open] &',
+    },
+  });
+  function render(names) {
+    const n = names.reduceRight((value, name) => ({ ['_' + name]: value }), {
+      opacity: 1,
+    });
+    const { compiled, injected } = d.create({ n });
+    const cls = d.props(compiled.n).className;
+    return compiler.renderCss(injected).replaceAll('.' + cls, '.x');
+  }
+  expect(render(['probe', 'before'])).toBe(
+    '@supports selector(::before){.x.x::before{opacity:1}}',
+  );
+  expect(render(['pair'])).toBe('.x::before, .x::after{opacity:1}');
+  expect(render(['state'])).toBe(
+    '.x:hover::before, .x:focus::before{opacity:1}',
+  );
+  expect(render(['pair', 'list'])).toBe(render(['list', 'pair']));
+  for (const branch of [
+    ':hover::before',
+    ':focus::before',
+    ':hover::after',
+    ':focus::after',
+  ])
+    expect(render(['pair', 'list'])).toContain('.x' + branch);
+  expect(render(['wide', 'pair'])).toContain('.x.x::before, .x.x::after');
+  expect(render(['state', 'ready'])).toMatch(
+    /\.x:hover\[data-ready\]::before, \.x:focus\[data-ready\]::before/,
+  );
+  expect(render(['inner'])).toContain('.x:is(:hover, :focus)::before');
+  expect(render(['qualified'])).toContain('.x[data-text="a,b"]::before');
+  expect(render(['mixed'])).toContain(
+    '.x[data-open], .x.x:where([data-active], :focus)::after',
+  );
+  expect(render(['ancestors'])).toContain('.x:is([data-open] *)');
+  expect(render(['pop'])).toContain('.x:popover-open');
+  expect(render(['scroll'])).toContain('.x::-webkit-scrollbar');
+  expect(render(['step'])).toContain('.x[data-step="2"]');
+  const [error] = diagnostics(() => render(['before', 'after']));
+  expect(error.context.reason).toBe('pseudo-element');
+  expect(error.message).toMatch(/separate rules/);
+  const a = d.create({
+    n: { _collision: { opacity: 1 } },
+    m: { _rev: { _enabled: { opacity: 1 } } },
+  });
+  expect(d.props(a.compiled.n)).not.toEqual(d.props(a.compiled.m));
+});
+
+test.each([
+  '[data-open] [data-part]',
+  '[data-open] > [data-part]',
+  ':hover + :focus',
+  '[a]~[b]',
+  ':hover [a]',
+  '[data-step=2]',
+  '::before[data-open]',
+  ':not(::before)',
+  ':is(:hover, ::after)',
+  '::before::after',
+])('refuses invalid or unanchored selector %s', (invalid) => {
+  const [error] = diagnostics(() =>
+    compiler.buildDesignSystem({ ...definition, conditions: { invalid } }),
+  );
+  expect(error).toMatchObject({
+    code: 'PMS_UNKNOWN_CONDITION',
+    context: { reason: 'selector' },
+  });
+  expect(error.message).toContain('styled element');
+});
+
+test('intersections sort by kind and CSS, include all members in identity and permit concurrent capabilities', () => {
+  const build = (all) =>
+    compiler.buildDesignSystem({
+      ...definition,
+      conditions: {
+        ...definition.conditions,
+        coarse: '@media (any-pointer: coarse)',
+        fine: '@media (any-pointer: fine)',
+        p3: '@media (color-gamut: p3)',
+        srgb: '@media (color-gamut: srgb)',
+        concurrent: { all: ['coarse', 'fine', 'p3', 'srgb'] },
+        joined: { all },
+      },
+    });
+  const names = ['ready', 'wide', 'hover', 'supportsGrid', 'focus', 'card'];
+  const first = build(names);
+  expect(
+    first.registry.conditions.joined.tree.children.map((n) => [n.kind, n.css]),
+  ).toEqual([
+    ['container', definition.conditions.card],
+    ['media', definition.conditions.wide],
+    ['supports', definition.conditions.supportsGrid],
+    ['selector', ':focus'],
+    ['selector', ':hover'],
+    ['selector', '[data-ready]'],
+  ]);
+  expect(first.registry.registryDigest).toBe(
+    build(names.slice().reverse()).registry.registryDigest,
+  );
+  expect(first.registry.registryDigest).not.toBe(
+    build(names.slice(1)).registry.registryDigest,
+  );
+});
+
+test.each([true, false])(
+  'the depth limit applies to cached and forward aliases (cached %s)',
+  (cached) => {
+    const chain = Array.from({ length: 9 }, (_, i) => [
+      'c' + i,
+      i === 0 ? ':hover' : { all: ['c' + (i - 1)] },
+    ]);
+    const build = (n) =>
+      compiler.buildDesignSystem({
+        ...definition,
+        conditions: Object.fromEntries(
+          cached ? chain.slice(0, n) : chain.slice(0, n).reverse(),
+        ),
+      });
+    expect(build(8).registry.conditions.c7.definition).toBe(':hover');
+    expect(diagnostics(() => build(9))).toContainEqual(
+      expect.objectContaining({
+        context: expect.objectContaining({ reason: 'depth' }),
+      }),
+    );
+  },
+);
+
+test('both block and responsive forms admit eight leaves and refuse nine', () => {
+  const names = Array.from({ length: 9 }, (_, i) => 'c' + i);
+  const d = compiler.buildDesignSystem({
+    ...definition,
+    conditions: Object.fromEntries(
+      names.map((name) => [name, '[data-' + name + ']']),
+    ),
+  });
+  for (const block of [true, false]) {
+    const build = (n) => {
+      const nested = names
+        .slice(0, n)
+        .reduceRight(
+          (v, k) => ({ [(block ? '_' : '') + k]: v }),
+          block ? { opacity: 1 } : 1,
+        );
+      return d.create({ n: block ? nested : { opacity: nested } });
+    };
+    expect(build(8).compiled.n).toBeDefined();
+    expect(diagnostics(() => build(9))[0].context.reason).toBe('depth');
+  }
+});
+
+test('selectors and queries bound recursive groups at eight', () => {
+  const build = (value) =>
+    compiler.buildDesignSystem({ ...definition, conditions: { probe: value } });
+  for (const wrap of [
+    (n) => ':not('.repeat(n - 1) + ':hover' + ')'.repeat(n - 1),
+    (n) => '@media ' + '('.repeat(n) + 'width: 20rem' + ')'.repeat(n),
+  ]) {
+    expect(build(wrap(8)).registry.conditions.probe).toBeDefined();
+    expect(diagnostics(() => build(wrap(9)))[0].code).toBe(
+      'PMS_UNKNOWN_CONDITION',
+    );
+  }
+});
+test('refuses oversized products, impossible pseudo-elements and contradictory capabilities before emission', () => {
+  const list = (n) =>
+    Array.from({ length: 8 }, (_, i) => '[data-' + n + i + ']').join(', ');
+  const conds = {
+    first: list(1),
+    second: list(2),
+    third: list(3),
+    before: '::before',
+    after: '::after',
+    fine: '@media (any-pointer: fine)',
+    none: '@media (any-pointer: none)',
+  };
+  const build = (all) =>
+    compiler.buildDesignSystem({
+      ...definition,
+      conditions: { ...conds, joined: { all } },
+    });
+  expect(build(['first', 'second']).registry.conditions.joined.kind).toBe(
+    'intersection',
+  );
+  for (const [names, reason] of [
+    [['first', 'second', 'third'], 'selector-limit'],
+    [['before', 'after'], 'pseudo-element'],
+    [['fine', 'none'], 'contradiction'],
+  ]) {
+    const [error] = diagnostics(() => build(names));
+    expect(error.context.reason).toBe(reason);
+    if (reason === 'pseudo-element')
+      expect(error.message).toMatch(/separate rules/);
+  }
+});
+
 test('named intersections preserve class identity across block, map and alias forms', () => {
   const value = token('sizes.panel');
   const nested = css({ _wide: { _hover: { maxInlineSize: value } } });
@@ -184,9 +398,7 @@ test('named intersections preserve class identity across block, map and alias fo
     'margin-inline-end:',
   ])
     expect(combined).toContain(text);
-  expect(css({ _list: { opacity: 1 } })).toMatch(
-    /\.x[\w]+:is\(:hover, :focus\)/,
-  );
+  expect(css({ _list: { opacity: 1 } })).toMatch(/(\.x[\w]+):hover, \1:focus/);
   expect(css({ _rtl: { opacity: 1 } })).toMatch(
     /\.x[\w]+:is\(\[dir=rtl\] \*\)/,
   );
@@ -299,6 +511,14 @@ test('source locations, extracted classes and diagnostics agree with a fresh pro
   fs.writeFileSync(fresh.src('src/cond.js'), src);
   fresh.full({ definition: renamed });
   expect(fingerprint(h.outDir)).toEqual(fingerprint(fresh.outDir));
+  const invalidPattern = src.replace('hover: 2', '\n      ":hover": 2');
+  fs.writeFileSync(h.src('src/cond.js'), invalidPattern);
+  const [pattern] = diagnostics(() => h.full({ definition: renamed }));
+  expect(pattern).toMatchObject({
+    rule: 'patterns.raw-condition-key',
+    location: { file: h.src('src/cond.js'), line: 4, column: 7 },
+    context: { conditionPath: ['wide', ':hover'] },
+  });
   const raw = src.replace('_hover:', '\n  ":hover":');
   fs.writeFileSync(h.src('src/cond.js'), raw);
   h.session.applyChanges({ definition: renamed, mutation: undefined });

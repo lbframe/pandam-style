@@ -51,6 +51,7 @@ import {
   parseCondition,
 } from '../../design-system/policy/conditions';
 import {
+  conditionHint,
   isBaseCondition,
   MAX_CONDITIONS,
   rawConditionKey,
@@ -961,7 +962,7 @@ export function compileStyles({
             () => ({
               message: unknown
                 ? `Unknown condition "${name}".`
-                : `Invalid condition path (${reason}).`,
+                : `Invalid condition path (${reason}). ${conditionHint(reason)}`.trim(),
               source: where,
               context: {
                 ...context,

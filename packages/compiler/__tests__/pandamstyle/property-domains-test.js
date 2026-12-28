@@ -1021,17 +1021,12 @@ describe('ce021-unauthorized consumer', () => {
     expect(codes).toEqual([
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
-      // An object value under a key is read as a condition map, as in Alpha
-      // 1 (CE-00.2 negative CE-NEG-UNKNOWN-SELECTOR-01 records it): the
-      // `propertyDomains` key and the object imitating a token reference
-      // are refused as unknown conditions at their respective calls.
+      // The unknown name in the propertyDomains map is still a condition.
+      // An imitation token is a single untrusted value.
       [['PMS_UNKNOWN_CONDITION', 'conditions.named-only']],
       [['PMS_UNSUPPORTED_PROPERTY', 'supported-properties.unrecognized']],
       [['PMS_UNKNOWN_TOKEN', 'registry.tokens']],
-      [
-        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
-        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
-      ],
+      [['PMS_FORBIDDEN_VALUE', 'property-domain']],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
     ]);
     expect(
@@ -1039,11 +1034,7 @@ describe('ce021-unauthorized consumer', () => {
         .filter((d) => d.code === 'PMS_UNKNOWN_CONDITION')
         .map((d) => [d.context.property, d.context.condition])
         .sort(),
-    ).toEqual([
-      ['propertyDomains', 'width'],
-      ['width', 'kind'],
-      ['width', 'path'],
-    ]);
+    ).toEqual([['propertyDomains', 'width']]);
     expect(validation.ok).toBe(false);
   });
 

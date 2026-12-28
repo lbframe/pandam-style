@@ -6,17 +6,17 @@
  */
 
 import { inspectAuthorText } from './value-safety';
-import { MAX_CONDITIONS } from './condition-names';
+import { MAX_CONDITIONS, selectorProduct } from './condition-names';
 import { unitsOfType } from '../../targets/units';
 
 const ORDER = { container: 0, media: 1, supports: 2, selector: 3 };
 const PSEUDOS = new Set(
-  'active any-link autofill blank checked default defined disabled empty enabled first-child first-of-type focus focus-visible focus-within fullscreen hover indeterminate in-range invalid last-child last-of-type link only-child only-of-type open optional out-of-range placeholder-shown read-only read-write required root target user-invalid user-valid valid visited'.split(
+  'active any-link autofill blank checked default defined disabled empty enabled first-child first-of-type focus focus-visible focus-within fullscreen hover indeterminate in-range invalid last-child last-of-type link only-child only-of-type open popover-open optional out-of-range placeholder-shown read-only read-write required root target user-invalid user-valid valid visited'.split(
     ' ',
   ),
 );
 const ELEMENTS = new Set(
-  'after backdrop before file-selector-button first-letter first-line marker placeholder selection thumb -webkit-slider-thumb -moz-range-thumb -ms-thumb'.split(
+  'after backdrop before file-selector-button first-letter first-line marker placeholder selection thumb -webkit-scrollbar -webkit-slider-thumb -moz-range-thumb -ms-thumb'.split(
     ' ',
   ),
 );
@@ -45,7 +45,7 @@ const DIMENSIONS =
 const LENGTH_UNITS = new Set(unitsOfType('length'));
 const NUMBER = /^\+?(\d+(?:\.\d+)?|\.\d+)([a-z]+)?$/;
 const ATTRIBUTE =
-  /^([\w-]+)(?:\s*(?:[~|^$*]?=)\s*(?:"[^"]*"|'[^']*'|[\w-]+)(?:\s+[is])?)?$/i;
+  /^((?:--|-?[a-z_])[\w-]*)(?:\s*(?:[~|^$*]?=)\s*(?:"[^"]*"|'[^']*'|(?:--|-?[a-z_])[\w-]*)(?:\s+[is])?)?$/i;
 const NAME = /^-?[a-z_][\w-]*/i;
 
 const TRIVIA = new Set(['whitespace-token', 'EOF-token']);
@@ -134,6 +134,15 @@ function selectorList(nodes, relative = false, depth = 1) {
   return arms.every((arm) => {
     const terms = compact(arm);
     if (terms.length === 0) return false;
+    // Whitespace between top-level tokens is a descendant combinator.
+    // Inside a function it can qualify the subject without changing it.
+    if (
+      !relative &&
+      arm
+        .slice(arm.indexOf(terms[0]), arm.lastIndexOf(terms.at(-1)) + 1)
+        .some((node) => node.type === 'whitespace-token')
+    )
+      return false;
     if (!relative && !['colon-token', '[-token'].includes(terms[0].type))
       return false;
     for (let index = 0; index < terms.length; index += 1) {
@@ -141,6 +150,9 @@ function selectorList(nodes, relative = false, depth = 1) {
       if (type === '[-token' && ATTRIBUTE.test(textOf(items).trim())) continue;
       if (type === 'colon-token') {
         const element = terms[index + 1]?.type === 'colon-token';
+        // A feature query can test a complete selector. A nested argument
+        // of :is(), :not(), :has() or :where() cannot contain pseudo-elements.
+        if (element && (depth > 1 || index + 3 !== terms.length)) return false;
         index += element ? 2 : 1;
         const term = terms[index];
         if (
@@ -306,7 +318,7 @@ export function parseCondition(text, inspect = null) {
   if (unsafe != null) return { unsafe };
   const nodes = groups(tokens);
   const first = compact(nodes)[0];
-  let css = text.trimStart();
+  let css = text.trim();
   let kind = 'selector';
   if (first?.type === 'at-keyword-token') {
     kind = first.text.toLowerCase().slice(1);
@@ -325,8 +337,6 @@ export function parseCondition(text, inspect = null) {
       css = `:is([${endAnchor[1]}] *)`;
     } else if (!selectorList(nodes)) {
       return fail('selector');
-    } else if (splitList(nodes).length > 1) {
-      css = `:is(${suffix})`;
     }
   }
   return { atom: { kind, css } };
@@ -449,8 +459,15 @@ function exclusiveFacts(node) {
   for (const [, feature, value] of css
     .toLowerCase()
     .matchAll(/\(\s*([\w-]+)\s*:\s*([\w-]+)\s*\)/g))
-    if (Object.hasOwn(MEDIA_KEYWORDS, feature))
+    if (feature === 'any-pointer') {
+      // Coarse and fine inputs can coexist, but neither can coexist with none.
+      facts.push(['media:any-pointer', value === 'none' ? 'none' : 'present']);
+    } else if (
+      Object.hasOwn(MEDIA_KEYWORDS, feature) &&
+      feature !== 'color-gamut'
+    ) {
       facts.push([`media:${feature}`, value]);
+    }
   return facts;
 }
 
@@ -471,6 +488,13 @@ export function joinConditions(trees) {
     }
     if (!rangeFacts(node).every((range) => narrowRange(ranges, range)))
       return fail('contradiction');
+  }
+  const selectors = children
+    .filter(({ kind }) => kind === 'selector')
+    .map(({ css }) => css);
+  if (selectors.length > 1) {
+    const { reason } = selectorProduct(selectors);
+    if (reason) return fail(reason);
   }
   const sorted = [...keyed.keys()].sort((a, b) => {
     const byKind = ORDER[keyed.get(a).kind] - ORDER[keyed.get(b).kind];

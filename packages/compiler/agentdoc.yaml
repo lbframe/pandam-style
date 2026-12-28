@@ -426,7 +426,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: acc033a810c91e2886b6c2f5b911e57c203188c7aad7b7b340d05cec646f9abd
+        sha256: bdf69aa9ca7cf97f7baa14cd631dd8c5c0c86850a211c63a5f5db916edc1f5d8
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented

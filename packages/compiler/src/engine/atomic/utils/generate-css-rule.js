@@ -12,6 +12,7 @@
 import type { EngineOptions, InjectableStyle } from '../../types';
 import { defaultOptions } from '../../ordering/defaults';
 
+import { selectorProduct } from '../../../design-system/policy/condition-names';
 import generateLtr from '../direction/generate-ltr';
 import generateRtl from '../direction/generate-rtl';
 import getPriority from '../../ordering/property-priorities';
@@ -29,44 +30,32 @@ function buildNestedCSSRule(
   atRules: $ReadOnlyArray<string>,
   constRules: $ReadOnlyArray<string>,
 ): string {
-  // Pseudo-elements (::before, ::after, etc.) must come after pseudo-classes
-  // in the selector. e.g. `.class:hover::before` not `.class::before:hover`
-  const { classes, elements } = pseudos.reduce(
-    (acc, p) => {
-      if (p === '::thumb') return acc;
-
-      if (p.startsWith('::')) {
-        acc.elements += p;
-      } else {
-        acc.classes += p;
-      }
-      return acc;
-    },
-    { classes: '', elements: '' },
-  );
-
-  const pseudo = classes + elements;
   const combinedAtRules = atRules.concat(constRules);
-
-  // Bump specificity of stylex.when selectors
-  const hasWhere = pseudo.includes(':where(');
-  const extraClassForWhere = hasWhere ? `.${className}` : '';
-
-  let selectorForAtRules =
-    `.${className}` +
-    extraClassForWhere +
-    combinedAtRules.map(() => `.${className}`).join('') +
-    pseudo;
-
-  if (pseudos.includes('::thumb')) {
-    selectorForAtRules = THUMB_VARIANTS.map(
-      (suffix) => selectorForAtRules + suffix,
-    ).join(', ');
+  const base = ('.' + className).repeat(combinedAtRules.length + 1);
+  if (!pseudos.length) {
+    return combinedAtRules.reduce(
+      (rule, at) => `${at}{${rule}}`,
+      `${base}{${decls}}`,
+    );
   }
-
+  const { branches } = selectorProduct(pseudos);
+  if (branches == null) throw new Error('Unvalidated selector intersection');
+  const selectors: Array<string> = [];
+  const vendor: Array<string> = [];
+  for (const { suffix, element } of branches) {
+    const selector =
+      base + (suffix.includes(':where(') ? '.' + className : '') + suffix;
+    // Keep vendor-specific selectors in independent rules. A browser that
+    // rejects one selector would otherwise discard the entire selector list.
+    if (element === '::thumb') {
+      for (const variant of THUMB_VARIANTS) vendor.push(selector + variant);
+    } else if (element.startsWith('::-')) vendor.push(selector + element);
+    else selectors.push(selector + element);
+  }
+  const rules = selectors.length ? [selectors.join(', '), ...vendor] : vendor;
   return combinedAtRules.reduce(
-    (acc, combinedAtRules) => `${combinedAtRules}{${acc}}`,
-    `${selectorForAtRules}{${decls}}`,
+    (rule, at) => `${at}{${rule}}`,
+    rules.map((selector) => `${selector}{${decls}}`).join(''),
   );
 }
 

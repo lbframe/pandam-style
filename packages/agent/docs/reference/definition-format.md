@@ -113,6 +113,14 @@ property map. A map can omit the base. `base` and `default` name the same arm.
 The compiler rejects paths over eight conditions, repeated conditions in the
 same path, contradictory intersections and raw selector or query keys.
 
+A selector qualifies the element carrying the generated class. Use
+`[data-open] &` for an ancestor test. Top-level descendant, child and
+sibling combinators after the class are refused. Quote numeric attribute
+values. A pseudo-element must come last in its branch, outside functions.
+For example, `:hover::before, :focus::before` anchors each branch separately.
+An intersection can expand to at most 64 branches. Use separate rules if a
+branch would require different pseudo-elements.
+
 ## Themes
 
 A theme overrides declared tokens with values or references of the same category.
