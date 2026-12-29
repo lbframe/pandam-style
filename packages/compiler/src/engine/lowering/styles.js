@@ -1252,6 +1252,7 @@ export function compileStyles({
   resourceKind = null,
   diagnose = policyDiagnostic,
   options = {},
+  lower = lowerAtomicStyles,
 }) {
   count('style_compilations');
   const diagnostics = [];
@@ -1465,10 +1466,7 @@ export function compileStyles({
   // the two phases are disjoint here, which makes the split exact rather than
   // an estimate.
   const lowerStart = process.hrtime.bigint();
-  const [compiled, injected, classPaths] = lowerAtomicStyles(
-    normalized,
-    engineOptions,
-  );
+  const [compiled, injected, classPaths] = lower(normalized, engineOptions);
   const lowerNs = Number(process.hrtime.bigint() - lowerStart);
   const collector = perfCollector();
   if (collector != null) {

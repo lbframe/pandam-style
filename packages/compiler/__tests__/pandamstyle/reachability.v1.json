@@ -95,6 +95,7 @@
       "src/engine/atomic/utils/split-css-value.js",
       "src/engine/atomic/utils/transform-value.js",
       "src/engine/index.js",
+      "src/engine/lowering/reuse.js",
       "src/engine/lowering/styles.js",
       "src/engine/ordering/defaults.js",
       "src/engine/ordering/media-query/css-types/calc-constant.js",

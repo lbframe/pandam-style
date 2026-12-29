@@ -326,6 +326,19 @@ function digestOf(value) {
   return sha256(stableJson(value));
 }
 
+// The pattern catalogue is a constant of the compiler: its text and its digest
+// are the same in every revision of every session.
+let patternUnits = null;
+function patternUnitsOf() {
+  patternUnits ??= Object.entries(PATTERN_CATALOG).map(
+    ([patternId, pattern]) => {
+      const json = stableJson(pattern);
+      return { patternId, json, digest: sha256(json) };
+    },
+  );
+  return patternUnits;
+}
+
 function sameTokenDeclaration(previous, next) {
   if (previous == null) return false;
   const keys = Object.keys(next);
@@ -518,6 +531,8 @@ export function createProjectSession(config, isolatedInputs) {
     // S1 results and numeric facts of the definition's token texts, reused
     // by the next rebuild for the texts an edit did not change (CE-02.2).
     authorTexts: { texts: null, facts: null, entries: null },
+    // The lowered recipe styles of the last build (engine/lowering/reuse.js).
+    recipeStyles: { styles: null },
     generatedModulePath: null,
     overlay: new Map(),
     // Source text explicitly supplied by a host is scoped to this Project
@@ -679,9 +694,14 @@ export function createProjectSession(config, isolatedInputs) {
     const registry = designSystem.registry;
     const systemId = registry.systemId;
     const set = (map, key, value) => map.set(key, digestOf(value));
+    // A unit that both maps describe with one value is hashed once.
+    const setBoth = (key, value) => {
+      const digest = digestOf(value);
+      semanticUnits.set(key, digest);
+      fileInputs.set(key, digest);
+    };
 
-    set(semanticUnits, 'runtime-identity', systemId);
-    set(fileInputs, 'runtime-identity', systemId);
+    setBoth('runtime-identity', systemId);
 
     const properties = designSystem.snapshot.properties;
     // Both maps describe the last successful snapshot, even after a refused
@@ -753,33 +773,40 @@ export function createProjectSession(config, isolatedInputs) {
     }
 
     for (const name of registry.markers) {
-      const ref = markerRef(systemId, name);
-      set(semanticUnits, `marker:${name}`, ref);
-      set(fileInputs, `marker:${name}`, ref);
+      setBoth(`marker:${name}`, markerRef(systemId, name));
     }
 
     for (const [recipeId, definition] of Object.entries(registry.recipes)) {
       const recipe = designSystem.recipes[recipeId];
-      const spec = toRecipeSpec(recipe, systemId);
-      set(semanticUnits, `recipe:${recipeId}`, {
-        definition: {
-          visibility: definition.visibility,
-          axisOrder: definition.axisOrder,
-          variantMap: definition.variantMap,
-          defaultVariants: definition.defaultVariants,
-          slotOrder: definition.slotOrder,
-        },
-        spec,
-      });
-      set(fileInputs, `recipe:${recipeId}`, {
+      // Both units hold the whole spec. It is serialized once, and each text
+      // is the one that `stableJson` gives for the object, keys in order.
+      const spec = stableJson(toRecipeSpec(recipe, systemId));
+      const described = stableJson({
         visibility: definition.visibility,
-        spec,
+        axisOrder: definition.axisOrder,
+        variantMap: definition.variantMap,
+        defaultVariants: definition.defaultVariants,
+        slotOrder: definition.slotOrder,
       });
+      semanticUnits.set(
+        `recipe:${recipeId}`,
+        sha256(`{"definition":${described},"spec":${spec}}`),
+      );
+      fileInputs.set(
+        `recipe:${recipeId}`,
+        sha256(
+          `{"spec":${spec},"visibility":${stableJson(definition.visibility)}}`,
+        ),
+      );
     }
 
-    for (const [patternId, pattern] of Object.entries(PATTERN_CATALOG)) {
-      set(semanticUnits, `pattern:${patternId}`, pattern);
-      set(fileInputs, `pattern:${patternId}`, { pattern, systemId });
+    const systemJson = stableJson(systemId);
+    for (const { patternId, json, digest } of patternUnitsOf()) {
+      semanticUnits.set(`pattern:${patternId}`, digest);
+      fileInputs.set(
+        `pattern:${patternId}`,
+        sha256(`{"pattern":${json},"systemId":${systemJson}}`),
+      );
     }
 
     if (registry.resourceGraph != null) {
@@ -800,18 +827,15 @@ export function createProjectSession(config, isolatedInputs) {
       }
     }
 
-    const conditions = {
+    setBoth('conditions', {
       definitions: registry.conditions,
       order: registry.conditionOrder,
-    };
-    set(semanticUnits, 'conditions', conditions);
-    set(fileInputs, 'conditions', conditions);
+    });
 
     // CE-02.1: the effective property domains every compiled declaration is
     // checked against. One coarse unit (design note D9): a domain edit
     // revalidates every file that compiles declarations, and nothing else.
-    set(semanticUnits, 'property-domains', properties.digest);
-    set(fileInputs, 'property-domains', properties.digest);
+    setBoth('property-domains', properties.digest);
 
     return { semanticUnits, fileInputs };
   }
@@ -880,6 +904,7 @@ export function createProjectSession(config, isolatedInputs) {
           previous,
           inputs: fingerprints.inputs,
           authorTexts: state.authorTexts,
+          recipeStyles: state.recipeStyles,
         },
       ),
     );
@@ -6084,6 +6109,7 @@ export function createProjectSession(config, isolatedInputs) {
       state.designSystemSource = null;
       state.designDeclarationsSource = null;
       state.enforcedDeclarationsSource = null;
+      state.recipeStyles.styles = null;
       state.semanticsDeclarations = null;
       state.designDeclarationsFile = null;
       state.generatedModulePath = null;

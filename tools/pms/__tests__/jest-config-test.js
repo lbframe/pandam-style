@@ -210,6 +210,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/definition-fingerprints-test.js',
         'packages/compiler/__tests__/pandamstyle/semantic-invalidation-test.js',
         'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
+        'packages/compiler/__tests__/pandamstyle/token-edit-work-test.js',
         // AG-06.1 actionable diagnostics.
         'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
         'packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js',
