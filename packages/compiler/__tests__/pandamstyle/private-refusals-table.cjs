@@ -17,6 +17,12 @@ const NAME = 'internalAccent';
 const VALUE = '#c0ffee';
 const LEAK = /internalAccent|c0ffee/i;
 
+// The digests and the identifiers of a run are random hexadecimal text, in
+// which `c0ffee` comes up by chance about once in sixty runs.
+const RANDOM =
+  /(?<![0-9a-z])(?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![0-9a-z])/g;
+const leaksIn = (text) => LEAK.test(text.replace(RANDOM, '<random>'));
+
 const TOKEN_REF = Symbol.for('pandamstyle.tokenRef');
 const token = (path) => ({ [TOKEN_REF]: path });
 const ref = (name) => ['$resource', name];
@@ -368,4 +374,4 @@ function rows(marks = MARKS) {
   return out;
 }
 
-module.exports = { LEAK, NAME, VALUE, base, rows };
+module.exports = { LEAK, NAME, VALUE, base, leaksIn, rows };

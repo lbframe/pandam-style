@@ -16,7 +16,13 @@ const {
   readRecord,
 } = require('./agent-helpers');
 const { diagnosticContractKeys } = compiler;
-const { LEAK, base, rows } = require('./private-refusals-table.cjs');
+const {
+  LEAK,
+  VALUE,
+  base,
+  leaksIn,
+  rows,
+} = require('./private-refusals-table.cjs');
 
 const PRIVATE = { private: { visibility: 'private' } };
 const labelOf = ({ family, fault, says }) => `${family}: ${fault}, ${says}`;
@@ -121,6 +127,21 @@ const oneOfEach = turns[0].map(
   (_, index) => turns[index % turns.length][index],
 );
 
+test('only a whole digest or identifier is left out of the search', () => {
+  const digest = `${'0123456789'.repeat(5)}c0ffee01`.padEnd(64, 'a');
+  const id = '01c0ffee-0000-4000-8000-000000000000';
+  expect(leaksIn(`{"rev":"sha256:${digest}","id":"${id}"}`)).toBe(false);
+  for (const text of [
+    VALUE,
+    `${digest} ${VALUE}`,
+    `"${id}","${VALUE.slice(1)}"`,
+    digest.slice(1),
+    `${digest}0`,
+    `x${id}`,
+  ])
+    expect([text, leaksIn(text)]).toEqual([text, true]);
+});
+
 test('check and records.read of an agent that may only consult hold neither', async () => {
   const project = await openAgentProject();
   const leaks = [];
@@ -163,7 +184,7 @@ test('check and records.read of an agent that may only consult hold neither', as
             'detail',
           ),
         );
-      if (LEAK.test(JSON.stringify(answers))) leaks.push(labelOf(row));
+      if (leaksIn(JSON.stringify(answers))) leaks.push(labelOf(row));
     }
   } finally {
     await project.close();
@@ -198,7 +219,7 @@ test('the error of the Vite, Next and Rsbuild hosts holds neither', () => {
       { encoding: 'utf8', maxBuffer: 2 ** 28, timeout: 280_000 },
     );
     if (status !== 0) throw new Error(stderr);
-    expect(stdout + stderr).not.toMatch(LEAK);
+    expect(leaksIn(stdout + stderr)).toBe(false);
     answers = JSON.parse(fs.readFileSync(output, 'utf8'));
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -214,7 +235,7 @@ test('the error of the Vite, Next and Rsbuild hosts holds neither', () => {
       const said = chosen
         .get(row)
         .every(({ code, message }) => text.includes(`${code}: ${message}`));
-      expect({ host, row, failed, said, leaks: LEAK.test(text) }).toEqual({
+      expect({ host, row, failed, said, leaks: leaksIn(text) }).toEqual({
         host,
         row,
         failed: true,
