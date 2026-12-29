@@ -480,9 +480,9 @@ export function tokenVariables(varsByToken) {
   if (variables == null) {
     variables = new Map();
     for (const [token, reference] of Object.entries(varsByToken)) {
+      if (!holdsColor(token.slice(0, token.indexOf('.')))) continue;
       const name = /var\((--[^),\s]+)/.exec(String(reference))?.[1];
-      if (name != null && holdsColor(token.split('.')[0]))
-        variables.set(name, token);
+      if (name != null) variables.set(name, token);
     }
     variableCache.set(varsByToken, variables);
   }
