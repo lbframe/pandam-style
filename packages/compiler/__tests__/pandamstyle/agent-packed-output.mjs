@@ -526,7 +526,8 @@ function isRunning(pid) {
   try {
     return processStat(pid).state !== 'Z';
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    // The process can end between the opening of its file and the reading.
+    if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error;
     return false;
   }
 }

@@ -538,6 +538,26 @@ window.show = (side, { dir, narrow, theme }) => {
     box.className = (box.matches('p') ? '' : 'box ') + own;
   }
 };
+// A background list is repeated or cut to the number of images, so 'scroll' and
+// 'scroll, scroll' are one value for two images.
+const listOf = (text) => text.split(/, (?![^(]*[)])/);
+const layered = /^background-(attachment|blend-mode|clip|origin|position|repeat|size)/;
+window.computed = () =>
+  [...document.querySelectorAll('section')].map((section) =>
+    [...section.querySelectorAll('[data-key]')]
+      .map((box) => {
+        const style = getComputedStyle(box);
+        const images = listOf(style.backgroundImage.replace(/[(](?:[^()]|[(][^()]*[)])*[)]/g, '')).length;
+        return [...style].map((name) => {
+          const value = style.getPropertyValue(name);
+          const list = listOf(value);
+          return name + ':' + (layered.test(name)
+            ? Array.from({ length: images }, (_, i) => list[i % list.length]).join(', ')
+            : value);
+        }).join(';');
+      })
+      .join('|'),
+  );
 </script>`;
   const scratch = fs.mkdtempSync(path.join(os.homedir(), 'pms-ce052-'));
   try {
@@ -575,6 +595,13 @@ window.show = (side, { dir, narrow, theme }) => {
   }
 }
 
+// Two of 255 levels are a rounding of the rasterizer, which some machines do in
+// every run, but only between boxes that the browser gave the same styles: a
+// wrong rule can be as faint (7 % of the declarations, when one is left out).
+const ROUNDING = 2;
+const isSame = ([pixels, largest, , sameStyles]) =>
+  pixels === 0 || (largest <= ROUNDING && sameStyles);
+
 const STATES = ['ltr', 'rtl'].flatMap((dir) =>
   [false, true].flatMap((narrow) =>
     [0, 1].map((theme) => ({
@@ -596,20 +623,22 @@ test(`${CASES} cases paint the pixels of the plain CSS in ${STATES.length} state
     // The rasterizer can paint the same page with a few other pixels in another
     // run of the browser. A wrong rule differs in every run, so a picture counts
     // as different only when it is so in three.
-    for (let run = 0; run < 2 && readings.some(([n]) => n > 0); run++) {
+    for (let run = 0; run < 2 && !readings.every(isSame); run++) {
       const again = (await paint(shown, STATES)).readings;
       for (const [at, reading] of again.entries())
         if (reading[0] < readings[at][0]) readings[at] = reading;
     }
-    for (const [at, [pixels, largest, changed]] of readings.entries()) {
+    for (const [at, reading] of readings.entries()) {
+      const [pixels, largest, changed, sameStyles] = reading;
       if (changed > 0) visible++;
-      if (pixels === 0) continue;
+      if (isSame(reading)) continue;
       const index = at % shown.length;
       different.push({
         index: from + index,
         ...STATES[Math.floor(at / shown.length)],
         pixels,
         largest,
+        sameStyles,
         plain: plain.filter((rule) =>
           new RegExp(`\\.p[oi]${index}[ :]`).test(rule),
         ),
