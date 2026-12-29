@@ -22,6 +22,7 @@ import {
   compileStyles,
   renderCss,
 } from '../../engine/lowering/styles';
+import { recipeLowering } from '../../engine/lowering/reuse';
 import { defineRecipe } from '../recipes/compile';
 import { recipePath } from '../recipes/validate';
 import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
@@ -58,7 +59,8 @@ import { count, phase as perfPhase } from '../../observability/metrics';
  * `context.targets` is the project's target resolution record (CE-01.1). When
  * present, the snapshot records it and the target facts of the design
  * system's own emitted rules. `context.authorTexts` is a holder a session
- * keeps across rebuilds; see buildRegistry.
+ * keeps across rebuilds; see buildRegistry. `context.recipeStyles` is another
+ * one; see recipeLowering.
  */
 /**
  * CE-05.3: a platform extension that `propertyDomains` approves is CSS of one
@@ -162,6 +164,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   );
   const recipes = {};
   const widthWarnings = [...registry.widthWarnings];
+  const { lower, keep } = recipeLowering(context.recipeStyles);
   perfPhase('ds_recipe_compile_ms', () => {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
       const recipe = registry.recipes[recipeId];
@@ -217,6 +220,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
               );
             },
             options,
+            lower,
           });
           Object.assign(recipeInjected, rules);
           // The first recipe or token is enough.
@@ -237,6 +241,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
       );
     }
   });
+  keep();
   Object.assign(injected, recipeInjected);
 
   // AG-03.1: metadata examples, compiled by the unchanged policy and then
