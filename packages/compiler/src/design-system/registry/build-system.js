@@ -219,10 +219,11 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
             options,
           });
           Object.assign(recipeInjected, rules);
-          const isPublic = !isPrivate('recipe', recipeId);
           // The first recipe or token is enough.
           for (const { property, pair } of mixedWidths)
-            if (!widthWarnings.some(({ key }) => key === pair.key))
+            if (!widthWarnings.some(({ key }) => key === pair.key)) {
+              // Read here only: it walks the whole recipe.
+              const isPublic = !isPrivate('recipe', recipeId);
               widthWarnings.push(
                 definitionWidthWarning(pair, isPublic, {
                   entity: recipeReference(recipeId),
@@ -230,6 +231,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
                   ...(isPublic ? { property } : {}),
                 }),
               );
+            }
           return compiled[namespace];
         },
       );

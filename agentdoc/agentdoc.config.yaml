@@ -2151,7 +2151,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
         sha256: c6b7c527e6e662b39cec234abf627ddedcbff291e3f4ef90d2a8e4e57502ba92
       - path: packages/compiler/src/design-system/registry/build-system.js
-        sha256: 24e5ce9f61e4c755d42f2f7ffbc7ccbe38f0ad1ac921ff138b36a2adb84ad839
+        sha256: c2ca1bc6eac4acf61142cb4425d779a120b5f491d0fcc926ffeb0f68f4bfb7c8
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 54203d0582faad274bb3e58017f2ef539664c85f1ced975b9aa88ff739d9edc0
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -3512,7 +3512,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/describe.js
         sha256: 8394ff330d781603b8484a44d2ac61c99c40b8ab2aedfec46323cd3973165788
       - path: packages/compiler/src/design-system/registry/build-system.js
-        sha256: 24e5ce9f61e4c755d42f2f7ffbc7ccbe38f0ad1ac921ff138b36a2adb84ad839
+        sha256: c2ca1bc6eac4acf61142cb4425d779a120b5f491d0fcc926ffeb0f68f4bfb7c8
       - path: packages/compiler/src/design-system/policy/descriptors.js
         sha256: b182b3c9170583f7c36d9449be3c1711a6c388c59f450cf28eaa685ad6096c21
       - path: packages/compiler/src/engine/lowering/styles.js
