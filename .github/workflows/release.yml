@@ -12,9 +12,14 @@ run-name: release ${{ inputs.version }} from ${{ inputs.commit }}
 #
 # Start it on main while the release commit is its tip: npm records the commit
 # of this run as the origin of the packages, so it must be the release commit.
-# The archives are kept seven days after the `tests` run.
+# The archives are kept seven days after the `tests` run. If only a part of that
+# run was run again, its last attempt may hold no archives: run all of it again.
 #
-# Settings outside this file, without which it does not protect anything:
+# The release notes are docs/release/alpha<N>.md, by the number of the Alpha
+# only: change this rule before an Alpha of another base version.
+#
+# Settings outside this file, without which it does not protect anything. Make
+# the environment first: GitHub creates a missing one without any protection.
 #   - GitHub environment `npm-release`: required reviewers, no bypass by
 #     administrators, deployment from the branch `main` only. Without the branch
 #     rule, a changed copy of this file on another branch could publish.
@@ -25,7 +30,10 @@ run-name: release ${{ inputs.version }} from ${{ inputs.commit }}
 #   - npm accepts GitHub-hosted runners only.
 #
 # If one upload fails, stop: do not run it again and do not unpublish. See
-# "Rollback and partial publication" in docs/release/alpha1.md.
+# "Rollback and partial publication" in docs/release/alpha1.md. If only
+# `github-release` fails, the packages are published: create the tag and the
+# prerelease by hand. GitHub refuses them to this job when a workflow file
+# changed on main after the release commit.
 
 on:
   workflow_dispatch:
