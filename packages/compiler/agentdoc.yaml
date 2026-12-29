@@ -314,7 +314,7 @@ spec:
       source:
         path: docs/architecture/phase-4-engine-absorption-map.md
         section: transitive-media-query-parser-closure
-        sha256: 53e80124052e080b81711c0288e7765ad512ecc63df3ff82ba94a5f13b3750e9
+        sha256: e44b0a43a4f31b41e6bb92fca37dea87abd4863b3b185423398e2448e9a294fd
     - id: phase-4-engine-absorption-map-provenance
       key: requirement.phase-4-engine-absorption-map-provenance
       value: implemented
@@ -405,7 +405,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: 804af654a7028212362fdc741b07b196f3a9dcec016983503c5dffa745bd4d1c
+        sha256: 556b6679579105a15a8888c066022e3c7c7627aab405d6766df5b32f27b4e61e
     - id: compiler-api-diagnostics
       key: requirement.compiler-api-diagnostics
       value: implemented
@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 66b7327bbfe9590328c4dccc39ab228ff20299599ec1bbfeb3e5a1425302a3a5
+        sha256: af86cdc7aaa5b733ab9376730245a254b682006a0cf955ceebab04f022772519
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
