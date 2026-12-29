@@ -1,6 +1,6 @@
 {
   "name": "@pandamstyle/compiler",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": false,
   "description": "PandamStyle compiler and revision-based project service.",
   "license": "MIT",
@@ -53,7 +53,7 @@
     "prebuild": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@pandamstyle/core": "0.1.0-alpha.1",
+    "@pandamstyle/core": "0.1.0-alpha.2",
     "@babel/core": "^7.26.8",
     "@babel/parser": "^7.28.5",
     "@babel/preset-react": "^7.27.1",

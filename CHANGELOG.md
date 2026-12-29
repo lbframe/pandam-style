@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.2
 
 ### Tokens and themes
 
@@ -446,7 +446,7 @@
 - Documentation (#500): the guides say that a style belongs to its file, which of
   two matching conditions wins and how to nest them, when a property takes no
   resource, how to approve `none`, and in which stages a definition is checked.
-- Documentation (CE-15.0, #459): a draft of the next release notes, with the known
+- Documentation (CE-15.0, #459): the release notes of Alpha 2, with the known
   limits and the migration from Alpha 1, is `docs/release/alpha2.md`. It also covers
   the changes of #44 to #50, #54, #57 and #58, which have no entry here.
 - Documentation (AG-13.2, AG-13.3, #32, #33): `docs/reference/compiler-api.md`

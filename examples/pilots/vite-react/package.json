@@ -9,9 +9,9 @@
     "dev": "vite"
   },
   "dependencies": {
-    "@pandamstyle/compiler": "0.1.0-alpha.1",
-    "@pandamstyle/core": "0.1.0-alpha.1",
-    "@pandamstyle/vite": "0.1.0-alpha.1",
+    "@pandamstyle/compiler": "0.1.0-alpha.2",
+    "@pandamstyle/core": "0.1.0-alpha.2",
+    "@pandamstyle/vite": "0.1.0-alpha.2",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },

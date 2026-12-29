@@ -38,7 +38,7 @@ the copy of the installed version instead:
 
 ## Supported stacks
 
-The combinations below are the Alpha 1 host support boundary. The exact
+The combinations below are the Alpha 2 host support boundary. The exact
 versions and modes matter; compatibility with a package's peer range does not
 qualify other versions or bundlers. See the [installation contract](docs/agent-install.md)
 for required commands and configuration.
@@ -61,7 +61,7 @@ revision, so generate, check and repair in small steps.
 
 ## Alpha status
 
-The API and the behavior of PandamStyle Alpha 1 (`0.1.0-alpha.1`) can change before
+The API and the behavior of PandamStyle Alpha 2 (`0.1.0-alpha.2`) can change before
 a stable release. Do not describe it as production-stable. Report a defect with
 the package versions, the host, the operation and its envelope in
 [GitHub issues](https://github.com/lbframe/pandam-style/issues), when your task

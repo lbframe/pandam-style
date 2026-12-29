@@ -80,7 +80,7 @@ assert.deepEqual(expected.get('@pandamstyle/vite').manifest.exports, {
   './package.json': './package.json',
 });
 assert.equal(expected.get('@pandamstyle/vite').manifest.peerDependencies.vite, '8.3.1');
-assert.equal(expected.get('@pandamstyle/vite').manifest.dependencies['@pandamstyle/compiler'], '0.1.0-alpha.1');
+assert.equal(expected.get('@pandamstyle/vite').manifest.dependencies['@pandamstyle/compiler'], '0.1.0-alpha.2');
 for (const [name, packed] of expected) {
   const packedFiles = execFileSync('tar', ['-tzf', packed.file], { encoding: 'utf8' })
     .trim()

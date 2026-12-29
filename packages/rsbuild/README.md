@@ -1,9 +1,9 @@
 # @pandamstyle/rsbuild
 
-Rsbuild adapter for the PandamStyle Project Service. Alpha 1 is qualified with
+Rsbuild adapter for the PandamStyle Project Service. Alpha 2 is qualified with
 Rsbuild 2.2.11 and its Rspack host.
 
-This package is **PandamStyle Alpha 1** (`0.1.0-alpha.1`); API and behavior may
+This package is **PandamStyle Alpha 2** (`0.1.0-alpha.2`); API and behavior may
 evolve before a stable release. To install it, add `@pandamstyle/agent` at this
 version, then follow `node_modules/@pandamstyle/agent/docs/agent-install.md`.
 
