@@ -91,7 +91,7 @@ function flattenTokens(
   diagnostics,
   duplicates,
   safety,
-  entity = null,
+  entityOf = () => null,
   trail = null,
 ) {
   const start = trail ?? [{ index: safety.categories.indexOf(category) }];
@@ -110,7 +110,7 @@ function flattenTokens(
         rule,
         message,
         field: 'tokens',
-        entity,
+        entity: entityOf(),
         path: [
           'tokens',
           ...(isNamed ? shownPath([category, tokenPath]) : [...start, at(key)]),
@@ -188,7 +188,7 @@ function flattenTokens(
         diagnostics,
         duplicates,
         safety,
-        entity,
+        entityOf,
         [...start, at(key)],
       );
     } else {
@@ -282,7 +282,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     visibilityOf('token'),
     duplicateTokenIds,
   );
-  const assertSafeTokens = (entity) => {
+  const assertSafeTokens = (entityOf = () => null) => {
     for (const [tokenId, unsafe] of safety.refusals) {
       const token = tokenReference(tokenId);
       diagnostics.push(
@@ -290,13 +290,13 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
           Codes.FORBIDDEN_VALUE,
           unsafe,
           'A token value cannot be serialized as safe CSS.',
-          { field: 'tokens', entity: entity ?? token, token },
+          { field: 'tokens', entity: entityOf() ?? token, token },
         ),
       );
     }
     if (safety.refusals.size > 0) throw new PmsError(diagnostics);
   };
-  assertSafeTokens(null);
+  assertSafeTokens();
   // The branch of a public conditional token that holds a bad reference.
   const branchSite = (tokenId, arm) =>
     arm?.conditions === undefined || privacy.token(tokenId)
@@ -492,6 +492,8 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     }
     const flat = {};
     const duplicates = new Set();
+    // Read for a refusal only: it walks the whole theme.
+    const entityOf = () => themeReference(themeName);
     safety.categories = Object.keys(overrides);
     safety.isPrivate = (id) => privacy.theme(themeName) || privacy.token(id);
     for (const category of Object.keys(overrides)) {
@@ -504,10 +506,10 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         diagnostics,
         duplicates,
         safety,
-        themeReference(themeName),
+        entityOf,
       );
     }
-    assertSafeTokens(themeReference(themeName));
+    assertSafeTokens(entityOf);
     branches.bind(safety.conditional, flat, themeName);
     themeOverrides[themeName] = flat;
     for (const tokenId of Object.keys(flat)) {

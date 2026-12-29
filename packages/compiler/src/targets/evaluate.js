@@ -1035,12 +1035,11 @@ export function evaluateTargets({
   const target = accumulator ?? createTargetAccumulator();
   const { uses, version } = target.sync(entries);
   // The features that a token holds take their name from its declaration.
-  const tokenFeatures =
-    tokenOf == null
-      ? []
-      : [...uses]
-          .filter(([mapKey]) => mapKey.startsWith('value:--'))
-          .map(([mapKey, use]) => [mapKey, featureNames(use.record, tokenOf)]);
+  const tokenFeatures = [];
+  if (tokenOf != null)
+    for (const [mapKey, use] of uses)
+      if (mapKey.startsWith('value:--'))
+        tokenFeatures.push([mapKey, featureNames(use.record, tokenOf)]);
   const paramsKey = [
     resolution.digest,
     stableJson(enhancements),
