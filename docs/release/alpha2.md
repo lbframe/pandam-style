@@ -103,8 +103,10 @@ element.
 
 ### What the migration of two pages found
 
-Two reference pages were rebuilt with packed archives
-([#495](https://github.com/lbframe/pandam-style/pull/495)). Its counts are **to be measured on the final archives**.
+Two reference pages were rebuilt with packed archives, and give the same pixels
+and the same boxes as the originals in every state
+([report](../research/ce-15.0-migration.md)). The run is **to be repeated on the
+final archives**.
 
 CSS that stayed in a separate stylesheet, or was written in another way:
 
@@ -121,6 +123,8 @@ token (#498). These are still present:
 
 - `:active` wins over `:disabled`, and some conditions of equal weight have no useful
   order. See the next section.
+- Two widths nested in another condition do not have the order of their widths
+  (#508). See the next section.
 - `vite build --watch` fails its second build with `PMS_SESSION_CLOSED` (#506).
 
 ### Two conditions that match together
@@ -137,6 +141,17 @@ those in `px` had it:
 Here `medium` is `@media (min-width: 30rem)` and `wide` is
 `@media (min-width: 48rem)`. A breakpoint in `px` against one in `rem` or `em` is
 ordered with `1rem` as `16px`, and `PMS_MIXED_WIDTH_UNITS` warns about the pair.
+
+This order does not hold yet for widths nested in another condition (#508):
+
+- In `dark: { medium: '24px', wide: '20px' }`, with `dark` as
+  `@media (prefers-color-scheme: dark)`, the declared value can still decide.
+- Between two widths inside one `@container` condition, the written order
+  decides.
+
+Such a style builds without a warning. Check it on a wide and on a narrow
+screen, or give the two nested widths ranges that do not meet, such as
+`@media (min-width: 30rem) and (max-width: 47.99rem)`.
 
 Between other conditions of the same weight, such as `prefers-contrast` with
 `forced-colors` or two ranges in `px`, the emitted order can still follow the declared
@@ -158,7 +173,7 @@ the issue. The others were seen again with the compiler of this draft.
 | #488 | An empty condition map, `{ value: {} }`, is dropped without an error. A typing error in a `propertyDomains` key does not suggest the opt-in properties. With an entry for `gridTemplateColumns`, the compiler refuses `tracks` and the types still offer them. * |
 | #489 | Two border records on one element do not follow the order of writing. |
 | #493 | With declared targets, `paintOrder`, the `fill-box` and `stroke-box` clips, a repeating radial gradient with a `center`, and the `grab` cursor on Android WebView are refused as unknown. The types accept some shapes and dash lists that the compiler refuses. * |
-| #497, #498, #506 | See the faults above. |
+| #506, #508 | See the faults above. |
 
 #481 is an unstable test of this repository. A project does not meet it.
 
