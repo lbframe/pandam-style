@@ -11,9 +11,13 @@ import type { MediaQueryRule } from './media-query';
 
 import { MediaQuery } from './media-query.js';
 import { CompositeValue } from '../../atomic/preprocess-rules/CompositeValue';
+import { mediaQueryReaderOf, readWidthSpan, widthReaderOf } from '../rules';
 
-export function lastMediaQueryWinsTransform(styles: Object): Object {
-  return dfsProcessQueries(styles, 0);
+export function lastMediaQueryWinsTransform(
+  styles: Object,
+  conditions?: Object,
+): Object {
+  return dfsProcessQueries(styles, 0, '', conditions);
 }
 
 function combineMediaQueryWithNegations(
@@ -53,6 +57,8 @@ function combineMediaQueryWithNegations(
 function dfsProcessQueries(
   obj: { [key: string]: any },
   depth: number,
+  parent: string,
+  conditions: Object | void,
 ): {
   [key: string]: any,
 } {
@@ -68,7 +74,7 @@ function dfsProcessQueries(
       value !== null &&
       !(value instanceof CompositeValue)
     ) {
-      result[key] = dfsProcessQueries(value, depth + 1);
+      result[key] = dfsProcessQueries(value, depth + 1, key, conditions);
     } else {
       result[key] = value;
     }
@@ -82,28 +88,37 @@ function dfsProcessQueries(
       key.startsWith('@media '),
     );
 
-    const negations = [];
-    const accumulatedNegations = [];
-
-    for (let i = mediaKeys.length - 1; i > 0; i--) {
-      // Skip last iteration
-      const mediaQuery = MediaQuery.parser.parseToEnd(mediaKeys[i]);
-      negations.push(mediaQuery);
-      accumulatedNegations.push([...negations]); // Clone array before pushing
+    // Let the cascade compare nested width rules. Subtracting a wider rule
+    // from a narrower one (or the reverse) here would decide the winner before
+    // the two rules reach the comparator, and could erase a rule altogether.
+    let widths = null;
+    if (mediaKeys.length > 1 && (depth > 1 || /^(?:@|:|\[)/.test(parent))) {
+      const candidates = mediaKeys.filter((key) => /width/i.test(key));
+      if (candidates.length > 1) {
+        const read =
+          conditions == null ? readWidthSpan : widthReaderOf(conditions);
+        const ordered = candidates.filter((key) => read(key) != null);
+        if (ordered.length > 1) widths = new Set(ordered);
+      }
     }
-    accumulatedNegations.reverse();
-    accumulatedNegations.push([]);
+
+    const parse =
+      conditions == null
+        ? (key) => MediaQuery.parser.parseToEnd(key)
+        : mediaQueryReaderOf(conditions);
+    const queries = mediaKeys.map(parse);
 
     for (let i = 0; i < mediaKeys.length; i++) {
       const currentKey = mediaKeys[i];
       const currentValue = result[currentKey];
 
-      const baseMediaQuery = MediaQuery.parser.parseToEnd(currentKey);
-      const reversedNegations = [...accumulatedNegations[i]].reverse();
-
+      const later = queries.slice(i + 1);
+      const exclusive = widths?.has(currentKey)
+        ? later.filter((_, j) => !widths?.has(mediaKeys[i + j + 1]))
+        : later;
       const combinedQuery = combineMediaQueryWithNegations(
-        baseMediaQuery,
-        reversedNegations,
+        queries[i],
+        exclusive,
       );
 
       const newMediaKey = combinedQuery.toString();

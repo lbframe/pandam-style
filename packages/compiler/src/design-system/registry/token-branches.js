@@ -20,8 +20,8 @@ import {
 import {
   definitionWidthWarning,
   mixedWidthFinder,
-  widthReaderOf,
 } from '../policy/width-units';
+import { widthReaderOf } from '../../engine/ordering/rules';
 import { definitionDiagnostic, valueSafetyDiagnostic } from './diagnostics';
 import { refusedName } from './refusals';
 

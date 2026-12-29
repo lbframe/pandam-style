@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/** The order of two width conditions that match together (#504). */
+/** The order of two width conditions that match together (#504, #508). */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -194,6 +194,55 @@ test('surrounding conditions keep the width order inside them', () => {
     }
 });
 
+test.each([
+  [
+    'media',
+    '@media (prefers-color-scheme: dark)',
+    ['(min-width: 30rem)', '(min-width: 48rem)'],
+  ],
+  [
+    'container',
+    '@container (min-width: 1px)',
+    ['(min-width: 30rem)', '(min-width: 768px)'],
+  ],
+  [
+    'supports',
+    '@supports (display: grid)',
+    ['(400px <= width <= 900px)', '(500px <= width <= 800px)'],
+  ],
+  [
+    'state',
+    ':empty',
+    ['(400px <= width <= 900px)', '(500px <= width <= 800px)'],
+  ],
+  [
+    'equal lower ends',
+    '@media (prefers-color-scheme: dark)',
+    ['(30em <= width <= 48em)', '(30rem <= width <= 40rem)'],
+  ],
+])(
+  'nested %s rules retain both queries in width order',
+  (_name, outer, queries) => {
+    const design = compiler.buildDesignSystem({
+      systemId: 'nested-width-order',
+      tokens,
+      propertyDomains,
+      conditions: { outer, ...conditionsOf(queries) },
+    });
+    const { injected } = design.create({
+      n: { width: { outer: { c1: '20px', c0: '24px' } } },
+    });
+    const rules = tuplesOf(injected);
+    for (const css of [
+      compiler.processStylexRules(rules, { useLayers: false }),
+      compiler.processStylexRules(rules, { useLayers: true }),
+      compiler.renderCss(injected),
+    ]) {
+      expect(orderIn(css, queries)).toEqual([0, 1]);
+    }
+  },
+);
+
 test('the comparator is a total order over mixed keys', () => {
   const bounds = ['0', '29px', '480px', '481px', '30rem', '30em', '9rem'];
   const preludes = [
@@ -226,11 +275,45 @@ test('the comparator is a total order over mixed keys', () => {
       ],
     ]),
   );
+  const nested = preludes.slice(-12).flatMap((prelude, i) =>
+    ['1px', '2px'].flatMap((value) => [
+      [
+        `c${i}${value}`,
+        { ltr: `@media (min-height: 1px){${prelude}{.a{width:${value}}}}` },
+        4200,
+      ],
+      [
+        `d${i}${value}`,
+        { ltr: `${prelude}{@media (max-width: 1000px){.a{width:${value}}}}` },
+        4200,
+      ],
+      [
+        `e${i}${value}`,
+        { ltr: `${prelude}{.a.a:empty{width:${value}}}` },
+        4200,
+      ],
+    ]),
+  );
+  rules.push(...nested);
   rules.push(
     ['plain', { ltr: '.a{width:1px}' }, 4200],
     ['other', { ltr: '@media (min-width: 9rem){.a{height:1px}}' }, 4200],
     ['light', { ltr: '@media (min-width: 9rem){.a{width:1px}}' }, 4000],
   );
+  // Distinct context text can compare equal under locale collation.
+  for (const [family, size, value] of [
+    ['K', '9rem', '30px'],
+    ['K', '48rem', '10px'],
+    ['K', '30rem', '20px'],
+  ]) {
+    rules.push([
+      `font-${family}-${size}`,
+      {
+        ltr: `@supports (font-family: ${family}){@media (min-width: ${size}){.a{width:${value}}}}`,
+      },
+      4200,
+    ]);
+  }
   const compare = compiler.createRuleComparator();
   const table = rules.map((a) => rules.map((b) => Math.sign(compare(a, b))));
   const count = rules.length;
@@ -266,17 +349,22 @@ test('the comparator is a total order over mixed keys', () => {
 // ------------------------------------------------------------- the work ---
 
 test('the number of parsed queries does not grow with the declarations', () => {
-  const parsed = (units, size) => {
+  const parsed = (units, size, outer) => {
     const queries = units.map((unit) => `(min-width: ${unit})`);
-    const map = (i) =>
-      Object.fromEntries(
+    const map = (i) => {
+      const arms = Object.fromEntries(
         queries.map((_, k) => [`c${k}`, (((i + k) % 20) * 5) / 100]),
       );
+      return outer == null ? arms : { outer: arms };
+    };
     const list = Array.from({ length: size }, (_, i) => i);
     const { counters } = measure(() => {
       const design = compiler.buildDesignSystem({
         systemId: 'width-work',
-        conditions: conditionsOf(queries),
+        conditions: {
+          ...conditionsOf(queries),
+          ...(outer == null ? {} : { outer }),
+        },
         tokens: {
           opacities: Object.fromEntries(
             list.map((i) => [`t${i}`, { value: { default: '1', ...map(i) } }]),
@@ -299,8 +387,13 @@ test('the number of parsed queries does not grow with the declarations', () => {
     ['30rem', '48rem', '900px'],
   ]) {
     // Once for the design system and once for the sort of the stylesheet.
-    expect(parsed(units, 2)).toBeLessThanOrEqual(2 * units.length);
-    expect(parsed(units, 40)).toBe(parsed(units, 2));
+    for (const outer of [null, '@media (min-height: 1px)']) {
+      const count = parsed(units, 2, outer);
+      expect(count).toBeLessThanOrEqual(
+        2 * (units.length + (outer == null ? 0 : 1)),
+      );
+      expect(parsed(units, 40, outer)).toBe(count);
+    }
   }
 });
 
@@ -365,44 +458,7 @@ test('Chromium computes the value of the expected width', () => {
           }
         }
   const widths = [100, 300, 600, 900];
-  const html = `<!doctype html><title></title><body><script>
-const frames=${JSON.stringify(frames).replaceAll('<', '\\u003c')};
-const out=[];
-for(const width of ${JSON.stringify(widths)}){
-  const frame=document.createElement('iframe');
-  frame.style.cssText='width:'+width+'px;height:300px;border:0';
-  document.body.append(frame);
-  for(const text of frames){
-    const inner=frame.contentDocument;
-    inner.open();inner.write(text);inner.close();
-    out.push([...inner.querySelectorAll('div')].map(el=>frame.contentWindow.getComputedStyle(el).width));
-  }
-  frame.remove();
-}
-document.title=JSON.stringify(out);
-</script>`;
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-width-browser-'));
-  let report;
-  try {
-    const file = path.join(profile, 'cases.html');
-    fs.writeFileSync(file, html);
-    const child = spawnSync(
-      process.env.PMS_CHROMIUM ?? 'chromium',
-      [
-        '--headless',
-        '--disable-gpu',
-        '--dump-dom',
-        `--user-data-dir=${profile}`,
-        pathToFileURL(file).href,
-      ],
-      { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 28 },
-    );
-    if (child.status !== 0)
-      throw new Error(child.stderr || String(child.error));
-    report = JSON.parse(child.stdout.match(/<title>(.*?)<\/title>/s)[1]);
-  } finally {
-    fs.rmSync(profile, { recursive: true, force: true });
-  }
+  const report = chromiumWidths(frames, widths);
   const wrong = [];
   report.forEach((actual, position) => {
     const width = widths[Math.floor(position / cases.length)];
@@ -419,6 +475,176 @@ document.title=JSON.stringify(out);
   // 5 units, 4 forms, 2 or 3 bounds, 2 value orders, 2 layer modes, 4 widths.
   expect(report).toHaveLength(5 * 4 * 2 * 2 * 2 * 4);
 }, 90000);
+
+function chromiumWidths(frames, widths) {
+  const html = `<!doctype html><title></title><body><script>
+const frames=${JSON.stringify(frames).replaceAll('<', '\\u003c')};
+const out=[];
+for(const width of ${JSON.stringify(widths)}){
+  const frame=document.createElement('iframe');
+      frame.style.cssText='width:'+width+'px;height:300px;border:0;color-scheme:dark';
+  document.body.append(frame);
+  for(const text of frames){
+    const inner=frame.contentDocument;
+    inner.open();inner.write(text);inner.close();
+    out.push([...inner.querySelectorAll('div')].map(el=>frame.contentWindow.getComputedStyle(el).width));
+  }
+  frame.remove();
+}
+document.title=JSON.stringify(out);
+</script>`;
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-width-browser-'));
+  try {
+    const file = path.join(profile, 'cases.html');
+    fs.writeFileSync(file, html);
+    const child = spawnSync(
+      process.env.PMS_CHROMIUM ?? 'chromium',
+      [
+        '--headless',
+        '--disable-gpu',
+        '--dump-dom',
+        `--user-data-dir=${profile}`,
+        pathToFileURL(file).href,
+      ],
+      { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 28 },
+    );
+    if (child.status !== 0)
+      throw new Error(child.stderr || String(child.error));
+    return JSON.parse(child.stdout.match(/<title>(.*?)<\/title>/s)[1]);
+  } finally {
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+}
+
+test('Chromium computes the expected value of nested width conditions', () => {
+  const surrounding = {
+    dark: media('(prefers-color-scheme: dark)'),
+    tall: media('(min-height: 1px)'),
+    viewport: media('(max-width: 1000px)'),
+    box: '@container (min-width: 1px)',
+    grid: '@supports (display: grid)',
+    empty: ':empty',
+  };
+  const paths = [
+    ['dark'],
+    ['tall'],
+    ['viewport'],
+    ['box'],
+    ['grid'],
+    ['empty'],
+    ['empty', 'grid', 'box', 'tall', 'dark'],
+    ['grid', 'tall', 'dark'],
+  ];
+  // Expected arm at 400, 550, 690 and 900 pixels. Index 0 is the base.
+  const widths = [400, 550, 690, 900];
+  const pairs = [
+    ['(min-width: 30rem)', '(min-width: 48rem)', [0, 1, 1, 2]],
+    ['(min-width: 480px)', '(min-width: 48em)', [0, 1, 1, 2]],
+    ['(max-width: 768px)', '(max-width: 30em)', [2, 1, 1, 0]],
+    ['(480px <= width <= 1000px)', '(768px <= width <= 950px)', [0, 1, 1, 2]],
+    ['(30em <= width <= 48em)', '(30rem <= width <= 40rem)', [0, 2, 1, 0]],
+    ['not (max-width: 480px)', 'not (max-width: 768px)', [0, 1, 1, 2]],
+  ];
+  const cases = [];
+  const frames = [];
+  for (const outer of paths)
+    for (const [first, second, winners] of pairs)
+      for (const styleResolution of MODES)
+        for (const reverseWritten of [false, true])
+          for (const values of [
+            [10, 20, 24],
+            [10, 24, 20],
+          ]) {
+            const wrap = (inner) =>
+              outer.reduceRight((value, key) => ({ [key]: value }), inner);
+            const map = (base) => {
+              const [fallback, a, b] = values.map((n) => `${n}px`);
+              return reverseWritten
+                ? { [base]: fallback, c1: wrap(b), c0: wrap(a) }
+                : { [base]: fallback, ...wrap({ c0: a, c1: b }) };
+            };
+            const usesToken =
+              !outer.includes('box') && !outer.includes('empty');
+            const design = compiler.buildDesignSystem(
+              {
+                systemId: 'nested-width-order',
+                propertyDomains,
+                conditions: {
+                  ...surrounding,
+                  ...conditionsOf([first, second]),
+                },
+                tokens: usesToken
+                  ? { sizes: { fluid: { value: map('default') } } }
+                  : tokens,
+                recipes: { box: { base: { width: map('base') } } },
+              },
+              { styleResolution },
+            );
+            const { compiled } = design.create({
+              style: { width: map('base') },
+              ...(usesToken
+                ? { token: { width: compiler.token('sizes.fluid') } }
+                : {}),
+            });
+            const classes = [
+              design.props(compiled.style).className,
+              design.props(design.recipes.box()).className,
+              ...(usesToken ? [design.props(compiled.token).className] : []),
+            ];
+            const rules = tuplesOf(design.injected);
+            const sheets = {
+              plain: compiler.processStylexRules(rules, { useLayers: false }),
+              layers: compiler.processStylexRules(rules, { useLayers: true }),
+              render: compiler.renderCss(design.injected),
+            };
+            for (const [emitter, css] of Object.entries(sheets)) {
+              frames.push(
+                `<!doctype html><style>:root{color-scheme:dark}${css}</style>` +
+                  '<section style="container-type:inline-size">' +
+                  classes
+                    .map((name) => `<div class="${name}"></div>`)
+                    .join('') +
+                  '</section>',
+              );
+              cases.push({
+                outer: outer.join('/'),
+                first,
+                second,
+                winners,
+                values,
+                styleResolution,
+                reverseWritten,
+                emitter,
+                elements: classes.length,
+              });
+            }
+          }
+  const report = chromiumWidths(frames, widths);
+  expect(report).toHaveLength(
+    paths.length * pairs.length * 3 * 2 * 2 * 3 * widths.length,
+  );
+  const failures = new Map();
+  report.forEach((actual, index) => {
+    const { winners, values, elements, ...scenario } =
+      cases[index % cases.length];
+    const viewport = Math.floor(index / cases.length);
+    const expected = `${values[winners[viewport]]}px`;
+    if (
+      actual.length !== elements ||
+      actual.some((value) => value !== expected)
+    ) {
+      const { outer } = scenario;
+      if (!failures.has(outer))
+        failures.set(outer, {
+          ...scenario,
+          expected,
+          actual,
+          width: widths[viewport],
+        });
+    }
+  });
+  expect([...failures.values()]).toEqual([]);
+}, 120000);
 
 // ------------------------------------------------------------- the session ---
 
@@ -608,3 +834,88 @@ test('the session and the full build agree, also after an edit', () => {
     }
   }
 }, 120000);
+
+test.each(MODES)(
+  'nested styles, recipes and tokens publish in width order in %s',
+  (styleResolution) => {
+    for (const useCSSLayers of [false, true]) {
+      const engineOptions = { styleResolution };
+      const project = openProject('valid', { useCSSLayers, engineOptions });
+      project.setBuildOption('useCSSLayers', useCSSLayers);
+      project.setBuildOption('engineOptions', engineOptions);
+      const source = fs.readFileSync(project.sharedDefinitionPath, 'utf8');
+      fs.writeFileSync(
+        project.sharedDefinitionPath,
+        source
+          .replace(
+            'conditions: {',
+            `conditions: {
+            ...${JSON.stringify(WIDTHS)},
+            dim: '@media (prefers-color-scheme: dark)',
+            box: '@container (min-width: 1px)',`,
+          )
+          .replace(
+            'recipes: {',
+            `recipes: {
+            reordered: { base: { display: { dim: { wide: 'flex', medium: 'grid' } } } },`,
+          )
+          .replace(
+            'spacing: {',
+            `spacing: {
+            fluid: { value: { default: '2px', dim: { wide: '12px', medium: '28px' } } },`,
+          ),
+      );
+      const definition = project.reloadDefinition();
+      const file = project.src('src/nested-width-order.tsx');
+      const live = (arms) =>
+        fs.writeFileSync(
+          file,
+          PAGE_HEAD +
+            `export const s = create({
+          box: { opacity: { box: ${arms} }, padding: token('spacing.fluid') },
+        });`,
+        );
+      const css = () =>
+        fs.readFileSync(path.join(project.outDir, 'styles.css'), 'utf8');
+      const ordered = (text, context, [first, second]) => {
+        const lines = text.split('\n').filter((line) => line.includes(context));
+        const pos = (query, value) =>
+          lines.findIndex(
+            (line) => line.includes(query) && line.includes(value),
+          );
+        expect(pos('30rem', first)).toBeGreaterThanOrEqual(0);
+        expect(pos('768px', second)).toBeGreaterThan(pos('30rem', first));
+      };
+      for (const [label, arms, values, changes] of [
+        ['start', '{ wide: 0.2, medium: 0.6 }', ['0.6', '0.2'], { definition }],
+        ['edit', '{ medium: 0.2, wide: 0.6 }', ['0.2', '0.6'], {}],
+      ]) {
+        live(arms);
+        const { findings, validation } = differential(project, label, changes);
+        expect(findings).toEqual([]);
+        expect(validation.ok).toBe(true);
+        expect(
+          mixed(validation.diagnostics).map(({ context }) => context.winner),
+        ).toEqual([
+          ['box', 'wide'],
+          ['dim', 'wide'],
+        ]);
+        const text = css().replaceAll('opacity:.', 'opacity:0.');
+        ordered(
+          text,
+          '@container',
+          values.map((value) => `opacity:${value}`),
+        );
+        ordered(text, 'color-scheme', ['display:grid', 'display:flex']);
+        ordered(text, 'color-scheme', [':28px;', ':12px;']);
+      }
+      fs.unlinkSync(file);
+      const { findings, validation } = differential(project, 'remove page');
+      expect(findings).toEqual([]);
+      expect(validation.ok).toBe(true);
+      expect(css()).not.toContain('@container');
+      expect(mixed(validation.diagnostics)).toHaveLength(1);
+    }
+  },
+  120000,
+);

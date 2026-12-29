@@ -1466,7 +1466,11 @@ export function compileStyles({
   // the two phases are disjoint here, which makes the split exact rather than
   // an estimate.
   const lowerStart = process.hrtime.bigint();
-  const [compiled, injected, classPaths] = lower(normalized, engineOptions);
+  const [compiled, injected, classPaths] = lower(
+    normalized,
+    engineOptions,
+    registry.conditions,
+  );
   const lowerNs = Number(process.hrtime.bigint() - lowerStart);
   const collector = perfCollector();
   if (collector != null) {

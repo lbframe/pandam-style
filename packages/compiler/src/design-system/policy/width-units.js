@@ -14,7 +14,7 @@
 
 import {
   mixedWidthWinner,
-  readWidthSpan,
+  widthReaderOf,
   widthSpanForChain,
 } from '../../engine/ordering/rules';
 import { Codes, diagnostic } from '../../protocol/diagnostics';
@@ -27,25 +27,6 @@ const RULE = 'conditions.mixed-width-units';
 const PIXELS = 1;
 const RELATIVE = 2;
 const BOTH = PIXELS | RELATIVE;
-
-const readers = new WeakMap();
-
-/**
- * Reads the widths of a query, once for each query of a design system. Every
- * query comes from its conditions, which bound the answers and hold them.
- */
-export function widthReaderOf(conditions) {
-  let read = readers.get(conditions);
-  if (read === undefined) {
-    const spans = new Map();
-    read = (css) => {
-      if (!spans.has(css)) spans.set(css, readWidthSpan(css));
-      return spans.get(css);
-    };
-    readers.set(conditions, read);
-  }
-  return read;
-}
 
 const kindOf = (limit) =>
   limit?.unit == null ? 0 : limit.unit === 'px' ? PIXELS : RELATIVE;

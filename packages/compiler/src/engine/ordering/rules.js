@@ -100,7 +100,11 @@ type WidthSpan = $ReadOnly<{
 // A rule's width span plus the at-rule context it sits in. Only rules with
 // an identical context are comparable: a breakpoint nested under `@supports`
 // says nothing about one nested under a different condition.
-type WidthSortKey = $ReadOnly<{ context: string, span: WidthSpan }>;
+type WidthSortKey = $ReadOnly<{
+  context: string,
+  widths: $ReadOnlyArray<$ReadOnly<{ query: string, span: WidthSpan }>>,
+  nested: boolean,
+}>;
 
 // In a media query `rem` and `em` both refer to the initial font size, so they
 // compare exactly. Against `px` this is the size of a browser that nobody
@@ -214,11 +218,18 @@ function compareLimits(a: WidthLimit | null, b: WidthLimit | null): number {
 // Reads the widths of a media query, or null if it has none to sort by. This
 // parses the query: a caller with many declarations keeps the answers.
 export type WidthReader = (prelude: string) => WidthSpan | null;
-export function readWidthSpan(prelude: string): WidthSpan | null {
+type MediaQueryReader = (prelude: string) => MediaQuery;
+const parseMediaQuery: MediaQueryReader = (prelude) =>
+  MediaQuery.parser.parseToEnd(prelude);
+
+export function readWidthSpan(
+  prelude: string,
+  parse: MediaQueryReader = parseMediaQuery,
+): WidthSpan | null {
   count('width_queries_parsed');
   let parsed;
   try {
-    parsed = MediaQuery.parser.parseToEnd(prelude);
+    parsed = parse(prelude);
   } catch {
     return null;
   }
@@ -247,6 +258,43 @@ export function readWidthSpan(prelude: string): WidthSpan | null {
   };
 }
 
+function cacheWidthReader(parse?: MediaQueryReader): WidthReader {
+  const spans: Map<string, WidthSpan | null> = new Map();
+  return (css) => {
+    if (!spans.has(css)) spans.set(css, readWidthSpan(css, parse));
+    return spans.get(css) ?? null;
+  };
+}
+
+const widthReaders: WeakMap<Object, WidthReader> = new WeakMap();
+const mediaQueryReaders: WeakMap<Object, MediaQueryReader> = new WeakMap();
+
+export function mediaQueryReaderOf(conditions: Object): MediaQueryReader {
+  let read = mediaQueryReaders.get(conditions);
+  if (read == null) {
+    const queries: Map<string, MediaQuery> = new Map();
+    read = (css) => {
+      const cached = queries.get(css);
+      if (cached != null) return cached;
+      const parsed = parseMediaQuery(css);
+      queries.set(css, parsed);
+      return parsed;
+    };
+    mediaQueryReaders.set(conditions, read);
+  }
+  return read;
+}
+
+/** The registered queries shared by tokens, diagnostics and atomic lowering. */
+export function widthReaderOf(conditions: Object): WidthReader {
+  let read = widthReaders.get(conditions);
+  if (read == null) {
+    read = cacheWidthReader(mediaQueryReaderOf(conditions));
+    widthReaders.set(conditions, read);
+  }
+  return read;
+}
+
 // The leading at-rule preludes of a rule, outermost first, e.g.
 // `@supports (x){@media (y){.a{…}}}` -> ['@supports (x)', '@media (y)'].
 function atRulePreludes(rule: string): Array<string> {
@@ -265,46 +313,49 @@ function atRulePreludes(rule: string): Array<string> {
   return preludes;
 }
 
-// The widths of a rule's at-rule chain, or null if it has no single `@media`
-// to read. Media queries nested in other at-rules still sort, but only against
-// rules sharing the same surrounding conditions.
+// The width queries can be on either side of another media query in the
+// canonical chain. Remove their text before grouping by the common conditions.
+// Sorting the spans also aligns chains that share more than one width: replacing
+// one span moves the sorted list in the same direction as that span moves.
 export function widthSpanForChain(
   preludes: $ReadOnlyArray<string>,
   read: WidthReader = readWidthSpan,
 ): WidthSortKey | null {
-  const mediaIndexes = [];
-  preludes.forEach((prelude, i) => {
-    if (prelude.startsWith('@media ')) {
-      mediaIndexes.push(i);
-    }
+  if (preludes.length === 1) {
+    const query = preludes[0];
+    if (!query.startsWith('@media ')) return null;
+    const span = read(query);
+    return span == null
+      ? null
+      : { context: '@media', widths: [{ query, span }], nested: false };
+  }
+
+  const widths = [];
+  let mediaCount = 0;
+  const context = preludes.map((query) => {
+    if (!query.startsWith('@media ')) return query;
+    mediaCount++;
+    const span = read(query);
+    if (span == null) return query;
+    widths.push({ query, span });
+    return '@media';
   });
-  // Zero means nothing to sort by; more than one means nested media queries,
-  // which weigh more than each of their parts.
-  if (mediaIndexes.length !== 1) {
-    return null;
-  }
-
-  const mediaIndex = mediaIndexes[0];
-  const span = read(preludes[mediaIndex]);
-  if (span == null) {
-    return null;
-  }
-
-  // Blank out the media query itself so the context captures the surrounding
-  // at-rules and the query's depth among them, but not its breakpoint.
-  const context = preludes
-    .map((p, i) => (i === mediaIndex ? '@media' : p))
-    .join('{');
-  return { context, span };
+  if (widths.length === 0) return null;
+  if (mediaCount > 1) context.sort().reverse();
+  widths.sort((a, b) => compareSpans(a.span, b.span, true, true));
+  return { context: context.join('{'), widths, nested: true };
 }
 
-/** The sort key of an at-rule chain, or null if no width orders it. */
+function orderedWidthKey(key: WidthSortKey | null): WidthSortKey | null {
+  if (key == null || (!key.nested && !key.widths[0].span.ordered)) return null;
+  return key;
+}
+
 export function widthSortKeyForChain(
   preludes: $ReadOnlyArray<string>,
   read?: WidthReader,
 ): WidthSortKey | null {
-  const key = widthSpanForChain(preludes, read);
-  return key?.span.ordered === true ? key : null;
+  return orderedWidthKey(widthSpanForChain(preludes, read));
 }
 
 const isRelative = (limit: WidthLimit): boolean => limit.unit !== 'px';
@@ -325,19 +376,22 @@ export function mixedWidthWinner(
   a: WidthSortKey | null,
   b: WidthSortKey | null,
 ): 0 | 1 | null {
+  if (a == null || b == null || a.context !== b.context) return null;
+  const onlyIn = (first, second) =>
+    first.widths.filter(
+      ({ query }) => !second.widths.some((width) => width.query === query),
+    );
+  const left = onlyIn(a, b);
+  const right = onlyIn(b, a);
+  if (left.length !== 1 || right.length !== 1) return null;
+  const { span: x } = left[0];
+  const { span: y } = right[0];
   if (
-    a == null ||
-    b == null ||
-    a.context !== b.context ||
-    a.span.kind !== b.span.kind ||
-    !(mixesUnits(a.span.min, b.span.min) || mixesUnits(a.span.max, b.span.max))
-  ) {
+    x.kind !== y.kind ||
+    !(mixesUnits(x.min, y.min) || mixesUnits(x.max, y.max))
+  )
     return null;
-  }
-  return compareWidthSortKeys(
-    a.span.ordered ? a : null,
-    b.span.ordered ? b : null,
-  ) > 0
+  return compareWidthSortKeys(orderedWidthKey(a), orderedWidthKey(b)) > 0
     ? 0
     : 1;
 }
@@ -353,6 +407,29 @@ function declaredPropertyName(rule: string): string {
 }
 
 const SPAN_RANK = { min: 0, max: 1, range: 2 };
+
+function compareSpans(
+  a: WidthSpan,
+  b: WidthSpan,
+  nestedA: boolean,
+  nestedB: boolean,
+): number {
+  const kind = SPAN_RANK[a.kind] - SPAN_RANK[b.kind];
+  if (kind !== 0) return kind;
+  if (a.kind === 'range' && a.min != null && b.min != null) {
+    // Keep the unit tie-break in its old place for a lone media query.
+    // In a nested range compare both ends before breaking ties by unit.
+    const lowerUnitA = nestedA ? 0 : UNIT_RANK[a.min.unit ?? 'px'];
+    const lowerUnitB = nestedB ? 0 : UNIT_RANK[b.min.unit ?? 'px'];
+    return (
+      a.min.value - b.min.value ||
+      lowerUnitA - lowerUnitB ||
+      compareLimits(b.max, a.max) ||
+      compareLimits(a.min, b.min)
+    );
+  }
+  return compareLimits(a.min, b.min) || compareLimits(b.max, a.max);
+}
 
 // A total ordering over width sort keys, so the sort stays consistent no
 // matter which pairs get compared: rules with a width first, then grouped by
@@ -372,14 +449,23 @@ export function compareWidthSortKeys(
   }
 
   if (a.context !== b.context) {
-    return a.context.localeCompare(b.context);
+    // Distinct context strings must stay in distinct groups even when the
+    // locale considers their spellings equivalent.
+    return (
+      a.context.localeCompare(b.context) || (a.context < b.context ? -1 : 1)
+    );
   }
 
-  return (
-    SPAN_RANK[a.span.kind] - SPAN_RANK[b.span.kind] ||
-    compareLimits(a.span.min, b.span.min) ||
-    compareLimits(b.span.max, a.span.max)
-  );
+  for (let i = 0; i < a.widths.length && i < b.widths.length; i++) {
+    const order = compareSpans(
+      a.widths[i].span,
+      b.widths[i].span,
+      a.nested,
+      b.nested,
+    );
+    if (order !== 0) return order;
+  }
+  return a.widths.length - b.widths.length;
 }
 
 function measurePandamStylePhase<T>(
@@ -467,27 +553,6 @@ function processStylexRulesInner(
     constsMap.set(key, resolveConstant(value));
   }
 
-  // Parsing is expensive and the comparator runs O(n log n) times. Key on the
-  // at-rule chain, not the whole rule — every rule has a distinct class name,
-  // so a full-rule key would never hit.
-  const widthSortKeys: Map<string, WidthSortKey | null> = new Map();
-  const getWidthSortKey = (rule: string): WidthSortKey | null => {
-    if (rule[0] !== '@') {
-      return null;
-    }
-
-    const preludes = atRulePreludes(rule);
-    const chain = preludes.join('{');
-    const cached = widthSortKeys.get(chain);
-    if (cached !== undefined) {
-      return cached;
-    }
-
-    const key = widthSortKeyForChain(preludes);
-    widthSortKeys.set(chain, key);
-    return key;
-  };
-
   const sortedRules: Array<Rule> = measurePandamStylePhase(
     config,
     'rule_sort_ms',
@@ -518,36 +583,7 @@ function processStylexRulesInner(
           });
           return [key, styleObj, priority];
         })
-        .sort(
-          (
-            [, { ltr: rule1 }, firstPriority]: [string, any, number],
-            [, { ltr: rule2 }, secondPriority]: [string, any, number],
-          ) => {
-            const priorityComparison = firstPriority - secondPriority;
-            if (priorityComparison !== 0) return priorityComparison;
-
-            const nameComparison = declaredPropertyName(rule1).localeCompare(
-              declaredPropertyName(rule2),
-            );
-            if (nameComparison !== 0) return nameComparison;
-
-            // Only rules for the same property compete in the cascade, so the
-            // breakpoint order applies within a property, after it. Ordering by
-            // width first would decide some pairs by width and others by
-            // declaration text, which is not a consistent ordering.
-            const mqComparison = compareWidthSortKeys(
-              getWidthSortKey(rule1),
-              getWidthSortKey(rule2),
-            );
-            if (mqComparison !== 0) return mqComparison;
-
-            const property1 = rule1.slice(rule1.lastIndexOf('{'));
-            const property2 = rule2.slice(rule2.lastIndexOf('{'));
-            const propertyComparison = property1.localeCompare(property2);
-            if (propertyComparison !== 0) return propertyComparison;
-            return rule1.localeCompare(rule2);
-          },
-        ),
+        .sort(createRuleComparator()),
   );
 
   let lastKPri = -1;
@@ -623,20 +659,34 @@ function processStylexRulesInner(
 }
 
 function createRuleComparator(): (first: Rule, second: Rule) => number {
+  // Cache by chain and by query. A query can occur in many chains, and each
+  // declaration can generate a different class for the very same chain.
   const widthSortKeys: Map<string, WidthSortKey | null> = new Map();
+  const read = cacheWidthReader();
   const getWidthSortKey = (rule: string): WidthSortKey | null => {
     if (rule[0] !== '@') {
       return null;
     }
     const preludes = atRulePreludes(rule);
     const chain = preludes.join('{');
-    const cached = widthSortKeys.get(chain);
-    if (cached !== undefined) {
-      return cached;
+    let key = widthSortKeys.get(chain);
+    if (key === undefined) {
+      key = widthSpanForChain(preludes, read);
+      widthSortKeys.set(chain, key);
     }
-    const key = widthSortKeyForChain(preludes);
-    widthSortKeys.set(chain, key);
-    return key;
+    if (key != null && !key.nested) {
+      const { span } = key.widths[0];
+      if (span.kind === 'range' || !span.ordered) {
+        // A state is in the selector, not the at-rule chain. An atomic rule
+        // under one @media repeats its class twice, before adding any state.
+        const start = rule.indexOf('{') + 1;
+        const selector = rule.slice(start, rule.indexOf('{', start));
+        const atomic = /(\.[\w-]+)\1(?![\w-])/.exec(selector);
+        if (atomic != null && atomic[0] !== selector)
+          return { ...key, nested: true };
+      }
+    }
+    return orderedWidthKey(key);
   };
   return (
     [, { ltr: rule1 }, firstPriority]: Rule,
@@ -645,6 +695,7 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
     const priorityComparison = firstPriority - secondPriority;
     if (priorityComparison !== 0) return priorityComparison;
 
+    // Breakpoints compete within a property, after the cascade priority.
     const nameComparison = declaredPropertyName(rule1).localeCompare(
       declaredPropertyName(rule2),
     );

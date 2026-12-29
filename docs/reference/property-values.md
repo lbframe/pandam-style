@@ -250,18 +250,25 @@ pseudo-classes, `@media`, `@container`, an attribute such as
 - Two media conditions have the same weight. For widths in `px`, `rem` or `em`, the
   larger `min-width` wins, and the smaller `max-width`. A `max-width` wins over a
   `min-width`. `(width >= 48rem)` is a `min-width`, and `(width > 48rem)` wins over it.
-- A query with both ends, such as `(30rem <= width <= 48rem)`, wins over one with a
-  single end. Of two in `rem` or `em`, the larger lower end wins, then the smaller
-  upper end.
+- The same order applies when two width queries share the same other conditions.
+  For example, inside one dark-mode condition, `wide` at `48rem` wins over
+  `medium` at `30rem` on a wide screen.
+- A range in `rem` or `em`, such as `(30rem <= width <= 48rem)`, wins over a
+  single end. The same holds for a range in `px` inside shared conditions.
+  Of two nested ranges, the larger lower end wins, then the smaller upper end.
+  Without nesting, a range in `px` wins over a range in `rem` or `em`, and an
+  `em` lower end wins over an equal `rem` lower end before the upper end is checked.
 - `1rem` and `1em` count as `16px`, the default of browsers. A reader can set another
-  font size, so no order of `px` with `rem` or `em` is right for everyone. The warning
+  font size. For example, `32rem` is narrower than `480px` at a font size of
+  `14px` and wider at `16px`. No fixed order works for both readers. The warning
   `PMS_MIXED_WIDTH_UNITS` names the first style, recipe or token where such a pair
   meets on one property. Write both widths in one unit.
 - A media condition without a width, such as `prefers-contrast`, wins over a query of
   one width.
 - No order is defined for `prefers-contrast` with `forced-colors`, for two attributes,
   two `@container` or two `@supports`, for two queries in `px` with both ends or with
-  `not`, for lists such as `(min-width: 48rem), print`, or for widths in other units.
+  `not` outside nesting, for lists such as `(min-width: 48rem), print`, or for widths
+  in other units.
   The winner can change with the declared values.
 
 The weights of nested conditions add up, so a nested condition wins over each of its
@@ -323,8 +330,8 @@ container query would not test the element that uses the token. It refuses them:
 that condition in a style.
 
 - When several arms match, the order is the one of style rules: `@media` weighs more
-  than `@supports`, and the weights of nested conditions add up. Then the pixel width
-  of the query decides, and the later arm wins a tie.
+  than `@supports`, and the weights of nested conditions add up. Widths under the
+  same conditions follow width order. When two arms tie, the later arm wins.
 - An arm that refers to a conditional token takes the whole value of that token.
   The arms of the outer map still decide first.
 - A theme override replaces the whole value of the token, with its arms.

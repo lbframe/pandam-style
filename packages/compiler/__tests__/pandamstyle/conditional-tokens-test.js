@@ -84,21 +84,33 @@ const texts = (name) =>
     ? [conditions[name]]
     : conditions[name].all.flatMap(texts);
 const width = (rules) => {
-  const media = rules.filter((rule) => rule.startsWith('@media'));
-  const [, side, size, unit] =
-    /\((min|max)-width: (\d+)(px|rem)\)/.exec(
-      media.length === 1 ? media[0] : '',
-    ) ?? [];
-  return side == null
-    ? null
-    : {
-        around: [...rules]
-          .sort()
-          .map((rule) => (rule === media[0] ? '@media' : rule))
-          .join('{'),
-        side,
-        size: Number(size) * (unit === 'rem' ? 16 : 1),
-      };
+  const mins = [];
+  const maxes = [];
+  const around = [];
+  let media = 0;
+  for (const rule of [...rules].sort()) {
+    if (rule.startsWith('@media')) media++;
+    const bound = /\((min|max)-width: (\d+)(px|rem)\)/.exec(rule);
+    if (bound == null) {
+      around.push(rule);
+    } else {
+      const [, side, size, unit] = bound;
+      (side === 'min' ? mins : maxes).push(
+        Number(size) * (unit === 'rem' ? 16 : 1),
+      );
+      around.push('@media');
+    }
+  }
+  if (mins.length + maxes.length === 0) return null;
+  if (media > 1) around.sort().reverse();
+  return {
+    around: around.join('{'),
+    // The test vocabulary has single bounds. Minima precede maxima.
+    bounds: [
+      ...mins.sort((a, b) => a - b).map((min) => [0, min]),
+      ...maxes.sort((a, b) => b - a).map((max) => [1, -max]),
+    ],
+  };
 };
 // The rank of an arm among the arms of its map that match: the heavier path,
 // then the width (1rem is 16px), then the later one.
@@ -112,9 +124,12 @@ function outranks(a, b) {
   const [x, y] = [width(a.rules), width(b.rules)];
   if (x == null || y == null) return x == null && (y != null || a.at > b.at);
   if (x.around !== y.around) return x.around.localeCompare(y.around) > 0;
-  if (x.side !== y.side) return x.side === 'max';
-  if (x.size !== y.size)
-    return x.side === 'min' ? x.size > y.size : x.size < y.size;
+  for (let i = 0; i < x.bounds.length; i++) {
+    const [sideA, sizeA] = x.bounds[i];
+    const [sideB, sizeB] = y.bounds[i];
+    const difference = sideA - sideB || sizeA - sizeB;
+    if (difference !== 0) return difference > 0;
+  }
   return a.at > b.at;
 }
 

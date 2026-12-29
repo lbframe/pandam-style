@@ -9,11 +9,12 @@
  * Reuse of the atomic lowering of recipe styles between two builds of one
  * session (#509).
  *
- * `lowerAtomicStyles` reads its two arguments and nothing else: a normalized
+ * `lowerAtomicStyles` depends on a normalized
  * style, in which a condition is its CSS and a token is its variable, and the
  * engine options. A token value is in neither, so the edit of one gives every
  * recipe the lowering it had. Both arguments are kept with a result, and it is
  * used again only when they are equal in full, key order included.
+ * The condition registry only scopes the media query parser cache.
  *
  * What reads the registry (the policy, privacy, targets, diagnostics and width
  * warnings) runs before the lowering, in every build, and is never kept.
@@ -71,7 +72,7 @@ export function recipeLowering(holder) {
   const known = holder.styles;
   const styles = new Map();
   return {
-    lower(normalized, options) {
+    lower(normalized, options, conditions) {
       const name = Object.keys(normalized).join('\n');
       let entry = known?.get(name);
       if (
@@ -80,7 +81,7 @@ export function recipeLowering(holder) {
         !sameStyle(entry.normalized, normalized)
       ) {
         count('recipe_style_lowerings');
-        const result = lowerAtomicStyles(normalized, options);
+        const result = lowerAtomicStyles(normalized, options, conditions);
         entry = { normalized, options, result: deepFreeze(result) };
       }
       styles.set(name, entry);
