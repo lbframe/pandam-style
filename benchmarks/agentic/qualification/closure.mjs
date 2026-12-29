@@ -23,31 +23,39 @@ const isProduct = (location) => location.includes(`node_modules/${SCOPE}`);
 const refuse = (message) =>
   Object.assign(new Error(message), { code: 'closure' });
 
-/** The version of the agent package that a candidate publishes, or null. */
-export const agentVersionOf = (packages) =>
-  packages.find((p) => p.name === AGENT)?.version ?? null;
+/** The exact version of each package that a candidate publishes, by name. */
+export const versionsOf = (packages) =>
+  Object.fromEntries(packages.map((p) => [p.name, p.version]));
 
 /**
  * The package.json of a candidate project, from the control's: a project that
- * depends on PandamStyle also has the agent package, as a direct dev dependency
- * at its exact version (docs/agent-install.md, step 2). Any other project, or a
- * candidate without that package, keeps the bytes of the control.
+ * depends on PandamStyle asks for the exact versions of the candidate, and also
+ * has its agent package, as a direct dev dependency (docs/agent-install.md, step
+ * 2). When that changes nothing, the bytes of the control stay.
  */
-export function projectManifest(controlText, agentVersion) {
+export function projectManifest(controlText, versions) {
   const manifest = JSON.parse(controlText);
-  const names = Object.keys({
-    ...manifest.dependencies,
-    ...manifest.devDependencies,
-  });
-  if (agentVersion == null || !names.some((n) => n.startsWith(SCOPE)))
-    return controlText;
-  // In the order npm writes them.
-  manifest.devDependencies = Object.fromEntries(
-    Object.entries({
-      ...manifest.devDependencies,
-      [AGENT]: agentVersion,
-    }).sort(([a], [b]) => (a < b ? -1 : 1)),
-  );
+  let product = false;
+  let changed = false;
+  for (const deps of [manifest.dependencies, manifest.devDependencies])
+    for (const name of Object.keys(deps ?? {}))
+      if (name.startsWith(SCOPE)) {
+        product = true;
+        const version = versions[name] ?? deps[name];
+        changed ||= version !== deps[name];
+        deps[name] = version;
+      }
+  if (product && versions[AGENT] != null) {
+    changed = true;
+    // In the order npm writes them.
+    manifest.devDependencies = Object.fromEntries(
+      Object.entries({
+        ...manifest.devDependencies,
+        [AGENT]: versions[AGENT],
+      }).sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
+  }
+  if (!changed) return controlText;
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
@@ -148,12 +156,12 @@ export function sharedLockDigest(lockPath) {
 
 /**
  * What the two arms have to agree on in one closure; empty when they do.
- * `agentVersion`: the agent package of the candidate (see `projectManifest`).
+ * `versions`: the packages of the candidate (see `projectManifest`).
  */
 export function closureDifferences(
   controlDir,
   candidateDir,
-  { exact = true, agentVersion = null } = {},
+  { exact = true, versions = {} } = {},
 ) {
   const out = [];
   const files = [controlDir, candidateDir].map((d) => ({
@@ -165,14 +173,13 @@ export function closureDifferences(
       if (!fs.existsSync(p))
         out.push(`${path.basename(path.dirname(p))}: no ${path.basename(p)}`);
   if (out.length > 0) return out;
-  // The agent reads this file: only the agent package may differ. A grading tree
-  // lists every package of its product, so only its own dependencies are compared.
+  // The agent reads this file: only the versions of the product and the agent
+  // package may differ. A grading tree lists every package of its product, so
+  // only its own dependencies are compared.
   if (
     exact &&
-    projectManifest(
-      fs.readFileSync(files[0].manifest, 'utf8'),
-      agentVersion,
-    ) !== fs.readFileSync(files[1].manifest, 'utf8')
+    projectManifest(fs.readFileSync(files[0].manifest, 'utf8'), versions) !==
+      fs.readFileSync(files[1].manifest, 'utf8')
   )
     out.push('package.json differs');
   const [a, b] = files.map((f) => splitLock(readJson(f.lock)));
@@ -207,8 +214,8 @@ function npm(args, cwd) {
 
 /**
  * Makes the candidate's closure from the control's: its package.json with the
- * agent package (`projectManifest`) and the same shared entries, with the
- * candidate's packages and what they bring.
+ * versions of the candidate (`projectManifest`) and the same shared entries,
+ * with the candidate's packages and what they bring.
  * npm resolves (it needs the registry), then the archives and every other
  * package are put in `cacheDir`, and an offline `npm ci` proves the result.
  *
@@ -224,10 +231,15 @@ export function deriveClosure({
 }) {
   if (fs.existsSync(dest)) throw refuse(`${dest} exists`);
   const archives = Object.fromEntries(binding.packages.map((p) => [p.name, p]));
-  const agentVersion = everyPackage ? null : agentVersionOf(binding.packages);
+  // A grading tree lists the agent package with the others, below.
+  const versions = versionsOf(
+    everyPackage
+      ? binding.packages.filter((p) => p.name !== AGENT)
+      : binding.packages,
+  );
   const manifestText = projectManifest(
     fs.readFileSync(path.join(controlDir, 'package.json'), 'utf8'),
-    agentVersion,
+    versions,
   );
   const manifest = JSON.parse(manifestText);
   if (everyPackage)
@@ -321,7 +333,7 @@ export function deriveClosure({
   }
   const differences = closureDifferences(controlDir, dest, {
     exact: !everyPackage,
-    agentVersion,
+    versions,
   });
   return { dest, differences };
 }

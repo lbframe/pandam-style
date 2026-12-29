@@ -367,11 +367,30 @@ test('a candidate project has the agent package, and only that differs', () => {
     ...project,
     devDependencies: { '@pandamstyle/agent': '1', ...project.devDependencies },
   };
-  assert.equal(projectManifest(text(project), '1'), text(withAgent));
-  // The bytes stay: no PandamStyle, or a candidate without the package.
+  const AGENT = '@pandamstyle/agent';
+  assert.equal(
+    projectManifest(text(project), { [AGENT]: '1' }),
+    text(withAgent),
+  );
+  // Each package of the project is asked for at the version of the candidate.
+  const next = {
+    dependencies: { '@pandamstyle/core': '2', react: '1' },
+    devDependencies: { '@pandamstyle/compiler': '2', vite: '8' },
+  };
+  const compiled = { '@pandamstyle/core': '2', '@pandamstyle/compiler': '2' };
+  assert.equal(projectManifest(text(project), compiled), text(next));
+  assert.equal(
+    projectManifest(text(project), { ...compiled, [AGENT]: '2' }),
+    text({
+      ...next,
+      devDependencies: { [AGENT]: '2', ...next.devDependencies },
+    }),
+  );
+  // The bytes stay: no PandamStyle, or a candidate that changes nothing.
   const plain = '{ "dependencies": { "react": "1" } }';
-  assert.equal(projectManifest(plain, '1'), plain);
-  assert.equal(projectManifest(text(project), null), text(project));
+  assert.equal(projectManifest(plain, { [AGENT]: '1' }), plain);
+  const compact = JSON.stringify(project);
+  assert.equal(projectManifest(compact, {}), compact);
 
   const control = { dir: closure(lockOf(), project) };
   const store = tmpDir('store');

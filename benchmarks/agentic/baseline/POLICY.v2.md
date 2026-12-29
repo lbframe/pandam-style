@@ -206,7 +206,8 @@ longer visible as a failed gate. The October column of the report shows it.
 
 Only the product:
 
-- its `@pandamstyle/*` packages, each equal to an archive bound by digest;
+- its `@pandamstyle/*` packages, each equal to an archive bound by digest. The
+  `package.json` of a candidate project asks for their exact versions;
 - the lock entries that only those packages lead to. Since Alpha 1 the compiler
   has gained and lost dependencies, so the entries of a product are more than
   its own names. An entry that the project reaches without the product is shared
@@ -214,8 +215,8 @@ Only the product:
 - the agent package. A fixture project that depends on PandamStyle gets
   `@pandamstyle/agent` in the candidate arm, as a direct dev dependency at the
   exact version, when the candidate publishes it (`docs/agent-install.md`, step
-  2). It is the only difference allowed in `package.json`. Alpha 1 published
-  none, so the control has none;
+  2). It and the versions above are the only differences allowed in
+  `package.json`. Alpha 1 published no agent package, so the control has none;
 - the agent documents of its commit (`docs/agent-*.md`, `docs/reference/`). A
   candidate whose documents name a command that no package of its projects
   provides is refused;
