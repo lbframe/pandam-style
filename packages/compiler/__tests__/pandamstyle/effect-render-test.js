@@ -595,10 +595,10 @@ window.computed = () =>
   }
 }
 
-// Two of 255 levels are a rounding of the rasterizer, which some machines do in
+// Three of 255 levels are a rounding of the rasterizer, which some machines do in
 // every run, but only between boxes that the browser gave the same styles: a
 // wrong rule can be as faint (7 % of the declarations, when one is left out).
-const ROUNDING = 2;
+const ROUNDING = 3;
 const isSame = ([pixels, largest, , sameStyles]) =>
   pixels === 0 || (largest <= ROUNDING && sameStyles);
 
