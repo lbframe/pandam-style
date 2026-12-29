@@ -184,9 +184,7 @@ async function main() {
   };
   // On a loaded machine a capture can miss a part that is not painted yet, so a
   // picture counts once two captures in a row are the same, but for the rounding
-  // of the rasterizer: it moves 2 or 3 of 255 levels from one capture to the
-  // next, and a part that was missing at least 247. Both sides alike.
-  const SETTLED = 8;
+  // of the rasterizer (`spec.rounding`). Both sides alike.
   const whole = [0, 0, width, height];
   const picture = async () => {
     let previous = await capture();
@@ -200,7 +198,7 @@ async function main() {
         decoded,
         whole,
       );
-      if (difference[1] <= SETTLED) return decoded;
+      if (difference[1] <= spec.rounding) return decoded;
       previous = current;
     }
     throw new Error(
