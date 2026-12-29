@@ -1,6 +1,6 @@
 # @pandamstyle/next
 
-Next.js adapter for the PandamStyle Project Service. Alpha 1 is qualified with
+Next.js adapter for the PandamStyle Project Service. Alpha 2 is qualified with
 Next.js 16.3.8 on webpack for development and production, and for semantic
 development with Turbopack.
 
@@ -15,7 +15,7 @@ supervisor waits for Next's public completion and successful exit to publish.
 When the command completes normally, its bridge closes. A later owner requires
 a fresh attach and revision.
 
-This package is **PandamStyle Alpha 1** (`0.1.0-alpha.1`); API and behavior may
+This package is **PandamStyle Alpha 2** (`0.1.0-alpha.2`); API and behavior may
 evolve before a stable release. To install it, add `@pandamstyle/agent` at this
 version, then follow
 `node_modules/@pandamstyle/agent/docs/agent-install.md`.

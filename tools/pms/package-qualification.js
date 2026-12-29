@@ -42,7 +42,7 @@ const {
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
 const COMPILER_DIR = path.join(REPO, 'packages/compiler');
-const PACKAGE_VERSION = '0.1.0-alpha.1';
+const PACKAGE_VERSION = '0.1.0-alpha.2';
 const EXPECTED = {
   '@pandamstyle/core': {
     directory: CORE_DIR,

@@ -34,7 +34,7 @@ permission to widen a peer range.
 | Supported and compatibility-qualified for production build (separate strict mode) | Next.js `16.3.8` with Turbopack | `@pandamstyle/next` | Set `publicationMode: 'strict'`; run `pandamstyle-next build --turbopack`. |
 | Supported and compatibility-qualified | Rsbuild `2.2.11` / Rspack `2.2.8` | `@pandamstyle/rsbuild` | Register `pandamstyle({ definition, roots })` in Rsbuild plugins. |
 
-This table is the Alpha 1 compatibility contract. The
+This table is the Alpha 2 compatibility contract. The
 [API reference](reference/compiler-api.md) describes the packages and the
 diagnostics. Package manifests declare peer
 ranges for installation; they do not qualify additional host versions or modes.
@@ -82,9 +82,9 @@ edits and report the mismatch.
 For npm, the direct dependency form is:
 
 ```sh
-npm install --save-exact @pandamstyle/core@0.1.0-alpha.1
-npm install --save-dev --save-exact @pandamstyle/compiler@0.1.0-alpha.1 \
-  @pandamstyle/vite@0.1.0-alpha.1 @pandamstyle/agent@0.1.0-alpha.1
+npm install --save-exact @pandamstyle/core@0.1.0-alpha.2
+npm install --save-dev --save-exact @pandamstyle/compiler@0.1.0-alpha.2 \
+  @pandamstyle/vite@0.1.0-alpha.2 @pandamstyle/agent@0.1.0-alpha.2
 ```
 
 The versions are exact, because `install.plan` accepts no range. The tag `@alpha`

@@ -44,13 +44,13 @@ generation are distinct outcomes.
 
 ## Current status and planned change
 
-The repository implements Alpha 1 (`0.1.0-alpha.1` in the six package
+The repository implements Alpha 2 (`0.1.0-alpha.2` in the six package
 manifests). Its [installation contract](agent-install.md) is the source for
 qualified host versions and modes; broader compatibility cannot be inferred
 from dependency ranges. The release is not a production-stability claim.
 
 Alpha 1 shipped formatted diagnostic output, CLI usage/configuration messages
-and a PandamStyle diagnostic overlay in Vite. The Unreleased Vite adapter
+and a PandamStyle diagnostic overlay in Vite. The Alpha 2 Vite adapter
 removes that overlay and its diagnostics event. The compiler no longer ships a
 command.
 [AG-13 in the accepted plan](architecture/agentic-optimizations-plan.md)

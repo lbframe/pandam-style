@@ -74,10 +74,15 @@ test('rejects npm metadata from another package and changed archive bytes', (t) 
 
 test('rejects a packed version outside the release set', (t) => {
   const { directory, pack } = fixture(t, 'core');
+  let released;
   rewriteManifest(directory, (manifest) => {
-    manifest.version = '0.1.0-alpha.2';
+    released = manifest.version;
+    manifest.version = '0.0.9';
   });
-  assert.throws(() => auditCandidatePackage(core, pack()), /0\.1\.0-alpha\.1/);
+  assert.throws(
+    () => auditCandidatePackage(core, pack()),
+    ({ actual, expected }) => actual === '0.0.9' && expected === released,
+  );
 });
 
 test('rejects an archive of another package', (t) => {
@@ -254,7 +259,7 @@ test('binds a clean offline installation to the exact tarball and rejects mismat
   assert.throws(verify, /lockfile integrity differs from the archive/);
   fs.writeFileSync(lockPath, originalLock);
   const versioned = JSON.parse(originalLock);
-  versioned.packages[`node_modules/${core}`].version = '0.1.0-alpha.2';
+  versioned.packages[`node_modules/${core}`].version = '0.0.9';
   fs.writeFileSync(lockPath, JSON.stringify(versioned));
   assert.throws(verify, /lockfile version differs from the archive/);
   fs.writeFileSync(lockPath, originalLock);

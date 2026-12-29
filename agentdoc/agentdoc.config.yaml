@@ -354,7 +354,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -492,7 +492,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
         sha256: fae96f03bc3ae17a4a393c277c661e3d46ad7802c0b5ace948c7f13b9990d841
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
@@ -532,7 +532,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/packed-surface.js
         sha256: 7ca20285a43b8e3072b79a2451743976d554c5dbb20931eeb4fab1d79bbb7182
       - path: tools/pms/__tests__/packed-surface-test.js
@@ -550,7 +550,7 @@ reviewedOverrides:
       - path: tools/pms/checkout-identity.mjs
         sha256: b9b417f1978c7b6266b25a87ba53755c3fc50cb08875e0161225f256e16c3dc2
       - path: tools/pms/__tests__/candidate-archives.test.mjs
-        sha256: dcf57e054cdfa772db2a0c1b56dff437d0a2ccc3973e33fb508c9f226f0dcdd4
+        sha256: 4e982cb9de3aee72238742ef9616f43a0841c93dc69a10f5424fb3599b577ba1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
@@ -576,7 +576,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -594,7 +594,7 @@ reviewedOverrides:
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: beb887484a2e5814b5933d52703b4118326d84fd27df932eaeee0f293410f702
+        sha256: 347326fe924b38b973dae002be84030049a1bc8ce3b50b2a8483fd0d4c42b7b1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
@@ -603,7 +603,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/agent/check-installed-reference.mjs
         sha256: c409e3358c3a8acc51a864e7e6b2baa7ae75c6539cbc21838804a9b6a435e268
       - path: tools/agent/installed-reference-probe.mjs
@@ -679,7 +679,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -980,7 +980,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1032,7 +1032,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1084,7 +1084,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1136,7 +1136,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1188,7 +1188,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
@@ -1209,7 +1209,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
@@ -1222,7 +1222,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/package.json
-        sha256: 7c07e3f51e141a983b5bd7ca85d93d2b3ba72360fc9ea26242520504310d8f76
+        sha256: d07337a20b0598caf9a2b24fd724876564e2ff390e88e6a17c70c3f5f4572c46
       - path: packages/vite/src/index.js
         sha256: 2ba1a5ee03f2a7022aaba3cc24ba535c07789a11b2273651b235cca43d36d1e4
       - path: packages/vite/types/index.d.ts
@@ -1235,7 +1235,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/package.json
-        sha256: 506195550452046f8f594355749ba4355efe87abcd531ef660f78d70917f346d
+        sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
         sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
       - path: packages/next/types/index.d.ts
@@ -1248,7 +1248,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/package.json
-        sha256: 9da7744dd412e85049470ef4c89395c408eeb6b058b19e09bceb731f37e35afb
+        sha256: 9a9ad1be10ca98b502b95d183800fcf0e5cf494250eabc98fd5f0c0e7c781aba
       - path: packages/rsbuild/src/index.js
         sha256: c60affe6a770770f49868fe3a1ee66a935edd80750cb39656823a7d0ef837a56
       - path: packages/rsbuild/types/index.d.ts
@@ -1261,7 +1261,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
@@ -1282,7 +1282,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
@@ -1295,7 +1295,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/package.json
-        sha256: 7c07e3f51e141a983b5bd7ca85d93d2b3ba72360fc9ea26242520504310d8f76
+        sha256: d07337a20b0598caf9a2b24fd724876564e2ff390e88e6a17c70c3f5f4572c46
       - path: packages/vite/src/index.js
         sha256: 2ba1a5ee03f2a7022aaba3cc24ba535c07789a11b2273651b235cca43d36d1e4
       - path: packages/vite/types/index.d.ts
@@ -1308,7 +1308,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/package.json
-        sha256: 506195550452046f8f594355749ba4355efe87abcd531ef660f78d70917f346d
+        sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
         sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
       - path: packages/next/types/index.d.ts
@@ -1321,7 +1321,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/package.json
-        sha256: 9da7744dd412e85049470ef4c89395c408eeb6b058b19e09bceb731f37e35afb
+        sha256: 9a9ad1be10ca98b502b95d183800fcf0e5cf494250eabc98fd5f0c0e7c781aba
       - path: packages/rsbuild/src/index.js
         sha256: c60affe6a770770f49868fe3a1ee66a935edd80750cb39656823a7d0ef837a56
       - path: packages/rsbuild/types/index.d.ts
@@ -1334,7 +1334,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1351,7 +1351,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1389,7 +1389,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1458,7 +1458,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1510,7 +1510,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1531,7 +1531,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1582,7 +1582,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1620,7 +1620,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -1658,7 +1658,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1781,7 +1781,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0007-decision
@@ -1790,7 +1790,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1813,7 +1813,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0007-consequences-and-acceptance-evidence
@@ -1822,7 +1822,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2069,7 +2069,7 @@ reviewedOverrides:
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2176,7 +2176,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -2247,7 +2247,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -2285,7 +2285,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -2323,7 +2323,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -2416,7 +2416,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.package-architecture-v1-attribution
@@ -2425,7 +2425,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2448,7 +2448,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.phase-4-derived-source-provenance-subsystem-mapping
@@ -2561,7 +2561,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: ff93e965d32763495062eca53abd41c67140df0577e05981f56da79fdf75b6b2
+        sha256: 7fc439b2e18ce318aaccbe72a31ffbfed61b8619f5250d704187a096bbb1c24d
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2584,7 +2584,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.public-api-v0-1-application-authoring
@@ -2624,7 +2624,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
@@ -2645,7 +2645,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
@@ -2658,7 +2658,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/package.json
-        sha256: 7c07e3f51e141a983b5bd7ca85d93d2b3ba72360fc9ea26242520504310d8f76
+        sha256: d07337a20b0598caf9a2b24fd724876564e2ff390e88e6a17c70c3f5f4572c46
       - path: packages/vite/src/index.js
         sha256: 2ba1a5ee03f2a7022aaba3cc24ba535c07789a11b2273651b235cca43d36d1e4
       - path: packages/vite/types/index.d.ts
@@ -2671,7 +2671,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/package.json
-        sha256: 506195550452046f8f594355749ba4355efe87abcd531ef660f78d70917f346d
+        sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
         sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
       - path: packages/next/types/index.d.ts
@@ -2688,7 +2688,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/package.json
-        sha256: 9da7744dd412e85049470ef4c89395c408eeb6b058b19e09bceb731f37e35afb
+        sha256: 9a9ad1be10ca98b502b95d183800fcf0e5cf494250eabc98fd5f0c0e7c781aba
       - path: packages/rsbuild/src/index.js
         sha256: c60affe6a770770f49868fe3a1ee66a935edd80750cb39656823a7d0ef837a56
       - path: packages/rsbuild/types/index.d.ts
@@ -2827,7 +2827,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -2861,7 +2861,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -2945,7 +2945,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
       - path: packages/compiler/types/agent-client.d.ts
         sha256: ed1be68699e56283f45f7ea3d4f92310661d25da98f38ec0190b90908203fb30
       - path: packages/compiler/src/api/agent-client.js
@@ -3020,7 +3020,7 @@ reviewedOverrides:
       - path: packages/agent/src/mcp/discovery.js
         sha256: fb1e6506de73739dcd800feb90da91b352f4ff62f2d4ce3a92ab41d423207d20
       - path: packages/agent/package.json
-        sha256: 6f77d095d49e554ca9f44391ac85bc0e99f9a5dd8b4410f298c6ff2e7028f890
+        sha256: 445539a7e468d2f66adeb1924eb13c9daca3e5f34e8ce41c82168c7e5d0c7e09
       - path: packages/agent/bundle/mcp-sdk.js
         sha256: b2f1a972298c242472d9307ad888c71f0ec5e52ff4caeeafd63de6500a341572
   - fact: requirement-satisfaction
@@ -3031,7 +3031,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
@@ -3044,7 +3044,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/package.json
-        sha256: 7c07e3f51e141a983b5bd7ca85d93d2b3ba72360fc9ea26242520504310d8f76
+        sha256: d07337a20b0598caf9a2b24fd724876564e2ff390e88e6a17c70c3f5f4572c46
       - path: packages/vite/src/index.js
         sha256: 2ba1a5ee03f2a7022aaba3cc24ba535c07789a11b2273651b235cca43d36d1e4
       - path: packages/vite/types/index.d.ts
@@ -3057,7 +3057,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/package.json
-        sha256: 506195550452046f8f594355749ba4355efe87abcd531ef660f78d70917f346d
+        sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
         sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
       - path: packages/next/types/index.d.ts
@@ -3070,7 +3070,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/package.json
-        sha256: 9da7744dd412e85049470ef4c89395c408eeb6b058b19e09bceb731f37e35afb
+        sha256: 9a9ad1be10ca98b502b95d183800fcf0e5cf494250eabc98fd5f0c0e7c781aba
       - path: packages/rsbuild/src/index.js
         sha256: c60affe6a770770f49868fe3a1ee66a935edd80750cb39656823a7d0ef837a56
       - path: packages/rsbuild/types/index.d.ts
@@ -3247,7 +3247,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/package.json
-        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
+        sha256: 2500247d952ee07280752f20f51c1a6e3b0d1cb5f039a244e640034a1728d09b
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/project/session/index.js
@@ -3274,7 +3274,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
@@ -3287,7 +3287,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/package.json
-        sha256: 7c07e3f51e141a983b5bd7ca85d93d2b3ba72360fc9ea26242520504310d8f76
+        sha256: d07337a20b0598caf9a2b24fd724876564e2ff390e88e6a17c70c3f5f4572c46
       - path: packages/vite/src/index.js
         sha256: 2ba1a5ee03f2a7022aaba3cc24ba535c07789a11b2273651b235cca43d36d1e4
       - path: packages/vite/types/index.d.ts
@@ -3300,7 +3300,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/package.json
-        sha256: 506195550452046f8f594355749ba4355efe87abcd531ef660f78d70917f346d
+        sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
         sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
       - path: packages/next/types/index.d.ts
@@ -3313,7 +3313,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/package.json
-        sha256: 9da7744dd412e85049470ef4c89395c408eeb6b058b19e09bceb731f37e35afb
+        sha256: 9a9ad1be10ca98b502b95d183800fcf0e5cf494250eabc98fd5f0c0e7c781aba
       - path: packages/rsbuild/src/index.js
         sha256: c60affe6a770770f49868fe3a1ee66a935edd80750cb39656823a7d0ef837a56
       - path: packages/rsbuild/types/index.d.ts
@@ -3466,7 +3466,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/core/package.json
-        sha256: d32e905fe9122830f970ab683bc3ac28772a9b42a38613f6fcb9cca19fe2e456
+        sha256: 19dae134c5f7965a21de99f6129345d4dec034e533545fa1ed863717a844bec9
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
@@ -3639,9 +3639,9 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/PRODUCT.md
     section: current-status-and-planned-change
-    sha256: 8c2812c62d5106af278d8a6ab45765f30e0ac86273a7bbb2600c490c6887a456
+    sha256: 8526d5ff729272152e153e7697df76224fea1f17852791f44301540a70ca5e3e
     disposition: no-implementation-obligation
-    reason: "This section records the Alpha 1 scope, the Unreleased Vite presentation change and the removal of the compiler command as status. It routes qualification to the installation contract and accepted removal policy to AG-13 and its gate."
+    reason: "This section records the Alpha 1 scope, the Alpha 2 change of the Vite presentation and the removal of the compiler command as status. It routes qualification to the installation contract and accepted removal policy to AG-13 and its gate."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-audit.md
     section: machine-operations-for-an-existing-pandamstyle-project

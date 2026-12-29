@@ -23,8 +23,8 @@ import { CORPUS_ROOT, REPO_ROOT, readJson } from '../runner/src/util.mjs';
 import { ARMS, POLICY, controlProblems } from '../baseline/gates.v2.mjs';
 import { bindCandidate, missingCommands } from './candidate.mjs';
 import {
-  agentVersionOf,
   closureDifferences,
+  versionsOf,
   sharedLockDigest,
 } from './closure.mjs';
 import { armConfig, configErrors } from './pairs.mjs';
@@ -93,10 +93,10 @@ export function installedFixtures(config, loaded) {
 /** What differs between the arms beside the product; empty when nothing. */
 export function armDifferences({ setup, fixtures }) {
   const { control, candidate } = setup.arms;
-  const agentVersion =
+  const versions =
     candidate.store == null
-      ? null
-      : agentVersionOf(
+      ? {}
+      : versionsOf(
           readJson(
             path.join(path.resolve(candidate.store), 'candidate.v1.json'),
           ).packages,
@@ -118,7 +118,7 @@ export function armDifferences({ setup, fixtures }) {
   };
   for (const f of fixtures)
     compare(`closure ${f}`, control.closures?.[f], candidate.closures?.[f], {
-      agentVersion,
+      versions,
     });
   compare('grading tree', control.trusted, candidate.trusted, { exact: false });
   return out;

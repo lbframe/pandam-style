@@ -1,6 +1,6 @@
 {
   "name": "@pandamstyle/next",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": false,
   "description": "Next.js host integration over the PandamStyle Project Service.",
   "license": "MIT",
@@ -37,7 +37,7 @@
   },
   "dependencies": {
     "@jridgewell/sourcemap-codec": "^1.5.5",
-    "@pandamstyle/compiler": "0.1.0-alpha.1"
+    "@pandamstyle/compiler": "0.1.0-alpha.2"
   },
   "peerDependencies": {
     "next": "16.3.8"

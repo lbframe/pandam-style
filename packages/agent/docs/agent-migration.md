@@ -87,7 +87,7 @@ pandamstyle({
        "revisionId": 1
      },
      "fromVersion": "none",
-     "toVersion": "0.1.0-alpha.1",
+     "toVersion": "0.1.0-alpha.2",
      "scope": ["src/filter.js", "src/legacy.css"],
      "changes": [
        {

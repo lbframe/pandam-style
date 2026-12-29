@@ -558,7 +558,7 @@ function strictInputs(rev, generationId, root) {
     'migration.plan': {
       rev,
       fromVersion: 'none',
-      toVersion: '0.1.0-alpha.1',
+      toVersion: '0.1.0-alpha.2',
       scope: [],
       changes: [],
       gaps: [],

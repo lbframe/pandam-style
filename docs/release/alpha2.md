@@ -1,12 +1,8 @@
 # PandamStyle Alpha 2 release notes (draft)
 
-**Status:** draft for review. Nothing described here is published on npm. The
-package manifests still say `0.1.0-alpha.1`, and the maintainer decides the
-version, the dist-tag and the publication
+**Status:** draft for review. The package manifests say `0.1.0-alpha.2`, and nothing
+of it is published on npm. The maintainer decides the publication and the dist-tag
 ([#459](https://github.com/lbframe/pandam-style/issues/459)).
-
-**To be measured on the final archives** marks each number that has to be taken
-again from the packages that would be published.
 
 This version is an intermediate one. With Alpha 1, an author could not write the
 sizes, grids and states of common pages. This version covers a stated part of that
@@ -61,8 +57,8 @@ the guides. The [changelog](../../CHANGELOG.md) lists every change by area.
 
 These are the modes and versions that the
 [installation contract](../agent-install.md#qualified-hosts) states. They are the ones
-of Alpha 1. The run of each mode with the exact archives of this version is **to be
-measured on the final archives**.
+of Alpha 1. The `tests` workflow packs the six packages, installs the archives in
+applications outside this repository and runs each mode with them.
 
 | Host | Mode |
 | --- | --- |
@@ -84,7 +80,7 @@ Two calibrated designs hold 1,902 declarations. 39 of them have no expression in
 version. With Alpha 1, 418 had none. Both numbers come from
 [the effective coverage](../architecture/core-evolution-effective-coverage.md) and its
 [record](../../tests/core-evolution/corpus/calibration/effective.v1.json), measured
-with the compiler of the repository: **to be measured on the final archives**.
+with the same compiler files as the `0.1.0-alpha.2` archive.
 
 | Ticket | Count | Declarations |
 | --- | ---: | --- |
@@ -105,8 +101,8 @@ element.
 
 Two reference pages were rebuilt with packed archives, and give the same pixels
 and the same boxes as the originals in every state
-([report](../research/ce-15.0-migration.md)). The run is **to be repeated on the
-final archives**.
+([report](../research/ce-15.0-migration.md)). The archives were those
+of `0.1.0-alpha.2`.
 
 CSS that stayed in a separate stylesheet, or was written in another way:
 
@@ -263,11 +259,9 @@ builds.
 ## Before a publication
 
 The [Alpha 1 procedure](alpha1.md#final-publication-procedure) and its rollback rules
-apply, with the version that the maintainer chooses and with
+apply, with `0.1.0-alpha.2` and with
 `@pandamstyle/agent` as a sixth package. Its dependency on the compiler puts it after
 `@pandamstyle/compiler`. Still open for this version, from #459:
 
-- The host modes, the performance budgets and the size budgets with the exact
-  archives.
-- The coverage and the migrated pages with the same archives.
+- The performance and size budgets, with `perf-gate.yml` on the release commit.
 - The review of this text, and the approval of the maintainer.

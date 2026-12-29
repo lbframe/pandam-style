@@ -1,4 +1,4 @@
-# PandamStyle Alpha 1 reference index
+# PandamStyle Alpha 2 reference index
 
 Load only the page needed for the current task. Workflow rules live in the
 [`agent-*.md` contracts](../agent-use.md), not in this API index.
