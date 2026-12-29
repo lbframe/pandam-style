@@ -177,7 +177,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/effect-domains-test.js
         sha256: a7c175c71d92c434667d7efd0c4fe877e6ae5fa8cfd383ec9c787db5063df65c
       - path: packages/compiler/__tests__/pandamstyle/effect-render-test.js
-        sha256: f4545534eea4642ed3c5c701329b3c5ba2784b6ebe79ce61567580ec54f5d8fb
+        sha256: 3a71fa3f434d3cfc2a247bf241bb3e31cbd45ea136a991a6f2cf34e65df66b05
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.agent-cli-options

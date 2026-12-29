@@ -571,6 +571,7 @@ window.computed = () =>
         size: [COLUMNS * TILE[0], Math.ceil(shown.length / COLUMNS) * TILE[1]],
         tiles,
         states,
+        rounding: ROUNDING,
         flags,
       }),
     );
@@ -595,10 +596,12 @@ window.computed = () =>
   }
 }
 
-// Three of 255 levels are a rounding of the rasterizer, which some machines do in
-// every run, but only between boxes that the browser gave the same styles: a
-// wrong rule can be as faint (7 % of the declarations, when one is left out).
-const ROUNDING = 3;
+// The rasterizer rounds the same page differently from one capture to the next:
+// 2 to 4 of 255 levels were measured, and at least 247 for a part that was not
+// painted yet. Between two boxes a few levels are this noise only when the
+// browser gave them the same styles: a wrong rule can be as faint (7 % of the
+// declarations, when one is left out).
+const ROUNDING = 8;
 const isSame = ([pixels, largest, , sameStyles]) =>
   pixels === 0 || (largest <= ROUNDING && sameStyles);
 
