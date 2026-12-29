@@ -264,11 +264,11 @@ pseudo-classes, `@media`, `@container`, an attribute such as
   `PMS_MIXED_WIDTH_UNITS` names the first style, recipe or token where such a pair
   meets on one property. Write both widths in one unit.
 - A media condition without a width, such as `prefers-contrast`, wins over a query of
-  one width.
+  one width, also when both are inside the same condition.
 - No order is defined for `prefers-contrast` with `forced-colors`, for two attributes,
   two `@container` or two `@supports`, for two queries in `px` with both ends or with
-  `not` outside nesting, for lists such as `(min-width: 48rem), print`, or for widths
-  in other units.
+  `not` outside nesting, for two widths under different conditions, for lists such as
+  `(min-width: 48rem), print`, or for widths in other units.
   The winner can change with the declared values.
 
 The weights of nested conditions add up, so a nested condition wins over each of its
@@ -331,7 +331,8 @@ that condition in a style.
 
 - When several arms match, the order is the one of style rules: `@media` weighs more
   than `@supports`, and the weights of nested conditions add up. Widths under the
-  same conditions follow width order. When two arms tie, the later arm wins.
+  same conditions follow width order. Widths under different conditions have no
+  defined order. When two other arms tie, the later arm wins.
 - An arm that refers to a conditional token takes the whole value of that token.
   The arms of the outer map still decide first.
 - A theme override replaces the whole value of the token, with its arms.

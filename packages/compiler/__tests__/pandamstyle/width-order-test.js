@@ -220,6 +220,21 @@ test.each([
     '@media (prefers-color-scheme: dark)',
     ['(30em <= width <= 48em)', '(30rem <= width <= 40rem)'],
   ],
+  [
+    'condition without a width',
+    '@media (prefers-color-scheme: dark)',
+    ['(min-width: 48rem)', '(prefers-reduced-motion: reduce)'],
+  ],
+  [
+    'condition without a width beside a shared width',
+    '@media (min-width: 30rem)',
+    ['(min-width: 48rem)', '(prefers-reduced-motion: reduce)'],
+  ],
+  [
+    'condition without a width beside a shared maximum',
+    '@media (max-width: 90rem)',
+    ['(max-width: 768px)', '(orientation: portrait)'],
+  ],
 ])(
   'nested %s rules retain both queries in width order',
   (_name, outer, queries) => {
@@ -748,6 +763,28 @@ test('one located warning for a pair of units, and none for one unit', async () 
     },
   });
 }, 60000);
+
+test.each([
+  ['larger', ['medium', 'wide'], 'wide'],
+  ['medium', ['wide', 'larger'], 'larger'],
+])(
+  'a shared width around a pair of units (%s) keeps the warning',
+  async (outer, arms, winner) => {
+    const map = Object.fromEntries(
+      arms.map((arm, i) => [arm, ['flex', 'grid'][i]]),
+    );
+    const document = await check((definition) => {
+      definition.recipes.shared = { base: { display: { [outer]: map } } };
+    });
+    expect(document.ok).toBe(true);
+    const records = mixed(document.diagnostics);
+    expect(records).toHaveLength(1);
+    expect(records[0].context.winner.toSorted()).toEqual(
+      [outer, winner].sort(),
+    );
+  },
+  60000,
+);
 
 test('a private recipe or token names no condition in its warning', async () => {
   const map = { medium: 'flex', wide: 'grid' };

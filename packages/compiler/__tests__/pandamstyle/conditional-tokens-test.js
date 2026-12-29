@@ -123,6 +123,8 @@ function outranks(a, b) {
   if (weigh(a) !== weigh(b)) return weigh(a) > weigh(b);
   const [x, y] = [width(a.rules), width(b.rules)];
   if (x == null || y == null) return x == null && (y != null || a.at > b.at);
+  if (x.bounds.length !== y.bounds.length)
+    return x.bounds.length < y.bounds.length;
   if (x.around !== y.around) return x.around.localeCompare(y.around) > 0;
   for (let i = 0; i < x.bounds.length; i++) {
     const [sideA, sizeA] = x.bounds[i];

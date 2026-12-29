@@ -135,7 +135,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: cc26917d72ae792870c9ba8900129b2b0e4bf2af161a7da06b5bb43bea9098c0
+        sha256: 42b1671618e85a89b18a0be151fda75dae4c096b921b2cc9a6479d100a975e11
       - path: packages/compiler/src/engine/ordering/defaults.js
         sha256: dcaca33604057c1b121dc2e7158938fb88a02847d6783edf8c35f997106a3756
       - path: packages/compiler/src/design-system/tokens/conditional.js
@@ -145,7 +145,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/width-units.js
         sha256: 4f9884d6712968a90d95e680ec6738bd5f7f82503ac9c5070215f3e8f2f62d36
       - path: packages/compiler/__tests__/pandamstyle/width-order-test.js
-        sha256: ddcf1522d8f00344c06652f4ebf99a8706c446bbf2c58073a361de5c3541d4ad
+        sha256: 9c059a73dee9f12a2afe7b58c580095099e76aa5feb469a47e25c163001ed75a
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.reference-composite-declarations
@@ -2467,7 +2467,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/atomic/create-set.js
         sha256: 71c9088868c1f576f31d9386b4b697e128f57ed80ffaa0a453773aab534d23fb
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: cc26917d72ae792870c9ba8900129b2b0e4bf2af161a7da06b5bb43bea9098c0
+        sha256: 42b1671618e85a89b18a0be151fda75dae4c096b921b2cc9a6479d100a975e11
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 46a0f80210c01a5493acb020487282ec49cddd02019941dc06a7669e805be81e
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -2494,7 +2494,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/atomic/create-set.js
         sha256: 71c9088868c1f576f31d9386b4b697e128f57ed80ffaa0a453773aab534d23fb
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: cc26917d72ae792870c9ba8900129b2b0e4bf2af161a7da06b5bb43bea9098c0
+        sha256: 42b1671618e85a89b18a0be151fda75dae4c096b921b2cc9a6479d100a975e11
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 46a0f80210c01a5493acb020487282ec49cddd02019941dc06a7669e805be81e
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -2525,7 +2525,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/atomic/create-set.js
         sha256: 71c9088868c1f576f31d9386b4b697e128f57ed80ffaa0a453773aab534d23fb
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: cc26917d72ae792870c9ba8900129b2b0e4bf2af161a7da06b5bb43bea9098c0
+        sha256: 42b1671618e85a89b18a0be151fda75dae4c096b921b2cc9a6479d100a975e11
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 46a0f80210c01a5493acb020487282ec49cddd02019941dc06a7669e805be81e
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -3457,7 +3457,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/token-branches.js
         sha256: f40033ceb6c0d04739e2a5a72664752dbbf9e94c97796b92af9ad91f33977f6b
       - path: packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js
-        sha256: 9db6eb4395e36d4f1ed744311b955b68d48828de853f11c51177fbd48b8c84de
+        sha256: e96ef452c7dc860705edd9ed36b571c2e8caebb239b1f5a87ddc8914a5d99415
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.design-system-recipe-definitions

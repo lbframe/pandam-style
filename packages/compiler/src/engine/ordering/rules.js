@@ -388,8 +388,9 @@ function compareSpans(
 }
 
 // A total ordering over width sort keys, so the sort stays consistent no
-// matter which pairs get compared: rules with a width first, then grouped by
-// at-rule context, then `min-width` ascending ahead of `max-width` descending
+// matter which pairs get compared: rules with more widths first, so that a
+// condition without a width wins over a width, then grouped by at-rule context
+// (one context holds one number of widths), then `min-width` ascending ahead of `max-width` descending
 // — the conventional mobile-first order — and ranges last. Of two spans, one
 // that lies inside the other comes after it.
 export function compareWidthSortKeys(
@@ -404,6 +405,9 @@ export function compareWidthSortKeys(
     return a == null ? 1 : -1;
   }
 
+  const count = b.widths.length - a.widths.length;
+  if (count !== 0) return count;
+
   if (a.context !== b.context) {
     // Distinct context strings must stay in distinct groups even when the
     // locale considers their spellings equivalent.
@@ -412,7 +416,7 @@ export function compareWidthSortKeys(
     );
   }
 
-  for (let i = 0; i < a.widths.length && i < b.widths.length; i++) {
+  for (let i = 0; i < a.widths.length; i++) {
     const order = compareSpans(
       a.widths[i].span,
       b.widths[i].span,
@@ -421,7 +425,7 @@ export function compareWidthSortKeys(
     );
     if (order !== 0) return order;
   }
-  return a.widths.length - b.widths.length;
+  return 0;
 }
 
 function measurePandamStylePhase<T>(
