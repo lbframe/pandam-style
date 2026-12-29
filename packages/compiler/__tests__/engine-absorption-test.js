@@ -114,7 +114,7 @@ describe('PandamStyle absorbed atomic and variable engine', () => {
       classNamePrefix: 'x',
       enableFontSizePxToRem: false,
       enableLogicalStylesPolyfill: false,
-      enableMediaQueryOrder: true,
+      enableMediaQueryOrder: false,
       styleResolution: 'property-specificity',
     });
     const first = engine.lowerAtomicStyles(namespaces, options);

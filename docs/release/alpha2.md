@@ -147,8 +147,8 @@ The same width order applies when two breakpoints share other conditions
 The warning also covers nested widths.
 
 Between other conditions of the same weight, such as `prefers-contrast` with
-`forced-colors` or two ranges in `px` without nesting, the emitted order can still follow the declared
-value. Nest the conditions, as
+`forced-colors` or two ranges in `px` without nesting, the emitted order can
+still follow the declared value. Nest the conditions, as
 [the order of conditions](../reference/property-values.md#order-of-conditions) shows.
 
 ### Open issues that a project can meet
@@ -175,8 +175,7 @@ the issue. The others were seen again with the compiler of this draft.
 Each row was found by running `0.1.0-alpha.1` from npm and the compiler of this
 repository on the same input, unless it says otherwise. "Refused" means that a
 project that was valid does not build. Regenerate all artifacts together: the
-manifest and the generated types change. The nested-width rows compare against
-the previous Alpha 2 draft.
+manifest and the generated types change.
 
 These did not change: the pilot application and the two valid fixture projects of
 Alpha 1 give the same CSS rules, and so do the five layout patterns. The 29 invalid
@@ -194,10 +193,6 @@ fixtures are still refused, one of them with another code (last table).
 | `userSelect: 'none'` | Output changes: `-webkit-user-select` comes before `user-select` | Nothing |
 | Two breakpoints in `rem` or `em` that match together on one property, also in range syntax | Output can change: the larger `min-width` wins, and the smaller `max-width`. With Alpha 1 the declared value could decide | Nothing. Check the page on a wide and on a narrow screen |
 | A breakpoint in `rem` or `em` with one in `px`, on one property | The same, with `1rem` as `16px`, and the warning `PMS_MIXED_WIDTH_UNITS` | Both in one unit |
-| Widths that share other conditions, such as `dark: { medium: '24px', wide: '20px' }` | The rules apply in width order. On a wide dark screen the value is `20px` | Check the page below, between and above the breakpoints |
-| Widths that share a container, such as `box: { wide: '20px', medium: '24px' }` | Both queries keep their width tests. Previously one query subtracted the other and could become `@media not all`. The class for a rewritten query changes because its query is part of the class identity | Regenerate the stylesheet and compiled pages together |
-| Nested ranges with equal lower ends, such as `(30em <= width <= 48em)` and `(30rem <= width <= 40rem)` in dark mode | The range ending at `40rem` wins where both match. This also applies to nested ranges in `px` | Check the page inside the overlap |
-| Equal-weight nested arms with different conditions, such as `small.medium` and `small.portrait` with `small` and `medium` as maximum widths | Their order can change when width rules are grouped | Give the overlap its own arm if it needs a specific value |
 | A breakpoint in `rem` or `em` with a media condition without a width, such as `prefers-contrast`, on one property | Output can change: the condition without a width wins, as it does with `px` | Nothing, or nest them to choose the value |
 | `:focus-visible` or `:focus-within` with `:hover` on one property | Output changes: the focus state wins. With Alpha 1, `:hover` won | Nothing, or nest `hover` in the focus condition to give it back its place |
 
@@ -226,7 +221,6 @@ fixtures are still refused, one of them with another code (last table).
 | A function, a `Date` or a class instance anywhere in the definition | `PMS_INVALID_DEFINITION`, `definition.shape` | Plain data |
 | An empty `systemId`, or one over 128 bytes | `PMS_INVALID_DEFINITION`, `definition.system-id` | 1 to 128 bytes |
 | `{ value: token('colors.ink') }` in a theme | Output changes: the override applies. Alpha 1 dropped it | Nothing, or remove the override |
-| A conditional token with two widths under the same media or supports test | Its branches and emitted variable rules follow width order, such as `dark.medium` before `dark.wide`. Mixed `px` and font-relative widths can warn | Use one unit for both widths |
 
 ### Configuration, hosts and tools
 

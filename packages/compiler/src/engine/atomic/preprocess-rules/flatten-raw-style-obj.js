@@ -25,12 +25,11 @@ import {
 export function flattenRawStyleObject(
   style: RawStyles,
   options: EngineOptions,
-  conditions?: Object,
 ): $ReadOnlyArray<$ReadOnly<[string, IPreRule]>> {
   let processedStyle = style;
   try {
     processedStyle = options.enableMediaQueryOrder
-      ? lastMediaQueryWinsTransform(style, conditions)
+      ? lastMediaQueryWinsTransform(style)
       : style;
   } catch (error) {
     throw new Error(messages.INVALID_MEDIA_QUERY_SYNTAX);

@@ -49,7 +49,6 @@ type TClassNameTuples = $NonMaybeType<ComputedStyle>;
 export default function lowerAtomicStyles(
   namespaces: { +[string]: RawStyles },
   options?: EngineOptions = defaultOptions,
-  conditions?: Object,
 ): [
   { [string]: FlatCompiledStyles },
   { [string]: InjectableStyle },
@@ -71,7 +70,7 @@ export default function lowerAtomicStyles(
     // order correctly and is more efficient.
     const seenProperties = new Set<string>();
     const flattenedNamespace: $ReadOnlyArray<$ReadOnly<[string, IPreRule]>> =
-      flattenRawStyleObject(namespace, options, conditions).reduceRight(
+      flattenRawStyleObject(namespace, options).reduceRight(
         (arr, curr) => {
           if (seenProperties.has(curr[0])) {
             return arr;

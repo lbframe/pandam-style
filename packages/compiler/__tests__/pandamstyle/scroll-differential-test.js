@@ -13,6 +13,8 @@
  *
  * The digests below were computed by this file on `main` at 7049d340, which it
  * runs on unchanged: it uses nothing that CE-04.3 adds.
+ * #508 changed them: the rules are the same, and one style of the 400 lists its
+ * classes in another order.
  *
  * `PMS_DIFFERENTIAL_CASES` widens the run; the digests hold for 400 only.
  */
@@ -137,15 +139,15 @@ function compileAll(styles, options) {
 test.each([
   [
     'property-specificity',
-    'e32d0dec0e0aa0511296338de070d015b677600fdb7a593ce3255f74fe1ffa83',
+    '15cdc35395bb84be904a3910a9776383ed3ed256a6cf9293e388080808112544',
   ],
   [
     'application-order',
-    '95310722bc7e4c4e344e2c389e999c24d56c796448a151cd72b30740d01046bc',
+    '2ab52b06bf29a09f7c144792b482412e3529a856c189a2d3684120353a137e0a',
   ],
   [
     'legacy-expand-shorthands',
-    '9f44797bfafb47c9100695aac54e166d4bcadb6bc2dae1a40ba3cb9a556a0143',
+    '33800f80f2af6a61fbc7faf2d63a377f4bf6a00de1a41ada36af640828153060',
   ],
 ])('%s output is the one of main', (styleResolution, expected) => {
   const result = compileAll(namespaces(), { styleResolution });

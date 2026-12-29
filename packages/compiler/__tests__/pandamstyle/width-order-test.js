@@ -243,6 +243,50 @@ test.each([
   },
 );
 
+// One block of a normalized style holds every property under its condition.
+test.each([
+  ['container', '@container (min-width: 1px)'],
+  ['media', '@media print'],
+])(
+  'a condition nested in a %s does not change with another property',
+  (_name, outer) => {
+    const one = '@media (prefers-color-scheme: dark)';
+    const queries = [
+      '@media (prefers-contrast: more)',
+      '@media (min-width: 480px)',
+      '@media (400px <= width <= 900px)',
+    ];
+    for (const styleResolution of MODES)
+      for (const other of queries) {
+        const design = compiler.buildDesignSystem(
+          {
+            systemId: 'nested-properties',
+            tokens,
+            propertyDomains: {
+              ...propertyDomains,
+              height: propertyDomains.width,
+            },
+            conditions: { outer, one, other },
+          },
+          { styleResolution },
+        );
+        const { injected } = design.create({
+          n: {
+            width: { outer: { one: '20px' } },
+            height: { outer: { other: '24px' } },
+          },
+        });
+        const preludes = Object.values(injected)
+          .map(({ ltr }) => ltr)
+          .filter((ltr) => /\{(?:width|height):/.test(ltr))
+          .map((ltr) => ltr.match(/@media [^{]+|@container [^{]+/g).sort());
+        expect(preludes).toHaveLength(2);
+        expect(preludes).toContainEqual([outer, one].sort());
+        expect(preludes).toContainEqual([outer, other].sort());
+      }
+  },
+);
+
 test('the comparator is a total order over mixed keys', () => {
   const bounds = ['0', '29px', '480px', '481px', '30rem', '30em', '9rem'];
   const preludes = [

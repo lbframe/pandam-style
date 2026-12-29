@@ -79,9 +79,11 @@
   `PMS_MIXED_WIDTH_UNITS` reports each such pair once. **The output of a project with
   `rem` or `em` breakpoints can change.** With `px` only, it does not.
 - Nested breakpoints (#508): widths that share other conditions follow width
-  order in styles, recipes and conditional tokens. Inside the same container,
-  both widths keep their tests. Nested ranges with the same lower end compare
-  their upper ends, and mixed `px` and font-relative widths can warn.
+  order in styles, recipes and conditional tokens. A `@media` nested in a container
+  or in another `@media` keeps its test as written, whatever the other properties
+  declare. For this, the engine option `enableMediaQueryOrder` is now `false` by
+  default. Nested ranges with the same lower end compare their upper ends, and
+  mixed `px` and font-relative widths can warn.
 
 ### Definition and metadata
 

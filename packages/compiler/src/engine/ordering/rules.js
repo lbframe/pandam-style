@@ -218,18 +218,11 @@ function compareLimits(a: WidthLimit | null, b: WidthLimit | null): number {
 // Reads the widths of a media query, or null if it has none to sort by. This
 // parses the query: a caller with many declarations keeps the answers.
 export type WidthReader = (prelude: string) => WidthSpan | null;
-type MediaQueryReader = (prelude: string) => MediaQuery;
-const parseMediaQuery: MediaQueryReader = (prelude) =>
-  MediaQuery.parser.parseToEnd(prelude);
-
-export function readWidthSpan(
-  prelude: string,
-  parse: MediaQueryReader = parseMediaQuery,
-): WidthSpan | null {
+export function readWidthSpan(prelude: string): WidthSpan | null {
   count('width_queries_parsed');
   let parsed;
   try {
-    parsed = parse(prelude);
+    parsed = MediaQuery.parser.parseToEnd(prelude);
   } catch {
     return null;
   }
@@ -256,43 +249,6 @@ export function readWidthSpan(
       (bounds.length === 1 && !bounds[0].negated) ||
       bounds.some(({ limit }) => limit.unit === 'rem' || limit.unit === 'em'),
   };
-}
-
-function cacheWidthReader(parse?: MediaQueryReader): WidthReader {
-  const spans: Map<string, WidthSpan | null> = new Map();
-  return (css) => {
-    if (!spans.has(css)) spans.set(css, readWidthSpan(css, parse));
-    return spans.get(css) ?? null;
-  };
-}
-
-const widthReaders: WeakMap<Object, WidthReader> = new WeakMap();
-const mediaQueryReaders: WeakMap<Object, MediaQueryReader> = new WeakMap();
-
-export function mediaQueryReaderOf(conditions: Object): MediaQueryReader {
-  let read = mediaQueryReaders.get(conditions);
-  if (read == null) {
-    const queries: Map<string, MediaQuery> = new Map();
-    read = (css) => {
-      const cached = queries.get(css);
-      if (cached != null) return cached;
-      const parsed = parseMediaQuery(css);
-      queries.set(css, parsed);
-      return parsed;
-    };
-    mediaQueryReaders.set(conditions, read);
-  }
-  return read;
-}
-
-/** The registered queries shared by tokens, diagnostics and atomic lowering. */
-export function widthReaderOf(conditions: Object): WidthReader {
-  let read = widthReaders.get(conditions);
-  if (read == null) {
-    read = cacheWidthReader(mediaQueryReaderOf(conditions));
-    widthReaders.set(conditions, read);
-  }
-  return read;
 }
 
 // The leading at-rule preludes of a rule, outermost first, e.g.
@@ -377,7 +333,7 @@ export function mixedWidthWinner(
   b: WidthSortKey | null,
 ): 0 | 1 | null {
   if (a == null || b == null || a.context !== b.context) return null;
-  const onlyIn = (first, second) =>
+  const onlyIn = (first: WidthSortKey, second: WidthSortKey) =>
     first.widths.filter(
       ({ query }) => !second.widths.some((width) => width.query === query),
     );
@@ -662,7 +618,15 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
   // Cache by chain and by query. A query can occur in many chains, and each
   // declaration can generate a different class for the very same chain.
   const widthSortKeys: Map<string, WidthSortKey | null> = new Map();
-  const read = cacheWidthReader();
+  const spans: Map<string, WidthSpan | null> = new Map();
+  const read = (query: string): WidthSpan | null => {
+    let span = spans.get(query);
+    if (span === undefined) {
+      span = readWidthSpan(query);
+      spans.set(query, span);
+    }
+    return span;
+  };
   const getWidthSortKey = (rule: string): WidthSortKey | null => {
     if (rule[0] !== '@') {
       return null;

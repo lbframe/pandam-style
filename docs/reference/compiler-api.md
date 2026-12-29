@@ -534,6 +534,10 @@ name (`context.reason` is `removed` or `unknown`) and any other value
 a letter or `_`, then letters, digits, `_` or `-`. A `maxRelayDepth` is an
 integer, 0 or more. Their refusal gives this form in `context.acceptedForm`.
 
+Leave `enableMediaQueryOrder` out. Its default is `false`. With `true`, a `@media`
+nested in a container or in another `@media` excludes the ones after it, also those
+of another property (#515).
+
 ## Diagnostics
 
 Compiler diagnostics use a structured schema with `code`, `severity`, `phase`,
