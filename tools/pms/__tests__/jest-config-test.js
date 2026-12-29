@@ -389,6 +389,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js',
         // AG-11.1 migration and measurement operations.
         'packages/compiler/__tests__/pandamstyle/migration-operation-test.js',
+        // The names in refusals, and those that stay private (#497).
+        'packages/compiler/__tests__/pandamstyle/named-refusals-test.js',
+        'packages/compiler/__tests__/pandamstyle/private-refusals-test.js',
         // The order of width conditions (#504).
         'packages/compiler/__tests__/pandamstyle/width-order-test.js',
       ].sort(),
