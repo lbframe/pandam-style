@@ -546,7 +546,7 @@ reviewedOverrides:
       - path: tools/pms/checkout-identity.mjs
         sha256: b9b417f1978c7b6266b25a87ba53755c3fc50cb08875e0161225f256e16c3dc2
       - path: tools/pms/__tests__/candidate-archives.test.mjs
-        sha256: dcf57e054cdfa772db2a0c1b56dff437d0a2ccc3973e33fb508c9f226f0dcdd4
+        sha256: 4e982cb9de3aee72238742ef9616f43a0841c93dc69a10f5424fb3599b577ba1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
