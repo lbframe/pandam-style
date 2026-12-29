@@ -164,11 +164,11 @@ export default {
       },
     },
   },
-  // `Mark` (colors.systemMark) under forced-colors. The policy takes the hashed
-  // name of the token, which is the one that the diagnostic prints.
+  // `Mark` (colors.systemMark) under forced-colors. The policy names the token
+  // as the diagnostic prints it.
   enhancements: [
     {
-      feature: 'value:--x1v26g0l/mark',
+      feature: 'value:token(colors.systemMark)/mark',
       fallback: {
         kind: 'degrade',
         note: 'Safari has neither Mark nor forced colors',
