@@ -332,7 +332,8 @@ that condition in a style.
 - When several arms match, the order is the one of style rules: `@media` weighs more
   than `@supports`, and the weights of nested conditions add up. Widths under the
   same conditions follow width order. Widths under different conditions have no
-  defined order. When two other arms tie, the later arm wins.
+  defined order. An arm with fewer width conditions wins over one with more, at the
+  same weight. When two other arms tie, the later arm wins.
 - An arm that refers to a conditional token takes the whole value of that token.
   The arms of the outer map still decide first.
 - A theme override replaces the whole value of the token, with its arms.
