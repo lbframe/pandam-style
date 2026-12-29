@@ -177,7 +177,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/effect-domains-test.js
         sha256: a7c175c71d92c434667d7efd0c4fe877e6ae5fa8cfd383ec9c787db5063df65c
       - path: packages/compiler/__tests__/pandamstyle/effect-render-test.js
-        sha256: f069aa19a8ff7bd9c183149bbc7aab77eef0a0a59f593467a456437967131c5a
+        sha256: 0aeed058b62008e1e1a322ab41e261b26bcea7563b342de2e3383114c476f043
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.agent-cli-options
@@ -500,7 +500,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-capture.mjs
         sha256: 6a4c45ee938cf9d2c1c006323b791d946bad408f3c7bcc9d73df90520c4f7d16
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
-        sha256: 5603d087ea97d71ce089dbe53fe5ef3fc8fe2b69d94fc944216dc3ac2229927f
+        sha256: 7daf77815f253663680d0902b9286f2cabf4eda82e1779f572a0ed1be414f9ad
       - path: packages/compiler/__tests__/pandamstyle/agent-noisy-config.mjs
         sha256: dbd414cb96052b0dfb767c97f89e9c82fb508df8d92c08ed4e787fa10db68833
       - path: packages/compiler/__tests__/pandamstyle/property-descriptors-test.js

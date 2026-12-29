@@ -15,9 +15,10 @@
 // `{ viewport: [width, height], state }`, and `flags`, more arguments of the
 // browser. The page defines
 // `show(side, state)`, `side` being 'ours', 'plain' or 'bare' (no style at
-// all), and `ready`, a promise. Standard output gets, for each state and tile,
+// all), `computed()`, one text for each tile with the computed styles of its
+// boxes, and `ready`, a promise. Standard output gets, for each state and tile,
 // `[differing pixels, largest channel difference, pixels that the style
-// changed]`.
+// changed, whether both sides have the same computed styles]`.
 //
 // Every step follows an event of the browser: nothing here depends on how long
 // something takes.
@@ -200,14 +201,17 @@ async function main() {
       mobile: false,
     });
     const pictures = {};
+    const computed = {};
     for (const side of ['ours', 'plain', 'bare']) {
       await evaluate(`show('${side}', ${JSON.stringify(state)})`);
+      computed[side] = await evaluate('computed()');
       pictures[side] = decode(await picture());
     }
-    for (const tile of spec.tiles) {
+    for (const [at, tile] of spec.tiles.entries()) {
       readings.push([
         ...compare(pictures.ours, pictures.plain, tile),
         compare(pictures.ours, pictures.bare, tile)[0],
+        computed.ours[at] === computed.plain[at],
       ]);
     }
   }
