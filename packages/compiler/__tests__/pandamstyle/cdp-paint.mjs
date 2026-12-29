@@ -183,15 +183,27 @@ async function main() {
     return data;
   };
   // On a loaded machine a capture can miss a part that is not painted yet, so a
-  // picture counts once two captures in a row are the same. Both sides alike.
+  // picture counts once two captures in a row are the same, but for the rounding
+  // of the rasterizer (`spec.rounding`). Both sides alike.
+  const whole = [0, 0, width, height];
   const picture = async () => {
     let previous = await capture();
+    let difference;
     for (let i = 0; i < 9; i++) {
       const current = await capture();
-      if (current === previous) return Buffer.from(current, 'base64');
+      const decoded = decode(Buffer.from(current, 'base64'));
+      if (current === previous) return decoded;
+      difference = compare(
+        decode(Buffer.from(previous, 'base64')),
+        decoded,
+        whole,
+      );
+      if (difference[1] <= spec.rounding) return decoded;
       previous = current;
     }
-    throw new Error('the page never paints the same picture twice');
+    throw new Error(
+      `the page never paints the same picture twice: ${difference[0]} pixels, ${difference[1]} levels at most between the last two`,
+    );
   };
   for (const { viewport, state } of spec.states) {
     await send('Emulation.setDeviceMetricsOverride', {
@@ -205,7 +217,7 @@ async function main() {
     for (const side of ['ours', 'plain', 'bare']) {
       await evaluate(`show('${side}', ${JSON.stringify(state)})`);
       computed[side] = await evaluate('computed()');
-      pictures[side] = decode(await picture());
+      pictures[side] = await picture();
     }
     for (const [at, tile] of spec.tiles.entries()) {
       readings.push([

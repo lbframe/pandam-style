@@ -123,8 +123,6 @@ token (#498). These are still present:
 
 - `:active` wins over `:disabled`, and some conditions of equal weight have no useful
   order. See the next section.
-- Two widths nested in another condition do not have the order of their widths
-  (#508). See the next section.
 - `vite build --watch` fails its second build with `PMS_SESSION_CLOSED` (#506).
 
 ### Two conditions that match together
@@ -142,20 +140,15 @@ Here `medium` is `@media (min-width: 30rem)` and `wide` is
 `@media (min-width: 48rem)`. A breakpoint in `px` against one in `rem` or `em` is
 ordered with `1rem` as `16px`, and `PMS_MIXED_WIDTH_UNITS` warns about the pair.
 
-This order does not hold yet for widths nested in another condition (#508):
-
-- In `dark: { medium: '24px', wide: '20px' }`, with `dark` as
-  `@media (prefers-color-scheme: dark)`, the declared value can still decide.
-- Between two widths inside one `@container` condition, the written order
-  decides.
-
-Such a style builds without a warning. Check it on a wide and on a narrow
-screen, or give the two nested widths ranges that do not meet, such as
-`@media (min-width: 30rem) and (max-width: 47.99rem)`.
+The same width order applies when two breakpoints share other conditions
+(#508). In `dark: { medium: '24px', wide: '20px' }`, with `dark` as
+`@media (prefers-color-scheme: dark)`, a wide screen in dark mode gets
+`20px`. The same holds inside a container, a supports test or a state.
+The warning also covers nested widths.
 
 Between other conditions of the same weight, such as `prefers-contrast` with
-`forced-colors` or two ranges in `px`, the emitted order can still follow the declared
-value. Nest the conditions, as
+`forced-colors` or two ranges in `px` without nesting, the emitted order can
+still follow the declared value. Nest the conditions, as
 [the order of conditions](../reference/property-values.md#order-of-conditions) shows.
 
 ### Open issues that a project can meet
@@ -173,7 +166,7 @@ the issue. The others were seen again with the compiler of this draft.
 | #488 | An empty condition map, `{ value: {} }`, is dropped without an error. A typing error in a `propertyDomains` key does not suggest the opt-in properties. With an entry for `gridTemplateColumns`, the compiler refuses `tracks` and the types still offer them. * |
 | #489 | Two border records on one element do not follow the order of writing. |
 | #493 | With declared targets, `paintOrder`, the `fill-box` and `stroke-box` clips, a repeating radial gradient with a `center`, and the `grab` cursor on Android WebView are refused as unknown. The types accept some shapes and dash lists that the compiler refuses. * |
-| #506, #508 | See the faults above. |
+| #506 | See the fault above. |
 
 #481 is an unstable test of this repository. A project does not meet it.
 

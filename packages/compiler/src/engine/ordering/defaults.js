@@ -14,7 +14,9 @@ export const defaultOptions = Object.freeze({
   enableFontSizePxToRem: false,
   enableLegacyValueFlipping: false,
   enableLogicalStylesPolyfill: false,
-  enableMediaQueryOrder: true,
+  // `true` cuts each media query nested in a container or in another query by
+  // the ones after it, for every property at once. The cascade orders them.
+  enableMediaQueryOrder: false,
   propertyValidationMode: 'silent',
   styleResolution: 'property-specificity',
 });
