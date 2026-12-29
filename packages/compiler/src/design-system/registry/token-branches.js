@@ -23,6 +23,7 @@ import {
   widthReaderOf,
 } from '../policy/width-units';
 import { definitionDiagnostic, valueSafetyDiagnostic } from './diagnostics';
+import { refusedName } from './refusals';
 
 const SHAPE_MESSAGES = {
   shape: 'A token declaration must contain a supported value or reference.',
@@ -42,11 +43,11 @@ const BRANCH_MESSAGES = {
  * resolves a declaration. `theme` is null for the base tokens.
  */
 export function tokenBranches({
-  tokens,
   conditions,
   conditionTable,
   tokenReference,
   themeReference,
+  isPublicToken,
   inspect,
   diagnostics,
 }) {
@@ -57,9 +58,12 @@ export function tokenBranches({
 
   function refuse(theme, tokenId, path, reason, unsafe = null) {
     const token = tokenReference(tokenId);
-    const isPublic =
-      Object.hasOwn(tokens, tokenId) && tokens[tokenId].visibility === 'public';
+    const isPublic = isPublicToken(tokenId);
+    const last = path.at(-1)?.name;
     const site = {
+      ...(isPublic && reason === 'unknown'
+        ? { refused: refusedName('condition', last) }
+        : {}),
       field: 'tokens',
       entity: theme == null ? token : themeReference(theme),
       token,
@@ -131,15 +135,11 @@ export function tokenBranches({
           arms.map(({ tree, conditions: names }) => ({ tree, names })),
         ))
           widthWarnings.push(
-            definitionWidthWarning(
-              pair,
-              tokens[tokenId]?.visibility === 'public',
-              {
-                field: 'tokens',
-                entity: theme == null ? token : themeReference(theme),
-                token,
-              },
-            ),
+            definitionWidthWarning(pair, isPublicToken(tokenId), {
+              field: 'tokens',
+              entity: theme == null ? token : themeReference(theme),
+              token,
+            }),
           );
       }
     }

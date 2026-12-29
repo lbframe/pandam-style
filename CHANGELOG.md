@@ -129,6 +129,17 @@
 
 ### Compiler and SDK
 
+- Diagnostics (#497): a refusal of a token, a resource or a value names it, and a
+  refusal in a definition gives its place, `variants.size.sm.padding` for
+  example, in the message, `context.refused` and `context.path`. The codes do not
+  change. What a private declaration holds is never shown, also when it is
+  malformed, and a page gets the same answer for a private resource and for a
+  missing one.
+- Browser targets (#498): the policy for a color keyword that a token holds is
+  written with the name of the token, `value:token(colors.mark)/mark`. The old
+  key, `value:--<hash>/mark`, is refused, and the message gives the new one. A
+  policy on a token that is not declared is refused. A system color stays a token:
+  the refusal of the literal now says so.
 - **Breaking**, Compiler (AG-13.2, #32): the command `pms-build` is removed, without
   an alias. `@pandamstyle/compiler` ships no executable. `pandamstyle-agent check`
   gives the diagnostics and `pandamstyle-agent publish` writes the same files. Both

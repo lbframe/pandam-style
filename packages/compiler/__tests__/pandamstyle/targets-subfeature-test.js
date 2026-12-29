@@ -992,14 +992,10 @@ describe('keywords are read in their consuming grammar', () => {
     const marks = evaluation.facts.features
       .map((f) => f.feature)
       .filter((feature) => feature.endsWith('/mark'));
-    const vars = ds.varsByToken;
-    const name = (token) => /var\((--[^)]+)\)/.exec(vars[token])[1];
-    expect(marks.sort()).toEqual(
-      [
-        `value:${name('colors.c')}/mark`,
-        `value:${name('shadows.s')}/mark`,
-      ].sort(),
-    );
+    expect(marks.sort()).toEqual([
+      'value:token(colors.c)/mark',
+      'value:token(shadows.s)/mark',
+    ]);
   });
 });
 

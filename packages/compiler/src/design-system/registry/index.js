@@ -38,10 +38,7 @@ import {
   MAX_CONDITIONS,
 } from '../policy/condition-names';
 import { authorTextInspector } from '../policy/value-safety';
-import {
-  recipeVisibility,
-  validateRecipeDefinition,
-} from '../recipes/validate';
+import { validateRecipeDefinition } from '../recipes/validate';
 import { PATTERN_IDS } from '../patterns/compile';
 import { buildSemantics } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
@@ -52,6 +49,13 @@ import {
   definitionReferences,
   valueSafetyDiagnostic,
 } from './diagnostics';
+import {
+  keepPrivacy,
+  privacyOf,
+  refusedName,
+  refusedValue,
+  shownPath,
+} from './refusals';
 import { tokenBranches } from './token-branches';
 import { assertCollections } from './ingress';
 import { buildResourceGraph } from './resources';
@@ -87,12 +91,36 @@ function flattenTokens(
   diagnostics,
   duplicates,
   safety,
-  entity = null,
+  entityOf = () => null,
+  trail = null,
 ) {
-  const report = (code, rule, message) =>
+  const start = trail ?? [{ index: safety.categories.indexOf(category) }];
+  const at = (key) => ({ index: Object.keys(node).indexOf(key) });
+  // A private token, or a group, which can hold private ones only, is placed
+  // by position.
+  const report = (code, rule, message, key, refused) => {
+    const entry = node[key];
+    const tokenPath = prefix === '' ? key : `${prefix}.${key}`;
+    const isNamed =
+      !safety.isPrivate(`${category}.${tokenPath}`) &&
+      (entry === null || typeof entry !== 'object' || isTokenLeaf(entry));
     diagnostics.push(
-      definitionDiagnostic({ code, rule, message, field: 'tokens', entity }),
+      definitionDiagnostic({
+        code,
+        rule,
+        message,
+        field: 'tokens',
+        entity: entityOf(),
+        path: [
+          'tokens',
+          ...(isNamed ? shownPath([category, tokenPath]) : [...start, at(key)]),
+        ],
+        ...(isNamed && refused !== undefined
+          ? { refused: refusedValue(refused, safety.hides) }
+          : {}),
+      }),
     );
+  };
   for (const key of Object.keys(node)) {
     // AG-03.1: a `meta` key in a token group is never a path segment; it is
     // reported as `metadata.unsupported-position` (semantics/build.js).
@@ -102,6 +130,7 @@ function flattenTokens(
         Codes.UNKNOWN_TOKEN,
         'definition.tokens.empty-segment',
         'A token path contains an empty segment.',
+        key,
       );
       continue;
     }
@@ -121,6 +150,8 @@ function flattenTokens(
           Codes.FORBIDDEN_VALUE,
           'definition.tokens.shape',
           'A token declaration must contain a supported value or reference.',
+          key,
+          entry.value,
         );
         continue;
       }
@@ -135,6 +166,7 @@ function flattenTokens(
           Codes.DUPLICATE_TOKEN,
           'definition.tokens.duplicate',
           'Several declarations use the same token address.',
+          key,
         );
         continue;
       }
@@ -156,13 +188,16 @@ function flattenTokens(
         diagnostics,
         duplicates,
         safety,
-        entity,
+        entityOf,
+        [...start, at(key)],
       );
     } else {
       report(
         Codes.FORBIDDEN_VALUE,
         'definition.tokens.shape',
         'A token declaration must contain a supported value or reference.',
+        key,
+        entry,
       );
     }
   }
@@ -214,7 +249,18 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   // S1 for the token, theme and condition texts; the numeric facts reuse
   // its tokens.
   const inspect = authorTextInspector(authorTexts);
-  const safety = { inspect, refusals: new Map(), conditional: new Map() };
+  const privacy = privacyOf(definition);
+  const hides = (kind, name) => privacy[kind](name);
+  const visibilityOf = (kind) => (_declaration, name) =>
+    privacy[kind](name) ? 'private' : 'public';
+  const safety = {
+    inspect,
+    refusals: new Map(),
+    conditional: new Map(),
+    categories: Object.keys(tokens),
+    isPrivate: privacy.token,
+    hides,
+  };
   const duplicateTokenIds = new Set();
 
   for (const category of Object.keys(tokens)) {
@@ -233,10 +279,10 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   const tokenReference = definitionReferences(
     'token',
     tokensOut,
-    (entry) => entry.visibility,
+    visibilityOf('token'),
     duplicateTokenIds,
   );
-  const assertSafeTokens = (entity) => {
+  const assertSafeTokens = (entityOf = () => null) => {
     for (const [tokenId, unsafe] of safety.refusals) {
       const token = tokenReference(tokenId);
       diagnostics.push(
@@ -244,16 +290,16 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
           Codes.FORBIDDEN_VALUE,
           unsafe,
           'A token value cannot be serialized as safe CSS.',
-          { field: 'tokens', entity: entity ?? token, token },
+          { field: 'tokens', entity: entityOf() ?? token, token },
         ),
       );
     }
     if (safety.refusals.size > 0) throw new PmsError(diagnostics);
   };
-  assertSafeTokens(null);
+  assertSafeTokens();
   // The branch of a public conditional token that holds a bad reference.
   const branchSite = (tokenId, arm) =>
-    arm?.conditions === undefined || tokensOut[tokenId].visibility === 'private'
+    arm?.conditions === undefined || privacy.token(tokenId)
       ? {}
       : { conditionPath: arm.conditions };
   const failToken = (code, rule, message, tokenId, facts = {}) => {
@@ -268,17 +314,30 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       }),
     ]);
   };
-  const renderTheme = definitionReferences('theme', themes, () => 'public');
+  // What a public token wrote, and the token that a reference reaches.
+  const isPublicToken = (tokenId) =>
+    Object.hasOwn(tokensOut, tokenId) &&
+    !privacy.token(tokenId) &&
+    !duplicateTokenIds.has(tokenId);
+  const refusedReference = (tokenId, ref) =>
+    !isPublicToken(tokenId) || duplicateTokenIds.has(ref)
+      ? {}
+      : { refused: refusedName('token', ref, privacy.token(ref)) };
+  const renderTheme = definitionReferences(
+    'theme',
+    themes,
+    visibilityOf('theme'),
+  );
   const themeReference = (name) => (name === 'base' ? null : renderTheme(name));
   // Resolved before the tokens only when one of them uses a condition.
   let conditionTable = null;
 
   const branches = tokenBranches({
-    tokens: tokensOut,
     conditions,
     conditionTable: () => (conditionTable ??= resolveConditions()),
     tokenReference,
     themeReference,
+    isPublicToken,
     inspect,
     diagnostics,
   });
@@ -324,7 +383,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
             'definition.tokens.reference',
             'A token references an undeclared token.',
             tokenId,
-            { reference: null, ...branchSite(tokenId, arm) },
+            {
+              reference: null,
+              ...refusedReference(tokenId, ref),
+              ...branchSite(tokenId, arm),
+            },
           );
         }
         if (target.category !== t.category) {
@@ -333,7 +396,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
             'definition.tokens.category',
             'A token references a different token category.',
             tokenId,
-            { reference: tokenReference(ref), ...branchSite(tokenId, arm) },
+            {
+              reference: tokenReference(ref),
+              ...refusedReference(tokenId, ref),
+              ...branchSite(tokenId, arm),
+            },
           );
         }
         return resolveToken(ref);
@@ -364,6 +431,10 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         field,
         entity: themeReference(themeName),
         ...facts,
+        // What a private theme holds is not named.
+        ...(privacy.theme(themeName)
+          ? { refused: undefined, path: undefined }
+          : {}),
       }),
     ]);
   };
@@ -382,6 +453,12 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         'definition.themes.shape',
         'themes',
         'A theme must be an object and "base" is reserved.',
+        {
+          refused:
+            themeName === 'base'
+              ? refusedName('theme', 'base')
+              : refusedValue(themeDefinition, hides),
+        },
       );
     }
     const parent =
@@ -393,6 +470,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         'definition.themes.parent-type',
         'extends',
         'A theme must extend "base" or another named theme.',
+        { refused: refusedValue(parent, hides) },
       );
     }
     themeParents[themeName] = parent;
@@ -409,10 +487,15 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         'definition.themes.overrides-shape',
         'tokens',
         'Theme token overrides must form an object.',
+        { refused: refusedValue(overrides, hides) },
       );
     }
     const flat = {};
     const duplicates = new Set();
+    // Read for a refusal only: it walks the whole theme.
+    const entityOf = () => themeReference(themeName);
+    safety.categories = Object.keys(overrides);
+    safety.isPrivate = (id) => privacy.theme(themeName) || privacy.token(id);
     for (const category of Object.keys(overrides)) {
       if (category === 'meta') continue; // AG-03.1: unsupported position
       flattenTokens(
@@ -423,10 +506,10 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         diagnostics,
         duplicates,
         safety,
-        themeReference(themeName),
+        entityOf,
       );
     }
-    assertSafeTokens(themeReference(themeName));
+    assertSafeTokens(entityOf);
     branches.bind(safety.conditional, flat, themeName);
     themeOverrides[themeName] = flat;
     for (const tokenId of Object.keys(flat)) {
@@ -438,7 +521,15 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
           'definition.themes.unknown-override',
           'tokens',
           'A theme override matches no declared token.',
-          { token: null },
+          {
+            token: null,
+            ...(privacy.token(tokenId)
+              ? {}
+              : {
+                  refused: refusedName('token', tokenId),
+                  path: ['tokens'],
+                }),
+          },
         );
       }
       const override = flat[tokenId];
@@ -454,7 +545,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
             'A theme override references an undeclared token.',
             {
               token: tokenReference(tokenId),
+              ...(isPublicToken(tokenId)
+                ? { path: shownPath(['tokens', tokenId]) }
+                : {}),
               reference: null,
+              ...refusedReference(tokenId, ref),
               ...branchSite(tokenId, arm),
             },
           );
@@ -468,7 +563,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
             'A theme override references a different token category.',
             {
               token: tokenReference(tokenId),
+              ...(isPublicToken(tokenId)
+                ? { path: shownPath(['tokens', tokenId]) }
+                : {}),
               reference: tokenReference(ref),
+              ...refusedReference(tokenId, ref),
               ...branchSite(tokenId, arm),
             },
           );
@@ -504,7 +603,10 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
           'definition.themes.unknown-parent',
           'extends',
           'A theme extends an undeclared theme.',
-          { reference: null },
+          {
+            reference: null,
+            refused: refusedName('theme', parent, privacy.theme(parent)),
+          },
         );
       }
       visitTheme(parent, [...stack, themeName]);
@@ -775,19 +877,24 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   const recipeReference = definitionReferences(
     'recipe',
     recipes,
-    recipeVisibility,
+    visibilityOf('recipe'),
   );
   for (const recipeId of Object.keys(recipes)) {
     recs[recipeId] = validateRecipeDefinition(
       recipeId,
       recipes[recipeId],
       recipeReference,
+      privacy,
     );
   }
 
   // CE-01.1: optional progressive enhancements, declared by the
   // design-system author only, each with a fallback policy.
-  const enhancementPolicy = normalizeEnhancements(definition.enhancements);
+  const enhancementPolicy = normalizeEnhancements(
+    definition.enhancements,
+    tokensOut,
+    privacy.token,
+  );
   diagnostics.push(...enhancementPolicy.diagnostics);
   const enhancements = enhancementPolicy.enhancements;
 
@@ -897,6 +1004,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     widthWarnings: branches.widthWarnings,
     registryDigest: registryDigest(payload),
   };
+  keepPrivacy(registry, privacy);
   if (definition.resources !== undefined) {
     const graph = buildResourceGraph(definition.resources, registry);
     if (graph != null) {

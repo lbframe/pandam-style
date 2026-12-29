@@ -27,7 +27,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: b5f9b92e2728bf8202ccaee69c41e6db6e68d80f8c59d85e0f06710df379961c
+        sha256: 054a1779bb9fcb8e83c323d8d3a6b8237b37690e49d1d19fa6ef1a51c5400350
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented

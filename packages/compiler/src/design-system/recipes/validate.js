@@ -10,6 +10,12 @@ import {
   definitionDiagnostic,
   definitionReferences,
 } from '../registry/diagnostics';
+import {
+  hiddenPath,
+  privacyOfRecipe,
+  refusedValue,
+  shownPath,
+} from '../registry/refusals';
 
 const record = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -24,20 +30,34 @@ const safeName = (value) =>
 export const recipeVisibility = (recipe) =>
   recipe?.visibility === 'private' ? 'private' : 'public';
 
+/** The place in a recipe that a refusal shows: positions in a private one. */
+export const recipePath = (recipe, path, isPrivate) =>
+  isPrivate ? hiddenPath(recipe, path, 1) : shownPath(path);
+
 // Normalize only finite domains. CSS remains compiler input and never travels
 // into a runtime selector; sparse slot maps are completed while compiling.
-export function validateRecipeDefinition(recipeId, config, referenceOf) {
+export function validateRecipeDefinition(
+  recipeId,
+  config,
+  referenceOf,
+  privacy = privacyOfRecipe(recipeId, config),
+) {
   const fail = (
     code,
     rule,
     field,
     message,
+    path,
+    refused,
     compoundIndex,
     earlierCompoundIndex,
   ) => {
     const render =
       referenceOf ??
-      definitionReferences('recipe', { [recipeId]: config }, recipeVisibility);
+      definitionReferences('recipe', { [recipeId]: config }, () =>
+        privacy.recipe(recipeId) ? 'private' : 'public',
+      );
+    const isPrivate = privacy.recipe(recipeId);
     throw new PmsError([
       definitionDiagnostic({
         code,
@@ -45,29 +65,42 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
         field,
         message,
         entity: render(recipeId),
+        ...(path.length === 0
+          ? {}
+          : { path: recipePath(config, path, isPrivate) }),
+        ...(isPrivate || refused === undefined
+          ? {}
+          : {
+              refused: refusedValue(refused, (kind, name) =>
+                privacy[kind](name),
+              ),
+            }),
         compoundIndex,
         earlierCompoundIndex,
       }),
     ]);
   };
-  const object = (value, field, compoundIndex) => {
+  const object = (value, field, path, compoundIndex) => {
     if (!record(value))
       fail(
         Codes.INVALID_RECIPE,
         'shape',
         field,
         'This recipe field must contain an object.',
+        path,
+        value,
         compoundIndex,
       );
     return value;
   };
-  object(config, 'definition');
+  object(config, 'definition', []);
   if (config.jsx != null)
     fail(
       Codes.UNSUPPORTED_FEATURE,
       'jsx',
       'jsx',
       'The recipe jsx field is not supported.',
+      ['jsx'],
     );
   const slots = config.slots;
   if (
@@ -82,9 +115,15 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
       'slots',
       'slots',
       'Recipe slots must be a nonempty array of unique names.',
+      ['slots'],
+      Array.isArray(slots)
+        ? Array.from(slots).find(
+            (name, index) => !safeName(name) || slots.indexOf(name) !== index,
+          )
+        : slots,
     );
-  const style = (value, field, compoundIndex) => {
-    object(value, field, compoundIndex);
+  const style = (value, field, path, compoundIndex) => {
+    object(value, field, path, compoundIndex);
     if (slots !== undefined) {
       for (const slot of Object.keys(value)) {
         if (!slots.includes(slot))
@@ -93,15 +132,17 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
             'unknown-slot',
             field,
             'This recipe style names an undeclared slot.',
+            path,
+            slot,
             compoundIndex,
           );
-        object(value[slot], field, compoundIndex);
+        object(value[slot], field, [...path, slot], compoundIndex);
       }
     }
     return value;
   };
-  const base = style(config.base ?? {}, 'base');
-  const variants = object(config.variants ?? {}, 'variants');
+  const base = style(config.base ?? {}, 'base', ['base']);
+  const variants = object(config.variants ?? {}, 'variants', ['variants']);
   const axisOrder = Object.keys(variants);
   for (const axis of axisOrder) {
     if (!safeName(axis))
@@ -110,18 +151,22 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
         'axis-name',
         'variants',
         'Variant axes must have nonempty safe names.',
+        ['variants'],
+        axis,
       );
-    object(variants[axis], 'variants');
+    object(variants[axis], 'variants', ['variants', axis]);
     for (const value of Object.keys(variants[axis]))
-      style(variants[axis][value], 'variants');
+      style(variants[axis][value], 'variants', ['variants', axis, value]);
   }
-  const domain = (axis, value, field, compoundIndex) => {
+  const domain = (axis, value, field, path, compoundIndex) => {
     if (!Object.hasOwn(variants, axis))
       fail(
         Codes.INVALID_VARIANT_KEY,
         'unknown-axis',
         field,
         'This recipe selection names an undeclared axis.',
+        path,
+        axis,
         compoundIndex,
       );
     if (!scalar(value) || !Object.hasOwn(variants[axis], String(value)))
@@ -130,6 +175,8 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
         'unknown-value',
         field,
         'This recipe selection is outside the declared variant domain.',
+        [...path, axis],
+        value,
         compoundIndex,
       );
     return String(value);
@@ -137,15 +184,18 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
   const defaultVariants = object(
     config.defaultVariants ?? {},
     'defaultVariants',
+    ['defaultVariants'],
   );
   for (const [axis, value] of Object.entries(defaultVariants)) {
-    domain(axis, value, 'defaultVariants');
+    domain(axis, value, 'defaultVariants', ['defaultVariants']);
     if (typeof value !== 'string' && typeof value !== 'boolean')
       fail(
         Codes.INVALID_VARIANT_VALUE,
         'default-type',
         'defaultVariants',
         'defaults must be strings or booleans.',
+        ['defaultVariants', axis],
+        value,
       );
   }
   const declarations = config.compoundVariants ?? [];
@@ -155,10 +205,13 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
       'compounds-shape',
       'compoundVariants',
       'Compound variants must form an array.',
+      ['compoundVariants'],
+      declarations,
     );
   const seen = new Map();
   const compounds = declarations.map((compound, index) => {
-    object(compound, 'compoundVariants', index);
+    const at = ['compoundVariants', index];
+    object(compound, 'compoundVariants', at, index);
     const predicateAxes = Object.keys(compound).filter(
       (axis) => axis !== 'css',
     );
@@ -168,6 +221,8 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
         'compound-no-axis',
         'compoundVariants',
         'A compound variant must select at least one axis.',
+        at,
+        undefined,
         index,
       );
     const predicate = Object.fromEntries(
@@ -181,10 +236,12 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
             'compound-empty-domain',
             'compoundVariants',
             'compound domain must be nonempty.',
+            [...at, axis],
+            undefined,
             index,
           );
         const normalized = Array.from(values, (value) =>
-          domain(axis, value, 'compoundVariants', index),
+          domain(axis, value, 'compoundVariants', at, index),
         );
         if (new Set(normalized).size !== normalized.length)
           fail(
@@ -192,6 +249,8 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
             'compound-duplicate-value',
             'compoundVariants',
             'compound domain must contain unique values.',
+            [...at, axis],
+            normalized.find((value, i) => normalized.indexOf(value) !== i),
             index,
           );
         return [axis, normalized];
@@ -222,11 +281,13 @@ export function validateRecipeDefinition(recipeId, config, referenceOf) {
         'compound-duplicate-predicate',
         'compoundVariants',
         'Several compound variants select the same predicate.',
+        at,
+        undefined,
         index,
         seen.get(key),
       );
     seen.set(key, index);
-    return { when, css: style(compound.css, 'css', index) };
+    return { when, css: style(compound.css, 'css', [...at, 'css'], index) };
   });
   return {
     recipeId,

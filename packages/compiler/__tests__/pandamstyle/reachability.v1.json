@@ -42,6 +42,7 @@
       "src/design-system/registry/diagnostics.js",
       "src/design-system/registry/index.js",
       "src/design-system/registry/ingress.js",
+      "src/design-system/registry/refusals.js",
       "src/design-system/registry/resource-rules.js",
       "src/design-system/registry/resources.js",
       "src/design-system/registry/snapshot.js",

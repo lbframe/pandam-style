@@ -23,7 +23,14 @@
  *                      then.
  */
 
-import { featureByKey } from './catalog';
+import {
+  featureByKey,
+  holdsColor,
+  readTokenKey,
+  readVariableKey,
+  tokenKeyOf,
+  tokenVariables,
+} from './catalog';
 import { Codes, diagnostic } from '../protocol/diagnostics';
 
 export const FALLBACK_KINDS = Object.freeze(['degrade', 'alternative-value']);
@@ -42,8 +49,50 @@ function policyError(message, context) {
   });
 }
 
-/** Normalizes `definition.enhancements`. Returns `{ enhancements, diagnostics }`. */
-export function normalizeEnhancements(value) {
+/**
+ * Why a policy key written with a token name matches no color token, or null.
+ * A policy on a token that was renamed must not stay without a word.
+ */
+function tokenKeyFault(tokenId, token, shown) {
+  if (token == null)
+    return `Enhancement policy ${shown} matches no token: ${tokenId == null ? 'its token' : JSON.stringify(tokenId)} is not declared. If the token was renamed, write its new name in the key.`;
+  return holdsColor(token.category)
+    ? null
+    : `Enhancement policy ${shown} matches no value: its token holds no color.`;
+}
+
+/**
+ * The refusals of the policies whose key holds a generated variable name. That
+ * name changes with the token, the system and the class prefix, so such a
+ * policy could cover nothing, or something else, without a word (#498).
+ */
+export function refuseVariableKeys(enhancements, isPrivateToken, varsByToken) {
+  return enhancements.flatMap(({ feature }) => {
+    const held = readVariableKey(feature);
+    if (held == null) return [];
+    const tokenId = tokenVariables(varsByToken).get(held.variable);
+    const expected =
+      tokenId != null && !isPrivateToken(tokenId)
+        ? tokenKeyOf(tokenId, held.rest)
+        : null;
+    return [
+      policyError(
+        `Enhancement policy ${feature} is written with a generated name, which is not stable. ${expected == null ? `No public token has this name: write ${tokenKeyOf('<token>', held.rest)} with the authored name of the token.` : `Write ${expected}.`}`,
+        { index: null, feature, expected },
+      ),
+    ];
+  });
+}
+
+/**
+ * Normalizes `definition.enhancements` against the declared `tokens`. Returns
+ * `{ enhancements, diagnostics }`.
+ */
+export function normalizeEnhancements(
+  value,
+  tokens = null,
+  isPrivateToken = (id) => tokens?.[id]?.visibility === 'private',
+) {
   const diagnostics = [];
   if (value == null) return { enhancements: [], diagnostics };
   if (!Array.isArray(value)) {
@@ -76,14 +125,34 @@ export function normalizeEnhancements(value) {
       );
       return;
     }
+    const tokenId =
+      tokens != null && typeof policy.feature === 'string'
+        ? readTokenKey(policy.feature)?.tokenId
+        : undefined;
+    const token =
+      tokenId !== undefined && Object.hasOwn(tokens, tokenId)
+        ? tokens[tokenId]
+        : null;
+    // A key that names a private token is refused by its place only.
+    const isPrivate = tokenId !== undefined && isPrivateToken(tokenId);
+    const shown = isPrivate ? `enhancements[${index}]` : String(policy.feature);
+    const named = isPrivate ? {} : { feature: policy.feature };
+    const fault =
+      tokenId === undefined
+        ? null
+        : tokenKeyFault(isPrivate ? null : tokenId, token, shown);
+    if (fault != null) {
+      diagnostics.push(policyError(fault, { index, ...named }));
+      return;
+    }
     const record = featureByKey(policy.feature);
     if (record == null) {
       diagnostics.push(
         policyError(
-          `"${String(policy.feature)}" is not a feature key of the PandamStyle catalog.`,
+          `"${shown}" is not a feature key of the PandamStyle catalog.`,
           {
             index,
-            feature: policy.feature ?? null,
+            ...(isPrivate ? {} : { feature: policy.feature ?? null }),
           },
         ),
       );
@@ -91,9 +160,9 @@ export function normalizeEnhancements(value) {
     }
     if (seen.has(policy.feature)) {
       diagnostics.push(
-        policyError(`Feature ${policy.feature} has two enhancement policies.`, {
+        policyError(`Feature ${shown} has two enhancement policies.`, {
           index,
-          feature: policy.feature,
+          ...named,
         }),
       );
       return;
@@ -105,10 +174,10 @@ export function normalizeEnhancements(value) {
       Array.isArray(fallback)
     ) {
       diagnostics.push(
-        policyError(
-          `Enhancement ${policy.feature} must declare a fallback policy.`,
-          { index, feature: policy.feature },
-        ),
+        policyError(`Enhancement ${shown} must declare a fallback policy.`, {
+          index,
+          ...named,
+        }),
       );
       return;
     }
@@ -118,10 +187,10 @@ export function normalizeEnhancements(value) {
     if (!FALLBACK_KINDS.includes(fallback.kind) || unknownFallback.length > 0) {
       diagnostics.push(
         policyError(
-          `Fallback of ${policy.feature} must be one of ${FALLBACK_KINDS.join(', ')} with no other field.`,
+          `Fallback of ${shown} must be one of ${FALLBACK_KINDS.join(', ')} with no other field.`,
           {
             index,
-            feature: policy.feature,
+            ...named,
             fallback,
             accepted: [...FALLBACK_KINDS],
           },
@@ -132,17 +201,17 @@ export function normalizeEnhancements(value) {
     if (fallback.kind === 'alternative-value') {
       diagnostics.push(
         policyError(
-          `Fallback "alternative-value" for ${policy.feature} is not emitted yet: its CSS emission is deferred to CE-07.3 (#62). Use "degrade" or keep the feature required.`,
-          { index, feature: policy.feature, fallback, deferredTo: 'CE-07.3' },
+          `Fallback "alternative-value" for ${shown} is not emitted yet: its CSS emission is deferred to CE-07.3 (#62). Use "degrade" or keep the feature required.`,
+          { index, ...named, fallback, deferredTo: 'CE-07.3' },
         ),
       );
       return;
     }
     if (fallback.note != null && typeof fallback.note !== 'string') {
       diagnostics.push(
-        policyError(`Fallback note of ${policy.feature} must be a string.`, {
+        policyError(`Fallback note of ${shown} must be a string.`, {
           index,
-          feature: policy.feature,
+          ...named,
         }),
       );
       return;

@@ -110,9 +110,20 @@ propertyDomains: {
   `legacy-expand-shorthands` still emit the bottom side for
   `marginBlockEnd`, `paddingBlockEnd` and `insetBlockEnd`.
 
+A color property approves only the color literals of its standard domain, such as
+`transparent` or `CanvasText`. Any other color, a system color such as `Mark`
+included, is refused as a literal: declare it as a token in `tokens.colors`.
+
 A value that the browser targets of the project lack is refused by the target
 diagnostic. On the default targets this includes `stretch`,
 `contentVisibility` and `last baseline` on `alignContent`.
+
+That diagnostic gives the key for an `enhancements` policy. For a keyword that a
+color token holds, it has the name of the token in the definition, for example
+`value:token(colors.mark)/mark`, and stays the same when the class prefix or the
+hash changes. A policy is refused when its token is not declared, after a rename
+for example, or when its key has a generated name, such as
+`value:--x1v26g0l/mark`.
 
 Scrolling, tables, columns and containers work the same way. No default
 has `overflowX`, `overflowY`, `overflowBlock`, `overflowInline`,

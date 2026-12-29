@@ -42,6 +42,7 @@ import {
 } from '../../design-system/policy/composite-forms';
 import {
   resourceLookup,
+  referenceRefusal,
   resourceMessage,
   resourceSupports,
 } from '../../design-system/registry/resources';
@@ -84,6 +85,7 @@ import {
   MAX_CONDITIONS,
   rawConditionKey,
 } from '../../design-system/policy/condition-names';
+import { namedMessage } from '../../design-system/registry/refusals';
 import { recognizedProperty } from '../../design-system/policy/recognized';
 // Benchmark-only measurement hooks (Spike 1).
 import { count, perfCollector } from '../../observability/metrics';
@@ -523,9 +525,14 @@ function resourceUse(input, value, property, child) {
         code,
         'registry.resources',
         () => ({
-          message: resourceMessage(code),
+          ...referenceRefusal(
+            registry.resourceGraph,
+            value,
+            code,
+            property,
+            role,
+          ),
           source: locate?.([...child, '1']) ?? source,
-          context: { property },
         }),
         undefined,
         { property },
@@ -544,7 +551,10 @@ function checkStructuredResource(input, kind) {
         Codes.INVALID_RESOURCE,
         'supported-properties.resource-form',
         () => ({
-          message: resourceMessage(Codes.INVALID_RESOURCE),
+          message: namedMessage(
+            `${resourceMessage(Codes.INVALID_RESOURCE)} Reason: ${reason}.`,
+            { path: [property, ...path] },
+          ),
           source: locate?.(path) ?? source,
           context: { property, componentPath: path, reason },
         }),
@@ -647,9 +657,14 @@ function checkStructuredResource(input, kind) {
         if (node == null) {
           diagnostics.push(
             diagnose(code, 'registry.resources', () => ({
-              message: resourceMessage(code),
+              ...referenceRefusal(
+                input.registry.resourceGraph,
+                value,
+                code,
+                property,
+                input.role,
+              ),
               source: locate?.([...path, '1']) ?? source,
-              context: { property },
             })),
           );
           return null;

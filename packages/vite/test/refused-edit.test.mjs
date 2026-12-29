@@ -33,7 +33,9 @@ const definition = (ink, more = '') =>
 `;
 const unknown = (root, file, color) =>
   `PMS_UNKNOWN_TOKEN: Unknown token: colors.${color}. (${path.join(root, file)}:2:48)`;
-const DANGLING = 'PMS_UNKNOWN_TOKEN: A token references an undeclared token.';
+const DANGLING =
+  'PMS_UNKNOWN_TOKEN: A token references an undeclared token. ' +
+  'Refused: token "colors.nowhere", at token "colors.bad".';
 
 async function open(t) {
   const root = fs.realpathSync(

@@ -115,13 +115,12 @@ CSS that stayed in a separate stylesheet, or was written in another way:
   shows.
 - `-webkit-app-region` builds only for the Electron profile alone.
 
-Faults, all present in this version:
+Two of the faults found are repaired in this version: a refusal names what it
+refused (#497), and the policy of a system color is written with the name of its
+token (#498). These are still present:
 
-- A refusal often does not name the token, the resource or the property (#497).
 - `:active` wins over `:disabled`, and some conditions of equal weight have no useful
   order. See the next section.
-- A system color that a browser target lacks needs a policy written with a generated
-  name (#498).
 - `vite build --watch` fails its second build with `PMS_SESSION_CLOSED` (#506).
 
 ### Two conditions that match together

@@ -14,7 +14,8 @@
 import { props as coreProps } from '@pandamstyle/core';
 
 import { buildRegistry } from './index';
-import { compileResourceRules } from './resource-rules';
+import { cut, privacyIn } from './refusals';
+import { compileResourceRules, refusedIn } from './resource-rules';
 import { createCanonicalDesignSystemSnapshot, deepFreeze } from './snapshot';
 import {
   compileTokens,
@@ -22,16 +23,19 @@ import {
   renderCss,
 } from '../../engine/lowering/styles';
 import { defineRecipe } from '../recipes/compile';
+import { recipePath } from '../recipes/validate';
 import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
+import { DECLARATION_SET_KEY } from '../policy/composite-forms';
 import { effectivePropertiesOf } from '../policy/domains';
 import { definitionWidthWarning } from '../policy/width-units';
 import { QUALIFIED_PLATFORM_PROFILES } from '../policy/interaction-domains';
 import { reuseNumericFacts } from '../policy/numeric-facts';
 import { designSystemTargetFacts, unitSummary } from '../../targets/evaluate';
+import { refuseVariableKeys } from '../../targets/policy';
 import { DEFAULT_PROFILE_REF } from '../../targets/resolve';
-import { tokenGrammars } from '../../targets/catalog';
+import { tokenGrammars, tokenNamer } from '../../targets/catalog';
 import { Codes, PmsError, diagnostic } from '../../protocol/diagnostics';
 import { checkExamples } from '../semantics/examples';
 import {
@@ -129,6 +133,14 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     injected: tokenStyles,
   } = tokenCompilation;
 
+  const isPrivate = privacyIn(registry);
+  const variableKeys = refuseVariableKeys(
+    registry.enhancements,
+    (tokenId) => isPrivate('token', tokenId),
+    varsByToken,
+  );
+  if (variableKeys.length > 0) throw new PmsError(variableKeys);
+
   const injected = { ...tokenStyles };
   if (registry.resourceGraph != null) {
     Object.assign(
@@ -141,24 +153,26 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   const recipeReference = definitionReferences(
     'recipe',
     registry.recipes,
-    (entry) => entry.visibility,
+    (_recipe, id) => (isPrivate('recipe', id) ? 'private' : 'public'),
   );
   const tokenReference = definitionReferences(
     'token',
     registry.tokens,
-    (entry) => entry.visibility,
+    (_token, id) => (isPrivate('token', id) ? 'private' : 'public'),
   );
   const recipes = {};
   const widthWarnings = [...registry.widthWarnings];
   perfPhase('ds_recipe_compile_ms', () => {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
+      const recipe = registry.recipes[recipeId];
+      const declared = { ...recipe, compoundVariants: recipe.compounds };
       recipes[recipeId] = defineRecipe(
         {
           recipeId,
           systemId: registry.systemId,
-          ...registry.recipes[recipeId],
+          ...recipe,
         },
-        (style, namespace, field, compoundIndex) => {
+        (style, namespace, field, compoundIndex, path) => {
           count('ds_recipe_style_compilations');
           const {
             compiled,
@@ -170,27 +184,46 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
             namespaces: { [namespace]: style },
             role: 'system',
             allowPrivateTokens: true,
-            diagnose: (code, rule, _details, tokenId, facts) =>
-              recipeStyleDiagnostic(
+            locate: (_namespace, first, _arm, child) => [
+              first,
+              ...(child ?? []),
+            ],
+            diagnose: (code, rule, details, tokenId, facts) => {
+              const { source: place, context } = details();
+              const refused = refusedIn(registry, context);
+              const isPublic = !isPrivate('recipe', recipeId);
+              // The body of a named resource is not a part of the recipe.
+              const inResource =
+                place.at(-1) === '1' && place.at(-2) === DECLARATION_SET_KEY;
+              return recipeStyleDiagnostic(
                 code,
                 rule,
                 {
                   entity: recipeReference(recipeId),
                   field,
                   compoundIndex,
+                  path: recipePath(declared, [...path, ...place], !isPublic),
+                  ...(isPublic && refused !== undefined ? { refused } : {}),
+                  ...(isPublic &&
+                  context.property !== undefined &&
+                  (!inResource || context.property === DECLARATION_SET_KEY)
+                    ? { property: cut(context.property) }
+                    : {}),
                   ...(tokenId === undefined
                     ? {}
                     : { token: tokenReference(tokenId) }),
                 },
-                facts,
-              ),
+                isPublic ? facts : withoutKeys(facts),
+              );
+            },
             options,
           });
           Object.assign(recipeInjected, rules);
-          const isPublic = registry.recipes[recipeId].visibility === 'public';
           // The first recipe or token is enough.
           for (const { property, pair } of mixedWidths)
-            if (!widthWarnings.some(({ key }) => key === pair.key))
+            if (!widthWarnings.some(({ key }) => key === pair.key)) {
+              // Read here only: it walks the whole recipe.
+              const isPublic = !isPrivate('recipe', recipeId);
               widthWarnings.push(
                 definitionWidthWarning(pair, isPublic, {
                   entity: recipeReference(recipeId),
@@ -198,6 +231,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
                   ...(isPublic ? { property } : {}),
                 }),
               );
+            }
           return compiled[namespace];
         },
       );
@@ -244,6 +278,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
               designSystemTargetSources(injected, varsByToken),
             ),
             enhancements: registry.enhancements,
+            tokenOf: tokenNamer(registry.tokens, varsByToken),
           }),
         );
 
@@ -277,6 +312,18 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     injected,
     widthWarnings,
   };
+}
+
+/** The facts of a refused style without the keys that a private recipe holds. */
+function withoutKeys(facts) {
+  const {
+    property: _property,
+    shorthand: _shorthand,
+    componentPath: _componentPath,
+    replacement: _replacement,
+    ...others
+  } = facts ?? {};
+  return others;
 }
 
 function styleCreator(registry, varsByToken, options, injected) {

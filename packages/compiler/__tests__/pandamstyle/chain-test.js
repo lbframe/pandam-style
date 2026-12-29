@@ -56,6 +56,7 @@ describe('pandamstyle: registre', () => {
         field: 'ref',
         entity: { token: 'colors.a' },
         reference: null,
+        refused: { token: 'colors.absent' },
       });
     }
   });

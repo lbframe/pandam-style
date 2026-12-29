@@ -82,7 +82,7 @@ and their reset rules, and for the schemas of
 ### Enhancements
 
 `enhancements` names emitted features that are optional, with a fallback. The browser
-targets of the application require every other one.
+targets require every other one.
 
 ```js fragment:definition
 enhancements: [
@@ -91,15 +91,16 @@ enhancements: [
 ],
 ```
 
-- `feature` is `property:<name>`, `value:<property>/<keyword>`, `function:<name>`,
-  `selector::<pseudo>`, `at-rule:<name>[/<kind>]` or `media:<feature>`.
+- `feature` is `property:<name>`, `value:<property>/<keyword>`,
+  `value:token(<token>)/<keyword>`, `function:<name>`, `selector::<pseudo>`,
+  `at-rule:<name>[/<kind>]` or `media:<feature>`.
 - `degrade` accepts that an engine ignores the feature. The build reports it as
   degraded (`PMS_TARGET_ENHANCEMENT_DEGRADED`, a warning), never as equivalent.
-  `alternative-value` is reserved and refused.
+  `alternative-value` is refused.
 
 `propertyDomains` and `enhancements` change what the system promises. They are
 decisions of its author, never a repair for page code. Each enters the registry
-digest when it is declared.
+digest when declared.
 
 ## Conditions
 

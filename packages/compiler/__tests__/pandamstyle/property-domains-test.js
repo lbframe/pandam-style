@@ -975,7 +975,10 @@ describe('ce021-narrowed-domain', () => {
         context: {
           entity: { recipe: 'badge' },
           field: 'base',
+          path: ['base', 'position'],
+          property: 'position',
           reason: 'not-in-domain',
+          refused: { value: '"absolute"' },
         },
       }),
     );
