@@ -13,7 +13,7 @@ spec:
       source:
         path: docs/agent-migration.md
         section: machine-workflow
-        sha256: 6c5fa3b537c58b16801caed5dc65d8284862d3c1828efc639e90880f2f537f77
+        sha256: be14e619ea43481a67b219e8fe9a09d02a70cd7e7be7fdbedad574197f015a11
     - id: install-vite-workflow
       key: requirement.install-vite-workflow
       value: implemented
