@@ -3635,7 +3635,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/PRODUCT.md
     section: current-status-and-planned-change
-    sha256: 8c2812c62d5106af278d8a6ab45765f30e0ac86273a7bbb2600c490c6887a456
+    sha256: 8526d5ff729272152e153e7697df76224fea1f17852791f44301540a70ca5e3e
     disposition: no-implementation-obligation
     reason: "This section records the Alpha 1 scope, the Alpha 2 change of the Vite presentation and the removal of the compiler command as status. It routes qualification to the installation contract and accepted removal policy to AG-13 and its gate."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
