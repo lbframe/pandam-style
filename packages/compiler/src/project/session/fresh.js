@@ -23,7 +23,11 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { processStylexRules } from '../../engine/index';
+import {
+  liveVariablesOf,
+  processStylexRules,
+  variableNames,
+} from '../../engine/index';
 import { widthWarnings } from '../../design-system/policy/width-units';
 import { PmsError, Codes, diagnostic } from '../../protocol/diagnostics';
 import {
@@ -441,9 +445,10 @@ function createCompilerSessionInContext(config, graphContext) {
       runGraph(() =>
         compileFile(code, filename, designSystem, { ...engineOptions, role }),
       ),
-    renderCss: (rules) =>
+    renderCss: (rules, namesInCode) =>
       processStylexRules(rules, {
         useLayers: useCSSLayers,
+        liveVariables: liveVariablesOf(rules, namesInCode),
         __pmsPerfPhase: phase,
       }),
     designSystemRules: () => {
@@ -713,7 +718,10 @@ function buildProjectInContext(config) {
 
         // Single CSS circuit: the fork's own rule processor.
         const css = withDesignSystemCssIdentity(
-          session.renderCss(allRules),
+          session.renderCss(
+            allRules,
+            outputs.flatMap(({ code }) => variableNames(code)),
+          ),
           designSystem.snapshot.identity,
         );
 

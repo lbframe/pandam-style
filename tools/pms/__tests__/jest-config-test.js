@@ -324,6 +324,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/conditions-test.js',
         // CE-07.2 selectors and relationships.
         'packages/compiler/__tests__/pandamstyle/selectors-test.js',
+        // CE-12.3 selective emission.
+        'packages/compiler/__tests__/pandamstyle/selective-variables-test.js',
+        'packages/compiler/__tests__/pandamstyle/selective-render-test.js',
         // AG-01.2 audit read, compute and materialize.
         'packages/compiler/__tests__/pandamstyle/agent-apply-refusals-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js',

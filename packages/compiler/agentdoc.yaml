@@ -27,7 +27,7 @@ spec:
       source:
         path: docs/CONSTRAINTS.md
         section: publication-and-integrations
-        sha256: 3edb8ae171e4f393f3186fe65438eb44b8f2117631b5fd369e062438388ab3c3
+        sha256: a364b3d2e3cd0de3d55b6acb3170970068980094b86903b79742a1326a5729f0
     - id: constraints-provenance-and-qualification
       key: requirement.constraints-provenance-and-qualification
       value: implemented
@@ -251,7 +251,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: audit-and-protocol-evolution
-        sha256: 2ca3ef471616461b5f112cf11ed3b961b6604f6a08e7db4889c76c34668db3b9
+        sha256: b417a89a344b3fbd1669e2c8423e10cf6cfce4c1daed90d31b06bce4acdc1b03
     - id: generated-design-system-abi-v1-generated-artifacts
       key: requirement.generated-design-system-abi-v1-generated-artifacts
       value: implemented

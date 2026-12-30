@@ -21,6 +21,7 @@ const {
   rejected: no,
   token: t,
   baseTheme,
+  baseThemeWith,
   darkTheme,
   recipeDefault,
   recipeSmallLoud,
@@ -103,7 +104,13 @@ add(
   page("backgroundColor: token('colors.surface')"),
   yes(
     [r('background-color', t('colors.surface'))],
-    [c('rules', baseTheme, 'includes')],
+    [
+      c(
+        'rules',
+        baseThemeWith(['token(colors.surface)', '#ffffff']),
+        'includes',
+      ),
+    ],
   ),
 );
 add(
@@ -243,7 +250,7 @@ add(
 add(
   'theme.base',
   'themes',
-  'The base theme owns the complete token-variable projection',
+  'The base theme owns each token variable that something reads',
   selection('themes.light'),
   yes(
     [],
@@ -323,10 +330,7 @@ add(
         expected: yes([
           {
             themes: ['dark'],
-            declarations: [
-              ['token(colors.surface)', '#112233'],
-              ['token(colors.text)', '#aabbcc'],
-            ],
+            declarations: [['token(colors.text)', '#aabbcc']],
           },
           r('color', t('colors.text')),
         ]),

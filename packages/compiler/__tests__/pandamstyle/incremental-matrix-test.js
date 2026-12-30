@@ -72,6 +72,7 @@ describe('faults that this matrix found', () => {
 
   test('two texts with one short digest are two rules', async () => {
     const project = await openIn('plain', { seed: 11 });
+    await project.edit(page([{ fontFamily: { $token: 'fontFamilies.a' } }]));
     const font = (value) => (model) => {
       model.definition.tokens.fontFamilies.a.value = value;
     };

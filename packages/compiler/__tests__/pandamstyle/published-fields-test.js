@@ -21,7 +21,9 @@ const {
   openAgentProject,
 } = require('./agent-helpers');
 const { freshCopyOf, runBuild } = require('./pms-helpers');
+const { loadCompiler } = require('./session-helpers');
 
+const { token } = loadCompiler();
 const PROTOCOL = path.resolve(
   __dirname,
   '../../../../docs/architecture/diagnostics-protocol-v1.md',
@@ -75,6 +77,7 @@ const documentedFor = (name) =>
 
 const PRIVATE_NAME = 'publishedSentinel';
 const PRIVATE_VALUE = '7654px';
+const UNREAD_VALUE = '7653px';
 
 describe('the published files', () => {
   let project;
@@ -85,9 +88,19 @@ describe('the published files', () => {
       value: PRIVATE_VALUE,
       visibility: 'private',
     };
+    definition.tokens.spacing[`${PRIVATE_NAME}Unread`] = {
+      value: UNREAD_VALUE,
+      visibility: 'private',
+    };
     definition.recipes[PRIVATE_NAME] = {
       visibility: 'private',
-      variants: { [`${PRIVATE_NAME}Axis`]: { [`${PRIVATE_NAME}Value`]: {} } },
+      variants: {
+        [`${PRIVATE_NAME}Axis`]: {
+          [`${PRIVATE_NAME}Value`]: {
+            padding: token(`spacing.${PRIVATE_NAME}`),
+          },
+        },
+      },
     };
     // A feature the default targets lack, for the failing entries.
     definition.conditions.stuck = '@container scroll-state(stuck: top)';
@@ -190,8 +203,10 @@ describe('the published files', () => {
     // The control: a public name is found by the same search.
     expect(holding('spacing.sm')).toContain('manifest.json');
     expect(holding(PRIVATE_NAME)).toEqual([]);
-    // Documented: the style sheet declares every token under a hashed name.
+    // Documented: the style sheet declares each token that a rule reads, under a
+    // hashed name.
     expect(holding(PRIVATE_VALUE)).toEqual(['styles.css']);
+    expect(holding(UNREAD_VALUE)).toEqual([]);
   });
 
   test('the registry digest stays in the files and out of the agent answers', async () => {

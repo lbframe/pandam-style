@@ -39,16 +39,13 @@ function gap(id, gapId, reason, paths, observed, extra = {}) {
   for (const [i, step] of spec.revisions.entries()) step.observed = observed[i];
 }
 const rename = cases.find((x) => x.id === 'token.rename-removal');
+// CE-12.3: the variables that something reads, as in `baseTheme`.
 const renamedBase = {
   themes: ['base', 'light'],
   declarations: [
     ['token(spacing.sm)', '8px'],
-    ['token(spacing.lg)', '24px'],
     ['token(spacing.medium)', '16px'],
-    ['token(colors.ink)', '#112233'],
-    ['token(colors.paper)', '#ffffff'],
     ['token(colors.text)', '#112233'],
-    ['token(colors.surface)', '#ffffff'],
   ],
 };
 rename.revisions[2].expected.push(c('rules', renamedBase, 'includes'));

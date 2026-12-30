@@ -4,6 +4,11 @@
 
 ### Builds
 
+- `styles.css` declares only the variables of the tokens that something reads (#76): a rule,
+  a recipe or a theme of the definition, used or not, or a `token()` in a page. A large
+  system with 300 tokens loses 13% of its compressed CSS. The classes, the module, the types
+  and the manifest do not change. A stylesheet of your own that names a hashed variable, such
+  as `var(--x1abc)`, can lose it: use `token()`.
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
   the old one, such as a font token that goes from `Ac` to `BB`.

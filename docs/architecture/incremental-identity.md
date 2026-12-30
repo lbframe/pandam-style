@@ -58,6 +58,8 @@ What follows from it:
 - `artifactSetDigest` covers the module, the types, the manifest and the stylesheet. It
   does not cover the code of the pages, the CSS map or the reports: `styleResolution`
   changes the code of a page and nothing else. The key of a page is its own digest.
+- The stylesheet declares the variables that a rule or the code of a page reads. So the
+  first use of a token in a page, or its last one, changes the rules of the tokens too.
 - `registryDigest` does not cover the order of a definition, its descriptions, the targets
   or the engine options. Do not use it alone as the key of a cache.
 - `resourceOrigins` and `approvedResources` only refuse. `maxRelayDepth` changes a page only when more modules

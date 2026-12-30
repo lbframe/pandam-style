@@ -96,6 +96,12 @@ function encode(value) {
 }
 const decodeValue = (value, rootDir) => decode(value, token, rootDir);
 const copyOf = (value) => structuredClone(value);
+/** The tokens that an encoded value names. */
+const tokensOf = (value) => {
+  if (value === null || typeof value !== 'object') return [];
+  if (Object.hasOwn(value, '$token')) return [value.$token];
+  return Object.values(value).flatMap(tokensOf);
+};
 const isAtom = (value) =>
   !(Array.isArray(value) || isRecord(value)) ||
   Object.hasOwn(value, '$token') ||
@@ -241,7 +247,7 @@ function render({ config, definition, files, modules, notes }) {
 
 const memberOf = (of, id) =>
   /^\w+$/.test(id) ? `${of}.${id}` : `${of}[${JSON.stringify(id)}]`;
-function pageText({ design, styles, calls, theme, imports }, request) {
+function pageText({ design, styles, calls, theme, imports, kept }, request) {
   const names = new Set(['create', 'props']);
   const lines = [];
   const rules = styles.map(
@@ -264,6 +270,8 @@ function pageText({ design, styles, calls, theme, imports }, request) {
         `export const d${i} = props(c${i}.${slots[0]});`,
       );
   });
+  // The stylesheet has no rule that reads this one.
+  if (kept != null) lines.push(`export const kept = token('${kept}');`);
   const body = lines.join('\n');
   if (/\btoken\(/.test(body)) names.add('token');
   return [
@@ -635,6 +643,43 @@ const EDITS = {
       random,
     );
     if (page.theme === undefined) return false;
+  },
+  'token, first use': (model, random, { pool }) => {
+    const page = pickPage(model, random);
+    if (page == null || page.styles.length > 8) return false;
+    const used = new Set(
+      pagesOf(model).flatMap((file) => tokensOf(model.modules[file].styles)),
+    );
+    const styles = pool.styles.filter((style) =>
+      tokensOf(style).some((name) => !used.has(name)),
+    );
+    if (styles.length === 0) return false;
+    page.styles.push(random.pick(styles));
+  },
+  'token, last use': (model, random, { pool }) => {
+    const pages = pagesOf(model).map((file) => model.modules[file]);
+    const used = pages.flatMap(({ styles }) => tokensOf(styles));
+    if (used.length === 0) return false;
+    const name = random.pick(used);
+    const without = (style) => !tokensOf(style).includes(name);
+    for (const page of pages) {
+      page.styles = page.styles.filter(without);
+      if (page.styles.length === 0)
+        page.styles.push(random.pick(pool.styles.filter(without)));
+      if (page.kept === name) page.kept = null;
+    }
+  },
+  'token, in a constant': (model, random) => {
+    const page = pickPage(model, random);
+    if (page == null) return false;
+    const names = Object.entries(model.definition.tokens ?? {}).flatMap(
+      ([category, own]) =>
+        Object.keys(own)
+          .filter((name) => own[name].visibility !== 'private')
+          .map((name) => `${category}.${name}`),
+    );
+    page.kept = other([null, ...names], page.kept ?? null, random);
+    if (page.kept === undefined) return false;
   },
   'page, add': (model, random, { pool }) => {
     const names = new Set(Object.keys(model.modules));

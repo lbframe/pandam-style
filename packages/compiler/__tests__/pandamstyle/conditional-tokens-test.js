@@ -982,7 +982,10 @@ test('definitions without a condition map give the bytes of the base commit', ()
             inPriorityOrder(built.injected),
             built.manifest,
             built.themeClasses,
-            Object.entries(built.injected).map(([key, rule]) => [key, rule]),
+            Object.entries(built.injected).map(
+              // CE-12.3: the same rule, in parts.
+              ([key, { variables: _, ...rule }]) => [key, rule],
+            ),
             compiled,
             injected,
             compiler.generateDesignSystemDeclarations(built.snapshot),

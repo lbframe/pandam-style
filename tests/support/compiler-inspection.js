@@ -222,12 +222,16 @@ export {
   layerHeader,
   logicalFloatVars,
   lowerAtomicStyles,
+  liveVariables,
+  liveVariablesOf,
   lowerTokenVariables,
   normalizeEngineOptions,
   processStylexRules,
   projectTheme,
   splitConstantRules,
   transformRuleEntry,
+  variableNames,
+  variablesReadBy,
 } from '../../packages/compiler/src/engine/index.js';
 export { evaluateStaticExpression } from '../../packages/compiler/src/frontend/babel/static-evaluator.js';
 export { createPassState } from '../../packages/compiler/src/frontend/babel/pass-state.js';

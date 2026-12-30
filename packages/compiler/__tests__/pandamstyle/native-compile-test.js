@@ -69,7 +69,7 @@ describe('valid project builds through real files', () => {
     // The variable group is emitted, and the dark theme overrides the very same
     // variable identities.
     expect(artifacts.css).toContain(':root');
-    expect(artifacts.css).toMatch(/--x\w+:4px;/);
+    expect(artifacts.css).toMatch(/--x\w+:8px;/);
     expect(artifacts.css).toMatch(/--x\w+:16px;/);
     // Structural values inside their declared domain are accepted.
     expect(artifacts.css).toContain('opacity:.5');

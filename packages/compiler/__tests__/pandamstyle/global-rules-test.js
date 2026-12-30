@@ -921,7 +921,7 @@ export default {
     return validation.ok;
   };
   const fields = (display) =>
-    `{ reset: 'base', resources: { page: { kind: 'global', value: { elements: ['h1'], style: { display: '${display}' } } }, probe: ${JSON.stringify(inter)}, steps: ${JSON.stringify(steps)} } }`;
+    `{ reset: 'base', resources: { page: { kind: 'global', value: { elements: ['h1'], style: { display: '${display}', fontFamily: token('fontFamilies.probe') } } }, probe: ${JSON.stringify(inter)}, steps: ${JSON.stringify(steps)} } }`;
   const font = "[['$resource', 'probe'], 'serif']";
   expect(revise('{}')).toBe(true);
   const before = css();

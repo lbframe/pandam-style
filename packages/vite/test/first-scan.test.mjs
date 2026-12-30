@@ -195,11 +195,12 @@ async function open(
 const PAST_GRACE = 1500;
 const VALUES = { ink: '#123456', alt: '#00ff00', far: '#0000ff' };
 
-// A served rule, not only the declaration of the token.
+// A served rule, not only the declaration of the token. A token that no rule
+// reads has no declaration.
 async function uses({ css }, color) {
   const text = await css();
-  const [, name] = text.match(new RegExp(`(--[\\w-]+):${VALUES[color]};`));
-  return text.includes(`{color:var(${name})}`);
+  const declared = text.match(new RegExp(`(--[\\w-]+):${VALUES[color]};`));
+  return declared !== null && text.includes(`{color:var(${declared[1]})}`);
 }
 
 const CASES = {

@@ -67,13 +67,12 @@ export default function projectTheme(
 
   for (const [id, rule] of ordered) {
     const suffix = rule.level === 0 ? '' : `-${createHash(id)}`;
+    const selector = `.${overrideClassName}, .${overrideClassName}:root`;
     stylesToInject[overrideClassName + suffix] = {
-      ltr: renderVarRule(
-        `.${overrideClassName}, .${overrideClassName}:root`,
-        rule,
-      ),
+      ltr: renderVarRule(selector, rule),
       priority: varRulePriority(0.5, rule.level),
       rtl: null,
+      variables: { selector, ...rule },
     };
   }
 
