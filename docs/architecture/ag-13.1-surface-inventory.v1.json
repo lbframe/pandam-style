@@ -3096,7 +3096,7 @@
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format,layout-patterns,packages,property-values,responsive-recipes}.md`",
+      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format,layout-patterns,packages,property-values,responsive-recipes,version-changes}.md`",
       "location": "docs/reference/",
       "function": "API reference and format of the definition.",
       "workflow": "composition, repair, design-system extension",
@@ -3109,7 +3109,8 @@
         "file @pandamstyle/agent docs/reference/layout-patterns.md",
         "file @pandamstyle/agent docs/reference/packages.md",
         "file @pandamstyle/agent docs/reference/property-values.md",
-        "file @pandamstyle/agent docs/reference/responsive-recipes.md"
+        "file @pandamstyle/agent docs/reference/responsive-recipes.md",
+        "file @pandamstyle/agent docs/reference/version-changes.md"
       ],
       "check": {
         "by": "archive"

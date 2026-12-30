@@ -422,6 +422,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/typography-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/typography-incremental-test.js',
         'packages/compiler/__tests__/pandamstyle/typography-render-test.js',
+        // CE-15.1: what an earlier version accepted, and what to write now.
+        'packages/compiler/__tests__/pandamstyle/version-changes-test.js',
         // CE-10.2 layout patterns and declaration bundles.
         'packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js',
         'packages/compiler/__tests__/pandamstyle/design-packages-test.js',

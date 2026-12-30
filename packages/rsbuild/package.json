@@ -1,6 +1,6 @@
 {
   "name": "@pandamstyle/rsbuild",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": false,
   "description": "Rsbuild host adapter for the PandamStyle Project Service.",
   "license": "MIT",
@@ -20,6 +20,6 @@
   },
   "files": ["src/*", "types/*", "LICENSE", "ATTRIBUTIONS.md", "README.md"],
   "keywords": ["rsbuild-plugin"],
-  "dependencies": { "@pandamstyle/compiler": "0.1.0-alpha.2" },
+  "dependencies": { "@pandamstyle/compiler": "0.1.0-alpha.3" },
   "peerDependencies": { "@rsbuild/core": "2.2.11" }
 }

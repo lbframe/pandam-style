@@ -38,11 +38,18 @@ const {
   readInventory,
   runRemovalGate,
 } = require('./removal-gate.js');
+const {
+  assertCommittedFiles,
+  assertInstalledCandidate,
+  assertPublicContents,
+  assertRecordedArchives,
+  candidateRecord,
+} = require('./candidate-record.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
 const COMPILER_DIR = path.join(REPO, 'packages/compiler');
-const PACKAGE_VERSION = '0.1.0-alpha.2';
+const PACKAGE_VERSION = '0.1.0-alpha.3';
 const EXPECTED = {
   '@pandamstyle/core': {
     directory: CORE_DIR,
@@ -92,7 +99,7 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/agent'),
     slug: 'agent',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|docs\/agent-(?:audit|benchmark|extend|install|migration|recover|repair|use)\.md|docs\/reference\/(?:README|agent-cli|compiler-api|definition-format|layout-patterns|packages|property-values|responsive-recipes)\.md|reference\/(?:alpha1-reference|operations)\.json|skills\/pandamstyle\/SKILL\.md)$/,
+      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|docs\/agent-(?:audit|benchmark|extend|install|migration|recover|repair|use)\.md|docs\/reference\/(?:README|agent-cli|compiler-api|definition-format|layout-patterns|packages|property-values|responsive-recipes|version-changes)\.md|reference\/(?:alpha1-reference|operations)\.json|skills\/pandamstyle\/SKILL\.md)$/,
     requiredFiles: [
       'README.md',
       'bin/pandamstyle-agent.js',
@@ -128,6 +135,7 @@ const EXPECTED = {
       'docs/reference/packages.md',
       'docs/reference/property-values.md',
       'docs/reference/responsive-recipes.md',
+      'docs/reference/version-changes.md',
     ],
     exports: ['./package.json'],
   },
@@ -3220,11 +3228,89 @@ async function qualifyPackedSurface(report, scratchRoot, consumerDir, output) {
   recordViteSurfaces(report.rows, report.observations.viteClient);
 }
 
+/** The files of a package that the tested commit has. */
+function committedFiles(name) {
+  const prefix = `packages/${EXPECTED[name].slug}/`;
+  const { stdout } = requireSuccess('git', [
+    'ls-tree',
+    '-r',
+    '-z',
+    '--name-only',
+    'HEAD',
+    prefix,
+  ]);
+  return new Set(
+    stdout
+      .split('\0')
+      .filter(Boolean)
+      .map((file) => file.slice(prefix.length)),
+  );
+}
+
+/** A candidate comes from a commit: a changed or added file would hide in it. */
+function assertCleanTree(cwd = REPO) {
+  assert.equal(
+    requireSuccess('git', ['status', '--porcelain'], { cwd }).stdout.trim(),
+    '',
+    'a candidate needs a clean tree: commit or remove these files',
+  );
+}
+
+/** The types of each entry of `names`, as a strict project reads them. */
+function assertEntryTypes(consumerDir, names, packages) {
+  const specifiers = names.flatMap((name) =>
+    Object.entries(packages[name].first.manifest.exports)
+      .filter(([, target]) => target.types != null)
+      .map(([subpath]) => `${name}${subpath.slice(1)}`),
+  );
+  const directory = path.join(consumerDir, 'entry-types');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(
+    path.join(directory, 'entries.ts'),
+    specifiers
+      .map(
+        (specifier, i) =>
+          `import * as e${i} from '${specifier}';\nexport const t${i}: Exclude<keyof typeof e${i}, never> extends never ? never : true = true;\n`,
+      )
+      .join(''),
+  );
+  writeJson(path.join(directory, 'tsconfig.json'), {
+    compilerOptions: {
+      strict: true,
+      noEmit: true,
+      module: 'NodeNext',
+      moduleResolution: 'NodeNext',
+      target: 'ES2022',
+      types: [],
+      // The declarations of the bundlers have errors of their own.
+      skipLibCheck: true,
+    },
+    files: ['entries.ts'],
+  });
+  requireSuccess(
+    process.execPath,
+    [require.resolve('typescript/bin/tsc'), '--project', directory],
+    { cwd: consumerDir },
+  );
+  return { entries: specifiers };
+}
+
+/** Maps, fonts and images, made by the installed compiler (CE-15.1). */
+function assertDelivery(consumerDir) {
+  const script = path.join(consumerDir, 'candidate-delivery.mjs');
+  fs.copyFileSync(path.join(__dirname, 'candidate-delivery.mjs'), script);
+  const { stdout } = requireSuccess(process.execPath, [script], {
+    cwd: consumerDir,
+  });
+  return JSON.parse(stdout);
+}
+
 async function qualifyCandidateArchives(
   report,
   scratchRoot,
   consumerDir,
   output,
+  { offline },
 ) {
   const surfaceInventory = readInventory();
   const names = Object.keys(EXPECTED);
@@ -3233,8 +3319,11 @@ async function qualifyCandidateArchives(
   report.checks = {
     archiveContents: { status: 'not-run' },
     coreRuntimeImports: { status: 'not-run' },
+    candidateRecord: { status: 'not-run' },
     installedClosure: { status: 'not-run' },
     entryPoints: { status: 'not-run' },
+    entryTypes: { status: 'not-run' },
+    delivery: { status: 'not-run' },
     removalGate: { status: 'not-run' },
   };
   report.notRun = [
@@ -3254,8 +3343,11 @@ async function qualifyCandidateArchives(
     }
   };
 
+  let record;
   await check('archiveContents', () => {
+    assertCleanTree();
     buildCompiler(report.commandLog);
+    assertCleanTree();
     fs.mkdirSync(output, { recursive: true });
     const retained = fs.mkdtempSync(path.join(output, 'archives-'));
     for (const name of names) {
@@ -3266,6 +3358,12 @@ async function qualifyCandidateArchives(
         report.commandLog,
       );
       const manifest = auditCandidatePackage(name, first);
+      assertCommittedFiles(name, first.inventory, committedFiles(name));
+      assertPublicContents(name, first.packageDir, [
+        REPO,
+        scratchRoot,
+        os.homedir(),
+      ]);
       const { bytes, archiveSha256 } = readPackedArchive(
         name,
         first.archive,
@@ -3287,6 +3385,27 @@ async function qualifyCandidateArchives(
         inventory: first.inventory,
       };
     }
+    return { notices: licenseAndProvenanceReport(packages) };
+  });
+  await check('candidateRecord', () => {
+    record = candidateRecord({
+      commit: report.testedCommit,
+      tree: report.testedTree,
+      version: PACKAGE_VERSION,
+      toolchain: {
+        node: process.version,
+        npm: report.toolchain.npm,
+        // It compresses the archives.
+        zlib: process.versions.zlib,
+        yarnLockSha256: sha256(fs.readFileSync(path.join(REPO, 'yarn.lock'))),
+      },
+      packages: Object.fromEntries(
+        names.map((name) => [name, packages[name].first]),
+      ),
+    });
+    const file = path.join(output, 'candidate.v1.json');
+    writeJson(file, record);
+    return { sha256: sha256(fs.readFileSync(file)) };
   });
   await check('coreRuntimeImports', () => ({
     archiveSha256: packages[core].first.archiveSha256,
@@ -3301,7 +3420,13 @@ async function qualifyCandidateArchives(
         name: 'pandamstyle-candidate-consumer',
         private: true,
       });
-      const args = ['install', '--ignore-scripts', '--no-audit', '--no-fund'];
+      const args = [
+        'install',
+        '--ignore-scripts',
+        '--no-audit',
+        '--no-fund',
+        ...(offline ? ['--offline'] : []),
+      ];
       const archives = names.map((name) => packages[name].first.archive);
       const install = requireSuccess('npm', [...args, ...archives], {
         cwd: consumerDir,
@@ -3314,6 +3439,10 @@ async function qualifyCandidateArchives(
       });
       const graph = assertNoRepositoryLeak(consumerDir, REPO, names);
       const evidence = assertInstalledArchives(consumerDir, packages, graph);
+      assert.deepEqual(
+        assertInstalledCandidate(record, consumerDir),
+        [...names].sort(),
+      );
       fs.copyFileSync(
         path.join(consumerDir, 'package-lock.json'),
         path.join(output, 'package-lock.json'),
@@ -3328,6 +3457,10 @@ async function qualifyCandidateArchives(
         ),
       ),
     );
+    await check('entryTypes', () =>
+      assertEntryTypes(consumerDir, names, packages),
+    );
+    await check('delivery', () => assertDelivery(consumerDir));
     await check('removalGate', () =>
       closeRemovalGate(surfaceInventory, {
         consumerDir,
@@ -3337,11 +3470,18 @@ async function qualifyCandidateArchives(
       }),
     );
   });
+  assertRecordedArchives(record, path.join(output, 'removal-gate-archives'));
 }
 
 async function main() {
+  const offline = process.argv[3] === '--offline';
+  if (offline) process.argv.splice(3, 1);
   const packedSurface = process.argv[2] === '--packed-surface';
   const candidateArchives = process.argv[2] === '--candidate-archives';
+  assert(
+    !offline || candidateArchives,
+    '--offline is an option of --candidate-archives',
+  );
   const output = path.resolve(
     process.argv[packedSurface || candidateArchives ? 3 : 2] ??
       (packedSurface ? 'out-pandamstyle/packed-surface' : undefined) ??
@@ -3412,7 +3552,9 @@ async function main() {
       report.workspaceDirty = Boolean(
         requireSuccess('git', ['status', '--porcelain']).stdout.trim(),
       );
-      await qualifyCandidateArchives(report, scratchRoot, consumerDir, output);
+      await qualifyCandidateArchives(report, scratchRoot, consumerDir, output, {
+        offline,
+      });
       report.status = 'passed';
       report.completedAt = new Date().toISOString();
       writeJson(reportPath, report);
@@ -3567,7 +3709,10 @@ async function main() {
 }
 
 module.exports = {
+  assertCleanTree,
+  assertDelivery,
   assertEntryPointsRun,
+  assertEntryTypes,
   assertInstalledArchives,
   assertNoRepositoryLeak,
   assertTarballContents,

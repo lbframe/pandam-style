@@ -27,7 +27,7 @@ spec:
       source:
         path: docs/CONSTRAINTS.md
         section: publication-and-integrations
-        sha256: a364b3d2e3cd0de3d55b6acb3170970068980094b86903b79742a1326a5729f0
+        sha256: e39f236c3ec27e3dc7afa9543cdfae961cb2b9a35a67d2c46aa80fba2ebfddbe
     - id: constraints-provenance-and-qualification
       key: requirement.constraints-provenance-and-qualification
       value: implemented
@@ -55,7 +55,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: 2f784820dd7558c2a6cbecaf33db05fb1b007fc50d6456b3a00d5515a32b2134
+        sha256: f6ba0b99151974e9b802a4210f0237194aacc00f5bb6d66abe4f89c205e4b8e5
     - id: agent-repair-read-the-diagnostic
       key: requirement.agent-repair-read-the-diagnostic
       value: implemented

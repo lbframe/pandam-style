@@ -1046,6 +1046,7 @@ testOnLinux(
         'docs/reference/packages.md',
         'docs/reference/property-values.md',
         'docs/reference/responsive-recipes.md',
+        'docs/reference/version-changes.md',
         'lib/mcp-sdk.LICENSES.txt',
         'lib/mcp-sdk.js',
         'lib/transport-fallback.js',

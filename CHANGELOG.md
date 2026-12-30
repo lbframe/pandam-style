@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The sources are the candidate `0.1.0-alpha.3`, which is not published.
+[Changes between versions](docs/reference/version-changes.md) says who has to do something,
+with the text before and after.
+
 ### Builds
 
 - `styles.css` declares only the variables of the tokens that something reads (#76): a rule,
@@ -117,9 +121,10 @@
   browser uses the last value that it knows. `null` in a style, a recipe or a
   declaration set removes what an earlier one declared for that property. The refusal
   of `!important` has one reason, `important`, and that of `all` says why. Two orders
-  change. `:disabled` now wins over `:hover`, `:focus`, `:focus-visible` and `:active`:
-  a style changes where one property has both states, and `disabled: { base, active }`
-  still gives the combination a value. Two conditions of equal weight on one property,
+  change. `:disabled` now wins over `:hover`, `:focus`, `:focus-visible`, `:active` and the
+  states of a form, such as `:checked`, `:invalid` and `:required`: a style changes where
+  one property has both states, and `disabled: { base, active }` still gives the
+  combination a value. Two conditions of equal weight on one property,
   such as `prefers-contrast` and `forced-colors`, two `@container`, or
   `:hover:not(:disabled)` and `:active:not(:disabled)`, have a fixed order: a style
   changes where the declared values chose the other one. Every other style keeps its
@@ -130,7 +135,7 @@
 - Animation names (#63): `animationName` takes only a `keyframes` resource. The names
   `spin` and `pulse`, which no stylesheet defined, are refused in a style, a recipe, an
   `animation` tuple and `propertyDomains`. Declare the frames and select them, as the
-  [migration guide](docs/agent-migration.md#animation-names-ce-081) shows.
+  [migration guide](docs/reference/version-changes.md#what-the-compiler-now-refuses) shows.
   An `@keyframes` rule is now in the stylesheet only when a published style names it,
   and two equal animations are one rule. Its name comes from its frames, so the names
   and the classes that use them change once, and again when a frame is edited. The name

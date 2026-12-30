@@ -33,6 +33,10 @@ nothing else yet.
 | Plan or execute a migration | [agent-migration](../../../docs/agent-migration.md) | `migration` |
 | Measure or compare | [agent-benchmark](../../../docs/agent-benchmark.md) | `measurement` |
 
+To move a project from an earlier version of PandamStyle, read
+[Changes between versions](../../../docs/reference/version-changes.md). It has no
+workflow record.
+
 The workflow record has the sequence of operations with the grants and the
 effects of each, the files that can be written, the evidence of success, and the
 recovery of each failure. Select it by its name, from the project root:

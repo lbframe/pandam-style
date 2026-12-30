@@ -18,7 +18,9 @@ read-only audit
 
 Use [agent-audit](agent-audit.md), [agent-use](agent-use.md), and
 [agent-repair](agent-repair.md). Installation is a separate workflow;
-follow [agent-install](agent-install.md) only if required or requested.
+follow [agent-install](agent-install.md) only if required or requested. A project that
+already uses an earlier version of PandamStyle follows
+[Changes between versions](reference/version-changes.md) instead.
 
 ## Prerequisites
 
@@ -87,7 +89,7 @@ pandamstyle({
        "revisionId": 1
      },
      "fromVersion": "none",
-     "toVersion": "0.1.0-alpha.2",
+     "toVersion": "0.1.0-alpha.3",
      "scope": ["src/filter.js", "src/legacy.css"],
      "changes": [
        {
@@ -127,8 +129,8 @@ node_modules/.bin/pandamstyle-agent checks.run --rev session \
 
 `toVersion` is the version of the installed compiler, and `none` means that the
 files do not use PandamStyle yet. This is the only pair that the package
-declares. Any other one is refused with `version-pair`: no migration between two
-versions of PandamStyle exists.
+declares. Any other one is refused with `version-pair`. To move a project from an earlier
+version of PandamStyle, follow [Changes between versions](reference/version-changes.md).
 
 A batch holds at most 32 files. Every file that it edits is a module inside the
 source roots. A file with a gap keeps its old styling: its edit in the same batch is
@@ -265,7 +267,8 @@ expected only where the migration preserves behavior; the expected output of
 each case is stated below. Each case is an executable fixture
 (`packages/compiler/__tests__/pandamstyle/fixtures/ce022-migrations/examples.json`,
 run by `tools/policy/migration-examples.mjs`); byte equality compares
-`styles.css` without its identity header, which names the manifest version.
+`styles.css` without its identity header, which names the manifest version, and without
+the variables of tokens that nothing reads.
 
 | Case | Before | After CE-02.2 | Repair (role) | Expected CSS after repair |
 | --- | --- | --- | --- | --- |
@@ -363,60 +366,25 @@ when a diagnostic points at a component.
 - Replace a group or peer rule of a stylesheet, such as `.card:hover .title`,
   with `{ marker: 'card', relation: 'ancestor', selector: ':hover' }`.
 
-## Cascade order and fallback values (CE-07.3)
+## Cascade, animation and motion
 
-- `:disabled` now wins over `:hover`, `:focus-within`, `:focus`, `:focus-visible`
-  and `:active`. A style changes where one property has `disabled` and such a state.
-  If the old result was wanted, write `disabled: { base, active }`.
-- Two conditions of equal weight on one property now have
-  [one order](reference/property-values.md#order-of-conditions). Before, the
-  declared value chose the winner, so another token value could turn it.
-- Other styles keep their CSS. Classes do not change.
+What to write for this CSS of another stylesheet. A project that already uses PandamStyle
+reads [Changes between versions](reference/version-changes.md) too.
+
 - Replace two declarations of one property, `height: 100vh; height: 100dvh`, with a
   token whose value is a [list](reference/property-values.md#fallback-values).
-- Remove `!important`. The order above and `null` give the same results, except
-  against a stylesheet that is not generated. Report such a use.
-
-## Animation names (CE-08.1)
-
-- `animationName` refuses every written name, `'spin'` and `'pulse'` included. No
-  stylesheet of PandamStyle ever defined them. A `propertyDomains` entry that
-  approves such a name is refused too: remove it.
-- Declare the frames as a `keyframes` resource, and select it with
-  `animationName: ['$resource', 'spin']`. An `@keyframes` rule of another stylesheet
-  has to move to the definition in the same way:
-
-```js
-import { token } from '@pandamstyle/compiler/config';
-
-export default {
-  systemId: 'motion@1',
-  tokens: { transforms: { turn: { value: 'rotate(360deg)' } } },
-  resources: {
-    spin: {
-      kind: 'keyframes',
-      value: { to: { transform: token('transforms.turn') } },
-    },
-  },
-};
-```
-
-- A project that already has `keyframes` resources gets other animation names, and
-  other classes where they are used. Do not refer to a generated name.
-- In the default style resolution, a longhand in a frame now wins over its
-  shorthand, also when it is written first.
-
-## Motion and transforms (CE-08.2)
-
+- Remove `!important`. The [order of conditions](reference/property-values.md#order-of-conditions)
+  and `null` give the same results, except against a stylesheet that is not generated.
+  Report such a use.
+- Declare the frames of an `@keyframes` rule as a `keyframes` resource, and select it with
+  `animationName: ['$resource', 'spin']`. [An example](reference/version-changes.md#what-the-compiler-now-refuses).
+  A frame takes no `animation-*` and no `transition-*`, except the easing, as a literal, and
+  the composition: CSS ignores the others there. Move them to the style, or delete them.
 - Move a written `transform` to a `transform` resource, and `translate`, `rotate`,
   `scale`, `animation-direction`, `animation-fill-mode` and the others to approved
   values: [the table](reference/property-values.md#motion-and-transforms).
 - `transform: none` in a rule for `:disabled` or for reduced motion stays
   `transform: { disabled: 'none' }`. It does not undo `translate`, `rotate` or `scale`.
-- A frame that declares `animation-*` or `transition-*` is refused, except for the
-  easing and the composition. CSS ignored it: move it to the style, or delete it.
-- An easing token in a frame is refused. Approve the easing itself, such as
-  `'cubic-bezier(0, 0, 0.2, 1)'`, for `animationTimingFunction`.
 - List the properties of a transition by their authoring names,
   `'opacity, backgroundColor'`. A custom property is refused.
 

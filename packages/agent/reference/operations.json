@@ -1,5 +1,5 @@
 {
-  "compilerVersion": "0.1.0-alpha.2",
+  "compilerVersion": "0.1.0-alpha.3",
   "protocol": "pandamstyle-agent",
   "protocolVersion": 1,
   "stringLengthUnit": "json-utf8-bytes",
