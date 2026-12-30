@@ -229,6 +229,14 @@ test(
     await server.close();
     await cutLastExtension(project.root, extensionDefinition());
 
+    // A test run leaves that to the next owner.
+    const cut = await storeEntries(project.root);
+    await assert.rejects(
+      createServer({ ...project.config, environments: { __vitest__: {} } }),
+      { code: 'ENOENT' },
+    );
+    assert.deepEqual(await storeEntries(project.root), cut);
+
     const { css } = await project.start();
     assert.equal(
       await fs.readFile(project.definition, 'utf8'),

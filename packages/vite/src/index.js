@@ -211,11 +211,17 @@ function findGeneratedFile(set, kind) {
 }
 
 // An earlier server can have died while it replaced this file for extend.apply.
+// Without `paths` nothing is put back: the owner can be at work on it now, and
+// its replacement takes less time than the wait.
 async function readDefinition(file, paths) {
   try {
     return await fsp.readFile(file);
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
+    if (paths == null) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return fsp.readFile(file);
+    }
     const { restoreInterruptedSource } = await import(
       '@pandamstyle/compiler/agent'
     );
@@ -423,6 +429,14 @@ export function pandamstyle(options = {}) {
     return value;
   }
 
+  // A test run holds no output, so it runs beside the server or the build that
+  // owns it, and beside another one. Vitest gives each server that it starts an
+  // environment of this name, before a plugin sees the configuration.
+  const testsOnly = () => config.environments?.__vitest__ != null;
+
+  const publish = (target) =>
+    testsOnly() ? null : owner.session.compile(target);
+
   // A read of a refused revision fails, and that failure does not name the
   // cause. The session keeps its verdict, so the cause is the current one.
   async function readRevision(target, read) {
@@ -589,7 +603,7 @@ export function pandamstyle(options = {}) {
       return { result, ok: false, revision: result.revision };
     }
 
-    const receipt = await owner.session.compile(result.revision);
+    const receipt = await publish(result.revision);
     const changedModules = [];
     for (const [file, previous] of transformedArtifacts) {
       try {
@@ -825,7 +839,7 @@ export function pandamstyle(options = {}) {
       if (!result.ok) {
         throw diagnosticsError(result);
       }
-      await owner.session.compile(result.revision);
+      await publish(result.revision);
       await publishCssForRevision(result.revision);
       emitReload();
     }
@@ -1057,7 +1071,7 @@ export function pandamstyle(options = {}) {
       refreshSucceeded();
       return false;
     }
-    await record.session.compile(result.revision);
+    await publish(result.revision);
     await publishCssForRevision(result.revision);
     eventsTaken([WATCHER_EVENTS]);
     refreshSucceeded();
@@ -1363,6 +1377,7 @@ export function pandamstyle(options = {}) {
     return createProjectSession({
       ...sessionConfig(root),
       definition,
+      ...(testsOnly() ? { publication: 'none' } : {}),
       ...(definitionPath == null ? {} : { definitionFile: definitionPath }),
       ...(servesChecks() ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS } : {}),
     });
@@ -1558,7 +1573,8 @@ export function pandamstyle(options = {}) {
         }
         revision = (await record.session.initialize()).revision;
         checkClose();
-        if (grants != null) {
+        // An agent is sent to the owner of the output.
+        if (grants != null && !testsOnly()) {
           try {
             const { startOwnerBridge } = await import(
               '@pandamstyle/compiler/agent'
@@ -1628,7 +1644,7 @@ export function pandamstyle(options = {}) {
       record.devStart ??= enqueue(async () => {
         await followResourceFiles();
         const validation = await validateCurrent();
-        await record.session.compile(validation.revision);
+        await publish(validation.revision);
         await publishCssForRevision(validation.revision);
       }).catch((error) => {
         // The correction of a refused start starts again.
@@ -1709,6 +1725,25 @@ export function pandamstyle(options = {}) {
   }
 
   const publishedCss = () => path.join(compilerOutDir, 'styles.css');
+
+  // The stylesheet that a test imports, from the session and never from the
+  // disk, which has the one of another process or none. Its fonts and images
+  // are in it: Vite would look for them on the disk.
+  async function testedCss(id) {
+    const { revision: current } = await currentState();
+    const set = await readGeneratedArtifacts(current);
+    const { content } = findGeneratedFile(set, 'css');
+    if (/[?&]raw(?:&|$)/.test(id))
+      return `export default ${JSON.stringify(content)};`;
+    return (set.assets ?? []).reduce(
+      (css, { file, mime, content: bytes }) =>
+        css.replaceAll(
+          `./${file}`,
+          `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`,
+        ),
+      content,
+    );
+  }
 
   async function savesFollowed() {
     if (!followsSaves()) return;
@@ -1970,10 +2005,10 @@ export function pandamstyle(options = {}) {
       const definitionBytes =
         definitionPath == null
           ? null
-          : await readDefinition(definitionPath, {
-              rootDir: root,
-              outDir: compilerOutDir,
-            });
+          : await readDefinition(
+              definitionPath,
+              testsOnly() ? null : { rootDir: root, outDir: compilerOutDir },
+            );
       definitionLoader =
         definitionPath == null ? null : createDefinitionLoader(definitionPath);
       const session = newSession(
@@ -2041,7 +2076,16 @@ export function pandamstyle(options = {}) {
       const cleanImporter = cleanId(importer);
       if (cleanSource == null || designModulePath == null) return null;
       let candidate = null;
-      if (path.isAbsolute(cleanSource)) candidate = path.resolve(cleanSource);
+      // Vite takes an address from its root from the disk, which has the output
+      // of another process.
+      if (
+        testsOnly() &&
+        cleanSource.startsWith('/') &&
+        !within(root, cleanSource)
+      )
+        candidate = path.join(root, cleanSource);
+      else if (path.isAbsolute(cleanSource))
+        candidate = path.resolve(cleanSource);
       else if (
         cleanImporter != null &&
         (cleanSource.startsWith('.') || cleanSource.startsWith('/'))
@@ -2051,6 +2095,13 @@ export function pandamstyle(options = {}) {
       if (candidate != null && canonicalFile(candidate) === designModulePath) {
         return RESOLVED_DESIGN_ID;
       }
+      // The output of a test run can be absent.
+      if (
+        candidate != null &&
+        testsOnly() &&
+        canonicalFile(candidate) === publishedCss()
+      )
+        return publishedCss() + (/\?.*$/.exec(source)?.[0] ?? '');
       return null;
     },
 
@@ -2060,9 +2111,15 @@ export function pandamstyle(options = {}) {
         await readyForRequest();
         return clientModuleSource(cssUrl);
       }
-      // A test can import the published stylesheet.
-      if (followsSaves() && cleanId(id) === publishedCss())
+      if (cleanId(id) === publishedCss()) {
+        // The address alone, which Vite gives without the file.
+        if (/[?&]url\b/.test(id)) return null;
         await savesFollowed();
+        if (testsOnly()) {
+          await readyForRequest();
+          return testedCss(id);
+        }
+      }
       if (id !== RESOLVED_DESIGN_ID) return null;
       await savesFollowed();
       for (const followed of await filesToFollow()) this.addWatchFile(followed);

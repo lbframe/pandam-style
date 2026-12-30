@@ -284,19 +284,18 @@ function refused(run, files = BOTH, reason = /^PMS_FORBIDDEN_VALUE: /) {
 }
 
 const STATIC = "token('spacing.md')";
+/** What PandamStyle has written: the output, and what is beside it. */
+const outputs = ({ root }) =>
+  fs.readdirSync(root).filter((name) => name.includes('.pandamstyle'));
 
 const cases = {
-  /** No output yet, an old output, a refused revision, its correction. */
+  /** Without an output: edits, a refused revision, its correction. */
   async 'one-shot'() {
     const app = project('one-shot');
     const first = passes(await app.once());
     assert.equal(first.button.gap, '16px');
     assert.match(first.button.small, /^var\(--/);
     assert.notEqual(first.button.theme, '');
-    // The output now has a compiled copy of each test file.
-    assert.ok(
-      fs.existsSync(path.join(app.root, '.pandamstyle/js/src/button.test.jsx')),
-    );
     app.write('design/scale.js', "export const gap = '20px';\n");
     app.replace('src/Label.tsx', STATIC, "token('spacing.sm')");
     const second = passes(await app.once());
@@ -310,6 +309,7 @@ const cases = {
       passes(await app.once()).label.className,
       first.label.className,
     );
+    assert.deepEqual(outputs(app), []);
   },
 
   /** What a test sees of the stylesheet. */
@@ -324,9 +324,44 @@ test('has no document', () => {
   expect(props(recipes.button()).className).not.toBe('');
 });
 `,
+      'design/system.js': FILES['design/system.js']
+        .replace(
+          'spacing: {',
+          "fontFamilies: { body: open([['$resource', 'mono'], 'monospace']) },\n    spacing: {",
+        )
+        .replace(
+          'recipes: {',
+          `resources: {
+    mono: { kind: 'fontFace', value: { family: 'M', faces: [{ src: [{ file: './mono.woff2' }] }] } },
+    mark: { kind: 'asset', value: { file: './mark.gif' } },
+  },
+  recipes: {`,
+        ),
+      'design/mono.woff2': 'wOF2 the bytes of a font',
+      'design/mark.gif': 'GIF89a the bytes of an image',
+      'src/files.test.js': `import { expect, test } from 'vitest';
+import { create, props, token } from '${DESIGN}';
+const styles = create({ mark: { backgroundImage: ['$resource', 'mark'], fontFamily: token('fontFamilies.body') } });
+test('has the files of the definition', ({ task }) => {
+  expect(props(styles.mark).className).not.toBe('');
+  const css = [...document.querySelectorAll('style')].map((style) => style.textContent).join('');
+  task.meta.seen = { urls: [...css.matchAll(/url\\("([^"]*)"\\)/g)].map(([, url]) => url).sort() };
+});
+`,
     });
-    const files = [...BOTH, 'src/node.test.js'];
+    const files = [
+      'src/button.test.jsx',
+      'src/files.test.js',
+      'src/label.test.tsx',
+      'src/node.test.js',
+    ];
     const on = passes(await app.once(), files);
+    const data = (type, file) =>
+      `data:${type};base64,${fs.readFileSync(path.join(app.root, file), 'base64')}`;
+    assert.deepEqual(on.seen('src/files.test.js').urls, [
+      data('font/woff2', 'design/mono.woff2'),
+      data('image/gif', 'design/mark.gif'),
+    ]);
     assert.ok(on.button.rules > 0);
     // jsdom keeps the variable: it is no browser.
     assert.match(on.button.padding, /^var\(--/);
@@ -462,7 +497,7 @@ test('counts', ({ task }) => {
     assert.equal(off.className, on.className);
   },
 
-  /** Two projects, each with its own root, and two on one output directory. */
+  /** Two projects, each with its own root, and two on one root. */
   async workspace() {
     const nested = (name) =>
       Object.fromEntries(
@@ -514,44 +549,108 @@ test('counts', ({ task }) => {
       ),
     });
     const run = await shared.once();
-    assert.equal(run.status, 1);
-    assert.ok(run.errors.length > 0);
-    for (const error of run.errors)
-      assert.match(
-        error,
-        /owns this output directory|project is closing or closed/,
-      );
-    assert.match(run.errors.join('\n'), /owns this output directory/);
+    assert.deepEqual([run.status, run.errors], [0, []]);
+    assert.deepEqual(run.projects, ['one', 'one', 'two', 'two']);
+    assert.deepEqual(
+      run.seen('src/button.test.jsx', 'one'),
+      run.seen('src/button.test.jsx', 'two'),
+    );
+    assert.deepEqual(outputs(shared), []);
   },
 
-  /** One owner for one output directory: the development server keeps it. */
-  async 'dev-server'() {
-    const app = project('dev-server');
+  /**
+   * A development server on the same sources (#560). It owns the output, and
+   * both follow each save to the same classes, stylesheet and digest.
+   */
+  async beside() {
+    const app = project('beside');
+    const alone = passes(await app.once());
     const server = await createServer({
       root: app.root,
       configFile: path.join(app.root, 'vite.config.js'),
       logLevel: 'silent',
       server: { host: '127.0.0.1', port: 0 },
     });
+    let vitest;
     try {
       await server.listen();
-      const served = async () =>
-        (await server.environments.client.transformRequest('/src/Label.tsx'))
-          .code;
-      const before = [await served(), app.read('.pandamstyle/artifacts.json')];
+      const served = async () => ({
+        code: (
+          await server.environments.client.transformRequest('/src/Label.tsx')
+        ).code,
+        css: app.read('.pandamstyle/styles.css'),
+        digest: JSON.parse(app.read('.pandamstyle/artifacts.json'))
+          .registryDigest,
+      });
+      const until = async (ready, what) => {
+        for (const end = Date.now() + DEADLINE_MS; ; ) {
+          const state = await served().catch(({ message }) => ({ message }));
+          if (ready(state)) return state;
+          assert.ok(
+            Date.now() < end,
+            `the server never had ${what}: ${JSON.stringify(state).slice(0, 2000)}`,
+          );
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      };
+      const agrees = ({ button, label }, what) =>
+        until(
+          ({ code, css, digest }) =>
+            code?.includes(label.className) &&
+            css.includes(`.${label.className}:`) &&
+            (button == null || button.digest === digest),
+          what,
+        );
+      const start = await served();
+      // The compiled copies of the test files are no tests.
+      assert.ok(
+        fs.existsSync(
+          path.join(app.root, '.pandamstyle/js/src/button.test.jsx'),
+        ),
+      );
+      vitest = await app.watch();
+      const first = passes(await vitest.first());
+      assert.deepEqual(first.button, alone.button);
+      assert.deepEqual(first.label, alone.label);
+      await agrees(first, 'the first classes');
+      assert.deepEqual(await served(), start);
+      const component = passes(
+        await vitest.after('an edit of a component', () =>
+          app.replace('src/Label.tsx', STATIC, "token('spacing.sm')"),
+        ),
+        ['src/label.test.tsx'],
+      );
+      assert.notEqual(component.label.className, first.label.className);
+      await agrees(component, 'the edit of the component');
+      const definition = passes(
+        await vitest.after('an edit of the definition', () =>
+          app.replace('design/system.js', 'md: open(gap)', "md: open('21px')"),
+        ),
+      );
+      assert.equal(definition.button.gap, '21px');
+      await agrees(definition, 'the edit of the definition');
       refused(
-        await app.once(),
-        BOTH,
-        /^PMS_INVALID_REVISION: Another process holds this output directory/,
+        await vitest.after('a refused component', () =>
+          app.replace('src/Label.tsx', "token('spacing.sm')", "'12px'"),
+        ),
+        ['src/label.test.tsx'],
       );
-      assert.deepEqual(
-        [await served(), app.read('.pandamstyle/artifacts.json')],
-        before,
+      await until(
+        ({ message }) => message?.includes('PMS_FORBIDDEN_VALUE'),
+        'the refusal',
       );
+      const corrected = passes(
+        await vitest.after('its correction', () =>
+          app.replace('src/Label.tsx', "'12px'", STATIC),
+        ),
+        ['src/label.test.tsx'],
+      );
+      assert.equal(corrected.label.className, first.label.className);
+      await agrees(corrected, 'the correction');
     } finally {
+      await vitest?.stop();
       await server.close();
     }
-    passes(await app.once());
   },
 
   /** The control: nothing above passes without the plugin. */

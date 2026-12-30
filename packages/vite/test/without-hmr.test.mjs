@@ -66,6 +66,7 @@ async function open(t, { shared = false, color = INK } = {}) {
     root,
     logLevel: 'silent',
     plugins: [plugin],
+    environments: { __vitest__: {} },
     server: {
       middlewareMode: true,
       hmr: false,
