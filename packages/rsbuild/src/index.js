@@ -433,9 +433,13 @@ export function pandamstyle(options = {}) {
       };
       let queue = Promise.resolve();
       let closePromise = null;
-      // These are exact loaded-input observations for settlement authentication,
-      // not a coverage graph, semantic cache or reuse decision.
-      const loadedInputs = new Map();
+      // The source digest of each module that a compiler holds, by environment:
+      // what its last finished module graph has, whether that round was
+      // published or not. A bundler reuses a module without asking again.
+      // These are exact observations for settlement authentication, not a
+      // coverage graph, semantic cache or reuse decision.
+      const heldInputs = new Map();
+      const transformedInputs = new Map();
       const observedFiles = new Set();
       // The repair.apply requests that wait for the compilation of their write.
       const applying = new Set();
@@ -651,7 +655,8 @@ export function pandamstyle(options = {}) {
               await project.close();
             } finally {
               state = 'closed';
-              loadedInputs.clear();
+              heldInputs.clear();
+              transformedInputs.clear();
               devEnvironments = null;
               observedFiles.clear();
               watchedObservedFiles.clear();
@@ -850,7 +855,6 @@ export function pandamstyle(options = {}) {
             await followResourceFiles();
             for (const file of removed) {
               observedFiles.delete(file);
-              loadedInputs.delete(file);
             }
           } else revision = current.revision;
           if (sameRevision(round?.revision, revision)) {
@@ -870,7 +874,6 @@ export function pandamstyle(options = {}) {
             diagnostics,
             ticket: null,
             started,
-            inputs: new Map(),
             changed: [...changed].map(relative),
             removed: [...removed].map(relative),
             definitionBytes,
@@ -894,7 +897,7 @@ export function pandamstyle(options = {}) {
         });
       }
 
-      async function authenticate(target = round, activeFiles) {
+      async function authenticate(target, activeFiles) {
         if (!target?.validation.ok)
           throw new PmsError(target?.diagnostics?.diagnostics ?? []);
         const current = await project.current();
@@ -905,17 +908,12 @@ export function pandamstyle(options = {}) {
           );
         }
         // Authenticate persisted inputs too: a bundler may reuse a module.
-        for (const [file, sourceDigest] of new Map([
-          ...loadedInputs,
-          ...target.inputs,
-        ])) {
-          if (activeFiles && !activeFiles.has(file)) continue;
+        for (const [file, exactDigest] of activeFiles) {
           if (target.removed.includes(relative(file))) continue;
           const artifact = await host.readArtifact(
             target.revision,
             relative(file),
           );
-          const exactDigest = target.inputs.get(file) ?? sourceDigest;
           if (
             artifact.sourceDigest !== exactDigest ||
             digest(await fsp.readFile(file)) !== exactDigest
@@ -995,7 +993,7 @@ export function pandamstyle(options = {}) {
             return;
           }
           try {
-            const activeFiles = new Set();
+            const activeFiles = [];
             for (const item of results) {
               const files = compilationFiles.get(item.compilation);
               if (!files)
@@ -1003,10 +1001,10 @@ export function pandamstyle(options = {}) {
                   Codes.INVALID_REVISION,
                   'Missing finished host module observations.',
                 );
-              for (const file of files) activeFiles.add(file);
+              activeFiles.push(...files);
             }
-            for (const file of activeFiles) {
-              if (!target.inputs.has(file) && !loadedInputs.has(file))
+            for (const [file, sourceDigest] of activeFiles) {
+              if (sourceDigest == null)
                 throw fail(
                   Codes.COVERAGE_GAP,
                   'A loaded host module has no authenticated source observation.',
@@ -1026,12 +1024,6 @@ export function pandamstyle(options = {}) {
             compilationEnded();
             applySettled(target, 'published', receipt.generationId);
             lastSet = round.set;
-            for (const file of loadedInputs.keys())
-              if (!activeFiles.has(file)) loadedInputs.delete(file);
-            for (const [file, hash] of round.inputs)
-              loadedInputs.set(file, hash);
-            for (const file of round.removed)
-              loadedInputs.delete(path.resolve(root, file));
             const css = member(round.set, 'css');
             emit('settled', {
               generation: receipt.generationId,
@@ -1159,16 +1151,23 @@ export function pandamstyle(options = {}) {
               awaited = true;
               compilationRounds.set(compilation, round);
               environmentRounds.set(environment.name, round);
+              transformedInputs.set(environment.name, new Map());
               compilation.hooks.finishModules.tap(NAME, (modules) => {
-                const files = new Set();
+                const transformed = transformedInputs.get(environment.name);
+                const held = heldInputs.get(environment.name);
+                const files = new Map();
                 for (const module of modules) {
                   if (module.resource) {
                     const file = canonical(module.resource.split('?')[0]);
                     if (covered(file) || observedFiles.has(file))
-                      files.add(file);
+                      files.set(
+                        file,
+                        transformed.get(file) ?? held?.get(file) ?? null,
+                      );
                   }
                 }
                 compilationFiles.set(compilation, files);
+                heldInputs.set(environment.name, files);
               });
               for (const sourceRoot of roots)
                 addSourceRootDependency(compilation, sourceRoot);
@@ -1504,7 +1503,9 @@ export function pandamstyle(options = {}) {
           addDefinitionDependencies(context);
           for (const dependency of artifact.dependencies)
             context.addDependency(path.resolve(root, dependency));
-          target.inputs.set(file, artifact.sourceDigest);
+          transformedInputs
+            .get(context.environment.name)
+            .set(file, artifact.sourceDigest);
           observedFiles.add(file);
           watchObservedFile?.(file);
           emit('transform', {

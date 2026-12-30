@@ -65,6 +65,7 @@ const DX_SUITES = [
   'packages/rsbuild/test/design-packages.test.mjs',
   'packages/rsbuild/test/owner-build.test.mjs',
   'packages/rsbuild/test/owner-dev.test.mjs',
+  'packages/rsbuild/test/superseded-round.test.mjs',
   'packages/rsbuild/test/host-failure.test.mjs',
   'packages/rsbuild/test/repair-apply.test.mjs',
   'packages/rsbuild/test/extend-apply.test.mjs',
