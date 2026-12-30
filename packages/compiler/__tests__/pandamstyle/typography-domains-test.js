@@ -757,6 +757,18 @@ test('a private resource leaves no name in what is published', () => {
   expect(JSON.stringify(fault)).not.toContain(HIDDEN);
 });
 
+test('the sheet has no digest of the name of a private counter', () => {
+  const sheetOf = (name) =>
+    build({
+      resources: {
+        [name]: { kind: 'counter', value: {}, visibility: 'private' },
+      },
+      recipes: { box: { base: { counterReset: ref(name) } } },
+    }).renderCss();
+  expect(sheetOf('payroll')).toContain('pms-cn-');
+  expect(sheetOf('payroll')).toBe(sheetOf('severance'));
+});
+
 // ------------------------------------------------------- fonts and targets ---
 
 const faces = (...own) => ({

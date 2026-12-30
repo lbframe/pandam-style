@@ -219,7 +219,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/typography-domains.js
         sha256: 347b2c99fa8782a2b72cddc44046e145e0dfdbb07de18ae872ebd4fcfcd730ab
       - path: packages/compiler/__tests__/pandamstyle/typography-domains-test.js
-        sha256: 6d213dbdf69468909fcfaf9b2cbf979d4a117bc46ecc75d8b3d499e2dc265f55
+        sha256: 6bf486a75204fe1aa8c651fae1456411e0e9b72c9ed63fb1d9df96fdc7ad1c3a
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.reference-composite-declarations
