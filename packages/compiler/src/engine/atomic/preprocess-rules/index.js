@@ -54,6 +54,8 @@ export default function flatMapExpandedShorthands(
     try {
       return expansion(value);
     } catch (error) {
+      // A removal needs no expansion: it clears the key itself.
+      if (value === null) return [[key, null]];
       const validationMode = options.propertyValidationMode ?? 'silent';
       if (validationMode === 'throw') {
         throw error;

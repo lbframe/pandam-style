@@ -54,7 +54,9 @@ import transformValue from '../atomic/utils/transform-value';
 import generateLtr from '../atomic/direction/generate-ltr';
 import {
   admittedValues,
+  ALL_NOTE,
   effectivePropertiesOf,
+  IMPORTANT_NOTE,
   isPrototypeName,
   literalAllowed,
   propertyDomainsOf,
@@ -489,7 +491,10 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       }
     }
     return {
-      message: `Property not covered by the profile: ${property}.`,
+      message:
+        property === 'all'
+          ? ALL_NOTE
+          : `Property not covered by the profile: ${property}.`,
       source: where,
       context,
     };
@@ -700,6 +705,27 @@ function refusesComposite(input) {
   return true;
 }
 
+// CE-07.3: the lowered `null`. A declaration gives it, never a refusal.
+const REMOVED = Symbol('removed declaration');
+
+/**
+ * `null` on a property that this caller can declare: by a value, a composite or
+ * a resource. The refusals of another property are those of any value.
+ */
+function removeDeclaration(input) {
+  const { property, registry, allowPrivateTokens } = input;
+  const row = propertyRow(effectivePropertiesOf(registry), property);
+  if (row == null || row.domain != null) return checkValue(input);
+  if (row.form === 'rejected-composite' && row.composite != null)
+    return refusesComposite(input) ? null : REMOVED;
+  const suppliedBy = (node) =>
+    (allowPrivateTokens || node.visibility === 'public') &&
+    resourceSupports(node, property, registry.propertyDomains);
+  return Object.values(registry.resourceGraph?.nodes ?? {}).some(suppliedBy)
+    ? REMOVED
+    : checkValue(input);
+}
+
 function checkDeclaration(input) {
   const {
     property,
@@ -726,6 +752,7 @@ function checkDeclaration(input) {
     )?.domain;
     if (message != null && domain != null) return refuseInMode(input, message);
   }
+  if (value === null && input.removable) return removeDeclaration(input);
   // The common scalar path stays on the existing validator.
   if (!Array.isArray(value) && value !== 'none') return checkValue(input);
   const row = propertyRow(effectivePropertiesOf(registry), property);
@@ -815,6 +842,8 @@ function checkDeclaration(input) {
       ...input,
       property: key,
       value: component,
+      // A component is part of one declaration: it cannot be removed alone.
+      removable: false,
       valueKeys: [...path, ...child],
       locate: (part = []) => locate?.([...child, ...part]),
       diagnose: (code, rule, details, tokenId, facts) =>
@@ -945,6 +974,7 @@ function checkValue({
   entryKey = null,
   valueKeys = valueKeysOf(namespace, blockKey, property, entryKey),
   catalogRow = null,
+  removable = false,
 }) {
   // Provenance: the location of the declaration inside the page, when known.
   const where = locate?.() ?? source;
@@ -971,6 +1001,8 @@ function checkValue({
     );
     return null;
   }
+
+  if (value === null && removable) return REMOVED;
 
   const domain = row.domain;
   const tokenOnly = domain.tokens.length > 0 && domain.values.length === 0;
@@ -1040,6 +1072,7 @@ function checkValue({
         : admitted.indexOf(refusal.canonical);
     if (at > 0) admitted.unshift(...admitted.splice(at, 1));
     const facts = refusal == null ? undefined : { reason: refusal.reason };
+    const note = refusal?.reason === 'important' ? ` ${IMPORTANT_NOTE}` : '';
     // The default opacity grid keeps its literal repair contract when a
     // typed token is also available. Explicit domains use their own shape.
     if (literalOnly || (property === 'opacity' && row.origin === 'default')) {
@@ -1048,7 +1081,7 @@ function checkValue({
           Codes.FORBIDDEN_VALUE,
           'structural-domain',
           () => ({
-            message: `${JSON.stringify(value)} is not a value that ${property} takes.`,
+            message: `${JSON.stringify(value)} is not a value that ${property} takes.${note}`,
             source: where,
             valueKeys,
             context: {
@@ -1074,8 +1107,8 @@ function checkValue({
         tokenOnly ? 'category-strict' : 'property-domain',
         () => ({
           message: tokenOnly
-            ? `${JSON.stringify(value)} is not allowed for ${property}. It takes a token of ${category ?? categories.join(' or ')}.`
-            : `${JSON.stringify(value)} is not allowed for ${property}.`,
+            ? `${JSON.stringify(value)} is not allowed for ${property}. It takes a token of ${category ?? categories.join(' or ')}.${note}`
+            : `${JSON.stringify(value)} is not allowed for ${property}.${note}`,
           source: where,
           valueKeys,
           context: {
@@ -1317,6 +1350,7 @@ export function compileStyles({
           // checked it, so its use has the same verdict.
           namedResource: namedResource || resourceSite != null,
           resourceKind,
+          removable: true,
         });
         if (lowered === null && blockKey == null) return;
         let destination = outNs;
@@ -1327,12 +1361,18 @@ export function compileStyles({
           destination = destination[css];
         }
         if (lowered === null) delete destination[property];
-        else setOwnStyleValue(destination, property, lowered);
+        else
+          setOwnStyleValue(
+            destination,
+            property,
+            lowered === REMOVED ? null : lowered,
+          );
         if (
           findMixed != null &&
           tree !== EMPTY_CONDITION &&
-          // A refused value: this compilation gives no style.
-          lowered !== null
+          // A refused value gives no style, a removal no rule.
+          lowered !== null &&
+          lowered !== REMOVED
         ) {
           if (!armsOf.has(property)) armsOf.set(property, []);
           armsOf.get(property).push({

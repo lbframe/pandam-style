@@ -150,6 +150,15 @@ const ORDERED = {
   ],
   'px only': ['(min-width: 480px)', '(min-width: 768px)'],
   'px only, strict': ['(width >= 480px)', '(width > 480px)'],
+  'a range in px': [
+    '(300px <= width <= 900px)',
+    '(400px <= width <= 800px)',
+    '(1000px <= width <= 1200px)',
+  ],
+  'a not in px': ['not (max-width: 9px)', 'not (max-width: 30px)'],
+  // Without a size that can be read, the text decides.
+  'a list': ['(min-width: 30rem), print', '(min-width: 9rem), print'],
+  'another unit': ['(min-width: 30cm)', '(min-width: 9cm)'],
 };
 
 test.each(Object.entries(ORDERED))(
@@ -158,17 +167,6 @@ test.each(Object.entries(ORDERED))(
     expect(ordersOf(queries)).toEqual([queries.map((_, i) => i).join()]);
   },
 );
-
-// The declared value still orders these. When one of them gets an order, the
-// consumer page has to state it.
-test.each([
-  ['a range in px', '(20px <= width <= 60px)', '(30px <= width <= 50px)'],
-  ['a not in px', 'not (max-width: 9px)', 'not (max-width: 30px)'],
-  ['a list', '(min-width: 9rem), print', '(min-width: 30rem), print'],
-  ['another unit', '(min-width: 9cm)', '(min-width: 30cm)'],
-])('%s has no order yet', (_name, ...queries) => {
-  expect(ordersOf(queries)).toHaveLength(2);
-});
 
 test('surrounding conditions keep the width order inside them', () => {
   const design = compiler.buildDesignSystem({

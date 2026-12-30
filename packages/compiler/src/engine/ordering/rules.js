@@ -11,6 +11,7 @@
  * @flow strict
  */
 
+import { createConditionOrder } from './condition-order';
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
 import { count } from '../../observability/metrics';
@@ -656,6 +657,11 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
     }
     return orderedWidthKey(key);
   };
+  const compareConditions = createConditionOrder({
+    preludesOf: atRulePreludes,
+    readSpan: read,
+    compareSpans,
+  });
   return (
     [, { ltr: rule1 }, firstPriority]: Rule,
     [, { ltr: rule2 }, secondPriority]: Rule,
@@ -674,6 +680,12 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
       getWidthSortKey(rule2),
     );
     if (mqComparison !== 0) return mqComparison;
+
+    // The variables of tokens keep the order in which they are written.
+    if (firstPriority >= 1) {
+      const conditionComparison = compareConditions(rule1, rule2);
+      if (conditionComparison !== 0) return conditionComparison;
+    }
 
     const property1 = rule1.slice(rule1.lastIndexOf('{'));
     const property2 = rule2.slice(rule2.lastIndexOf('{'));

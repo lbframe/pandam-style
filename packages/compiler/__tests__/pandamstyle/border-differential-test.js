@@ -155,18 +155,21 @@ function namespaces(mode) {
 
 // Taken again for #504: only the place of rules under `wide`, a width in `rem`,
 // changed in the stylesheet. The classes and the rules are the earlier ones.
+// Taken again for CE-07.3: only the place of `:active` and `:hover:not(:disabled)`
+// changed in the stylesheet, two conditions of one weight on one property. The
+// classes and the rules are the earlier ones, and the specificity decides that pair.
 test.each([
   [
     'property-specificity',
-    '29ddf02e5604e5bf1f176f43ab1b646f251f7bfd2bcd4af26608371b7e8f5b4a',
+    '884d35e2e0f923bfaf0122f599f3b9efcdda9fa78952a0ddd929316c52f9a9b8',
   ],
   [
     'application-order',
-    'e249b4f2e9f1321764870d3099cd9a04e6695fb66d047230e9410cf697514607',
+    '9add93a12b35801718739dc1759466a8dde26cf512565ef7f8c7b917ce5527b7',
   ],
   [
     'legacy-expand-shorthands',
-    '65422b983115cace4a9956e75cd8206180896c318c901c21d6ec5f0f4e0daa08',
+    '87083ef5931dbccda1e7700c9728126e0059fc19551075fdc41b321f52742fdf',
   ],
 ])('%s output is the one of main', (styleResolution, expected) => {
   const result = compiler.compileStyles({

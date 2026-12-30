@@ -740,6 +740,14 @@ qualifiedTest(
         null,
       ],
       ['4px !important', 'value-safety.important', 'important', null],
+      [['4px', '4px !important'], 'value-safety.important', 'important', null],
+      [
+        ['4px', '4px'],
+        'definition.tokens.fallback',
+        'fallback-duplicate',
+        null,
+      ],
+      [['4px', '-4px'], 'category-strict', 'token-value-out-of-domain', page],
       ['-4px', 'category-strict', 'token-value-out-of-domain', page],
       ['4deg', 'category-strict', 'token-value-out-of-domain', page],
     ]) {

@@ -65,6 +65,13 @@ export const CSS_WIDE_KEYWORDS = Object.freeze([
 // Its meaning depends on cascade layers (CE-07): never approvable here.
 const CSS_WIDE_UNSUPPORTED = Object.freeze(['revert-layer']);
 
+// CE-07.3: what no declaration can say, with the reason. The policy and
+// `propertyDomains` give the same text.
+export const IMPORTANT_NOTE =
+  'No declaration can be important: importance reverses the order of the cascade layers, so a base value would win over its own states.';
+export const ALL_NOTE =
+  '`all` is not admitted: it would reset what every other class of the element declares, in an order that no conflict key describes. Write `null` to remove one declaration, or an approved `initial`, `unset` or `revert` on one property.';
+
 // CE-05.1: rows on which a CSS-wide keyword would turn the focus ring off.
 const KEEPS_RING = new Set(
   SURFACE_ROWS.filter((row) => row.keepsRing).map((row) => row.key),
@@ -332,7 +339,7 @@ function approvableValue(descriptor, value) {
     ) {
       return {
         rule: 'unsafe-text',
-        message: `${shown} is not safe CSS (${unsafe.reason}${unsafe.function === undefined ? '' : `: ${unsafe.function}`}).`,
+        message: `${shown} is not safe CSS (${unsafe.reason}${unsafe.function === undefined ? '' : `: ${unsafe.function}`}).${unsafe.reason === 'important' ? ` ${IMPORTANT_NOTE}` : ''}`,
         reason: unsafe.reason,
       };
     }
@@ -503,7 +510,9 @@ export function normalizePropertyDomains(input, tokens = {}) {
     if (descriptor == null) {
       fail(
         'unknown-property',
-        `"${property}" is not a property the compiler describes.`,
+        property === 'all'
+          ? ALL_NOTE
+          : `"${property}" is not a property the compiler describes.`,
         {
           ...at,
           // The rows admitted by default: an opt-in row (CE-04.1, CE-04.3)
@@ -824,8 +833,8 @@ export function admittedValues(domain) {
  * Why a literal is not in a row's effective domain (CE-02.2), computed on the
  * refusal path only: `{ reason, canonical? }`. `canonical` is the in-domain
  * spelling of a value written differently. Reasons: `null-value`,
- * `css-wide-keyword`, `non-finite`, `unsafe-text`, `non-canonical`,
- * `number-not-length`, `precision`, `not-in-domain`.
+ * `css-wide-keyword`, `non-finite`, `important`, `unsafe-text`,
+ * `non-canonical`, `number-not-length`, `precision`, `not-in-domain`.
  */
 export function refusalReason(row, value) {
   if (value === null || value === undefined) return { reason: 'null-value' };
@@ -834,8 +843,12 @@ export function refusalReason(row, value) {
   if (typeof value === 'number' && !Number.isFinite(value)) {
     return { reason: 'non-finite' };
   }
-  if (typeof value === 'string' && unsafeValueClass(value, 'value') != null) {
-    return { reason: 'unsafe-text' };
+  const unsafe =
+    typeof value === 'string' ? unsafeValueClass(value, 'value') : null;
+  if (unsafe != null) {
+    return {
+      reason: unsafe.reason === 'important' ? 'important' : 'unsafe-text',
+    };
   }
   if (typeof value === 'string') {
     const lower = value.trim().toLowerCase();

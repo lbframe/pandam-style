@@ -35,7 +35,8 @@ export const MAX_BRANCHES = MAX_CONDITIONS ** 2;
 
 /**
  * The arms of a token value, in the order in which they apply:
- * `{ conditions, tree, value, ref, path }`. `treeOf(name)` gives the tree of a
+ * `{ conditions, tree, value, list, ref, path }`, where `list` holds ordered
+ * fallback values (tokens/fallback.js). `treeOf(name)` gives the tree of a
  * declared condition. `refuse(reason, path)` records a refusal; `path` holds
  * `{ name, index }` steps. `readWidth` reads the widths of a query.
  */
@@ -43,23 +44,23 @@ export function conditionArms(input, { treeOf, refuse, readWidth }) {
   const arms = [];
   const visit = (value, tree, path) => {
     const ref = referenceOf(value);
-    if (ref != null || isScalar(value)) {
+    const list = Array.isArray(value) ? value : null;
+    if (ref != null || list != null || isScalar(value)) {
       const conditions = path
         .map(({ name }) => name)
         .filter((name) => !isBaseCondition(name));
       arms.push({
         conditions,
         tree,
-        value: ref == null ? value : null,
+        value: ref == null && list == null ? value : null,
+        list,
         ref,
         path,
       });
       return;
     }
     const keys =
-      value !== null && typeof value === 'object' && !Array.isArray(value)
-        ? Object.keys(value)
-        : [];
+      value !== null && typeof value === 'object' ? Object.keys(value) : [];
     if (keys.length === 0) {
       refuse('shape', path);
       return;
@@ -125,13 +126,15 @@ function orderArms(arms, readWidth) {
 
 /**
  * The resolved value of ordered arms. `resolve(ref, arm)` gives the resolved
- * value of a token. An arm keeps its place, whatever its target holds. `intern`
+ * value of a token; `arm.target` holds the branches of a list. An arm keeps its place, whatever its target holds. `intern`
  * makes equal values identical.
  */
 export function resolveArms(arms, resolve, refuse, intern) {
   let branches = [];
   for (const arm of arms) {
-    const target = arm.ref == null ? String(arm.value) : resolve(arm.ref, arm);
+    const target =
+      arm.target ??
+      (arm.ref == null ? String(arm.value) : resolve(arm.ref, arm));
     for (const { tree, value } of branchesOf(target)) {
       const met = meetConditions(arm.tree, tree);
       if (met.tree == null) {

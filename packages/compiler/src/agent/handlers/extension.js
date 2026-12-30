@@ -257,6 +257,10 @@ const valuePolicyReasons = new Set([
   'escape',
   'function-not-approved',
   'url-token',
+  'fallback-count',
+  'fallback-member',
+  'fallback-value',
+  'fallback-duplicate',
 ]);
 
 // The author gets the place and the rule. A message could name what the

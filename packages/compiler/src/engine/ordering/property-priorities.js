@@ -696,7 +696,6 @@ export const PSEUDO_CLASS_PRIORITIES: $ReadOnly<{ [string]: number }> = {
   ':target': 84,
   ':visited': 85,
   ':enabled': 91,
-  ':disabled': 92,
   ':required': 93,
   ':optional': 94,
   ':read-only': 95,
@@ -725,10 +724,12 @@ export const PSEUDO_CLASS_PRIORITIES: $ReadOnly<{ [string]: number }> = {
   ':focus': 150,
   ':focus-visible': 160,
   ':active': 170,
+  // CE-07.3: above every interaction, as `[aria-disabled]` is. StyleX: 92.
+  ':disabled': 175,
 };
 
 // CE-07.2 marker relationships: below every own state, and the immediate form
-// of a relationship above its transitive one. The state adds at most 1.7.
+// of a relationship above its transitive one. The state adds at most 1.75.
 export const RELATION_PRIORITIES: $ReadOnly<{ [string]: number }> = {
   ancestor: 10,
   parent: 12,

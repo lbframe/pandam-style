@@ -75,15 +75,13 @@ function tokenRowsOf(registry) {
   });
 }
 
-// The conditions a conditional value names itself, never those of a target.
-function conditionNamesOf({ branches }) {
-  return branches === undefined
-    ? {}
-    : {
-        conditions: [
-          ...new Set(branches.flatMap(({ conditions }) => conditions)),
-        ].sort(lexicalCompare),
-      };
+// The conditions a conditional value names itself, never those of a target. A
+// list of fallback values alone names none.
+function conditionNamesOf({ branches = [] }) {
+  const conditions = [
+    ...new Set(branches.flatMap(({ conditions: names }) => names)),
+  ].sort(lexicalCompare);
+  return conditions.length === 0 ? {} : { conditions };
 }
 
 function publicTokenCatalog(tokenRows) {

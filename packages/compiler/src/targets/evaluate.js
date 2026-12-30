@@ -77,6 +77,23 @@ function extractionKey(cssText, grammars) {
   return known === '' ? cssText : `${cssText}\u0000${known}`;
 }
 
+// CE-07.3: a token value that its own `@supports` guards. The value before it
+// in the list is the fallback, so the use is optional.
+const ALTERNATIVE = Object.freeze({ kind: 'alternative-value' });
+const alternatives = new WeakMap();
+// The variable itself is declared in every case, and what the catalog does not
+// know is no less an error in a list than alone.
+const isOptionalValue = (record) =>
+  record.fallback == null && record.recognized && record.kind !== 'property';
+function alternativeOf(record) {
+  let alternative = alternatives.get(record);
+  if (alternative === undefined) {
+    alternative = { ...record, fallback: ALTERNATIVE };
+    alternatives.set(record, alternative);
+  }
+  return alternative;
+}
+
 export function featuresOfCss(cssText, grammars = null) {
   const cacheKey = extractionKey(cssText, grammars);
   const cached = extractionCache.get(cacheKey);
@@ -97,7 +114,14 @@ export function featuresOfCss(cssText, grammars = null) {
       records = featuresOf(construct);
       recordCache.set(key, records);
     }
-    for (const record of records) out.push({ record, context });
+    for (const record of records)
+      out.push({
+        record:
+          context.alternative === true && isOptionalValue(record)
+            ? alternativeOf(record)
+            : record,
+        context,
+      });
   }
   extractionCache.set(cacheKey, out);
   return out;

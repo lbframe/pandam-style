@@ -6,8 +6,9 @@
  */
 
 /**
- * PandamStyle - the conditional values of one definition (CE-03.3): the
- * checks and located diagnostics around `tokens/conditional.js`.
+ * PandamStyle - the conditional values and the fallback lists of one
+ * definition (CE-03.3, CE-07.3): the checks and located diagnostics around
+ * `tokens/conditional.js` and `tokens/fallback.js`.
  */
 
 import { Codes, PmsError } from '../../protocol/diagnostics';
@@ -17,6 +18,8 @@ import {
   MAX_BRANCHES,
   resolveArms,
 } from '../tokens/conditional';
+import { fallbackBranches, MAX_FALLBACKS } from '../tokens/fallback';
+import { fallbackTestFinder } from '../policy/numeric-facts';
 import {
   definitionWidthWarning,
   mixedWidthFinder,
@@ -28,6 +31,14 @@ import { refusedName } from './refusals';
 const SHAPE_MESSAGES = {
   shape: 'A token declaration must contain a supported value or reference.',
   'no-default': 'A conditional token value needs a default arm.',
+};
+const FALLBACK_MESSAGES = {
+  'fallback-count': `A list of fallback values holds 2 to ${MAX_FALLBACKS} values, the last one that the browser knows wins.`,
+  'fallback-member':
+    'A fallback value is a string or a number. A reference or a condition goes around the list, never into it.',
+  'fallback-value':
+    'No property of this category takes this fallback value, so the browser cannot be asked whether it knows it. A CSS-wide keyword and a font stack are refused too: every browser knows the first, and the second is already an ordered list.',
+  'fallback-duplicate': 'A list of fallback values repeats a value.',
 };
 const BRANCH_MESSAGES = {
   unknown: 'A conditional token value uses an undeclared condition.',
@@ -55,8 +66,9 @@ export function tokenBranches({
   const interned = new Map();
   const widthWarnings = [];
   let findMixed = null;
+  let testOf = null;
 
-  function refuse(theme, tokenId, path, reason, unsafe = null) {
+  function refuse(theme, tokenId, path, reason, unsafe = null, member = null) {
     const token = tokenReference(tokenId);
     const isPublic = isPublicToken(tokenId);
     const last = path.at(-1)?.name;
@@ -73,7 +85,9 @@ export function tokenBranches({
           ? name
           : { index },
       ),
+      ...(member == null ? {} : { componentPath: [member] }),
     };
+    const isFallback = Object.hasOwn(FALLBACK_MESSAGES, reason ?? '');
     const isShape = Object.hasOwn(SHAPE_MESSAGES, reason ?? '');
     diagnostics.push(
       unsafe != null
@@ -84,15 +98,31 @@ export function tokenBranches({
             site,
           )
         : definitionDiagnostic({
-            code: isShape ? Codes.FORBIDDEN_VALUE : Codes.UNKNOWN_CONDITION,
-            rule: `definition.tokens.${isShape ? 'shape' : 'condition'}`,
-            message: isShape
-              ? SHAPE_MESSAGES[reason]
-              : (BRANCH_MESSAGES[reason] ?? BRANCH_MESSAGES.intersection),
+            code:
+              isShape || isFallback
+                ? Codes.FORBIDDEN_VALUE
+                : Codes.UNKNOWN_CONDITION,
+            rule: `definition.tokens.${isShape ? 'shape' : isFallback ? 'fallback' : 'condition'}`,
+            message:
+              SHAPE_MESSAGES[reason] ??
+              FALLBACK_MESSAGES[reason] ??
+              BRANCH_MESSAGES[reason] ??
+              BRANCH_MESSAGES.intersection,
             reason,
             ...site,
           }),
     );
+  }
+
+  /** The branches of a list of fallback values, undefined after a refusal. */
+  function listTarget(list, category, refuseMember) {
+    testOf ??= fallbackTestFinder(inspect);
+    const branches = fallbackBranches(list, {
+      inspect: (member) => inspect(member, 'value'),
+      propertyFor: (text) => testOf(category, text),
+      refuse: (reason, member, unsafe) => refuseMember(reason, unsafe, member),
+    });
+    return branches == null ? undefined : { branches };
   }
 
   function bind(pending, declarations, theme) {
@@ -112,17 +142,25 @@ export function tokenBranches({
         },
         refuse: (reason, path) => refuse(theme, tokenId, path, reason),
       });
-      for (const { value, path } of arms) {
+      const declaration = declarations[tokenId];
+      for (const arm of arms) {
+        const { value, list, path } = arm;
+        if (list != null) {
+          arm.target = listTarget(list, declaration.category, (...facts) =>
+            refuse(theme, tokenId, path, ...facts),
+          );
+          continue;
+        }
         const unsafe = value == null ? null : inspect(value, 'value').unsafe;
         if (unsafe != null) refuse(theme, tokenId, path, null, unsafe);
       }
-      const declared = arms.map(({ conditions: names, value, ref }) => ({
+      const declared = arms.map(({ conditions: names, value, list, ref }) => ({
         conditions: names,
         value: value == null ? null : String(value),
         ref,
+        ...(list == null ? {} : { fallbacks: list.map(String) }),
       }));
-      const declaration = declarations[tokenId];
-      if (declared.length === 1) {
+      if (declared.length === 1 && arms[0].list == null) {
         // One unconditional arm is an ordinary value or alias.
         declaration.value = declared[0].value;
         declaration.ref = declared[0].ref;

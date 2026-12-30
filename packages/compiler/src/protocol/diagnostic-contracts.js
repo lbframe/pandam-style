@@ -890,6 +890,7 @@ const definitionRules = {
   ],
   PMS_FORBIDDEN_VALUE: [
     'definition.tokens.shape',
+    'definition.tokens.fallback',
     ...CONDITION_SAFETY_RULES,
     'value-safety.non-finite',
     'definition.recipes.css.category-strict',

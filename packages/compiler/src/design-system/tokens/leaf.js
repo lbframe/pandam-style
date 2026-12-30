@@ -29,15 +29,15 @@ export function isTokenLeaf(entry) {
 }
 
 /**
- * Whether the `value` of a token is a condition map or a `token()`. A token
- * path may also have a segment named `value`: its node holds tokens, never a
- * bare arm.
+ * Whether the `value` of a token is a condition map, a list of fallback values
+ * or a `token()`. A token path may also have a segment named `value`: its node
+ * holds tokens, never a bare arm.
  */
 export function isConditionalInput(value) {
-  if (value === null || typeof value !== 'object' || Array.isArray(value))
-    return false;
-  if (referenceOf(value) != null) return true;
-  const isArm = (arm) => isScalar(arm) || referenceOf(arm) != null;
+  if (value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value) || referenceOf(value) != null) return true;
+  const isArm = (arm) =>
+    isScalar(arm) || Array.isArray(arm) || referenceOf(arm) != null;
   const keys = Object.keys(value);
   if (keys.some((key) => isBaseCondition(key) && isArm(value[key])))
     return true;
