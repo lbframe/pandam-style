@@ -278,7 +278,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 8,
+      catalogVersion: 9,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);

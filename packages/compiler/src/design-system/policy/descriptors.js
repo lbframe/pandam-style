@@ -79,7 +79,7 @@ import { EFFECT_ROWS } from './effect-domains';
 import { MOTION_ROWS } from './motion-domains';
 import { TYPOGRAPHY_ROWS } from './typography-domains';
 
-export const CATALOG_VERSION = 8;
+export const CATALOG_VERSION = 9;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -1159,9 +1159,9 @@ const ROWS = [
     },
   ]),
 
-  // Platform extensions (CE-01.1 D-BP-03 platform ids). `WebkitAppRegion` is
-  // opt-in, for the qualified Electron profile only (CE-05.3); the others are
-  // recognition-only.
+  // Platform extensions (CE-01.1 D-BP-03 platform ids). `WebkitAppRegion`
+  // (CE-05.3) and `WebkitFontSmoothing` (CE-14.1) are opt-in, for the
+  // qualified Electron profile only; `WebkitUserDrag` is recognition-only.
   [
     'WebkitAppRegion',
     'drag | no-drag',
@@ -1179,12 +1179,17 @@ const ROWS = [
     'interaction',
     'electron',
   ),
-  PLATFORM(
+  [
     'WebkitFontSmoothing',
     'auto | none | antialiased | subpixel-antialiased',
     'font-rendering',
-    'electron',
-  ),
+    {
+      status: 'platform',
+      platform: 'electron',
+      def: {},
+      std: { values: ['auto', 'none', 'antialiased', 'subpixel-antialiased'] },
+    },
+  ],
 ];
 
 const union = (a, b) => [...new Set([...a, ...b])];

@@ -7,7 +7,7 @@
 
 /**
  * CE-05.3 (#61): the opt-in interaction and control rows, their refusals and
- * the Electron scope of `WebkitAppRegion`. `interaction-controls-test.js` acts
+ * the Electron scope of the platform rows. `interaction-controls-test.js` acts
  * on real controls, and `interaction-differential-test.js` shows that nothing
  * else changed.
  */
@@ -280,6 +280,7 @@ describe('refusals', () => {
     ['fieldSizing', 'auto', 'grammar-mismatch'],
     ['accentColor', 'red', 'grammar-unsupported'],
     ['WebkitAppRegion', 'auto', 'grammar-mismatch'],
+    ['WebkitFontSmoothing', 'grayscale', 'grammar-mismatch'],
   ])('a definition cannot approve %s: %j', (property, value, rule) => {
     const diagnostics = refusals(() =>
       compiler.buildDesignSystem({
@@ -292,27 +293,24 @@ describe('refusals', () => {
     ]);
   });
 
-  test.each(['WebkitUserDrag', 'WebkitFontSmoothing'])(
-    '%s stays recognition-only',
-    (property) => {
-      expect(
-        facts(
-          refusals(() =>
-            compiler.buildDesignSystem({
-              ...BASE,
-              propertyDomains: { [property]: { values: ['auto'] } },
-            }),
-          ),
+  test.each(['WebkitUserDrag'])('%s stays recognition-only', (property) => {
+    expect(
+      facts(
+        refusals(() =>
+          compiler.buildDesignSystem({
+            ...BASE,
+            propertyDomains: { [property]: { values: ['auto'] } },
+          }),
         ),
-      ).toEqual([
-        [
-          'PMS_INVALID_PROPERTY_DOMAIN',
-          'property-domains.platform-extension',
-          property,
-        ],
-      ]);
-    },
-  );
+      ),
+    ).toEqual([
+      [
+        'PMS_INVALID_PROPERTY_DOMAIN',
+        'property-domains.platform-extension',
+        property,
+      ],
+    ]);
+  });
 
   test.each([
     ['cursor', 'wait'],
@@ -392,8 +390,16 @@ test('the default targets refuse only field-sizing and the one-way pans', () => 
   ]);
 });
 
-describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
-  const APPROVAL = { WebkitAppRegion: { values: ['drag', 'no-drag'] } };
+describe.each([
+  ['WebkitAppRegion', '-webkit-app-region', ['drag', 'no-drag']],
+  // CE-14.1.
+  [
+    'WebkitFontSmoothing',
+    '-webkit-font-smoothing',
+    ['antialiased', 'auto', 'none', 'subpixel-antialiased'],
+  ],
+])('%s belongs to the qualified Electron profile', (property, css, values) => {
+  const APPROVAL = { [property]: { values } };
   const electron = 'pandamstyle:electron@1';
   const desktop = { desktop: { query: 'electron 44.7', platform: 'electron' } };
   const build = (config) =>
@@ -435,8 +441,8 @@ describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
       profiles.map((profile) => [
         'PMS_TARGET_CAPABILITY_INCOMPATIBLE',
         'targets.capability.required',
-        'WebkitAppRegion',
-        'platform:electron/-webkit-app-region',
+        property,
+        `platform:electron/${css}`,
         profile,
       ]),
     );
@@ -453,18 +459,20 @@ describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
   test('admitted under it, without a target finding', () => {
     const design = build({ profiles: [electron] });
     expect(
-      design.snapshot.tooling.manifest.properties.byProperty.WebkitAppRegion,
-    ).toMatchObject({ values: ['drag', 'no-drag'], origin: 'approved' });
+      design.snapshot.tooling.manifest.properties.byProperty[property],
+    ).toMatchObject({ values, origin: 'approved' });
     expect(
       compiler.generateDesignSystemDeclarations(design.snapshot),
-    ).toContain('readonly "WebkitAppRegion": "drag" | "no-drag";');
+    ).toContain(
+      `readonly "${property}": ${values.map((v) => `"${v}"`).join(' | ')};`,
+    );
     const { injected } = compile(
-      { n: { WebkitAppRegion: 'drag' } },
+      { n: { [property]: values[0] } },
       undefined,
       design,
     );
     expect(Object.values(injected).map((r) => bare(r.ltr))).toEqual([
-      '&{-webkit-app-region:drag}',
+      `&{${css}:${values[0]}}`,
     ]);
     expect(
       targets.evaluateTargets({
@@ -483,7 +491,7 @@ describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
       .readFileSync(h.sharedDefinitionPath, 'utf8')
       .replace(
         "systemId: 'conformance@0.1',",
-        "systemId: 'conformance@0.1',\n  propertyDomains: { WebkitAppRegion: { values: ['drag'] } },",
+        `systemId: 'conformance@0.1',\n  propertyDomains: { ${property}: { values: ['${values[0]}'] } },`,
       );
     fs.writeFileSync(h.sharedDefinitionPath, text);
     const refused = ['PMS_TARGET_CAPABILITY_INCOMPATIBLE'];
