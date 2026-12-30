@@ -1461,6 +1461,8 @@ function analyseDeclarations(tokens, start, end, out, context, descriptorOf) {
         { kind: 'descriptor', atRule: descriptorOf, name },
         declarationContext,
       );
+      // `U+0-FF` reads as a number with a unit, and is a range of characters.
+      if (name === 'unicode-range') continue;
       // A keyword value of a descriptor (`size: landscape`).
       for (const part of components(tokens, colon + 1, valueEnd)) {
         const token = single(tokens, part);

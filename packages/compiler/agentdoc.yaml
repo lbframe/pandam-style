@@ -454,7 +454,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: 5a19bc341f8c9835de3b789d633b3c3518ad3e6f1eddf459a4b9ad69bcc789f9
+        sha256: e23f22f81fc77e1006776440d431c87ea94ec5788a718d00bcaa966eae78254f
   context:
     docs:
       - docs/reference/compiler-api.md

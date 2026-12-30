@@ -330,6 +330,60 @@ test('equal counter styles share one name, which a page and a global rule can us
   );
 });
 
+test('the declared targets see the at-rules, the selectors and no invented unit', () => {
+  const resolution = compiler.targets.resolveTargets({
+    profiles: ['pandamstyle:default@1'],
+  }).record;
+  const latin = {
+    kind: 'fontFace',
+    value: {
+      family: 'Latin',
+      faces: [{ src: [{ local: 'Latin' }], unicodeRange: ['U+0-FF', 'U+4??'] }],
+    },
+  };
+  const { injected } = build({
+    reset: 'base',
+    tokens: withFont([ref('latin'), 'serif']),
+    resources: {
+      latin,
+      steps,
+      lists: global(['ul'], { listStyleType: ref('steps') }),
+    },
+  });
+  const { errors, warnings, facts } = compiler.targets.evaluateTargets({
+    resolution,
+    sources: [
+      {
+        owner: { role: 'design-system', file: null, line: null, column: null },
+        css: sheet(injected, false),
+      },
+    ],
+    enhancements: [],
+  });
+  // The browser data calls `symbols` partial, for want of images. No committed
+  // review accepts that yet, so it is unknown and fails closed.
+  expect(
+    [...errors, ...warnings].map(({ code, context }) => [
+      code,
+      context.feature,
+    ]),
+  ).toEqual([
+    ['PMS_TARGET_CAPABILITY_UNKNOWN', 'descriptor:counter-style/symbols'],
+  ]);
+  const features = facts.features.map(({ feature }) => feature);
+  expect(features).toEqual(
+    expect.arrayContaining([
+      'at-rule:font-face',
+      'at-rule:counter-style',
+      'descriptor:font-face/unicode-range',
+      'selector::where',
+    ]),
+  );
+  expect(features.filter((name) => name.startsWith('unit:'))).toEqual([
+    'unit:px',
+  ]);
+});
+
 // -------------------------------------------------------------- refusals ---
 
 const HOSTILE = [

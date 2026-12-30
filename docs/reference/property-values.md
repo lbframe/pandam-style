@@ -898,6 +898,8 @@ characters are refused.
 **`counterStyle`.** `system` with `symbols`, or with `additiveSymbols` for `additive`, and
 optional `prefix`, `suffix`, `negative`, `range`, `pad` and `fallback`. A page writes
 `listStyleType: ['$resource', 'arrows']`. The property has no other value yet.
+With declared targets, `symbols` gives `PMS_TARGET_CAPABILITY_UNKNOWN` for Chrome and
+Firefox, which do not take images there. `additiveSymbols` is accepted.
 
 The names of `global` and `fontFace` resources are not in the vocabulary. The
 stylesheet shows the elements and declarations, the family, the names of local fonts and
