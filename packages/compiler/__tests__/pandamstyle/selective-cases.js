@@ -15,6 +15,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { randomOf } = require('./incremental-matrix');
 const { sourceOf } = require('./projection-cases');
 const { loadCompiler } = require('./session-helpers');
@@ -35,7 +36,7 @@ const CONDITIONS = {
   before: '::before',
 };
 
-/** `{ definition, styles, calls, kept, source }` of one seed. */
+/** A definition, what the page uses of it, and the source of the page. */
 function makeProject(seed) {
   const random = randomOf(seed);
   const { int, chance, pick } = random;
@@ -163,12 +164,52 @@ function makeProject(seed) {
     propertyDomains: { opacity: { values: [0.2, 0.4, 0.5, 0.6, 0.8] } },
     recipes: byName(int(4), 'r', recipe),
   };
+  // Half of the systems have a package: another owner of tokens, a theme and a
+  // recipe. The project can replace one of its values.
+  if (chance(0.5)) {
+    const text = () => token(`colors.${pick(['a', 'raw'])}`);
+    definition.packages = {
+      kit: {
+        format: 1,
+        url: 'file:///kit/index.js',
+        tokens: {
+          colors: {
+            a: { value: hex(), visibility: 'public' },
+            raw: { value: valueOf(hex, 'kitDark'), visibility: 'private' },
+            unread: { value: hex(), visibility: 'public' },
+          },
+        },
+        conditions: { kitDark: '@media (prefers-color-scheme: dark)' },
+        themes: { dim: { tokens: { colors: { raw: { value: hex() } } } } },
+        recipes: {
+          chip: {
+            base: { color: text() },
+            variants: {
+              tone: { a: {}, b: { borderColor: text() } },
+            },
+          },
+        },
+      },
+    };
+    if (chance(0.5))
+      definition.overrides = {
+        tokens: { 'colors.kit.a': { ref: 'colors.c0' } },
+      };
+  }
   const open = names(spacing, false);
   const kept = chance(0.4) ? pick(open) : null;
   const gap = chance(0.4) ? token(`spacing.${pick(open)}`) : null;
   const styles = byName(1 + int(3), 'p', () => style(false, 1 + int(3)));
+  if (definition.packages !== undefined && chance(0.5))
+    styles.kit = { color: token('colors.kit.a') };
+  const recipes = {
+    ...definition.recipes,
+    ...(definition.packages === undefined
+      ? {}
+      : { 'kit.chip': definition.packages.kit.recipes.chip }),
+  };
   // The page calls some recipes. What it does not call stays reachable too.
-  const called = Object.keys(definition.recipes).filter(() => chance(0.5));
+  const called = Object.keys(recipes).filter(() => chance(0.5));
   const source = [
     "import { create, patterns, props, recipes, themes, token } from '../out/design.js';",
     `const s = create(${sourceOf(styles)});`,
@@ -180,12 +221,13 @@ function makeProject(seed) {
       ? []
       : [`export const g = props(patterns.stack({ gap: ${sourceOf(gap)} }));`]),
     ...called.map(
-      (id) => `export const ${id} = (tone) => recipes.${id}({ tone });`,
+      (id, i) =>
+        `export const call${i} = (tone) => recipes[${JSON.stringify(id)}]({ tone });`,
     ),
     'export const dusk = props(themes.dusk);',
     '',
   ].join('\n');
-  return { seed, definition, styles, kept, gap, source, random };
+  return { seed, definition, recipes, styles, kept, gap, source, random };
 }
 
 /**
@@ -199,6 +241,19 @@ async function publish({ definition, source, other }, config = {}) {
   fs.writeFileSync(path.join(root, 'src/page.js'), source);
   if (other !== undefined)
     fs.writeFileSync(path.join(root, 'src/other.js'), other);
+  const kit = path.join(root, 'kit');
+  if (definition.packages !== undefined) {
+    fs.mkdirSync(kit);
+    fs.writeFileSync(
+      path.join(kit, 'package.json'),
+      JSON.stringify({ name: 'kit', version: '1.0.0', type: 'module' }),
+    );
+    const module = path.join(kit, 'index.js');
+    fs.writeFileSync(module, 'export default {};\n');
+    const url = pathToFileURL(module).href;
+    const packages = { kit: { ...definition.packages.kit, url } };
+    definition = { ...definition, packages };
+  }
   const options = {
     rootDir: root,
     definition,
@@ -232,12 +287,21 @@ async function publish({ definition, source, other }, config = {}) {
   return published;
 }
 
+// The package, without its place on the disk.
+const FILES = {
+  package: () => ({
+    name: 'kit',
+    version: '1.0.0',
+    place: { root: '/kit', directory: '/kit' },
+  }),
+};
+
 /**
  * The same system in memory, with the complete stylesheet: the rules of the
  * definition and of the page, before any selection.
  */
 function complete({ definition, styles, gap }, useLayers = false) {
-  const system = compiler.buildDesignSystem(definition);
+  const system = compiler.buildDesignSystem(definition, {}, { files: FILES });
   const { compiled } = system.create({
     ...styles,
     ...(gap === null ? {} : { gap: compiler.patternStyles('stack', { gap }) }),

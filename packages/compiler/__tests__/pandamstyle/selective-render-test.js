@@ -42,12 +42,12 @@ function selectionsOf({ variants, responsive }) {
 
 /** The elements of one system: `[classes, inline style]`. */
 function elementsOf(project, { system, compiled }) {
-  const { definition, kept } = project;
+  const { recipes, kept } = project;
   const rows = [];
   const add = (...refs) =>
     rows.push([system.props(...refs).className ?? '', '']);
   for (const style of Object.values(compiled)) add(style);
-  for (const [id, recipe] of Object.entries(definition.recipes))
+  for (const [id, recipe] of Object.entries(recipes))
     for (const selection of selectionsOf(recipe)) {
       const result = system.recipes[id](selection);
       const parts =
@@ -154,9 +154,12 @@ test('each reachable selection computes what it does with the complete styleshee
     systems.push({
       seed,
       sheets: [css, full.css],
-      themes: ['', 'night', 'dusk'].map((name) =>
-        name === '' ? '' : system.props(system.themes[name]).className,
-      ),
+      themes: [
+        '',
+        ...Object.values(system.themes).map(
+          (theme) => system.props(theme).className,
+        ),
+      ],
       rows: own,
     });
   }
