@@ -210,9 +210,10 @@ const READ = () => {
   };
 };
 
-// Both run in the open page: a value of the definition, and what the host shows
-// over the page, which is in a tree of its own.
+// These run in the open page: its state, a value of the definition, and what the
+// host shows over the page, which is in a tree of its own.
 const OPEN_PAGE = {
+  hydrated: () => document.documentElement.dataset.hydrated != null,
   padding: () =>
     getComputedStyle(document.querySelector('#page') ?? document.body)
       .paddingTop,
@@ -315,12 +316,7 @@ async function waitHydrated({ page, answers, errors }) {
     ]);
   await until(
     async () => {
-      if (
-        await page.evaluate(
-          () => document.documentElement.dataset.hydrated != null,
-        )
-      )
-        return true;
+      if (await page.evaluate(OPEN_PAGE.hydrated)) return true;
       if (errors.length + refused().length > 0) failedAt ??= performance.now();
       if (failedAt != null && performance.now() - failedAt > 5000)
         throw new Stop(`The page is not hydrated: ${why()}`);
@@ -748,13 +744,23 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       await followLinks({ browser, origin: server.origin });
       row('development', 'dynamic import and lazy route', started, []);
       started = performance.now();
-      const live = await open(browser, server.origin + BASE);
-      const { page } = live;
+      const openPage = async () => {
+        const live = await open(browser, server.origin + BASE);
+        await waitHydrated(live).catch(async (error) => {
+          await live.page.close();
+          throw error;
+        });
+        return live.page;
+      };
+      let page = await openPage();
       try {
-        await waitHydrated(live);
+        // A host can load the page again for an edit. It hears of the next one
+        // once it runs: Next sends no edit twice.
         const shows = (text) =>
           until(
-            async () => (await page.evaluate(READ)).text === text,
+            async () =>
+              (await page.evaluate(READ)).text === text &&
+              (await page.evaluate(OPEN_PAGE.hydrated)),
             `the open page with the ${text}`,
           );
         // A module that only the definition imports, and no source.
@@ -781,6 +787,9 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
           'the open page with the correction',
         );
         row('development', 'refused edit of that module', started, []);
+        // That one can still load again for the correction.
+        await page.close();
+        page = await openPage();
         started = performance.now();
         // The edit alone: a deletion could load the page again for it.
         editPage(host, 'second text', true);
