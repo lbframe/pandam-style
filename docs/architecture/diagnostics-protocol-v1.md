@@ -386,13 +386,13 @@ incompatibility.
 | PMS_INVALID_TARGET_CONFIG, PMS_INCOMPATIBLE_TARGET_ENGINE | Phase `targets` (CE-01.1). Deterministic `targets` configuration: replace a clock-dependent or ambient query term, an unknown profile (candidates are the built-in and project profile refs) or an invalid definition, or raise a query that reaches an engine below the minimum floor (`targets.below-minimum`, decision O13). An unannounced or obsolete engine is excluded with a warning; a profile with no announced engine is an error |
 | PMS_TARGET_CAPABILITY_INCOMPATIBLE, PMS_TARGET_CAPABILITY_UNKNOWN | Phase `targets`. A required emitted feature is `incompatible` or only `unknown` on a profile; `context` names feature, profile, per-engine state/reason/floor, property, value, selector, at-rules and conditions. Required page diagnostics carry cause and passing states without a substitution offer. Advisory page diagnostics retain the legacy value or condition alternatives native on every profile. The design-system role receives `declare-enhancement`. Explicit `targets` make these errors. The default profile reports advisory warnings |
 | PMS_TARGET_ENHANCEMENT_DEGRADED, PMS_TARGET_ENHANCEMENT_INEFFECTIVE | Phase `targets`. Warning: an author enhancement is not native on a profile and its fallback applies. Info: the policy covers a feature native everywhere. No repair |
-| PMS_INVALID_ENHANCEMENT_POLICY | Phase `targets`, design-system role only. An `enhancements` entry names an unknown feature key, has no or an invalid fallback, or uses `alternative-value`, whose emission CE-01.2 re-deferred to CE-07.3, #62 (`context.deferredTo`) |
+| PMS_INVALID_ENHANCEMENT_POLICY | Phase `targets`, design-system role only. An `enhancements` entry names an unknown feature key, has no or an invalid fallback, or uses `alternative-value`, the kind that only the ordered value of a token gives (CE-07.3) |
 
 CE-02.2 value and ownership refusals retain the protocol version.
 
 - A forbidden literal has a `context.reason` such as `not-in-domain`,
   `number-not-length`, `non-finite`, `precision`, `css-wide-keyword`,
-  `null-value` or `unsafe-text`. A `non-canonical` literal reports its
+  `null-value`, `important` or `unsafe-text`. A `non-canonical` literal reports its
   canonical spelling. If admitted, that spelling comes first in the choices.
   Tokens that fail property-specific numeric validation use `category-strict`
   and `token-value-out-of-domain` or `non-finite`.
@@ -428,6 +428,14 @@ and `category-strict` rule. The reason is `token-value-out-of-domain` with
 `out-of-bounds`. A non-finite value uses the existing `non-finite` reason.
 `context.theme` identifies the resolved value that fails, or is null for
 the base value.
+
+CE-07.3 list refusals of a token use `PMS_FORBIDDEN_VALUE` and
+`definition.tokens.fallback`. The reason is `fallback-count`,
+`fallback-member`, `fallback-value` or `fallback-duplicate`, and
+`context.componentPath` holds the index in the list. A value that is not safe
+CSS keeps its `value-safety.*` rule, with the same index. `null` in a style is
+a removal; the reason `null-value` stays for a composite component and for
+`undefined`.
 
 Lifecycle and ABI codes use the same structured format, with an empty `fixes`
 list and a null identity. Unknown repairs return

@@ -13,6 +13,7 @@
  *
  * The job is `{ pages: [{ html, steps }] }`. A step is `{ hover: selector }`,
  * `{ tab: selector }` (focus by a real Tab key), `{ click: selector }`,
+ * `{ press: selector }` (until the next `{ release: selector }`),
  * `{ run: expression }` or `{ read: expression }`. The program prints the
  * values of the `read` steps, one list per page.
  */
@@ -139,6 +140,12 @@ async function main() {
         const button = { button: 'left', clickCount: 1 };
         await mouse('mousePressed', point, button);
         await mouse('mouseReleased', point, button);
+      } else if (step.press != null || step.release != null) {
+        await mouse(
+          step.press != null ? 'mousePressed' : 'mouseReleased',
+          await corner(step.press ?? step.release),
+          { button: 'left', clickCount: 1 },
+        );
       } else if (step.tab != null) {
         // A positive tabindex puts the target right after the start button,
         // which the page declares first, without changing any relationship.

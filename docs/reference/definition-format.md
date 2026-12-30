@@ -96,7 +96,6 @@ enhancements: [
   `at-rule:<name>[/<kind>]` or `media:<feature>`.
 - `degrade` accepts that an engine ignores the feature. The build reports it as
   degraded (`PMS_TARGET_ENHANCEMENT_DEGRADED`, a warning), never as equivalent.
-  `alternative-value` is refused.
 
 `propertyDomains` and `enhancements` change what the system promises. They are
 decisions of its author, never a repair for page code. Each enters the registry
@@ -129,15 +128,16 @@ For example, `:hover::before, :focus::before` anchors each branch separately.
 
 A theme overrides declared tokens with values or references of the same category.
 `extends` names its parent: another theme without a cycle, or `base`, the implicit
-parent, whose name is reserved. A theme authorizes no new value in a page.
+parent, a reserved name. A theme authorizes no new value in a page.
 
-The `value` of a token, also in a theme, can be a
-[condition map](property-values.md#conditional-token-values).
+A token's `value`, also in a theme, can be a
+[condition map](property-values.md#conditional-token-values) or a
+[fallback list](property-values.md#fallback-values).
 
 ## Recipes, slots and compounds
 
-The system owns its recipes. They are declared under `recipes`, slot recipes too:
-there is no `slotRecipes`.
+The system owns its recipes, declared under `recipes`, slot recipes too: there is no
+`slotRecipes`.
 
 | Field | Content |
 | --- | --- |

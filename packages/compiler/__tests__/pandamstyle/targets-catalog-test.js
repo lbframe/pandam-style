@@ -152,7 +152,7 @@ describe('frozen default profile', () => {
 });
 
 describe('decision-closures.v1.json', () => {
-  test('is one versioned register: D-BP-01..13 once each, then the CE-01.2 closures', () => {
+  test('is one versioned register: D-BP-01..13 once each, then the later closures', () => {
     expect(CLOSURES).toMatchObject({
       kind: 'pandamstyle-core-evolution-decision-closures',
       schemaVersion: 1,
@@ -162,6 +162,7 @@ describe('decision-closures.v1.json', () => {
     expect(CLOSURES.register.map((r) => [r.task, r.issue])).toEqual([
       ['CE-01.1', 44],
       ['CE-01.2', 45],
+      ['CE-07.3', 62],
     ]);
     const ids = CLOSURES.closures.map((c) => c.id);
     expect(ids).toEqual([
@@ -172,6 +173,7 @@ describe('decision-closures.v1.json', () => {
       'CE-01.2-T1',
       'CE-01.2-T2',
       'CE-01.2-T3',
+      'CE-07.3-T1',
     ]);
     for (const closure of CLOSURES.closures) {
       expect(['closed', 'split', 'deferred', 'untouched']).toContain(
@@ -238,12 +240,12 @@ describe('decision-closures.v1.json', () => {
       CLOSURES.deferrals
         .filter((d) => d.resolution.status === 're-deferred')
         .map((d) => [d.resolution.to, d.resolution.issue]),
-    ).toEqual([['CE-07.3', 62]]);
-    // Executed: alternative-value is refused, deferred to its new owner.
+    ).toEqual([]);
+    // Executed: a policy still refuses alternative-value, with no deferral.
     const [d] = targets.normalizeEnhancements([
       { feature: 'selector::has', fallback: { kind: 'alternative-value' } },
     ]).diagnostics;
-    expect(d.context.deferredTo).toBe('CE-07.3');
+    expect(d.context).not.toHaveProperty('deferredTo');
   });
 
   test('each recorded unknown is unrecognized by the catalog, with an owner', () => {

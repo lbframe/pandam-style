@@ -52,7 +52,7 @@ test('no refusal of a private declaration holds a name or a value of it', () => 
   }
   expect(leaks).toEqual([]);
   expect(refused).toEqual({
-    token: 9529,
+    token: 9550,
     reference: 132,
     resource: 1584,
     recipe: 1837,
@@ -79,7 +79,7 @@ test('the same faults of a public declaration are named', () => {
     if (LEAK.test(error.message)) named += 1;
     else others.push(`${row.family}: ${row.fault}`);
   }
-  expect(named).toBe(1213);
+  expect(named).toBe(1212);
   // `visibility` is a token in a group, a cycle and an unsafe text name their
   // place in the context, and a group is always placed by position.
   expect(

@@ -111,7 +111,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 80baebc70cbd221a431d0b0ac556728018a8611cacb07246a14663c7a2de19a2
+        sha256: 9d4ea2dfa1d1bf119c9c77ba620642151b08dc5f0b4d6a53dc9787bf53d0d8d8
     - id: generated-design-system-abi-v1-runtime-references
       key: requirement.generated-design-system-abi-v1-runtime-references
       value: implemented
@@ -153,7 +153,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: a98ffcae722528e1a6eb0a5f5df179cb39393cc4dc9bc711a22c07fa5aa0d4f2
+        sha256: 3ae22ce4bb928d6c3e314cbcf4790afa184f19eb636889b30581ff6017070d3b
     - id: compiler-api-public-package-exports
       key: requirement.compiler-api-public-package-exports
       value: implemented
@@ -174,7 +174,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: a98ffcae722528e1a6eb0a5f5df179cb39393cc4dc9bc711a22c07fa5aa0d4f2
+        sha256: 3ae22ce4bb928d6c3e314cbcf4790afa184f19eb636889b30581ff6017070d3b
   context:
     docs:
       - docs/reference/README.md

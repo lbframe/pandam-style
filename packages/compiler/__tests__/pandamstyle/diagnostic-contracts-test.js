@@ -993,6 +993,9 @@ const DEFINITIONS = {
     base: { padding: compiler.token('radii.md') },
   }),
   'PMS_FORBIDDEN_VALUE/definition.tokens.shape': spacing('probe', 'text'),
+  'PMS_FORBIDDEN_VALUE/definition.tokens.fallback': spacing('probe', {
+    value: ['1px'],
+  }),
   'PMS_FORBIDDEN_VALUE/definition.recipes.css.category-strict': recipe({
     base: { padding: '3px' },
   }),

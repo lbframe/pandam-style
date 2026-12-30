@@ -64,6 +64,7 @@ const IN_BAND_SUITES = [
   'agent-standalone-test.js',
   'candidate-operations-test.js',
   'candidate-worker-jobs-test.js',
+  'cascade-test.js',
   'declared-checks-test.js',
   'phase-6-design-system-test.js',
   'verified-repairs-test.js',

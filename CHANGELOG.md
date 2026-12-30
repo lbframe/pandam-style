@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Cascade
+
+- Fallback values and order (#62): the `value` of a token can be a list, `['100vh', '100dvh']`. The
+  browser uses the last value that it knows. `null` in a style, a recipe or a
+  declaration set removes what an earlier one declared for that property. The refusal
+  of `!important` has one reason, `important`, and that of `all` says why. Two orders
+  change. `:disabled` now wins over `:hover`, `:focus`, `:focus-visible` and `:active`:
+  a style changes where one property has both states, and `disabled: { base, active }`
+  still gives the combination a value. Two conditions of equal weight on one property,
+  such as `prefers-contrast` and `forced-colors`, two `@container`, or
+  `:hover:not(:disabled)` and `:active:not(:disabled)`, have a fixed order: a style
+  changes where the declared values chose the other one. Every other style keeps its
+  CSS. The generated types gain ` | null` once.
+
 ### Hosts
 
 - Next.js with webpack (#518): the pages have the stylesheet also when no root covers

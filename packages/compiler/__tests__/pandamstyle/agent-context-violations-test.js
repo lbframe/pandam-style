@@ -544,3 +544,55 @@ test('a context reads the evidence of a revision and never validates it', async 
     await project.close();
   }
 });
+
+// CE-07.3: a value that the cascade cannot hold is refused at each entry.
+test('check, context and a property query agree on a refused fallback, list and importance', async () => {
+  const system = definition(null);
+  system.tokens.spacing.probe = {
+    value: ['4px', '-4px'],
+    visibility: 'public',
+  };
+  const refused = [
+    ["paddingTop: token('spacing.probe')", 'token-value-out-of-domain'],
+    ["display: 'grid !important'", 'important'],
+    ["display: 'revert-layer'", 'css-wide-keyword'],
+    ["all: 'unset'", undefined],
+    ["display: ['block', 'grid']", 'not-in-domain'],
+  ];
+  const lines = refused.map(
+    ([text], at) => `export const s${at} = create({ box: { ${text} } });`,
+  );
+  await withProject(
+    system,
+    { 'page.js': imports + lines.join('\n') },
+    async ({ project, rev, context, diagnostics }) => {
+      expect(diagnostics.map((entry) => entry.context.reason).sort()).toEqual(
+        refused.map(([, reason]) => reason).sort(),
+      );
+      const { page } = assertPage(await context({ files: [file(PAGE)] }));
+      expect(
+        page.records
+          .filter(({ section }) => section === 'violation')
+          .map(({ body }) => body.index)
+          .sort(),
+      ).toEqual(diagnostics.map((_entry, at) => at));
+
+      const found = await project.dispatch('query', {
+        rev,
+        filter: {
+          kinds: ['token'],
+          property: { key: 'paddingTop', show: 'all' },
+        },
+      });
+      const probe = found.result.page.records.find(
+        ({ entity }) => entity.token === 'spacing.probe',
+      );
+      expect(probe).toMatchObject({
+        status: { compatibility: 'incompatible' },
+        why: expect.arrayContaining([
+          expect.objectContaining({ reason: 'token-value-out-of-domain' }),
+        ]),
+      });
+    },
+  );
+});

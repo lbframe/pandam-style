@@ -415,6 +415,7 @@ qualifiedTest(
       ['opacity: 0.12345', 'precision'],
       ["width: '16.0px'", 'non-canonical'],
       ["width: '16px;'", 'unsafe-text'],
+      ["display: 'flex !important'", 'important'],
     ]) {
       const text = `import { create } from '../generated/design.pandamstyle';
 export const styles = create({ box: { ${declaration} } });`;
