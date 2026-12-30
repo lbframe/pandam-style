@@ -388,6 +388,14 @@ incompatibility.
 | PMS_TARGET_ENHANCEMENT_DEGRADED, PMS_TARGET_ENHANCEMENT_INEFFECTIVE | Phase `targets`. Warning: an author enhancement is not native on a profile and its fallback applies. Info: the policy covers a feature native everywhere. No repair |
 | PMS_INVALID_ENHANCEMENT_POLICY | Phase `targets`, design-system role only. An `enhancements` entry names an unknown feature key, has no or an invalid fallback, or uses `alternative-value`, the kind that only the ordered value of a token gives (CE-07.3) |
 
+CE-08.1: `supported-properties.not-admitted` has the disposition `system-resource`
+in its context when only a resource gives the property a value, such as
+`animationName` and `backgroundImage`. The message names the kind to declare, the
+reason is `system-resource-required` and the next step is `discover`. In an
+approval of `animationName`, a name is `property-domains.grammar-unsupported` with
+the same sentence. An animation name in a frame is `PMS_INVALID_RESOURCE` with the
+reason `keyframe-animation`.
+
 CE-02.2 value and ownership refusals retain the protocol version.
 
 - A forbidden literal has a `context.reason` such as `not-in-domain`,

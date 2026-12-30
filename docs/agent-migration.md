@@ -377,6 +377,35 @@ when a diagnostic points at a component.
 - Remove `!important`. The order above and `null` give the same results, except
   against a stylesheet that is not generated. Report such a use.
 
+## Animation names (CE-08.1)
+
+- `animationName` refuses every written name, `'spin'` and `'pulse'` included. No
+  stylesheet of PandamStyle ever defined them. A `propertyDomains` entry that
+  approves such a name is refused too: remove it.
+- Declare the frames as a `keyframes` resource, and select it with
+  `animationName: ['$resource', 'spin']`. An `@keyframes` rule of another stylesheet
+  has to move to the definition in the same way:
+
+```js
+import { token } from '@pandamstyle/compiler/config';
+
+export default {
+  systemId: 'motion@1',
+  tokens: { transforms: { turn: { value: 'rotate(360deg)' } } },
+  resources: {
+    spin: {
+      kind: 'keyframes',
+      value: { to: { transform: token('transforms.turn') } },
+    },
+  },
+};
+```
+
+- A project that already has `keyframes` resources gets other animation names, and
+  other classes where they are used. Do not refer to a generated name.
+- In the default style resolution, a longhand in a frame now wins over its
+  shorthand, also when it is written first.
+
 ## Rollback expectations
 
 Before each batch, preserve the user's existing changes. Use the repository's
