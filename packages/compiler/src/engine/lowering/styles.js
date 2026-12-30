@@ -56,7 +56,7 @@ import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import dashify from '../atomic/utils/dashify';
 import getPriority from '../ordering/property-priorities';
 import transformValue from '../atomic/utils/transform-value';
-import { compareText } from '../ordering/rule-text';
+import { compareText } from '../../protocol/text-order';
 import generateLtr from '../atomic/direction/generate-ltr';
 import {
   admittedValues,

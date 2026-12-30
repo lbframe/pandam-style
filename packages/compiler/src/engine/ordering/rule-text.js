@@ -24,10 +24,3 @@ const blank = (string) => '_'.repeat(string.length);
  */
 export const withoutStrings = (text) =>
   text.includes('"') || text.includes("'") ? text.replace(STRING, blank) : text;
-
-/**
- * The order of two texts in a stylesheet, in a class name or in a list. It is
- * the one of English on every machine: the locale of the process is no input of
- * a build (CE-12.2).
- */
-export const compareText = new Intl.Collator('en').compare;
