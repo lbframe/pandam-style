@@ -24,6 +24,18 @@
 - [Identities and incremental builds](docs/architecture/incremental-identity.md) says what
   each identity covers, and how to find the canonical stylesheet from the one of a host.
 
+### Design-system packages
+
+- Projects can share tokens, themes, conditions, recipes, fonts and images in a package (#70).
+  The package exports `definePackage()`, and the project adds it in `packages` under a prefix
+  that it chooses: `token('colors.brand.accent')`, `recipes['brand.button']`. The project
+  approves the files, the global rules and the property values of a package, and a refusal has
+  the entries to write. `overrides` replaces a public value. A private name of a package stays in it.
+  `manifest.json` and `build-report.json` say which version each name comes from. The development
+  servers follow a linked package and a new installed version.
+  [Design-system packages](docs/reference/packages.md) has the rules. A project without
+  `packages` keeps its output.
+
 ### Layout patterns
 
 - A definition can add seven patterns (#69): `patterns: ['container', 'queryContainer',

@@ -254,6 +254,7 @@ export function createCanonicalDesignSystemSnapshot({
     ...(registry.markers.length === 0
       ? {}
       : { markers: [...registry.markers] }),
+    ...(registry.packages === undefined ? {} : { packages: registry.packages }),
     themes: themeIds.filter((name) => name !== 'base'),
     themeDetails,
     recipes: recipesCatalog,

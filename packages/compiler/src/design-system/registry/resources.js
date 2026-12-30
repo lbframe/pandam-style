@@ -150,8 +150,11 @@ function publicAddress(node) {
 }
 
 /** What makes a declaration no resource, or null. */
-function declarationFault(id, declaration) {
-  if (!NAME.test(id) || Object.hasOwn(Object.prototype, id))
+function declarationFault(id, declaration, packages) {
+  if (
+    !NAME.test(packages?.localName(id) ?? id) ||
+    Object.hasOwn(Object.prototype, id)
+  )
     return { reason: 'name' };
   if (
     declaration == null ||
@@ -177,16 +180,16 @@ export const usesPrivate = ({ kind, visibility }) =>
   visibility === 'private' || isSystemKind(kind);
 
 /** The digests of the files that a value names: their bytes are a part of it. */
-function fileDigests({ kind, body }, files) {
+function fileDigests({ kind, body }, files, place) {
   const list = resourceKinds[kind].files;
   if (list === undefined || body === null || typeof body !== 'object')
     return [];
   return list(body)
     .filter(isFilePath)
-    .map((file) => files.file(file).sha256 ?? null);
+    .map((file) => files.file(file, place).sha256 ?? null);
 }
 
-export function buildResourceGraph(input, registry, files) {
+export function buildResourceGraph(input, registry, files, packages = null) {
   if (input === undefined) return null;
   if (input == null || typeof input !== 'object' || Array.isArray(input)) {
     resourceDefinitionError(Codes.INVALID_RESOURCE, null, [], {
@@ -208,7 +211,7 @@ export function buildResourceGraph(input, registry, files) {
   for (const [index, [id, declaration]] of rows.entries()) {
     const node = { id, index, visibility: declaration?.visibility ?? 'public' };
     if (isPrivate('resource', id)) hiddenNodes.add(node);
-    const fault = declarationFault(id, declaration);
+    const fault = declarationFault(id, declaration, packages);
     if (fault != null)
       resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], fault);
     const { kind, value } = declaration;
@@ -308,7 +311,7 @@ export function buildResourceGraph(input, registry, files) {
     pending.delete(node.id);
     const alias = isResourceReference(node.value) ? nodes[node.value[1]] : null;
     node.body = alias == null ? node.value : alias.body;
-    const digests = fileDigests(node, files);
+    const digests = fileDigests(node, files, packages?.placeOf(node.id));
     if (digests.length > 0) (graph.files ??= []).push(...digests);
     node.digest = digestTypedData({
       ...(digests.length === 0 ? {} : { files: digests }),

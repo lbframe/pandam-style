@@ -37,12 +37,14 @@ const FORBIDDEN_REPOSITORY_PATHS = [
   'vendor-history',
   'donor-backup',
 ];
-// The compiler deliberately loads the consuming project's build config in one
-// place: the agent layer's standalone `session.open`, which executes it under
-// the `load-config` grant (AG-02.1 §3.10). This is the package's documented
-// user-input boundary, not an engine or compiler dependency. Keep the
-// cardinality pinned so any other computed import (including a second one
-// added to the file) fails closed.
+// The compiler deliberately loads a module of the consuming project in two
+// places: the agent layer's standalone `session.open`, which executes the build
+// config under the `load-config` grant (AG-02.1 §3.10), and the definition
+// worker, which loads again a definition that the host has already imported,
+// because its packages changed (CE-10.3). These are documented user-input
+// boundaries, not an engine or compiler dependency. Keep the cardinality pinned
+// so any other computed import (including a second one added to a file) fails
+// closed.
 const APPROVED_DYNAMIC_IMPORTS = new Map([
   [
     path.resolve(__dirname, '../../packages/compiler/src/agent/standalone.js'),
@@ -51,6 +53,18 @@ const APPROVED_DYNAMIC_IMPORTS = new Map([
       count: 1,
       reason:
         'loads the consuming project build config that the standalone session.open executes under the load-config grant',
+    },
+  ],
+  [
+    path.resolve(
+      __dirname,
+      '../../packages/compiler/src/project/resources/definition-worker.js',
+    ),
+    {
+      kind: 'dynamic-import',
+      count: 1,
+      reason:
+        'loads again, in a worker, the project definition that the host has already imported, when its packages change',
     },
   ],
 ]);

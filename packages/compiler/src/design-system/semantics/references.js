@@ -39,6 +39,7 @@ export function vocabularyShapeOf({
   recipes,
   patternIds,
   propertyKeys,
+  packages,
 }) {
   return {
     tokens: Object.values(tokens).map((t) => [
@@ -56,6 +57,10 @@ export function vocabularyShapeOf({
     ]),
     patterns: [...patternIds],
     properties: [...propertyKeys],
+    // CE-10.3: absent without packages, so the shape stays the same.
+    ...(packages === undefined
+      ? {}
+      : { packages: packages.map(({ prefix }) => prefix) }),
   };
 }
 
@@ -78,6 +83,7 @@ export function vocabularyFromShape(shape) {
     ),
     patterns: new Set(shape.patterns),
     properties: new Set(shape.properties),
+    packages: shape.packages ?? [],
   };
 }
 
@@ -257,8 +263,32 @@ export function normalizeForNames(text) {
   return words === '' ? [] : words.split(' ');
 }
 
+/**
+ * CE-10.3: the packages whose own private names a text of this entity may not
+ * hold. A package writes them without its prefix. No name says which package
+ * gave a condition, so the text of one is read for all of them.
+ */
+function packagesOfEntity(address, prefixes) {
+  if (prefixes.length === 0 || address.condition !== undefined) return prefixes;
+  const { token, theme, recipe } = address;
+  const name = token?.slice(token.indexOf('.') + 1) ?? theme ?? recipe ?? '';
+  return prefixes.filter((prefix) => name.startsWith(`${prefix}.`));
+}
+
+/** The matcher of the private names for each entity, by its packages. */
+export function privateNameMatchers(vocabulary) {
+  const matchers = new Map();
+  return (address) => {
+    const packages = packagesOfEntity(address, vocabulary.packages);
+    const key = packages.length > 1 ? '' : packages[0];
+    if (!matchers.has(key))
+      matchers.set(key, privateNameMatcher(vocabulary, packages));
+    return matchers.get(key);
+  };
+}
+
 /** A matcher of private token and recipe ids (§3.7.1). */
-export function privateNameMatcher(vocabulary) {
+function privateNameMatcher(vocabulary, packages) {
   const phrases = new Map();
   let width = 0;
   const add = (id, privateKind) => {
@@ -269,9 +299,19 @@ export function privateNameMatcher(vocabulary) {
       phrases.set(words.join(' '), privateKind);
   };
   for (const [tokenId, token] of vocabulary.tokens)
-    if (token.visibility === 'private') add(tokenId, 'token');
+    if (token.visibility === 'private') {
+      add(tokenId, 'token');
+      const [category, prefix, ...rest] = tokenId.split('.');
+      if (packages.includes(prefix) && rest.length > 0)
+        add([category, ...rest].join('.'), 'token');
+    }
   for (const [recipeId, recipe] of vocabulary.recipes)
-    if (recipe.visibility === 'private') add(recipeId, 'recipe');
+    if (recipe.visibility === 'private') {
+      add(recipeId, 'recipe');
+      const prefix = packages.find((name) => recipeId.startsWith(`${name}.`));
+      if (prefix !== undefined)
+        add(recipeId.slice(prefix.length + 1), 'recipe');
+    }
   return (text) => {
     if (phrases.size === 0) return null;
     const words = normalizeForNames(text);

@@ -98,11 +98,23 @@ function changedDefinition(base, rootDir, versions, readSource) {
   // This read counts the change as seen.
   readSource(path.resolve(rootDir, file));
   const { before, after } = versions(file);
-  const current = readDefinitionModule(before, file);
+  // A module of a package is not read here. Its import gives the value that the
+  // host loaded for it, so the changed text can only import the same packages.
+  const { packages } = decodeCandidateData(base.definition);
+  const imported = new Map();
+  const current = readDefinitionModule(before, file, (specifier, prefix) => {
+    const value = Object.hasOwn(packages ?? {}, prefix)
+      ? packages[prefix]
+      : undefined;
+    imported.set(specifier, value);
+    return value;
+  });
   if (definitionFingerprints(current).version !== base.definitionVersion)
     throw new CandidateInputError('definition-differs', [file]);
   return {
-    value: readDefinitionModule(after, file),
+    value: readDefinitionModule(after, file, (specifier) =>
+      imported.get(specifier),
+    ),
     sha256: hashCandidateBytes(after),
   };
 }
@@ -138,7 +150,13 @@ export function qualify(
 
   const resolution = decodeCandidateData(base.targetResolution);
   const definition = decodeCandidateData(base.definition);
+  const packageFacts =
+    base.packageFacts === undefined
+      ? null
+      : decodeCandidateData(base.packageFacts);
   if (
+    (packageFacts !== null &&
+      digestCandidateData(packageFacts) !== base.packageFactsDigest) ||
     digestCandidateData(config) !== base.configDigest ||
     digestCandidateData(resolution) !== base.targetResolutionDigest ||
     digestCandidateData(base.babelTargets) !== base.babelTargetsDigest ||
@@ -161,7 +179,12 @@ export function qualify(
     targets: record,
     ...(readFile == null
       ? {}
-      : { files: createResourceFiles(config, { read: readFile }) }),
+      : {
+          files: createResourceFiles(config, {
+            read: readFile,
+            known: packageFacts,
+          }),
+        }),
   });
   if (
     designSystem.snapshot.identity.registryDigest !==
@@ -194,6 +217,7 @@ export function qualify(
         babelTargets: base.babelTargets,
         readSource,
         readFile,
+        packageFacts,
       },
     );
     try {

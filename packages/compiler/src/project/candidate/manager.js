@@ -78,8 +78,11 @@ const failed = (reason) => ({ reason });
 
 // The caller controls the changes, so a sum that also held the definition would
 // measure it: the refusal would move with the length of a private value. The
-// host supplies the definition, and it is not counted here.
-function publicSnapshot({ definition: _definition, ...base }, extra) {
+// host supplies the definition and its packages, and they are not counted here.
+function publicSnapshot(
+  { definition: _definition, packageFacts: _packageFacts, ...base },
+  extra,
+) {
   const hostSourceOverlays = Object.fromEntries(
     Object.entries(base.hostSourceOverlays).filter(
       ([, text]) => !authorsDesignSystem(text, base.designSystem.systemId),

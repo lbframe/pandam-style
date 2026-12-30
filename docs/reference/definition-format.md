@@ -62,7 +62,8 @@ export default {
 };
 ```
 
-The page examples of these guides use this definition.
+The page examples of these guides use it. `packages` adds
+[shared packages](packages.md).
 
 A token is a `value` or a `ref` to a token of the same category, without a cycle.
 The first segment of its path is its category, which the property domains use:
@@ -104,9 +105,7 @@ digest when declared.
 ## Conditions
 
 `conditions` maps names to approved selector, media, supports or container
-text. A definition can also name an intersection with
-`{ all: ['wide', 'hover'] }`. One name in `all` creates an alias. The manifest has
-the same tree.
+text. `{ all: ['wide', 'hover'] }` is an intersection. One name in `all` is an alias. The manifest has the same tree.
 
 Pages, recipes and patterns use names. Use `_wide: { _hover: { opacity: 1 } }`
 in a style block or `opacity: { base: 0.8, wide: { hover: 1 } }` in a

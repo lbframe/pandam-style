@@ -1062,6 +1062,7 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
               return ticket;
             }`;
         const wrapper = `import { createHostBridge as original } from ${JSON.stringify(target)};
+export * from ${JSON.stringify(target)};
 import fs from 'node:fs/promises';
 export function createHostBridge(project) { const bridge = original(project); return Object.freeze({ ...bridge, ${changed} }); }`;
         const hook = `export async function resolve(specifier, context, nextResolve) {
@@ -1125,6 +1126,7 @@ export async function load(url, context, nextLoad) {
               return ticket;
             }`;
         const wrapper = `import { createHostBridge as real } from ${JSON.stringify(resolution.text.trim())};
+export * from ${JSON.stringify(resolution.text.trim())};
 import fs from 'node:fs';
 export function createHostBridge(project) { const bridge = real(project); let injected = false; return Object.freeze({ ...bridge, ${guarded} }); }`;
         await write(

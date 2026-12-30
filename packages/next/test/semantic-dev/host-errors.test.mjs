@@ -118,7 +118,11 @@ function webpackOwner(t, dev) {
     project: { current: async () => ({ revision }), close: async () => {} },
     watcher: { flush: async () => {}, close() {} },
     host: {
-      resourceFiles: async () => ({ files: [], changed: false }),
+      resourceFiles: async () => ({
+        files: [],
+        changed: false,
+        packageFiles: [],
+      }),
       readGeneratedArtifacts: async () => ({
         revision,
         files: [

@@ -913,6 +913,7 @@ export function createProjectSession(config, isolatedInputs) {
     if (previous == null)
       state.resourceFiles = createResourceFiles(cfg, {
         read: isolatedInputs?.readFile,
+        known: isolatedInputs?.packageFacts,
         previous: state.resourceFiles,
       });
     const designSystem = phase('boundary_ms', () =>
@@ -2524,6 +2525,12 @@ export function createProjectSession(config, isolatedInputs) {
       fallbackReason = changes.fullFallback;
       requestedCssFallback = fallbackReason;
     }
+    if (
+      fallbackReason == null &&
+      state.resourceFiles?.packageChange() === 'version'
+    )
+      // CE-10.3: another version of a package is another installation.
+      fallbackReason = 'package-version';
     if (fallbackReason != null) {
       state.semanticEpoch += 1;
       bump('full_fallback');
@@ -3762,6 +3769,10 @@ export function createProjectSession(config, isolatedInputs) {
                   : { targets: targetReportSection(active.targetFacts) }),
                 // CE-09.2, additive: what the stylesheet loads.
                 ...(loaded == null ? {} : { loads: loaded.loads }),
+                // CE-10.3: the packages of the definition, without a path.
+                ...(designSystem.registry.packages === undefined
+                  ? {}
+                  : { packages: designSystem.registry.packages }),
                 // The generation describes the WHOLE current revision, reused
                 // files included. This block exists so a reader can see how
                 // much of it was recomputed without inferring it from a
@@ -5294,6 +5305,7 @@ export function createProjectSession(config, isolatedInputs) {
     _resourceFiles: () => ({
       files: state.resourceFiles?.paths() ?? [],
       changed: state.resourceFiles?.changed() === true,
+      packageFiles: state.resourceFiles?.packageFiles() ?? [],
     }),
     _candidateInputs() {
       const {
@@ -5324,6 +5336,7 @@ export function createProjectSession(config, isolatedInputs) {
         targetsDigest: state.targetResolution.record.digest,
         targetResolution: state.targetResolution,
         babelTargets: state.active.babelTargets,
+        packageFacts: state.resourceFiles?.packageFacts() ?? null,
         sourceHashes: (function* () {
           for (const [file, entry] of state.fileStates) {
             if (

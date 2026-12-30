@@ -259,9 +259,65 @@ export interface Definition {
   readonly patterns?: readonly import('./config.js').OptionalPatternId[];
   /** CE-09.2: the exact `https:` origins that a resource can load from. */
   readonly resourceOrigins?: readonly string[];
+  /**
+   * CE-10.3: the packages of the design system, by the prefix that their names
+   * get here: `colors.accent` of `brand` is `colors.brand.accent`, and the
+   * recipe `button` is `brand.button`.
+   */
+  readonly packages?: Readonly<Record<string, DesignSystemPackage>>;
+  /** Other values for names of the packages. */
+  readonly overrides?: PackageOverrides;
+  /** The resources of packages that can publish a file or a global rule. */
+  readonly approvedResources?: readonly string[];
   /** AG-03.1: the design system's own metadata (see `SystemMetadata`). */
   readonly meta?: SystemMetadata;
   readonly [key: string]: unknown;
+}
+
+/**
+ * CE-10.3: what a design-system package gives. It writes its own names, without
+ * a prefix, and can only refer to them.
+ */
+export interface DesignSystemPackage {
+  /** The version of this format. */
+  readonly format: 1;
+  /** `import.meta.url`: paths of files start from this module. */
+  readonly url: string;
+  /** What the package cannot give itself: the project approves it. */
+  readonly needs?: {
+    readonly propertyDomains?: Definition['propertyDomains'];
+    readonly reset?: 'base';
+  };
+  readonly tokens?: Readonly<Record<string, unknown>>;
+  readonly themes?: Readonly<Record<string, unknown>>;
+  readonly conditions?: Readonly<Record<string, unknown>>;
+  readonly markers?: readonly string[];
+  readonly recipes?: Readonly<Record<string, unknown>>;
+  readonly resources?: Readonly<Record<string, ResourceDefinition>>;
+}
+
+/** Each entry is the full name of a public one, which keeps its kind. */
+export interface PackageOverrides {
+  readonly tokens?: Readonly<
+    Record<
+      string,
+      ({ readonly value: unknown } | { readonly ref: string }) & {
+        /** Absent: the token keeps its description. */
+        readonly meta?: EntityMetadata;
+      }
+    >
+  >;
+  readonly conditions?: Readonly<Record<string, unknown>>;
+  readonly resources?: Readonly<Record<string, ResourceDefinition>>;
+}
+
+/** The identity of a package, in the manifest and in the build report. */
+export interface PackageIdentity {
+  readonly prefix: string;
+  readonly name: string;
+  readonly version: string;
+  /** Of the data of the package, whatever its place. */
+  readonly digest: string;
 }
 
 export type ResourceReference<Name extends string = string> = readonly [
@@ -1105,6 +1161,12 @@ export interface ResourceFiles {
   readonly files: readonly string[];
   /** Whether one is not the file that the current design system holds. */
   readonly changed: boolean;
+  /**
+   * CE-10.3: the files that make the packages of the definition: each
+   * `package.json`, and the modules of a package that is not installed. A host
+   * loads the definition again when one moves.
+   */
+  readonly packageFiles: readonly string[];
 }
 
 export interface PublicationTicket {

@@ -49,6 +49,7 @@
       "src/design-system/registry/global-rules.js",
       "src/design-system/registry/index.js",
       "src/design-system/registry/ingress.js",
+      "src/design-system/registry/packages.js",
       "src/design-system/registry/refusals.js",
       "src/design-system/registry/resource-rules.js",
       "src/design-system/registry/resources.js",
@@ -172,7 +173,15 @@
       "src/design-system/tokens/ref.js",
       "src/protocol/diagnostics.js"
     ],
-    "src/api/host.js": ["src/api/host.js", "src/protocol/diagnostics.js"]
+    "src/api/host.js": [
+      "src/api/host.js",
+      "src/design-system/policy/condition-names.js",
+      "src/design-system/tokens/ref.js",
+      "src/observability/metrics.js",
+      "src/project/candidate/identity.js",
+      "src/project/resources/definition.js",
+      "src/protocol/diagnostics.js"
+    ]
   },
   "forbidden": ["src/agent/**", "src/protocol/envelope.js"]
 }

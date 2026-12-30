@@ -11,7 +11,11 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Codes, PmsError, createProjectSession } from '@pandamstyle/compiler';
-import { createHostBridge } from '@pandamstyle/compiler/host';
+import {
+  createDefinitionLoader,
+  createHostBridge,
+  watchPackages,
+} from '@pandamstyle/compiler/host';
 
 const NAME = 'pandamstyle-rsbuild';
 // Shared with `./project.js`, which this module does not load.
@@ -335,6 +339,13 @@ export function pandamstyle(options = {}) {
         );
       }
       let definitionBytes = null;
+      // CE-10.3: the packages of the definition, and the files that make them.
+      const definitionLoader =
+        definitionFile === null ? null : createDefinitionLoader(definitionFile);
+      let packageFiles = [];
+      let packageWatcher = null;
+      const packagesMoved = () =>
+        definitionLoader?.moved(packageFiles) === true;
       // An earlier server can have died while it replaced this file for
       // extend.apply.
       async function readDefinition() {
@@ -358,7 +369,7 @@ export function pandamstyle(options = {}) {
         let value = loaded.default ?? loaded;
         if (typeof value === 'function') value = await value();
         definitionBytes = bytes;
-        return value;
+        return definitionLoader.fresh(value);
       }
       const definition = await loadDefinition();
       if (!definition || typeof definition !== 'object') {
@@ -437,8 +448,11 @@ export function pandamstyle(options = {}) {
       const watchedResourceDirectories = new Set();
       let watchResourceFiles = null;
       const followResourceFiles = async () => {
-        resourcePaths = (await host.resourceFiles()).files;
+        const watched = await host.resourceFiles();
+        resourcePaths = watched.files;
+        packageFiles = watched.packageFiles;
         watchResourceFiles?.();
+        packageWatcher?.follow(packageFiles);
       };
       const emit = (kind, detail = {}) => {
         try {
@@ -629,6 +643,7 @@ export function pandamstyle(options = {}) {
           for (const request of [...applying]) request.settle('not-observed');
           try {
             for (const watcher of watchers.splice(0)) watcher.close();
+            packageWatcher?.close();
             await queue;
             await abort();
           } finally {
@@ -779,7 +794,8 @@ export function pandamstyle(options = {}) {
           let nextDefinition;
           if (
             definitionFile &&
-            (await fsp.readFile(definitionFile, 'utf8')) !== definitionBytes
+            ((await fsp.readFile(definitionFile, 'utf8')) !== definitionBytes ||
+              packagesMoved())
           ) {
             nextDefinition = await loadDefinition();
           }
@@ -921,10 +937,10 @@ export function pandamstyle(options = {}) {
             'The design system changed during compilation.',
           );
         }
-        if ((await host.resourceFiles()).changed)
+        if ((await host.resourceFiles()).changed || packagesMoved())
           throw fail(
             Codes.STALE_REVISION,
-            'A font or an image of the design system changed during compilation.',
+            'A font, an image or a package of the design system changed during compilation.',
           );
       }
 
@@ -1158,7 +1174,7 @@ export function pandamstyle(options = {}) {
                 addSourceRootDependency(compilation, sourceRoot);
               if (definitionFile)
                 compilation.fileDependencies.add(definitionFile);
-              for (const file of resourcePaths)
+              for (const file of [...resourcePaths, ...packageFiles])
                 compilation.fileDependencies.add(file);
               const set = round?.set ?? lastSet;
               if (set) {
@@ -1227,6 +1243,7 @@ export function pandamstyle(options = {}) {
               !owned &&
               file !== definitionFile &&
               !resourcePaths.includes(file) &&
+              !packageFiles.includes(file) &&
               !pendingDiscovery
             )
               return;
@@ -1352,6 +1369,9 @@ export function pandamstyle(options = {}) {
             }
           };
           for (const sourceRoot of roots) watchSourceRoot(sourceRoot);
+          packageWatcher = watchPackages(() => {
+            if (packagesMoved()) notify(definitionFile);
+          });
           if (definitionFile)
             watchers.push(
               fs.watch(path.dirname(definitionFile), (_event, file) => {

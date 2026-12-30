@@ -385,6 +385,13 @@ export default [
     plugins: plugins(),
   },
   {
+    // CE-10.3: the worker that `host.mjs` starts beside itself.
+    input: './src/project/resources/definition-worker.js',
+    external: publicExternal,
+    output: [{ file: './lib/definition-worker.mjs', format: 'es' }],
+    plugins: plugins(),
+  },
+  {
     // Private evidence worker. Its dependency graph has no Project Service
     // or publication path.
     input: './src/project/candidate/evidence-worker.js',

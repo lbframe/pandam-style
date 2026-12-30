@@ -13,6 +13,7 @@ import { types } from 'node:util';
 import { createProjectSession, refusedEngineOption } from '../api/project.js';
 import { AgentCodes, AgentError } from '../protocol/envelope.js';
 import { PmsError } from '../protocol/diagnostics.js';
+import { createDefinitionLoader } from '../project/resources/definition.js';
 import { createAgentBinding } from './binding.js';
 import { canonicalPath, isInside } from './bridge/runtime-dir.js';
 import { configFiles } from './handlers/discover.js';
@@ -200,7 +201,11 @@ async function sessionConfigOf(loaded, rootDir, { host = false } = {}) {
         // The hosts accept a function here.
         if (host && typeof definition === 'function')
           definition = await definition();
+        definition =
+          await createDefinitionLoader(definitionPath).fresh(definition);
       } catch (error) {
+        // A package that is no plain data is refused as by the session.
+        if (error instanceof PmsError) throw error;
         throw configError(
           'constraint-violation',
           'config-threw',
