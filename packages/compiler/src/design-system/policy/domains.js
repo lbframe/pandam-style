@@ -38,8 +38,18 @@ import {
 } from './descriptors';
 import { count } from '../../observability/metrics';
 import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
-import { patternEmissions } from '../patterns/compile';
-import { resourceHint } from './composite-forms';
+import {
+  createPatternIR,
+  patternCatalogOf,
+  patternEmissions,
+} from '../patterns/compile';
+import {
+  eachValue,
+  negatedToken,
+  OPTIONAL_PATTERNS,
+} from '../patterns/optional';
+import { token, tokenPathOf } from '../tokens/ref';
+import { isResourceReference, resourceHint } from './composite-forms';
 import { unsafeValueClass } from './value-safety';
 import { readGridLines, unresolvedGridNames } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
@@ -847,6 +857,178 @@ export function patternConflicts(properties) {
         }
       }
     }
+  }
+  return diagnostics;
+}
+
+// The entry of `propertyDomains` as an author writes it.
+const entryText = ({ values = [], tokens = [], range }) =>
+  `{ ${[
+    ...(values.length === 0 ? [] : [`values: ${listText(values)}`]),
+    ...(range == null
+      ? []
+      : [`range: { min: ${range.min}, max: ${range.max} }`]),
+    ...(tokens.length === 0 ? [] : [`tokens: ${listText(tokens)}`]),
+  ].join(', ')} }`;
+const listText = (list) =>
+  `[${list.map((value) => (typeof value === 'string' ? `'${value}'` : value)).join(', ')}]`;
+
+/**
+ * What a named pattern can write in this definition, by property:
+ * `{ [property]: { values, tokens } }`. Enumerated through `createPatternIR`,
+ * as `patternEmissions`, over every combination of its named values, without
+ * tokens and with all of them.
+ */
+function patternRequirements(patternId, registry) {
+  const { parameters } = patternCatalogOf(registry)[patternId];
+  let calls = [{}];
+  const refs = {};
+  for (const [name, { category, values }] of Object.entries(parameters)) {
+    if (category != null) {
+      if (Object.values(registry.tokens).some((t) => t.category === category))
+        refs[name] = token(`${category}.any`);
+      continue;
+    }
+    // Every condition gives the same declarations.
+    const own =
+      OPTIONAL_PATTERNS[patternId].parameters[name].names === 'conditions'
+        ? []
+        : values;
+    calls = calls.flatMap((call) => [
+      call,
+      ...own.map((value) => ({ ...call, [name]: value })),
+    ]);
+  }
+  const out = {};
+  for (const call of calls.flatMap((own) => [own, { ...own, ...refs }])) {
+    const { declarations } = createPatternIR(patternId, call, {
+      registry,
+      refKind: 'author',
+    });
+    for (const [property, written] of Object.entries(declarations)) {
+      eachValue(written, (value) => {
+        if (isResourceReference(value)) return;
+        const path = tokenPathOf(
+          negatedToken(value, 'author') ?? value,
+          'author',
+        );
+        const { values, tokens } = (out[property] ??= {
+          values: new Set(),
+          tokens: new Set(),
+        });
+        if (path == null) values.add(value);
+        else tokens.add(path.slice(0, path.indexOf('.')));
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * CE-10.2: what the named patterns of a definition need and it does not have.
+ * Each message holds the whole entry to write, which keeps what the property
+ * already takes, so a page never meets a pattern that the policy refuses.
+ */
+export function patternApprovals(registry) {
+  const diagnostics = [];
+  const properties = effectivePropertiesOf(registry);
+  const declared = new Set(
+    Object.values(registry.tokens).map((token) => token.category),
+  );
+  const wanted = {};
+  const missing = (patternId, member, name, text) =>
+    diagnostics.push(
+      domainError(
+        'pattern-conflict',
+        `patterns.${patternId}() needs ${member}.${name}. Add ${text} to ${member}.`,
+        { property: null, member, value: name, patternId },
+      ),
+    );
+  for (const patternId of registry.patterns) {
+    const {
+      conditions = {},
+      resources = {},
+      tokens = {},
+    } = OPTIONAL_PATTERNS[patternId];
+    for (const [name, css] of Object.entries(conditions)) {
+      const own = Object.hasOwn(registry.conditions, name)
+        ? registry.conditions[name].tree.children
+        : [];
+      if (own.length !== 1 || own[0].css !== css)
+        missing(patternId, 'conditions', name, `${name}: '${css}'`);
+    }
+    for (const [tokenId, value] of Object.entries(tokens)) {
+      if (
+        registry.tokens[tokenId]?.visibility === 'public' &&
+        registry.resolvedValues[tokenId] === value
+      )
+        continue;
+      const [category, name] = tokenId.split('.');
+      missing(
+        patternId,
+        `tokens.${category}`,
+        name,
+        `${name}: { value: ${value} }`,
+      );
+    }
+    for (const [name, { kind, value }] of Object.entries(resources)) {
+      const node = registry.resourceGraph?.nodes[name];
+      if (
+        node?.kind !== kind ||
+        node.visibility !== 'public' ||
+        JSON.stringify(node.body) !== JSON.stringify(value)
+      )
+        missing(
+          patternId,
+          'resources',
+          name,
+          `${name}: { kind: '${kind}', value: ${listText(value)} }`,
+        );
+    }
+    for (const [property, need] of Object.entries(
+      patternRequirements(patternId, registry),
+    )) {
+      const domain = propertyRow(properties, property)?.domain;
+      const values = [...need.values].filter(
+        (value) => domain == null || !literalAllowed(domain, value),
+      );
+      const tokens = [...need.tokens].filter(
+        (category) => domain == null || !domain.tokens.includes(category),
+      );
+      if (values.length === 0 && tokens.length === 0) continue;
+      // Two patterns can need the same property: one entry for both.
+      wanted[property] ??= { patternId, values: new Set(), tokens: new Set() };
+      for (const value of values) wanted[property].values.add(value);
+      for (const category of tokens) wanted[property].tokens.add(category);
+    }
+  }
+  for (const [property, { patternId, values, tokens }] of Object.entries(
+    wanted,
+  )) {
+    const entry =
+      registry.propertyDomains[property] ?? descriptorOf(property).default;
+    const text = entryText({
+      ...entry,
+      values: [...(entry?.values ?? []), ...values],
+      tokens: [
+        ...(entry?.tokens ?? []).filter((category) => declared.has(category)),
+        ...tokens,
+      ],
+    });
+    const literal = values.size > 0;
+    diagnostics.push(
+      domainError(
+        'pattern-conflict',
+        `patterns.${patternId}() needs values that ${property} does not take. Write ${property}: ${text} in propertyDomains.`,
+        {
+          property,
+          member: literal ? 'values' : 'tokens',
+          value: literal ? [...values][0] : [...tokens][0],
+          patternId,
+          admitted: [],
+        },
+      ),
+    );
   }
   return diagnostics;
 }

@@ -237,7 +237,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: 0826dff1984b949aea968386524f01361b72bcda742b69a1bab4c1976a81eaa7
+        sha256: 7641c92ed570489f83009515ba79d13f580dda378d55c5ae81fa63701eaa15e5
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
@@ -384,7 +384,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: layout-patterns
-        sha256: e6baaa3c67dd21714a5ff4e704a32be28a58b69ced75045d2a16d577e776cf36
+        sha256: 4a52cb6a687a628552af701609d9abd6dda73e4d257c21bab4178fd2cc924b4c
     - id: authoring-themes-and-generated-types
       key: requirement.authoring-themes-and-generated-types
       value: implemented

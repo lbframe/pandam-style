@@ -20,6 +20,7 @@ import {
   effectivePropertiesOf,
   normalizePropertyDomains,
   patternConflicts,
+  patternApprovals,
   unresolvedPlacements,
 } from '../policy/domains';
 import { undoLiterals } from '../policy/composite-forms';
@@ -42,6 +43,7 @@ import {
 import { authorTextInspector } from '../policy/value-safety';
 import { validateRecipeDefinition } from '../recipes/validate';
 import { PATTERN_IDS } from '../patterns/compile';
+import { OPTIONAL_PATTERN_IDS } from '../patterns/optional';
 import { buildSemantics } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
 import { referringArms } from '../tokens/conditional';
@@ -931,6 +933,17 @@ export function buildRegistry(
     );
   }
 
+  // CE-10.2: the named patterns, in the order of the compiler. Absent when
+  // the definition names none, so its digest and its output do not change.
+  const patterns =
+    (definition.patterns ?? []).length === 0
+      ? {}
+      : {
+          patterns: OPTIONAL_PATTERN_IDS.filter((id) =>
+            definition.patterns.includes(id),
+          ),
+        };
+
   // AG-03.1: the canonical metadata side table. It is built from the
   // definition's `meta` values against the declared vocabulary and is NOT in
   // the digest payload below: no compiled record holds metadata (design note
@@ -943,7 +956,7 @@ export function buildRegistry(
         themeNames,
         conditionNames: conditionOrder,
         recipes: recs,
-        patternIds: PATTERN_IDS,
+        patternIds: [...PATTERN_IDS, ...(patterns.patterns ?? [])],
         propertyKeys: Object.keys(propertyDomains),
       }),
     metadataInputs,
@@ -975,6 +988,7 @@ export function buildRegistry(
     ...(enhancements.length === 0 ? {} : { enhancements }),
     ...(markers.length === 0 ? {} : { markers }),
     ...(definition.reset === undefined ? {} : { reset: definition.reset }),
+    ...patterns,
     // Likewise: a definition without property domains keeps its digest.
     ...(Object.keys(propertyDomains).length === 0 ? {} : { propertyDomains }),
   };
@@ -1015,6 +1029,7 @@ export function buildRegistry(
     conditionOrder,
     markers: [...markers],
     ...(definition.reset === undefined ? {} : { reset: definition.reset }),
+    ...patterns,
     recipes: recs,
     enhancements,
     propertyDomains,
@@ -1047,6 +1062,8 @@ export function buildRegistry(
       definedGridLines(Object.values(registry.resourceGraph?.nodes ?? {})),
     ),
   );
+  if (registry.patterns !== undefined && diagnostics.length === 0)
+    diagnostics.push(...patternApprovals(registry));
   // CE-02.2: the numeric facts of token values, derived from the S1 tokens on
   // a token's first use.
   recordNumericFacts(registry, inspect, authorTexts);

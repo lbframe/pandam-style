@@ -29,7 +29,6 @@ import { count } from '../../observability/metrics';
 import { DESIGN_SYSTEM_MARKER } from '../../project/graph/resolution';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { selectorNameOf, toRecipeSpec, toThemeRefs } from './refs';
-import { PATTERN_IDS } from '../../design-system/patterns/compile';
 import { markerRef } from '../../design-system/policy/markers';
 
 const BANNER = [
@@ -223,7 +222,9 @@ export function generateDesignSystemModule({ designSystem }) {
     '};',
     '',
     'export const patterns = Object.freeze({',
-    ...PATTERN_IDS.map((id) => `  ${id}() { uncompiledPattern('${id}'); },`),
+    ...Object.keys(runtime.manifest.patterns).map(
+      (id) => `  ${id}() { uncompiledPattern('${id}'); },`,
+    ),
     '});',
     'function uncompiledPattern(patternId) {',
     "  throw new PmsSelectionError({ code: 'PMS_UNCOMPILED_PATTERN', message: 'patterns.' + patternId + '() must be transformed by the PandamStyle compiler.', rule: 'generated.pattern-runtime', context: { patternId } });",

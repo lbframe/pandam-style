@@ -11,12 +11,17 @@ import {
   PmsError,
   compositeModeMessage,
 } from '../../protocol/diagnostics';
-import { tokenPathOf } from '../tokens/ref';
+import { mintTokenRef, token, tokenPathOf } from '../tokens/ref';
 import {
   isBaseCondition,
   MAX_CONDITIONS,
   rawConditionKey,
 } from '../policy/condition-names';
+import {
+  OPTIONAL_PATTERNS,
+  OPTIONAL_PATTERN_IDS,
+  patternHint,
+} from './optional';
 
 const ALIGN = {
   start: 'flex-start',
@@ -79,6 +84,60 @@ export const PATTERN_CATALOG = Object.freeze(
   ),
 );
 
+// `@container card (min-width: 20rem)`: the name that the condition queries.
+const CONTAINER_NAME = /^@container\s+(?!not[\s(])([^\s()]+)(?:\s|$)/;
+
+function namesIn(registry, kind) {
+  if (kind === 'conditions') return [...registry.conditionOrder];
+  const found = registry.conditionOrder.flatMap((name) =>
+    registry.conditions[name].tree.children.flatMap(
+      ({ css }) => CONTAINER_NAME.exec(css)?.[1] ?? [],
+    ),
+  );
+  return [...new Set(found)];
+}
+
+const catalogs = new WeakMap();
+
+/**
+ * The patterns of one definition: the five, the same object for every project
+ * that names no other, then the ones of its `patterns` in the order of the
+ * compiler. Without a registry, every pattern: `patternStyles` runs before the
+ * definition exists. A parameter whose names the definition lacks is absent.
+ */
+export function patternCatalogOf(registry) {
+  if (registry != null && registry.patterns === undefined)
+    return PATTERN_CATALOG;
+  const key = registry ?? PATTERN_CATALOG;
+  let catalog = catalogs.get(key);
+  if (catalog == null) {
+    catalog = { ...PATTERN_CATALOG };
+    for (const patternId of registry?.patterns ?? OPTIONAL_PATTERN_IDS) {
+      const parameters = {};
+      for (const [name, { names, ...entry }] of Object.entries(
+        OPTIONAL_PATTERNS[patternId].parameters,
+      )) {
+        if (names === undefined || registry == null) {
+          parameters[name] = Object.freeze(entry);
+          continue;
+        }
+        const values = namesIn(registry, names);
+        if (values.length > 0)
+          parameters[name] = Object.freeze({
+            ...entry,
+            values: Object.freeze(values),
+          });
+      }
+      catalog[patternId] = Object.freeze({
+        patternId,
+        parameters: Object.freeze(parameters),
+      });
+    }
+    catalogs.set(key, Object.freeze(catalog));
+  }
+  return catalog;
+}
+
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -92,10 +151,11 @@ export function patternDiagnostic({
   conditionPath = [],
   source,
   phase = 'patterns',
+  catalog = PATTERN_CATALOG,
 }) {
   const pattern =
-    typeof patternId === 'string' && Object.hasOwn(PATTERN_CATALOG, patternId)
-      ? PATTERN_CATALOG[patternId]
+    typeof patternId === 'string' && Object.hasOwn(catalog, patternId)
+      ? catalog[patternId]
       : null;
   const domain =
     pattern != null && Object.hasOwn(pattern.parameters, parameter)
@@ -134,7 +194,15 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
     aliasesOf,
   } = options;
   const diagnostics = [];
-  const schema = Object.hasOwn(SCHEMAS, patternId) ? SCHEMAS[patternId] : null;
+  const catalog = patternCatalogOf(registry);
+  const optional =
+    Object.hasOwn(OPTIONAL_PATTERNS, patternId) &&
+    Object.hasOwn(catalog, patternId)
+      ? OPTIONAL_PATTERNS[patternId]
+      : null;
+  const schema = Object.hasOwn(SCHEMAS, patternId)
+    ? SCHEMAS[patternId]
+    : optional && catalog[patternId].parameters;
   const fail = (
     problem,
     message,
@@ -148,6 +216,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
         message,
         patternId,
         parameter,
+        catalog,
         condition:
           condition === 'base' ||
           condition === 'default' ||
@@ -167,7 +236,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
   if (schema == null) {
     fail(
       'unknown-pattern',
-      `Unknown pattern. Inspect the declared patterns: ${PATTERN_IDS.join(', ')}.`,
+      `Unknown pattern.${patternHint(patternId)} Inspect the declared patterns: ${Object.keys(catalog).join(', ')}.`,
     );
   } else if (!isRecord(parameters)) {
     fail(
@@ -179,7 +248,8 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
 
   const scalar = (parameter, value, condition, conditionPath) => {
     const domain = schema[parameter];
-    if (domain === 'spacing') {
+    const category = optional == null ? domain : domain.category;
+    if (category === 'spacing' || (optional != null && category != null)) {
       if (Array.isArray(value)) {
         const { styleResolution } = options;
         const message = compositeModeMessage(styleResolution);
@@ -210,8 +280,24 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
       // Category, visibility and existence are checked by compileStyles.
       if (tokenPathOf(value, options.refKind ?? 'author') != null) return value;
       fail(
-        'spacing-reference',
-        `patterns.${patternId}.${parameter} requires a spacing token reference; use token('spacing.<name>').`,
+        category === 'spacing' ? 'spacing-reference' : 'token-reference',
+        `patterns.${patternId}.${parameter} requires a ${category} token reference; use token('${category}.<name>').`,
+        parameter,
+        condition,
+        conditionPath,
+      );
+    } else if (optional != null) {
+      // Without a registry the names are unknown: the policy reads them.
+      if (
+        domain.values?.includes(value) ??
+        (typeof value === 'string' && !isBaseCondition(value))
+      )
+        return value;
+      fail(
+        'parameter-value',
+        domain.responsive || !isRecord(value)
+          ? `Invalid patterns.${patternId}.${parameter} value. Choose ${domain.values?.join(', ') ?? 'a declared name'}.`
+          : `patterns.${patternId}.${parameter} takes one value, never a map of conditions.`,
         parameter,
         condition,
         conditionPath,
@@ -253,6 +339,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
     const condition = path[path.length - 1] ?? null;
     if (
       schema[parameter] === 'boolean' ||
+      schema[parameter].responsive === false ||
       !isRecord(value) ||
       tokenPathOf(value, options.refKind ?? 'author') != null
     ) {
@@ -309,9 +396,11 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
               condition: name,
               ...(next.length > 1 ? { conditionPath: next } : {}),
               admitted: raw ? equivalent : Object.keys(registry.conditions),
-              ...(schema[parameter] === 'spacing'
-                ? { category: 'spacing' }
-                : {}),
+              ...(catalog[patternId].parameters[parameter].category == null
+                ? {}
+                : {
+                    category: catalog[patternId].parameters[parameter].category,
+                  }),
             },
           }),
         );
@@ -337,8 +426,10 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
 
   const withDefault = (value, fallback) => {
     if (value == null) return fallback;
+    // A token reference is an object too, and one value: never a map.
     if (
       isRecord(value) &&
+      tokenPathOf(value, 'author') == null &&
       !Object.hasOwn(value, 'base') &&
       !Object.hasOwn(value, 'default')
     ) {
@@ -346,6 +437,21 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
     }
     return value;
   };
+  if (optional != null) {
+    for (const [name, value] of Object.entries(optional.defaults ?? {}))
+      mapped[name] = withDefault(mapped[name], value);
+    const { parameterOf = {}, unused } = optional;
+    return {
+      patternId,
+      parameters,
+      declarations: optional.declare(
+        mapped,
+        options.refKind === 'compiler' ? mintTokenRef : token,
+      ),
+      parameterOf,
+      unused: unused?.(mapped) ?? {},
+    };
+  }
   let declarations;
   if (patternId === 'stack' || patternId === 'inline') {
     declarations = {

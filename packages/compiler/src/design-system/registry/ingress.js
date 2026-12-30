@@ -28,6 +28,7 @@ import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
 import { RESETS } from '../policy/global-domains';
 import { originsFault } from '../policy/url-domains';
 import { isMarkerName } from '../policy/markers';
+import { OPTIONAL_PATTERN_IDS, patternHint } from '../patterns/optional';
 
 const TOKEN_REF = Symbol.for('pandamstyle.tokenRef');
 const INDEX_KEY = /^(?:0|[1-9][0-9]*)$/;
@@ -40,6 +41,7 @@ const NAMED = {
     'themes',
     'conditions',
     'markers',
+    'patterns',
     'recipes',
     'resources',
     'reset',
@@ -136,12 +138,12 @@ class ShapeError extends Error {
   }
 }
 
-function shapeDiagnostic(reason, field) {
+function shapeDiagnostic(reason, field, hint = '') {
   return diagnostic({
     code: Codes.INVALID_DEFINITION,
     phase: 'design-system',
     rule: 'definition.shape',
-    message: `The design-system definition must be plain data (${reason}).`,
+    message: `The design-system definition must be plain data (${reason}).${hint}`,
     source: 'design-system',
     context: { field, reason },
   });
@@ -156,6 +158,7 @@ export function assertCollections(definition) {
     if (definition[name] === null)
       throw new PmsError([shapeDiagnostic('null-collection', [name])]);
   assertMarkers(definition.markers);
+  assertPatterns(definition.patterns);
   // CE-09.1: a reset is one of a finite list, and an absent field is none.
   if (definition.reset !== undefined && !RESETS.includes(definition.reset))
     throw new PmsError([shapeDiagnostic('reset-name', ['reset'])]);
@@ -190,6 +193,26 @@ function assertMarkers(markers) {
         ]),
       ]);
     seen.add(name);
+  });
+}
+
+// CE-10.2: `patterns` is a finite list of distinct names of the compiler.
+function assertPatterns(patterns) {
+  if (patterns === undefined) return;
+  if (!Array.isArray(patterns))
+    throw new PmsError([shapeDiagnostic('pattern-list', ['patterns'])]);
+  Array.from(patterns).forEach((name, index) => {
+    const known = OPTIONAL_PATTERN_IDS.includes(name);
+    if (known && patterns.indexOf(name) === index) return;
+    throw new PmsError([
+      shapeDiagnostic(
+        known ? 'pattern-duplicate' : 'pattern-name',
+        ['patterns', { index }],
+        known
+          ? ''
+          : `${patternHint(name, true)} The list takes ${OPTIONAL_PATTERN_IDS.join(', ')}.`,
+      ),
+    ]);
   });
 }
 

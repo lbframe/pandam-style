@@ -265,12 +265,13 @@ registry recognizes it. Position identities require the same file text.
 
 | Code | `context.problem` | `fixes[0].kind` | Discovery or edit |
 | --- | --- | --- | --- |
-| `PMS_UNKNOWN_PATTERN` | `unknown-pattern` | `use-declared-pattern` | Discover the compiler's public `pattern` IDs. The cause is ambiguous between composition and compiler capability. |
+| `PMS_UNKNOWN_PATTERN` | `unknown-pattern` | `use-declared-pattern` | Discover the public `pattern` IDs of the project. The message says what to write for a name of another library, or how the definition adds the pattern. The cause is ambiguous between composition and compiler capability. |
 | `PMS_INVALID_PATTERN_PARAMETER` | `argument-count`, `spread-argument` | `use-static-pattern-arguments` | Phase `transform`. `expected.arguments` requires at most one static object and disallows spread. |
 | `PMS_INVALID_PATTERN_PARAMETER` | `parameter-object` | `use-static-pattern-object` | Phase `patterns`. Supply the `static-object` in `expected.form`. |
 | `PMS_INVALID_PATTERN_PARAMETER` | `unknown-parameter` | `use-declared-pattern-parameter` | Discover the pattern's public `pattern-parameter` names. |
 | `PMS_INVALID_PATTERN_PARAMETER` | `parameter-value` | `use-pattern-parameter-domain` | Read the finite `pattern-value` domain. A verified literal substitution is a `valid-choice` in the fix domain. |
 | `PMS_INVALID_PATTERN_PARAMETER` | `spacing-reference` | `use-spacing-token` | Discover public spacing tokens. The caller must choose the reference and establish its source binding. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `token-reference` | `use-token-of-category` | As `spacing-reference`, for a parameter that takes a token of another category. |
 | `PMS_INVALID_PATTERN_PARAMETER` | `empty-condition-map` | `supply-pattern-parameter-value` | Supply a value or a nonempty named-condition map. |
 | `PMS_INVALID_PATTERN_PARAMETER` | `conflicting-base-entries` | `choose-pattern-base-entry` | Keep one intended base entry. |
 

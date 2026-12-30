@@ -228,6 +228,10 @@ function exportedPage(design, manifest) {
         const one = `{ ${quoted(axis)}: ${v} }`;
         lines.push(
           `{ const i: PublicRecipeId = ${quoted(id)}; const a: PublicRecipeAxis<${quoted(id)}> = ${quoted(axis)}; const v: PublicRecipeAxisValue<${quoted(id)}> = ${v}; const n: RecipeAxisName = a; const w: RecipeAxisValue = v; [i, n, w]; }`,
+          ...(recipe.responsive ?? []).map((name) => {
+            const map = `{ ${quoted(axis)}: { ${quoted(name)}: ${v} } }`;
+            return `{ const x = ${v}; const s: ${selection} = { ${quoted(axis)}: { base: ${v}, ${quoted(name)}: ${v} } }; ${call}(s); ${call}({ ...s }); ${call}({ ${quoted(axis)}: { default: x, ${quoted(name)}: x } }); ${call}(on ? ${map} : ${one}); ((v: Exclude<${selection}[${quoted(axis)}], undefined>) => ${call}({ ${quoted(axis)}: v }))({ ${quoted(name)}: x }); ${call}(${call}.getVariantProps(${map})); }`;
+          }),
           `{ const s: ${selection} = ${one}; ${call}(s); ${call}({ ...s }); ${call}(on ? s : ${one}); ${call}(on ? s : null); ((p: { s?: ${selection} }) => ${call}(p.s))({ s }); ${call}(${call}.getVariantProps(s)); ${call}(${call}.splitVariantProps({ ...s })[0]); }`,
         );
       }

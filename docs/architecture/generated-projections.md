@@ -83,6 +83,23 @@ A field that the row does not have is `never` in the types, at any depth. `Field
 generated declarations does it for every record and every layer, so a composite adds
 nothing for that.
 
+## A new pattern
+
+| Give | Where | What fails without it |
+| --- | --- | --- |
+| The entry: parameters, defaults, what it declares and needs | `patterns/optional.js` | `unrecognized` everywhere |
+| The approvals of what it writes | `APPROVALS` in `pattern-fixture.cjs` | The build of the system `patterns` |
+| The type of its parameters | `OptionalPatternParameters` in `types/config.d.ts` | "the parameters of the patterns are those of the SDK" |
+
+The system `patterns` has every pattern and recipes with `responsive`. "patterns and
+selections of recipes have one verdict too" writes each call: every parameter and axis, alone
+and in the maps of conditions, and values that none takes. It compares the same three
+verdicts. `CALL_DIFFERENCES` has the reasons, and a line that no call needs fails the test.
+A recipe of a new shape needs an example in `withPatterns`.
+
+What a pattern draws has its own test, `pattern-geometry-test.js`: give the CSS written by
+hand, and the rule that must hold.
+
 ## What a refusal must do
 
 - It is a diagnostic with a location, whatever the value: a page can write `as never`. A

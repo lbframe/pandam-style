@@ -7,6 +7,7 @@ Load only the page needed for the current task. Workflow rules live in the
 | --- | --- |
 | How do I build or change a component? | [agent-use](../agent-use.md), and no page of this directory |
 | How do I write the definition: tokens, property domains, conditions, themes, recipes, slots, compound variants, `patternStyles()`? | [Definition format](definition-format.md) |
+| Which layout patterns can a definition add, what replaces a pattern of another library, and when is a bundle, a recipe or a pattern right? | [Layout patterns](layout-patterns.md) |
 | How does a selection of a recipe change with the width? | [Responsive recipes](responsive-recipes.md) |
 | Which property values and composite forms does the definition approve? | [Property values](property-values.md) |
 | How do I ask for the vocabulary, call an operation, select its record, or read its exit status? | [Agent CLI reference](agent-cli.md) |

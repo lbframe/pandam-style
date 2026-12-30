@@ -53,7 +53,7 @@ import {
   semanticEntities,
 } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
-import { PATTERN_IDS } from '../patterns/compile';
+import { patternCatalogOf } from '../patterns/compile';
 import {
   createMetadataReporter,
   privateEntityOrder,
@@ -449,7 +449,7 @@ function refreshDesignSystemMetadata(
         themeNames: Object.keys(snapshot.registry.themes),
         conditionNames: snapshot.registry.conditionOrder,
         recipes: snapshot.registry.recipes,
-        patternIds: PATTERN_IDS,
+        patternIds: Object.keys(patternCatalogOf(snapshot.registry)),
         propertyKeys: Object.keys(snapshot.registry.propertyDomains),
       }),
     inputs,

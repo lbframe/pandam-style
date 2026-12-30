@@ -25,10 +25,17 @@ const {
   OTHER_EXAMPLES,
 } = require('./projection-contract');
 const { FORMS_HEADER, formsOf, sourceOf } = require('./projection-forms');
+const { approvalsOf } = require('./pattern-fixture.cjs');
 
 const compiler = loadCompiler();
-const { token, tokenPathOf, resourceKinds, descriptorKeys, descriptorOf } =
-  compiler;
+const {
+  OPTIONAL_PATTERN_IDS,
+  descriptorKeys,
+  descriptorOf,
+  resourceKinds,
+  token,
+  tokenPathOf,
+} = compiler;
 const REPO = path.resolve(__dirname, '../../../..');
 const ref = (name) => ['$resource', name];
 const isRef = (value) => Array.isArray(value) && value[0] === '$resource';
@@ -254,6 +261,60 @@ const domainsOf = (select) =>
 const isOptIn = ({ default: { values, tokens: own } }) =>
   values.length + own.length === 0;
 
+/**
+ * Every pattern that a definition can name, and recipes whose selections change
+ * with the width. A pattern reads names of the definition: a container and the
+ * conditions. The entries of a pattern are in `pattern-fixture.cjs`.
+ */
+const withPatterns = (base) => {
+  const { patternStyles } = compiler;
+  const variants = {
+    size: {
+      small: patternStyles('divider', { thickness: token('borderWidths.a') }),
+      large: patternStyles('bleed', { inline: token('spacing.a') }),
+    },
+    on: { true: { opacity: 1 }, false: { opacity: 0 } },
+  };
+  return {
+    ...base,
+    patterns: [...OPTIONAL_PATTERN_IDS],
+    conditions: {
+      ...base.conditions,
+      wider: '@media (min-width: 1100px)',
+      before: '::before',
+      boxed: '@container panel (min-width: 300px)',
+    },
+    tokens: {
+      ...base.tokens,
+      zIndices: { ...base.tokens.zIndices, above: { value: 1 } },
+    },
+    resources: { empty: { kind: 'content', value: [''] } },
+    propertyDomains: {
+      ...approvalsOf(OPTIONAL_PATTERN_IDS),
+      containerName: { values: ['panel'] },
+    },
+    recipes: {
+      ...base.recipes,
+      stepped: {
+        responsive: ['wide', 'wider'],
+        variants,
+        defaultVariants: { size: 'small' },
+        compoundVariants: [{ size: 'large', on: true, css: { opacity: 0.5 } }],
+      },
+      steppedCard: {
+        slots: ['root', 'body'],
+        responsive: ['wide'],
+        variants: { only: { true: { root: { opacity: 0 } } } },
+      },
+      [`${HIDDEN}Stepped`]: {
+        visibility: 'private',
+        responsive: ['wide'],
+        variants,
+      },
+    },
+  };
+};
+
 /** The definitions, by name. Each one puts the rows in another state. */
 function definitions() {
   const base = {
@@ -292,6 +353,7 @@ function definitions() {
     );
   return {
     plain: { ...base },
+    patterns: withPatterns(base),
     resources: supplied(),
     'opt-in': {
       ...supplied(),
@@ -736,8 +798,205 @@ const pageOf = ({ system }, cases) => ({
   lines: cases.map(({ style }) => `create({ box: ${sourceOf(style)} });`),
 });
 
+// ------------------------------------------------- patterns and selections ---
+
+/**
+ * The calls of `patterns` and `recipes` in a system: each value of each
+ * parameter and axis, alone and in the maps of conditions, and what none takes.
+ */
+function callCases({ snapshot }) {
+  const { patterns, recipes, conditions } = snapshot.tooling.manifest;
+  const cases = [{ of: 'patterns', id: 'absent' }];
+  const maps = (value, [first, second = first]) => [
+    { base: value },
+    { default: value },
+    { [first]: value },
+    { base: value, [first]: value, [second]: value },
+    { [first]: { [second]: value } },
+    { base: value, default: value },
+    { base: value, zz: value },
+    { base: 'zz' },
+    { [first]: 'zz' },
+    {},
+  ];
+  const foreign = ['zz', '', 7, true, null, [], { zz: 'zz' }, ['zz']];
+  const put = (of, id, name, values, conditionNames) => {
+    for (const value of [...values, ...foreign])
+      cases.push({ of, id, name, options: { [name]: value } });
+    for (const value of [values[0], values.at(-1)])
+      for (const map of maps(value, conditionNames))
+        cases.push({ of, id, name, options: { [name]: map } });
+  };
+  const tokensOf = (category) =>
+    ['a', 'b', HIDDEN, 'absent'].map((id) => token(`${category}.${id}`));
+  for (const [id, { parameters }] of Object.entries(patterns)) {
+    cases.push(
+      { of: 'patterns', id },
+      { of: 'patterns', id, options: {} },
+      { of: 'patterns', id, name: 'zz', options: { zz: 'zz' } },
+    );
+    for (const [name, { category, values }] of Object.entries(parameters))
+      put(
+        'patterns',
+        id,
+        name,
+        category == null
+          ? values
+          : [
+              // The first one is right: it goes in the maps.
+              ...tokensOf(category),
+              token(category === 'spacing' ? 'colors.a' : 'spacing.a'),
+            ],
+        conditions,
+      );
+  }
+  for (const [id, { axes, responsive }] of Object.entries(recipes)) {
+    cases.push(
+      { of: 'recipes', id },
+      { of: 'recipes', id, options: {} },
+      { of: 'recipes', id, name: 'zz', options: { zz: 'zz' } },
+    );
+    for (const [name, values] of Object.entries(axes)) {
+      const own = values.map((value) =>
+        value === 'true' || value === 'false' ? value === 'true' : value,
+      );
+      put('recipes', id, name, own, responsive ?? conditions);
+      // A condition of the definition that the recipe does not name.
+      cases.push({
+        of: 'recipes',
+        id,
+        name,
+        options: { [name]: { base: own[0], hover: own[0] } },
+      });
+    }
+  }
+  return cases;
+}
+
+/** `null` when the compiler takes the call, else its diagnostics. */
+function callVerdict(system, { of, id, options }) {
+  try {
+    if (of === 'recipes') {
+      system.recipes[id](options);
+      return null;
+    }
+    const { declarations } = compiler.createPatternIR(id, options, {
+      registry: system.registry,
+      refKind: 'author',
+    });
+    system.create({ box: declarations });
+    return null;
+  } catch (error) {
+    if (error.diagnostics != null) return error.diagnostics;
+    return error.rule == null
+      ? [{ rule: 'raw error', context: { reason: String(error) } }]
+      : [error];
+  }
+}
+
+/** What a reader of the manifest alone expects of a call. */
+function callReader(manifest) {
+  const readValue = (value, { category, values }) => {
+    if (category == null) return values.includes(value);
+    const path = tokenPathOf(value, 'author');
+    return (
+      path?.split('.')[0] === category && Object.hasOwn(manifest.tokens, path)
+    );
+  };
+  const readMap = (value, names, read) =>
+    isRecord(value) &&
+    !isToken(value) &&
+    Object.keys(value).length > 0 &&
+    !(Object.hasOwn(value, 'base') && Object.hasOwn(value, 'default')) &&
+    Object.entries(value).every(
+      ([name, own]) =>
+        (['base', 'default'].includes(name) || names.includes(name)) &&
+        read(own),
+    );
+  return ({ of, id, options = {} }) => {
+    if (!Object.hasOwn(manifest[of], id)) return false;
+    const { parameters, axes, responsive } = manifest[of][id];
+    return Object.entries(options).every(([name, value]) => {
+      if (of === 'recipes') {
+        if (!Object.hasOwn(axes, name)) return false;
+        const read = (own) =>
+          ['string', 'boolean'].includes(typeof own) &&
+          axes[name].includes(String(own));
+        return (
+          read(value) ||
+          (responsive !== undefined && readMap(value, responsive, read))
+        );
+      }
+      if (!Object.hasOwn(parameters, name)) return false;
+      const { responsive: takesMap } = parameters[name];
+      const read = (own) =>
+        readValue(own, parameters[name]) ||
+        (takesMap && readMap(own, manifest.conditions, read));
+      return read(value);
+    });
+  };
+}
+
+const callSource = ({ of, id, options }) =>
+  `${of}[${JSON.stringify(id)}](${options === undefined ? '' : sourceOf(options)});`;
+
+/**
+ * Compares the three surfaces on every call of these systems. `partings` are the
+ * differences that no line of `intended` explains, and `unused` the lines that
+ * no call needs.
+ */
+function compareCalls(systems, intended = []) {
+  const pages = systems.map((entry) => ({
+    entry,
+    cases: callCases(entry.system),
+  }));
+  const { messages, faults } = checkTypes(
+    pages.map(({ entry, cases }) => ({
+      header: "import { patterns, recipes, token } from './design';",
+      design: compiler.generateDesignSystemDeclarations(entry.system.snapshot),
+      lines: cases.map(callSource),
+    })),
+  );
+  const partings = [];
+  const refusals = [];
+  const accepted = [];
+  const used = new Set();
+  pages.forEach(({ entry, cases }, page) => {
+    const reads = callReader(entry.system.snapshot.tooling.manifest);
+    cases.forEach((call, line) => {
+      const refusal = callVerdict(entry.system, call);
+      if (refusal == null) accepted.push(call);
+      else refusals.push({ call, refusal });
+      const problem = refusal?.[0].context?.problem ?? null;
+      for (const { surface, side } of partingsOf(
+        refusal == null,
+        !messages[page].has(line),
+        reads(call),
+      )) {
+        const reason = intended.find(
+          (one) =>
+            one.surface === surface &&
+            one.side === side &&
+            one.of === call.of &&
+            one.problems.includes(problem),
+        );
+        if (reason == null)
+          partings.push([entry.name, callSource(call), surface, side, problem]);
+        else used.add(reason);
+      }
+    });
+  });
+  return {
+    accepted,
+    faults,
+    partings,
+    refusals,
+    unused: intended.filter((one) => !used.has(one)),
+  };
+}
+
 /** `[surface, side]` pairs of one case where a surface and the compiler part. */
-const partings = (accepted, types, manifest) =>
+const partingsOf = (accepted, types, manifest) =>
   [
     ['types', types],
     ['manifest', manifest],
@@ -771,7 +1030,7 @@ function compare(systems, options, intended) {
       const rule = found == null ? null : found[0].rule;
       counts.cases += 1;
       if (found == null) counts.accepted += 1;
-      const parted = partings(
+      const parted = partingsOf(
         found == null,
         !messages[page].has(line),
         reads(style),
@@ -989,6 +1248,7 @@ function contractGaps({
 }
 
 module.exports = {
+  callSource,
   FILES,
   HIDDEN,
   buildAll,
@@ -996,6 +1256,7 @@ module.exports = {
   categories,
   checkTypes,
   compare,
+  compareCalls,
   compareForms,
   compilerVerdict,
   contractGaps,
