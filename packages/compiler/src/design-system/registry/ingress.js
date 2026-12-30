@@ -374,6 +374,9 @@ export function snapshotDefinition(definition, refuse = null) {
       throw new PmsError([
         (refuse ?? shapeDiagnostic)(error.reason, error.field),
       ]);
+    // Styles that nest deeper than the stack have no place to name.
+    if (refuse != null && error instanceof RangeError)
+      throw new PmsError([refuse('depth', [])]);
     throw error;
   }
   if (copy !== null && typeof copy === 'object') {

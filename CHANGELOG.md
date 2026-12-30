@@ -11,7 +11,8 @@
   nothing. A resource no longer shows a property that `propertyDomains` closes to it. A
   `$use` that is no reference, a `null` namespace and a computed namespace name have a
   located diagnostic. A `counterStyle` with a list as its value has one too. The generated
-  types gain 256 bytes.
+  types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
+  type is accepted as before.
 
 ### Typography
 

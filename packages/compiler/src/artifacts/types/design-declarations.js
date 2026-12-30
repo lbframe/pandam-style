@@ -716,9 +716,11 @@ export function generateEnforcedDeclarations(snapshot) {
     // A mapped type gives a scalar back as it is. A token stops the walk, so that
     // the call of `token` keeps the type of its place.
     'type Fields<V,D>=V extends CoreTokenRef<string,string>?V:V extends readonly unknown[]?{[I in keyof V]:Fields<V[I],D extends readonly(infer E)[]?E:never>}:{[K in keyof V]:K extends(D extends object?keyof D:never)?Fields<V[K],D extends{[P in K]?:infer E}?E:never>:never};',
-    // A map has an arm, and one base arm at most.
-    "type CheckedConditionMap<V,B>=keyof B extends never?never:'base'|'default' extends keyof B?never:{[K in keyof B]:K extends ConditionKey?B[K] extends V?Fields<B[K],V>:CheckedConditionMap<V,B[K]>:never};",
-    `type CheckedRule<R>={[K in keyof R]:K extends StyleProperty?R[K] extends PropertyValue<K>?Fields<R[K],PropertyValue<K>>:CheckedConditionMap<PropertyValue<K>,R[K]>:K extends ConditionBlock?CheckedRule<R[K]>:${resource?.declarations ? "K extends '$use'?DeclarationSetRef:" : ''}never};`,
+    // A map has an arm, and one base arm at most. The type is asked of each member
+    // of a union by itself: an annotated style (`PmsStyleRule`) is a union in each
+    // property, with a map whose arms are optional, and a page can write it.
+    'type CheckedConditionMap<V,B>=B extends V|undefined?Fields<B,V>:B extends{base:unknown;default:unknown}?never:keyof B extends never?never:{[K in keyof B]:K extends ConditionKey?CheckedConditionMap<V,B[K]>:never};',
+    `type CheckedRule<R>={[K in keyof R]:K extends StyleProperty?CheckedConditionMap<PropertyValue<K>,R[K]>:K extends ConditionBlock?CheckedRule<R[K]>:${resource?.declarations ? "K extends '$use'?R[K]:" : ''}never};`,
     '',
     'export declare function token<Path extends PublicTokenPath>(path: Path): CoreTokenRef<TokenCategoryForPath<Path>, Path>;',
     'export declare function create<Sheet extends PmsStyleSheet>(sheet: Sheet & { [Namespace in keyof Sheet]: CheckedRule<Sheet[Namespace]> }): Readonly<{ [Namespace in keyof Sheet]: StyleRef }>;',

@@ -15,6 +15,13 @@ composite and each shape of a condition. It compares three verdicts on each case
 2. the generated types, in one TypeScript program;
 3. a reader that sees the manifest alone.
 
+A second test writes each accepted style through the exported types: an annotated rule or
+sheet, a spread, a state, a typed value or map, a function, a conditional expression
+(`STYLE_FORMS` in `projection-forms.js`). The types then see a union with optional
+members and not a literal. Another test writes every other exported type of a system, and
+fails on a new one without a line in `exportedPage`. The definitions of the SDK have the
+same forms.
+
 A type never refuses what the compiler accepts. It accepts more only for a reason in
 `DIFFERENCES` (`projection-contract.js`). A line that no case needs fails the test too, so
 the table cannot grow old. The test names no property and no kind: what is registered is
@@ -27,6 +34,9 @@ PMS_PROJECTION_WIDE=resources,approved node_modules/.bin/jest \
   --config jest.config.js -t agree \
   packages/compiler/__tests__/pandamstyle/projection-conformance-test.js
 ```
+
+With `-t 'exported types take'` the wide run writes every form of each style.
+`PMS_PROJECTION_TYPESCRIPT=<path of the package>` reads them with another TypeScript.
 
 ## A new row
 

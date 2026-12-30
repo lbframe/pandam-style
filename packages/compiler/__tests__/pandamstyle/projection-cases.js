@@ -16,7 +16,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const ts = require('typescript');
+const typescript = require('typescript');
 const { loadCompiler } = require('./session-helpers');
 const {
   CATEGORY_SAMPLES,
@@ -24,6 +24,7 @@ const {
   ORIGIN,
   OTHER_EXAMPLES,
 } = require('./projection-contract');
+const { FORMS_HEADER, formsOf, sourceOf } = require('./projection-forms');
 
 const compiler = loadCompiler();
 const { token, tokenPathOf, resourceKinds, descriptorKeys, descriptorOf } =
@@ -48,6 +49,9 @@ const spread = (list, count) =>
 
 const kinds = () =>
   Object.keys(resourceKinds).filter((kind) => !resourceKinds[kind].external);
+/** The kinds that a case can write: `contractGaps` names one without a value. */
+const described = () =>
+  kinds().filter((kind) => Object.hasOwn(KIND_EXAMPLES, kind));
 const categories = () => [
   ...new Set(
     descriptorKeys().flatMap((key) => descriptorOf(key).standard?.tokens ?? []),
@@ -110,7 +114,7 @@ const resources = (visibility = 'public') =>
       `other${i}`,
       { kind, value, visibility },
     ]),
-    ...kinds().flatMap((kind) => [
+    ...described().flatMap((kind) => [
       [`${kind}One`, { kind, value: KIND_EXAMPLES[kind], visibility }],
       ...(visibility === 'private'
         ? []
@@ -433,7 +437,7 @@ function casesOf(
   }
 
   // Each key of each kind, and the structure of the kind in the page.
-  for (const kind of names.length === 0 ? [] : kinds())
+  for (const kind of names.length === 0 ? [] : described())
     for (const key of [
       ...resourceKinds[kind].properties,
       ...(resourceKinds[kind].approved ?? []),
@@ -449,7 +453,7 @@ function casesOf(
       add('removal', key, { [key]: null });
       add('foreign value', key, { [key]: next(FOREIGN, 1)[0] });
     }
-  for (const kind of kinds()) {
+  for (const kind of described()) {
     const [key] = resourceKinds[kind].properties;
     if (key == null) continue;
     add('structure', key, { [key]: KIND_EXAMPLES[kind] });
@@ -654,22 +658,14 @@ function manifestReader({
   return accepts;
 }
 
-function sourceOf(value) {
-  if (isToken(value)) return `token('${tokenPathOf(value, 'author')}')`;
-  if (Array.isArray(value)) return `[${value.map(sourceOf).join(', ')}]`;
-  if (isRecord(value))
-    return `{ ${Object.entries(value)
-      .map(([key, child]) => `${JSON.stringify(key)}: ${sourceOf(child)}`)
-      .join(', ')} }`;
-  return value === undefined ? 'undefined' : JSON.stringify(value);
-}
-
 /**
  * Checks many pages in one program. A page is `{ design, lines }`: the
- * declarations of a system and one statement for each case. Returns the messages
- * by line of each page, and the faults of the declarations themselves.
+ * declarations of a system and one statement for each case; its header imports
+ * from './design'. Returns the messages by line of each page, and the faults of
+ * the declarations themselves. `others` are options of the compiler, and
+ * `typescript` can be another version.
  */
-function checkTypes(pages) {
+function checkTypes(pages, { typescript: ts = typescript, ...others } = {}) {
   const dir = path.join(REPO, 'packages/compiler/__tests__/.projections');
   const files = new Map();
   pages.forEach(({ design, header, lines }, i) => {
@@ -677,7 +673,10 @@ function checkTypes(pages) {
     files.set(
       path.join(dir, `page-${i}.ts`),
       [
-        header ?? `import { create, token } from './design-${i}';`,
+        (header ?? "import { create, token } from './design';").replaceAll(
+          "'./design'",
+          `'./design-${i}'`,
+        ),
         ...lines,
       ].join('\n'),
     );
@@ -696,6 +695,7 @@ function checkTypes(pages) {
       '@pandamstyle/compiler': ['packages/compiler/types/index.d.ts'],
       '@pandamstyle/compiler/config': ['packages/compiler/types/config.d.ts'],
     },
+    ...others,
   };
   const host = ts.createCompilerHost(options);
   const { getSourceFile, fileExists, readFile } = host;
@@ -802,6 +802,68 @@ function compare(systems, options, intended) {
   };
 }
 
+const PAGE_LINES = 4000;
+
+/**
+ * The accepted styles of these systems, written through the exported types.
+ * Returns the count, the faults, and each form that the types refuse.
+ */
+function compareForms(systems, options, { count, ...checks } = {}) {
+  const known = options.everyRow === false ? new Set() : null;
+  const runs = systems.map((entry) => {
+    const { system } = entry;
+    const takes = ({ style }) => compilerVerdict(system, style) == null;
+    const styles = casesOf(entry, { ...options, known })
+      .filter(takes)
+      .map(({ style }) => style);
+    return {
+      name: entry.name,
+      design: compiler.generateDesignSystemDeclarations(system.snapshot),
+      forms: formsOf(system, styles, count).filter(
+        (form) =>
+          takes(form) && !(checks.exactOptionalPropertyTypes && form.loose),
+      ),
+    };
+  });
+  // A longer page stops the flow analysis of TypeScript 5.0, and one program for
+  // all the forms of a wide run does not fit in memory.
+  const batches = [[]];
+  let room = PAGE_LINES;
+  for (const { forms, ...run } of runs)
+    for (let at = 0; at < forms.length; at += PAGE_LINES) {
+      const page = { ...run, forms: forms.slice(at, at + PAGE_LINES) };
+      if (page.forms.length > room) {
+        batches.push([]);
+        room = PAGE_LINES;
+      }
+      batches.at(-1).push(page);
+      room -= page.forms.length;
+    }
+  const seen = new Set();
+  const refused = [];
+  const faults = [];
+  for (const batch of batches) {
+    const checked = checkTypes(
+      batch.map(({ design, forms }) => ({
+        design,
+        header: FORMS_HEADER,
+        lines: forms.map(({ text }) => text),
+      })),
+      checks,
+    );
+    faults.push(...checked.faults);
+    batch.forEach(({ name, forms }, page) => {
+      forms.forEach(({ form, text }, line) => {
+        seen.add(form);
+        if (checked.messages[page].has(line))
+          refused.push(`${name}: ${form}: ${text}`);
+      });
+    });
+  }
+  const cases = runs.reduce((count, { forms }) => count + forms.length, 0);
+  return { cases, faults, refused, seen };
+}
+
 // ------------------------------------------------- the resources of a file ---
 
 /** The value with one thing changed, at each place that is no reference. */
@@ -833,7 +895,7 @@ function* changesOf(value) {
 }
 
 const allExamples = () => [
-  ...kinds().map((kind) => [kind, KIND_EXAMPLES[kind]]),
+  ...described().map((kind) => [kind, KIND_EXAMPLES[kind]]),
   ...OTHER_EXAMPLES,
 ];
 
@@ -934,6 +996,7 @@ module.exports = {
   categories,
   checkTypes,
   compare,
+  compareForms,
   compilerVerdict,
   contractGaps,
   definitions,

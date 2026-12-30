@@ -11,7 +11,8 @@
  * come from the registrations (`projection-cases.js`), so this file names none.
  *
  * `PMS_PROJECTION_WIDE=plain,private` runs more values for each fact on these
- * systems, so that two processes can share the wide run.
+ * systems, so that two processes can share the wide run. With
+ * `PMS_PROJECTION_TYPESCRIPT=<path>` another TypeScript reads the forms.
  */
 
 'use strict';
@@ -24,6 +25,7 @@ const {
   buildAll,
   checkTypes,
   compare,
+  compareForms,
   compilerVerdict,
   contractGaps,
   definitions,
@@ -33,6 +35,13 @@ const {
   sourceOf,
   writeExampleFiles,
 } = require('./projection-cases');
+const {
+  SDK_FORMS_HEADER,
+  STYLE_FORMS,
+  exportedPage,
+  exportedTypes,
+  sdkFormOf,
+} = require('./projection-forms');
 const { definitionWith, openAgentProject } = require('./agent-helpers');
 const { DIFFERENCES, KIND_EXAMPLES, ORIGIN } = require('./projection-contract');
 const {
@@ -56,6 +65,10 @@ const NARROW = [
 const COUNTS = WIDE
   ? { values: 12, foreign: 8, names: 8 }
   : { values: 1, foreign: 1, names: 1, everyRow: false };
+
+const typescript = require(
+  process.env.PMS_PROJECTION_TYPESCRIPT ?? 'typescript',
+);
 
 let systems;
 beforeAll(() => {
@@ -96,6 +109,57 @@ describe('one verdict on every fact', () => {
     expect(counts.accepted).toBeGreaterThan(1500);
     expect(counts.cases - counts.accepted).toBeGreaterThan(3000);
   }, 600000);
+
+  // A page can annotate a style, spread it or take it from a function. The
+  // types then see a union with optional members, and not a literal.
+  test.each([false, true])(
+    'the exported types take each accepted style (exact optional: %s)',
+    (exactOptionalPropertyTypes) => {
+      const { cases, faults, refused, seen } = compareForms(
+        (WIDE ?? (exactOptionalPropertyTypes ? ['resources'] : NARROW)).map(
+          systemOf,
+        ),
+        { ...COUNTS, values: 1, foreign: 1, names: 1 },
+        {
+          typescript,
+          exactOptionalPropertyTypes,
+          count: WIDE == null ? 1 : Object.keys(STYLE_FORMS).length,
+        },
+      );
+      if (WIDE != null) process.stdout.write(`${cases} forms\n`);
+      expect(faults).toEqual([]);
+      expect(refused.slice(0, 20)).toEqual([]);
+      // Only the form with an `undefined` is out of the exact run.
+      expect(Object.keys(STYLE_FORMS).length - seen.size).toBe(
+        exactOptionalPropertyTypes ? 1 : 0,
+      );
+      expect(cases).toBeGreaterThan(500);
+    },
+    600000,
+  );
+
+  test('a page can write every other exported type', () => {
+    const { snapshot } = systemOf('resources').system;
+    const design = compiler.generateDesignSystemDeclarations(snapshot);
+    const page = exportedPage(design, snapshot.tooling.manifest);
+    const text = page.lines.join('\n');
+    // A new exported type needs a line in `exportedPage`.
+    expect(
+      exportedTypes(design).filter(
+        (id) => !new RegExp(`\\b${id}\\b`).test(text),
+      ),
+    ).toEqual([]);
+    for (const exactOptionalPropertyTypes of [false, true]) {
+      const { messages, faults } = checkTypes([{ design, ...page }], {
+        typescript,
+        exactOptionalPropertyTypes,
+      });
+      expect(faults).toEqual([]);
+      expect(
+        [...messages[0]].map(([line, why]) => [page.lines[line], why]),
+      ).toEqual([]);
+    }
+  });
 
   test('every value that a refusal offers is accepted', () => {
     const wrong = [];
@@ -153,6 +217,24 @@ describe('the contract of an extension', () => {
     ).toEqual([]);
     expect(refused.length).toBeGreaterThan(400);
     expect(cases.length - refused.length).toBeGreaterThan(100);
+    // The same through the exported types, and each definition of this check.
+    const lines = [
+      ...cases.filter(({ refusal }) => refusal == null).map(sdkFormOf),
+      ...systems.map(
+        ({ definition }) =>
+          `{ const d: Definition = ${sourceOf(definition)}; defineConfig(d); defineConfig({ ...d }); }`,
+      ),
+    ];
+    for (const exactOptionalPropertyTypes of [false, true]) {
+      const { messages, faults } = checkTypes(
+        [{ header: SDK_FORMS_HEADER, lines }],
+        { typescript, exactOptionalPropertyTypes },
+      );
+      expect(faults).toEqual([]);
+      expect(
+        [...messages[0]].map(([line, why]) => [lines[line], why]).slice(0, 5),
+      ).toEqual([]);
+    }
   }, 120000);
 
   test('a future kind, category or layer that forgets one is named', () => {
@@ -416,6 +498,8 @@ class Instance {
 }
 const cycle = {};
 cycle.base = cycle;
+let nested = {};
+for (let i = 0; i < 20000; i++) nested = { _hover: nested };
 const failing = () => {
   throw new Error('text of the author');
 };
@@ -435,6 +519,8 @@ const HOSTILE = {
   list: [10n],
   map_of_bigint: { base: 10n },
   cycle,
+  // Deeper than the stack: the copy of `create` cannot read it.
+  deep: nested,
 };
 
 describe('what no type can stop (#536, note 3)', () => {
