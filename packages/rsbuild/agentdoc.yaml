@@ -13,7 +13,7 @@ spec:
       source:
         path: docs/CONSTRAINTS.md
         section: publication-and-integrations
-        sha256: 3edb8ae171e4f393f3186fe65438eb44b8f2117631b5fd369e062438388ab3c3
+        sha256: a364b3d2e3cd0de3d55b6acb3170970068980094b86903b79742a1326a5729f0
     - id: product-compilation-and-repair
       key: requirement.product-compilation-and-repair
       value: implemented

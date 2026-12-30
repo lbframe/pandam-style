@@ -543,8 +543,8 @@ and `missing` holds strings.
 | `design.pandamstyle.js __pandamstyle.capabilities` | `compoundVariants`, `patterns`, `rawDynamicStyles`, `slots` |
 
 No published file names a private token, recipe, axis or value. `styles.css`
-declares the resolved value of every token under a hashed variable name, private
-tokens included. `coveredRoots` holds paths of the build machine. The paths of
+declares, under a hashed variable name, the resolved value of each token that a
+rule or a page reads, private tokens included. `coveredRoots` holds paths of the build machine. The paths of
 `externalRequests` and `relayEdges` start at the project root.
 
 ### Agent envelope codes

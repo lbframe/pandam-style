@@ -41,6 +41,11 @@ A warm session and a new process publish the same bytes for the same files.
 [Identities and incremental builds](architecture/incremental-identity.md) has the
 exceptions and what each input changes.
 
+The stylesheet leaves out only what the compiler proves to have no reader: today, the
+variables of tokens. Recipes, themes and global rules stay whole, because a file outside
+the declared roots can use the generated module. [CE-12.3](research/ce-12.3-design-note.md)
+has the proof, the sizes and what another selection would need.
+
 ## Provenance and qualification
 
 Retain required attribution and license notices; do not ship donor archives or
