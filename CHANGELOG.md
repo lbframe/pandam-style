@@ -28,6 +28,10 @@
   stylesheet another way, and it never stops a build. Before, no message said so. The
   supported Next.js projects use the App Router; the Pages Router is not supported
   (#523).
+- Vite (#506): `vite build --watch` builds again after an edit, after a refused edit
+  and after its correction. It failed every build after the first one with
+  `PMS_SESSION_CLOSED`. A build of several environments prints each finding once,
+  also without `builder.sharedPlugins`.
 
 ## 0.1.0-alpha.2
 
