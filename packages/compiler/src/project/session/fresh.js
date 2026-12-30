@@ -60,6 +60,7 @@ import {
   setModuleOverlay,
 } from '../graph/resolution';
 import { compileFile } from '../../frontend/babel/compile-file';
+import { createResourceFiles, sheetLoads } from '../resources/files';
 // Benchmark-only measurement hooks (Spike 1).
 import { perfCollector, perfNow, phase } from '../../observability/metrics';
 
@@ -354,7 +355,14 @@ function createCompilerSessionInContext(config, graphContext) {
     buildDesignSystem(
       definition,
       { ...engineOptions },
-      { targets: targetResolution.record },
+      {
+        targets: targetResolution.record,
+        files: createResourceFiles({
+          rootDir: config.rootDir ?? process.cwd(),
+          outDir: generation?.outDir ?? '.pandamstyle',
+          definitionFile: config.definitionFile,
+        }),
+      },
     ),
   );
   const designSystemSource = phase('ds_module_codegen_ms', () =>
@@ -516,6 +524,8 @@ function buildProjectInContext(config) {
           useCSSLayers,
           generation: gen,
           targets,
+          rootDir,
+          definitionFile: config.definitionFile,
         });
         const designSystem = session.designSystem;
         const registryDigest = session.registryDigest;
@@ -707,6 +717,7 @@ function buildProjectInContext(config) {
           designSystem.snapshot.identity,
         );
 
+        const loaded = sheetLoads(designSystem, css);
         const buildReport = {
           documentKind: BUILD_REPORT_KIND,
           // The same schema version the project session writes, and for the
@@ -758,6 +769,7 @@ function buildProjectInContext(config) {
           })),
           // CE-01.1, additive: the revision's target facts.
           targets: targetReportSection(targetEvaluation.facts),
+          ...(loaded == null ? {} : { loads: loaded.loads }),
         };
 
         // A one-shot build has no agent waiting on a compact result, so it has
@@ -795,6 +807,8 @@ function buildProjectInContext(config) {
           gen.stage(outputRelFor(file), code);
         }
         gen.stage('styles.css', css);
+        for (const { file, content } of loaded?.assets ?? [])
+          gen.stage(file, content);
         gen.stage(
           session.designDeclarationsFile,
           session.designDeclarationsSource,
@@ -826,6 +840,7 @@ function buildProjectInContext(config) {
           published: [
             ...outputs.map(({ file }) => outputRelFor(file)),
             'styles.css',
+            ...(loaded?.assets ?? []).map(({ file }) => file),
             session.designDeclarationsFile,
             'build-report.json',
             COVERAGE_REPORT_FILE,

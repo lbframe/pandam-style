@@ -216,7 +216,7 @@ function resolveRoots(input, rootDir, outDir) {
 
 function resolveConfig(config = {}) {
   requireConfigObject(config);
-  for (const field of ['rootDir', 'outDir'])
+  for (const field of ['rootDir', 'outDir', 'definitionFile'])
     requireConfigPath(field, config[field]);
   const definition = ownDefinitionOf(config);
   const rootDir = canonicalPath(config.rootDir ?? process.cwd());
@@ -336,6 +336,8 @@ function snapshotRevision(value) {
 
 function immutableCopy(value, seen = new WeakMap()) {
   if (value == null || typeof value !== 'object') return value;
+  // Bytes cannot be frozen: the caller gets its own.
+  if (value instanceof Uint8Array) return Buffer.from(value);
   const prior = seen.get(value);
   if (prior != null) return prior;
   const copy = Array.isArray(value) ? [] : {};
@@ -1304,6 +1306,12 @@ export function createProjectSession(config) {
     return acceptedSnapshots.stats();
   }
 
+  /** CE-09.2: the files that the definition names, and whether one moved. */
+  async function resourceFiles() {
+    requireInitialized('resourceFiles()');
+    return implementation._resourceFiles();
+  }
+
   async function preparePublication(expectedRevision) {
     requireRevision(expectedRevision, 'preparePublication()');
     if (
@@ -2150,6 +2158,7 @@ export function createProjectSession(config) {
     },
     acceptedSnapshotRetentionStats: () =>
       enqueue(acceptedSnapshotRetentionStats),
+    resourceFiles: () => enqueue(resourceFiles),
     preparePublication: (expectedRevision) => {
       const snapshot = snapshotRevision(expectedRevision);
       return enqueue(() => preparePublication(snapshot));

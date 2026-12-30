@@ -176,6 +176,17 @@ export function createCandidateReadSet(base, io) {
     texts.set(name, text);
     return text;
   }
+  // CE-09.2: a file that the definition names. It is no source: its bytes are
+  // read once and join the evidence, so the owner checks them again.
+  function readFile(name) {
+    const fact = observe(name);
+    if (fact.kind === 'outside') return { reason: 'file-outside' };
+    if (fact.kind === 'absent') return { reason: 'file-missing' };
+    if (fact.kind !== 'file') return { reason: 'file-regular' };
+    const { bytes, fact: observed } = disk.read(name, fact);
+    facts.set(name, Object.freeze(observed));
+    return { real: path.resolve(rootDir, fact.real), bytes };
+  }
   function list(name) {
     if (listings.has(name)) return listings.get(name);
     const fact = observe(name);
@@ -240,7 +251,14 @@ export function createCandidateReadSet(base, io) {
       evidenceDigest: digestCandidateData(record),
     });
   }
-  return Object.freeze({ observe, list, readSource, preconditions, evidence });
+  return Object.freeze({
+    observe,
+    list,
+    readSource,
+    readFile,
+    preconditions,
+    evidence,
+  });
 }
 
 // Used after the run. Callers must discard a verdict on either divergence or

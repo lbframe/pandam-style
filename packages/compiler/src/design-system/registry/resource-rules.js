@@ -59,9 +59,11 @@ export function compileResourceRules(
   varsByToken,
   options,
   place = 'rules',
+  tools = null,
 ) {
   const { nodes, order, fonts = [] } = registry.resourceGraph;
   const rules = {};
+  const sources = tools?.sources;
   const claim = globalConflicts();
   const claimFamily = uniqueFamilies();
   for (const id of order) {
@@ -69,18 +71,28 @@ export function compileResourceRules(
     const kind = resourceKinds[node.kind];
     // Its graph target was already checked.
     if (node.body !== node.value) {
-      if (kind.frames || (kind.named != null && kind.atRule != null)) {
+      if (kind.frames || kind.image || (kind.named != null && kind.atRule)) {
         const { cssName, rule } = nodes[node.value[1]];
         Object.assign(node, { cssName, rule });
       }
       continue;
     }
     if (kind.atRule != null) {
-      const { name, own, family } = atRuleOf(node, kind);
+      const { name, own, family, loads = [] } = atRuleOf(node, kind, tools);
       if (family != null) claimFamily(node, family);
       if (name != null) node.cssName = name;
       // A font that no token names would load nothing.
-      if (family == null || fonts.includes(id)) Object.assign(rules, own);
+      if (family == null || fonts.includes(id)) {
+        Object.assign(rules, own);
+        sources?.push(...loads);
+      }
+      continue;
+    }
+    if (kind.image != null) {
+      const { fault, text, loads } = kind.image(node.body, tools);
+      if (fault != null) refuseFault(node, fault);
+      node.cssName = text;
+      sources.push(...loads);
       continue;
     }
     const validate = (namespaces, location = [], onNormalized, lower) =>

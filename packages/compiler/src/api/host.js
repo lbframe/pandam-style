@@ -17,6 +17,7 @@ const HOST_OPERATIONS = Object.freeze([
   'readAcceptedArtifact',
   'releaseAcceptedSnapshot',
   'acceptedSnapshotRetentionStats',
+  'resourceFiles',
 ]);
 
 export function createHostBridge(project) {

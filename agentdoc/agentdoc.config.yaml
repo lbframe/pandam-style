@@ -196,6 +196,21 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.reference-composite-declarations
     value: implemented
+    reason: "A font file, an image, an https address and a font variable of the host are resources that only a definition writes. One serializer writes each url(), the files are published with the stylesheet, and the suite refuses hostile paths and addresses and compares each revision with a cold build."
+    reviewWhen: "When any pinned implementation or cited normative section changes."
+    evidence:
+      - path: packages/compiler/src/design-system/policy/url-domains.js
+        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+      - path: packages/compiler/src/project/resources/files.js
+        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+      - path: packages/compiler/src/design-system/registry/global-rules.js
+        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+      - path: packages/compiler/__tests__/pandamstyle/resource-files-test.js
+        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/compiler
+    key: requirement.reference-composite-declarations
+    value: implemented
     reason: "Background, mask, filter and gradient structures are written by a definition with closed fields and ranged numbers, and the render suite compares their pixels with plain CSS. Effect rows are opt-in."
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:

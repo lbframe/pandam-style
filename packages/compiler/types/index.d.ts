@@ -16,6 +16,11 @@ export interface ProjectConfig {
   readonly roots: readonly string[];
   readonly outDir?: string;
   readonly designSystemFile?: string;
+  /**
+   * The module of the definition (CE-09.2): the files that it names are relative
+   * to its directory. Absent: to `rootDir`.
+   */
+  readonly definitionFile?: string;
   readonly useCSSLayers?: boolean;
   readonly engineOptions?: EngineOptions;
   readonly auditPolicy?: 'reference' | 'inline';
@@ -250,6 +255,8 @@ export interface Definition {
   readonly resources?: Readonly<Record<string, ResourceDefinition>>;
   /** CE-09.1: a small reset under every class. Absent: no reset. */
   readonly reset?: 'base';
+  /** CE-09.2: the exact `https:` origins that a resource can load from. */
+  readonly resourceOrigins?: readonly string[];
   /** AG-03.1: the design system's own metadata (see `SystemMetadata`). */
   readonly meta?: SystemMetadata;
   readonly [key: string]: unknown;
@@ -366,7 +373,7 @@ type BlendMode =
   | 'color'
   | 'luminosity';
 type PaintLayer = Readonly<{
-  /** One gradient, or the name of a `gradient` resource that holds one. */
+  /** One gradient, or the name of an `asset` or of a `gradient` that holds one. */
   image?: 'none' | GradientLayer | ResourceReference;
   position?: LayerPosition;
   size?:
@@ -528,6 +535,8 @@ export type ResourceDefinition = Readonly<
     | { kind: 'global'; value: ResourceReference | GlobalRule }
     | { kind: 'fontFace'; value: ResourceReference | FontFamily }
     | { kind: 'counterStyle'; value: ResourceReference | CounterStyle }
+    | { kind: 'asset'; value: ResourceReference | ImageAsset }
+    | { kind: 'variable'; value: ResourceReference | HostVariable }
   )
 >;
 
@@ -552,7 +561,24 @@ export type FontFace = Readonly<{
   unicodeRange?: readonly [`U+${string}`, ...`U+${string}`[]];
 }>;
 /** An installed font. Files and URLs have no pipeline yet (CE-09.2). */
-export type FontSource = Readonly<{ local: string }>;
+export type FontSource =
+  /** The name of an installed font. */
+  | Readonly<{ local: string }>
+  /** A woff2, woff, ttf or otf file, by its path from the definition. */
+  | Readonly<{ file: string }>
+  /** An `https:` address whose origin is in `resourceOrigins`. */
+  | Readonly<{ url: string }>;
+
+/** An image. An SVG is a document that can hold scripts: `svg` approves it. */
+export type ImageAsset = Readonly<
+  { svg?: true } & ({ file: string } | { url: string })
+>;
+
+/** A custom property that the host defines, such as the one of `next/font`. */
+export type HostVariable = Readonly<{
+  name: `--${string}`;
+  type: 'fontFamily';
+}>;
 
 type CounterEnd = number | 'infinite';
 /** `listStyleType` takes it as `['$resource', '<name>']`. */
@@ -965,7 +991,31 @@ export interface GeneratedArtifactFile {
   readonly sourceMap?: string | null;
 }
 
+/** A file that the stylesheet names, beside it (CE-09.2). */
+export interface GeneratedAsset {
+  /** `assets/<digest>.<type>` */
+  readonly file: string;
+  readonly type: string;
+  readonly mime: string;
+  readonly sha256: string;
+  readonly content: Uint8Array;
+}
+
+/** Where the stylesheet loads a kind of file from. */
+export interface StylesheetLoads {
+  /** Whether its own origin serves one. */
+  readonly self: boolean;
+  /** The remote origins, sorted. */
+  readonly origins: readonly string[];
+}
+
 export interface GeneratedArtifactSet {
+  /** Present when the stylesheet loads something. */
+  readonly loads?: Readonly<{
+    font?: StylesheetLoads;
+    image?: StylesheetLoads;
+  }>;
+  readonly assets?: readonly GeneratedAsset[];
   readonly files: readonly GeneratedArtifactFile[];
   readonly revision: RevisionIdentity;
   readonly designSystem: Readonly<{
@@ -973,6 +1023,13 @@ export interface GeneratedArtifactSet {
     registryDigest: string | null;
   }>;
   readonly abiVersion: 1;
+}
+
+/** The files that the definition names, found or not, as absolute paths. */
+export interface ResourceFiles {
+  readonly files: readonly string[];
+  /** Whether one is not the file that the current design system holds. */
+  readonly changed: boolean;
 }
 
 export interface PublicationTicket {
@@ -1027,6 +1084,7 @@ export interface ProjectSession {
   ): Promise<AcceptedArtifactResult>;
   releaseAcceptedSnapshot(pin: AcceptedSnapshotPinIdentity): Promise<boolean>;
   acceptedSnapshotRetentionStats(): Promise<AcceptedSnapshotRetentionStats>;
+  resourceFiles(): Promise<ResourceFiles>;
   preparePublication(revision: RevisionIdentity): Promise<PublicationTicket>;
   commitPrepared(ticket: PublicationTicket): Promise<PublicationReceipt>;
   abortPrepared(ticket: PublicationTicket): Promise<boolean>;

@@ -967,6 +967,50 @@ test('strict production preview cannot commit until explicit public completion a
   }
 });
 
+// CE-09.2 (#67): the immutable transport holds text, and five members of it.
+test('a font or an image file of the definition is refused, and an address is served', async () => {
+  const item = fixture();
+  try {
+    fs.writeFileSync(
+      item.file('hero.png'),
+      Buffer.from('\x89PNG\r\n\x1a\n1', 'latin1'),
+    );
+    fs.writeFileSync(
+      item.file('semantic/hero.js'),
+      "import { create } from '../generated/design.js';\nexport const s = create({ a: { backgroundImage: ['$resource', 'hero'] } });\n",
+    );
+    const withHero = (value) => ({
+      publicationMode: 'strict',
+      definition: {
+        ...definition,
+        resourceOrigins: ['https://cdn.example.com'],
+        resources: { hero: { kind: 'asset', value } },
+      },
+    });
+    await assert.rejects(
+      item.owner(withHero({ file: 'hero.png' }), { command: 'build' }),
+      (error) =>
+        error.code === 'PMS_UNSUPPORTED_FEATURE' &&
+        error.details.reason === 'resource-files',
+    );
+    const owner = await item.owner(
+      withHero({ url: 'https://cdn.example.com/hero.png' }),
+      { command: 'build' },
+    );
+    try {
+      const { stylesCSS } = current(owner);
+      assert.match(
+        fs.readFileSync(stylesCSS, 'utf8'),
+        /url\("https:\/\/cdn\.example\.com\/hero\.png"\)/,
+      );
+    } finally {
+      await owner.close();
+    }
+  } finally {
+    item.cleanup();
+  }
+});
+
 test('strict completion observes an immediate consumed-source mutation and retains the previous canonical set', async () => {
   const item = fixture();
   let owner = await item.owner();

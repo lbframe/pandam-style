@@ -43,10 +43,11 @@ const DEV_GRANTS = [
   'run-checks',
 ];
 const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
-// Open events that name no source file: a save of the definition, and whatever
-// the watcher lost with an error of its own.
+// Open events that name no source file: a save of the definition or of a file
+// that it names, and whatever the watcher lost with an error of its own.
 const DEFINITION_EVENT = Symbol('definition');
 const WATCHER_EVENTS = Symbol('watcher');
+const RESOURCE_EVENT = Symbol('resource');
 // Directories that the compiler does not walk or that Vite does not watch.
 const UNSCANNED_DIRECTORIES = new Set([
   'node_modules',
@@ -334,6 +335,8 @@ export function pandamstyle(options = {}) {
   const appliedSources = new Map();
   // The bytes of the definition that extend.apply wrote.
   let appliedDefinition = null;
+  // The fonts and images that the definition names, missing ones too.
+  let resourceFiles = [];
 
   function enqueue(operation) {
     const record = owner;
@@ -361,12 +364,12 @@ export function pandamstyle(options = {}) {
     clientHot.send({ type: 'full-reload' });
   }
 
-  function revisionUrl(target) {
-    if (target == null) return cssUrl;
+  function revisionUrl(target, url = cssUrl) {
+    if (target == null) return url;
     const query = encodeURIComponent(
       `${target.sessionId}-${target.revisionId}`,
     );
-    return `${cssUrl}${cssUrl.includes('?') ? '&' : '?'}pms=${query}`;
+    return `${url}${url.includes('?') ? '&' : '?'}pms=${query}`;
   }
 
   function rememberCssArtifact(artifact) {
@@ -450,13 +453,34 @@ export function pandamstyle(options = {}) {
         'vite.css-artifact',
       );
     }
-    cssArtifact = Object.freeze({ ...css, revision: artifacts.revision });
+    cssArtifact = Object.freeze({
+      ...css,
+      revision: artifacts.revision,
+      assets: artifacts.assets ?? [],
+    });
     rememberCssArtifact(cssArtifact);
     emitCustom('pandamstyle:css-update', {
       revision: artifacts.revision,
       href: revisionUrl(artifacts.revision),
     });
     return cssArtifact;
+  }
+
+  // A font or an image of a stylesheet that the page can still hold. Its URL is
+  // relative to the stylesheet, and its name follows its bytes.
+  function servedAsset(pathname) {
+    const directory = cssRoutePath.slice(0, -CSS_ROUTE.length);
+    if (!pathname.startsWith(directory)) return null;
+    const file = pathname.slice(directory.length);
+    for (const { assets } of cssArtifactCache.values())
+      for (const asset of assets) if (asset.file === file) return asset;
+    return null;
+  }
+
+  async function followResourceFiles() {
+    const { files } = await owner.host.resourceFiles();
+    resourceFiles = files;
+    if (files.length > 0) server?.watcher.add([...files]);
   }
 
   async function processMutation(transaction) {
@@ -489,7 +513,9 @@ export function pandamstyle(options = {}) {
       ...(transaction.removed ?? []),
       ...(transaction.renamed ?? []).flatMap(({ from, to }) => [from, to]),
       ...(transaction.definition === undefined ? [] : [DEFINITION_EVENT]),
+      RESOURCE_EVENT,
     ]);
+    await followResourceFiles();
 
     const result = await owner.session.validate(accepted.revision);
     if (!result.ok) {
@@ -890,13 +916,16 @@ export function pandamstyle(options = {}) {
     load = () => loadDefinition(userOptions.definition, root, server),
   ) {
     definitionTaken();
-    const definition = await load();
+    return applyDesignSystemChange({ definition: await load() });
+  }
+
+  async function applyDesignSystemChange(change) {
     const outcome = await processMutation({
       changed: [],
       added: [],
       removed: [],
       renamed: [],
-      definition,
+      ...change,
     });
     if (outcome.ok) {
       // A design-system revision changes the compiler-owned runtime module and
@@ -907,6 +936,25 @@ export function pandamstyle(options = {}) {
       emitReload();
     }
     return outcome;
+  }
+
+  // The compiler reads a file again when its stamp differs. An event of a write
+  // that a revision holds already changes nothing.
+  function queueResourceEvent(record, inputPath) {
+    const file = path.resolve(inputPath);
+    if (
+      !resourceFiles.includes(file) &&
+      !resourceFiles.includes(canonicalFile(file))
+    )
+      return;
+    void afterCommit(record, () => {
+      eventsReceived([RESOURCE_EVENT]);
+      return enqueue(async () => {
+        if ((await owner.host.resourceFiles()).changed)
+          await applyDesignSystemChange({});
+        else eventsTaken([RESOURCE_EVENT]);
+      });
+    }).catch((error) => refreshFailed(record, 'refresh-failed', error));
   }
 
   // Every file is read again. The caller holds the queue.
@@ -922,11 +970,13 @@ export function pandamstyle(options = {}) {
       forceFullDiscovery: true,
     });
     revision = accepted.revision;
+    await followResourceFiles();
     const result = await record.session.validate(accepted.revision);
     // Every file was read again, whatever the verdict on them. Only a
     // save of the definition loads the definition.
     for (const event of record.openEvents)
-      if (typeof event === 'string') record.openEvents.delete(event);
+      if (typeof event === 'string' || event === RESOURCE_EVENT)
+        record.openEvents.delete(event);
     if (!result.ok) {
       eventsTaken([WATCHER_EVENTS]);
       refreshSucceeded();
@@ -1238,6 +1288,7 @@ export function pandamstyle(options = {}) {
     return createProjectSession({
       ...sessionConfig(root),
       definition,
+      ...(definitionPath == null ? {} : { definitionFile: definitionPath }),
       ...(servesChecks() ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS } : {}),
     });
   }
@@ -1494,6 +1545,7 @@ export function pandamstyle(options = {}) {
     if (record !== owner || record.closeRequested) throw sessionClosed();
     if (config.command === 'serve') {
       record.devStart ??= enqueue(async () => {
+        await followResourceFiles();
         const validation = await validateCurrent();
         await record.session.compile(validation.revision);
         await publishCssForRevision(validation.revision);
@@ -1808,6 +1860,10 @@ export function pandamstyle(options = {}) {
       await readyForRequest();
       if (config.command !== 'build') return;
       if (rebuilds) await enqueue(takeSavedChanges);
+      if (this.meta.watchMode) {
+        await followResourceFiles();
+        for (const file of resourceFiles) this.addWatchFile(file);
+      }
       reportFindings(this.environment, await validateCurrent());
     },
 
@@ -1937,8 +1993,15 @@ export function pandamstyle(options = {}) {
       devServer.watcher.unwatch([compilerOutDir, ...compilerScratchPaths()]);
       if (definitionPath != null) devServer.watcher.add(definitionPath);
 
-      const onAdd = (file) => queueFilesystemEvent('add', file);
-      const onUnlink = (file) => queueFilesystemEvent('unlink', file);
+      const onResource = (file) => queueResourceEvent(record, file);
+      const onAdd = (file) => {
+        onResource(file);
+        queueFilesystemEvent('add', file);
+      };
+      const onUnlink = (file) => {
+        onResource(file);
+        queueFilesystemEvent('unlink', file);
+      };
       const onWatcherError = () => {
         record.openEvents.add(WATCHER_EVENTS);
         void afterCommit(record, () =>
@@ -1951,12 +2014,22 @@ export function pandamstyle(options = {}) {
       };
       devServer.watcher.on('add', onAdd);
       devServer.watcher.on('unlink', onUnlink);
+      devServer.watcher.on('change', onResource);
       devServer.watcher.on('error', onWatcherError);
       const middleware = (request, response, next) => {
         const requestUrl = new URL(
           request.url ?? '/',
           'http://pandamstyle.invalid',
         );
+        const asset = servedAsset(requestUrl.pathname);
+        if (asset != null) {
+          response.statusCode = 200;
+          response.setHeader('Content-Type', asset.mime);
+          response.setHeader('Cache-Control', 'no-store');
+          response.setHeader('X-Content-Type-Options', 'nosniff');
+          response.end(asset.content);
+          return;
+        }
         const wantsMap = requestUrl.pathname === cssRoutePath + '.map';
         if (requestUrl.pathname !== cssRoutePath && !wantsMap) return next();
         if (
@@ -2015,6 +2088,7 @@ export function pandamstyle(options = {}) {
       record.closeWatcher = () => {
         devServer.watcher.off('add', onAdd);
         devServer.watcher.off('unlink', onUnlink);
+        devServer.watcher.off('change', onResource);
         devServer.watcher.off('error', onWatcherError);
       };
       return () => {
@@ -2048,8 +2122,8 @@ export function pandamstyle(options = {}) {
                 attrs: {
                   rel: 'stylesheet',
                   // A refused revision has no stylesheet: the last accepted
-                  // one stays.
-                  href: revisionUrl(cssArtifact?.revision),
+                  // one stays. Vite puts its base before this URL.
+                  href: revisionUrl(cssArtifact?.revision, `/${CSS_ROUTE}`),
                   'data-pandamstyle': true,
                 },
                 injectTo: 'head-prepend',
@@ -2108,6 +2182,13 @@ export function pandamstyle(options = {}) {
         fileName: CSS_ASSET_FILE,
         source: css.content,
       });
+      // The stylesheet names its files relative to itself.
+      for (const { file, content } of set.assets ?? [])
+        this.emitFile({
+          type: 'asset',
+          fileName: path.posix.join(path.posix.dirname(CSS_ASSET_FILE), file),
+          source: content,
+        });
       if (config.build?.sourcemap && css.sourceMap != null) {
         this.emitFile({
           type: 'asset',

@@ -568,11 +568,11 @@ test('a refusal has the resource, the path and a closed reason', () => {
     [font({ family: 'serif', faces: [{ src }] }), ['family'], 'font-name'],
     [
       font({ family: 'F', faces: [{ src: [{ url: '/f.woff2' }] }] }),
-      ['faces', '0', 'src', '0'],
-      'font-source',
+      ['faces', '0', 'src', '0', 'url'],
+      'url-scheme',
     ],
     [
-      font({ family: 'F', faces: [{ src: [{ file: './f.woff2' }] }] }),
+      font({ family: 'F', faces: [{ src: [{ name: 'F' }] }] }),
       ['faces', '0', 'src', '0'],
       'font-source',
     ],
@@ -598,9 +598,7 @@ test('a refusal has the resource, the path and a closed reason', () => {
       reason,
       path: [0, 'value', ...path],
     });
-  expect(at(cases[9][0]).message).toContain(
-    'A file or a URL has no pipeline yet',
-  );
+  // The files and the addresses are in `resource-files-test.js`.
   // Disjoint characters are no conflict.
   const halves = font({
     family: 'F',
