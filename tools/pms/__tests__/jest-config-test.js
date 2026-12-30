@@ -412,6 +412,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         // CE-12.1 one verdict on every fact in every projection.
         'packages/compiler/__tests__/pandamstyle/projection-conformance-test.js',
         // CE-12.2 a warm session shows what a cold process shows.
+        'packages/compiler/__tests__/pandamstyle/incremental-identity-test.js',
         'packages/compiler/__tests__/pandamstyle/incremental-matrix-test.js',
         // CE-06.2 typography, lists, generated content and writing modes.
         'packages/compiler/__tests__/pandamstyle/typography-differential-test.js',
