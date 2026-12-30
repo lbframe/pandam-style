@@ -214,7 +214,8 @@ test('equal animations of a page and of recipes are one rule', () => {
 
 // ----------------------------------------------------------- the refusals ---
 
-test.each(['spin', 'pulse', 'none', 'pms-kf-0', 'spin, pulse'])(
+// CE-08.2 lets a style write `none` beside a resource: motion-domains-test.js.
+test.each(['spin', 'pulse', 'pms-kf-0', 'spin, pulse'])(
   'the literal %s is refused in every place, with the way to declare it',
   (literal) => {
     const style = { animationName: literal };
@@ -224,7 +225,7 @@ test.each(['spin', 'pulse', 'none', 'pms-kf-0', 'spin, pulse'])(
       ).toMatchObject({
         code: 'PMS_UNSUPPORTED_PROPERTY',
         rule: 'supported-properties.not-admitted',
-        message: `Property not covered by the profile: animationName. ${HINT}`,
+        message: `"${literal}" is not a value that animationName takes. ${HINT}`,
         context: { property: 'animationName', disposition: 'system-resource' },
       });
     expect(
@@ -232,9 +233,10 @@ test.each(['spin', 'pulse', 'none', 'pms-kf-0', 'spin, pulse'])(
         build().create({ box: { animation: [{ animationName: literal }] } }),
       ),
     ).toMatchObject({
-      code: 'PMS_UNSUPPORTED_PROPERTY_FORM',
-      message: `Invalid animation composite: ${HINT}`,
-      context: { componentPath: ['0', 'animationName'] },
+      code: 'PMS_UNSUPPORTED_PROPERTY',
+      rule: 'supported-properties.not-admitted',
+      message: `"${literal}" is not a value that animationName takes. ${HINT}`,
+      context: { property: 'animationName', disposition: 'system-resource' },
     });
     for (const css of [
       { base: style },
@@ -336,13 +338,13 @@ test.each([
     'an animation name',
     { to: { animationName: ref('fade') } },
     'PMS_INVALID_RESOURCE',
-    'keyframe-animation',
+    'keyframe-motion',
   ],
   [
     'an animation name in a tuple',
     { to: { animation: ref('attention') } },
     'PMS_INVALID_RESOURCE',
-    'keyframe-animation',
+    'keyframe-motion',
   ],
   [
     'a value out of its domain',

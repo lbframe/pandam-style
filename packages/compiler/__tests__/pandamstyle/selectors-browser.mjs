@@ -14,8 +14,9 @@
  * The job is `{ pages: [{ html, steps }] }`. A step is `{ hover: selector }`,
  * `{ tab: selector }` (focus by a real Tab key), `{ click: selector }`,
  * `{ press: selector }` (until the next `{ release: selector }`),
- * `{ run: expression }` or `{ read: expression }`. The program prints the
- * values of the `read` steps, one list per page.
+ * `{ run: expression }`, `{ media: [{ name, value }] }` (the emulated media
+ * features, until the next such step) or `{ read: expression }`. The program
+ * prints the values of the `read` steps, one list per page.
  */
 
 import { spawn } from 'node:child_process';
@@ -159,6 +160,8 @@ async function main() {
         if (!(await evaluate(`document.activeElement === ${found(step.tab)}`)))
           throw new Error(`Tab did not reach ${step.tab}`);
         await evaluate(`${found(step.tab)}.setAttribute('tabindex', '0')`);
+      } else if (step.media != null) {
+        await send('Emulation.setEmulatedMedia', { features: step.media });
       } else if (step.run != null) {
         await evaluate(step.run);
       } else {

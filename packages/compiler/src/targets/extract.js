@@ -386,6 +386,7 @@ const FORM_PROPERTIES = new Set([
   'cursor',
   'font-size',
   'z-index',
+  'rotate',
   'transform',
   'box-shadow',
   'background',
@@ -873,6 +874,10 @@ function valueForms(property, tokens, start, end, out, context) {
       ) {
         add('3d');
       }
+      break;
+    case 'rotate':
+      // An axis with its angle (CE-08.2).
+      if (parts.length > 1) add('x-y-z-angle');
       break;
     case 'box-shadow':
       if (items.length > 1) add('multiple-shadows');

@@ -278,7 +278,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 6,
+      catalogVersion: 7,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -358,7 +358,7 @@ describe('the effective property table', () => {
       admitted: 134,
       composite: 21,
       platform: 3,
-      optIn: 127,
+      optIn: 140,
     });
   });
 
@@ -587,7 +587,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.2, CE-04.3, CE-05.4 and CE-06.1 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.2, CE-04.3, CE-05.4, CE-06.1 and CE-08.2 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -599,10 +599,10 @@ describe('descriptors agree with their other sources', () => {
     // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 8 opt-in
     // grid rows from CE-04.2, 52 from CE-04.3, 11 opt-in text rows from
     // CE-06.1, 11 opt-in border, outline and table rows from CE-05.1, 7
-    // interaction rows from CE-05.3, 17 media and SVG rows from CE-05.4 and 8
-    // effect rows from CE-05.2.
+    // interaction rows from CE-05.3, 17 media and SVG rows from CE-05.4, 8
+    // effect rows from CE-05.2 and 13 motion and transform rows from CE-08.2.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      175,
+      188,
     );
   });
 
@@ -962,7 +962,7 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(285);
+        expect(effective).toHaveLength(298);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           134,
         );
