@@ -1214,6 +1214,16 @@ export function pandamstyle(options = {}) {
             'Phase 11 supports one compiler or one web/server pair; RSC and larger topologies are unsupported.',
           );
         }
+        // A page that the bundler keeps on the disk does not pass here again, so
+        // nothing says which design system its classes come from.
+        if (bundlerConfigs.some(({ cache }) => cache?.type === 'persistent')) {
+          await close();
+          throw fail(
+            Codes.UNSUPPORTED_FEATURE,
+            'A build cache on the disk is unsupported: a page that it keeps can have the classes of an earlier design system. Remove performance.buildCache, and the persistent cache option of Rspack in tools.rspack.',
+            { option: 'performance.buildCache' },
+          );
+        }
         if (bundlerConfigs.length === 2) {
           const targets = bundlerConfigs.map((config) => String(config.target));
           if (
