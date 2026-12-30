@@ -29,7 +29,7 @@ support for other host versions or modes from dependency compatibility.
 ## Install and feedback
 
 The default setup path is to ask a coding agent to follow the canonical
-[installation contract](https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md).
+[installation contract](https://github.com/lbframe/pandam-style/blob/v0.1.0-alpha.2/docs/agent-install.md).
 Install every Alpha package using the `@alpha` tag, as shown in the contract.
 Do not treat npm's `latest` tag as a stable PandamStyle channel; the first
 stable release will make `latest` authoritative for stable installation.

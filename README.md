@@ -15,8 +15,10 @@ Paste this into your coding agent:
 
 ```text
 Install PandamStyle in this project by following:
-https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md
+https://github.com/lbframe/pandam-style/blob/v0.1.0-alpha.2/docs/agent-install.md
 ```
+
+The link names the version that npm has. The guide of `main` is for the next one.
 
 ## What your agent can do
 
@@ -38,7 +40,7 @@ the copy of the installed version instead:
 
 ## Supported stacks
 
-The combinations below are the Alpha 2 host support boundary. The exact
+The combinations below are the Alpha 3 host support boundary. The exact
 versions and modes matter; compatibility with a package's peer range does not
 qualify other versions or bundlers. See the [installation contract](docs/agent-install.md)
 for required commands and configuration.
@@ -63,8 +65,13 @@ revision, so generate, check and repair in small steps.
 
 ## Alpha status
 
-The API and the behavior of PandamStyle Alpha 2 (`0.1.0-alpha.2`) can change before
-a stable release. Do not describe it as production-stable. Report a defect with
+The sources are those of `0.1.0-alpha.3`, a candidate that is not published: npm has
+`0.1.0-alpha.2`. The [candidate note](docs/release/alpha3.md) says how to build, install
+and check its archives. To move a project to it, read
+[Changes between versions](docs/reference/version-changes.md).
+
+The API and the behavior of PandamStyle can change before a stable release. Do not
+describe it as production-stable. Report a defect with
 the package versions, the host, the operation and its envelope in
 [GitHub issues](https://github.com/lbframe/pandam-style/issues), when your task
 authorizes that.

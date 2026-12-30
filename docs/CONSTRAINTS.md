@@ -44,7 +44,10 @@ exceptions and what each input changes.
 The stylesheet leaves out only what the compiler proves to have no reader: today, the
 variables of tokens. Recipes, themes and global rules stay whole, because a file outside
 the declared roots can use the generated module. [CE-12.3](research/ce-12.3-design-note.md)
-has the proof, the sizes and what another selection would need.
+has the proof, the sizes and what another selection would need. The selection holds inside
+one session. When two sessions with separate roots and outputs compile the server and the
+client code, server code that keeps `token()` in a constant can name a variable that the
+other stylesheet does not declare. Use one project whose roots cover both.
 
 ## Provenance and qualification
 

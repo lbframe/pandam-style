@@ -65,7 +65,11 @@ The tools in this directory support PandamStyle development and qualification.
   CE-02.2 migration examples (M1-M5, M7) against their Alpha 1 or CE-02.1
   baseline and the workspace build, skipping a baseline that is not given
   with its reason (the `migration-examples-test.js` suite reads
-  `PMS_ALPHA1_CLOSURE` and `PMS_CE021_PACK`);
+  `PMS_ALPHA1_CLOSURE` and `PMS_CE021_PACK`); with `--examples` and
+  `fixtures/version-changes/examples.json` it runs the rows of
+  `docs/reference/version-changes.md` and the component of Alpha 1, against
+  `--alpha1` and `--alpha2 <directory with the published packages>` (the
+  `version-changes-test.js` suite also reads `PMS_ALPHA2_CLOSURE`);
   `value-safety-scan.mjs [--emitted]` runs the CE-02.2 S1 predicate over every
   importable design system (workloads, fixtures, examples, agentic benchmark
   fixtures) and reports the functions they use and every refusal, the scan
@@ -203,8 +207,11 @@ Unix socket and unreadable files.
 
 After installing workspace dependencies, run
 `node tools/pms/package-qualification.js --candidate-archives <output-dir>`. Use
-an output directory dedicated to the run. The command builds the compiler, packs
-all six packages and saves the inspected archives alongside `report.json`. The
+an output directory dedicated to the run. The tree must be clean.
+[The candidate archives](../docs/release/alpha3.md#the-candidate-archives) says how to use
+the result and what makes it void. The command builds the compiler, packs
+all six packages and saves the inspected archives alongside `report.json` and the
+record `candidate.v1.json`, which `tools/pms/candidate-record.js` checks. The
 report records each archive's SHA-256, npm integrity, audited manifest and file
 inventory. It checks the common release version, exact internal runtime
 dependency pins, required files, exports and executable targets. It also
@@ -216,7 +223,8 @@ installed dependency paths, npm lockfile integrity and installed files against
 the archives. The report links the install result to the archive and lockfile
 digests and the output retains the lockfile. It then imports every installed
 module export and starts every installed command without arguments, and requires
-the expected answer. A failed stage exits nonzero and leaves later stages marked
+the expected answer. It checks the types of every entry, and compiles a definition with a
+font file and an image, whose maps and addresses must lead to a file. A failed stage exits nonzero and leaves later stages marked
 `not-run`. SDK, CLI, MCP, host modes, static CSS, CSP, consumer migrations and
 final release qualification require their own evidence. Publication remains
 blocked. The last stage is the [removal gate](#removal-gate).

@@ -1,6 +1,6 @@
 {
   "name": "@pandamstyle/agent",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": false,
   "description": "Machine-only command line client and MCP server for the PandamStyle compiler.",
   "license": "MIT",
@@ -33,7 +33,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@pandamstyle/compiler": "0.1.0-alpha.2"
+    "@pandamstyle/compiler": "0.1.0-alpha.3"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

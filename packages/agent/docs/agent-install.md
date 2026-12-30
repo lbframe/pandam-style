@@ -34,7 +34,7 @@ permission to widen a peer range.
 | Supported and compatibility-qualified for production build (separate strict mode) | Next.js `16.3.8` with Turbopack | `@pandamstyle/next` | Set `publicationMode: 'strict'`; run `pandamstyle-next build --turbopack`. |
 | Supported and compatibility-qualified | Rsbuild `2.2.11` / Rspack `2.2.8` | `@pandamstyle/rsbuild` | Register `pandamstyle({ definition, roots })` in Rsbuild plugins. |
 
-This table is the Alpha 2 compatibility contract. The
+This table is the Alpha 3 compatibility contract. The
 [API reference](reference/compiler-api.md) describes the packages and the
 diagnostics. Package manifests declare peer
 ranges for installation; they do not qualify additional host versions or modes.
@@ -86,15 +86,20 @@ edits and report the mismatch.
 5. Update only the script/config entry needed to launch the selected qualified
    host mode. Preserve existing script names and behavior where possible.
 
+For a project that already has an earlier version, change the versions together, then
+follow [Changes between versions](reference/version-changes.md).
+
 For npm, the direct dependency form is:
 
 ```sh
-npm install --save-exact @pandamstyle/core@0.1.0-alpha.2
-npm install --save-dev --save-exact @pandamstyle/compiler@0.1.0-alpha.2 \
-  @pandamstyle/vite@0.1.0-alpha.2 @pandamstyle/agent@0.1.0-alpha.2
+npm install --save-exact @pandamstyle/core@0.1.0-alpha.3
+npm install --save-dev --save-exact @pandamstyle/compiler@0.1.0-alpha.3 \
+  @pandamstyle/vite@0.1.0-alpha.3 @pandamstyle/agent@0.1.0-alpha.3
 ```
 
-The versions are exact, because `install.plan` accepts no range. The tag `@alpha`
+If npm does not have this version, it is a candidate that is not published. Follow
+the install link of the repository's README instead: it names the guide of the published
+version. When the task names the candidate, ask for its archives. The versions are exact, because `install.plan` accepts no range. The tag `@alpha`
 gives the current Alpha release: with it, keep `--save-exact`, and give the four
 packages one version. Keep them on one version whenever the lockfile changes. Do not rely on bare package
 requests or treat npm's `latest` tag as the stable PandamStyle channel. The

@@ -13,7 +13,7 @@ spec:
       source:
         path: docs/CONSTRAINTS.md
         section: publication-and-integrations
-        sha256: a364b3d2e3cd0de3d55b6acb3170970068980094b86903b79742a1326a5729f0
+        sha256: e39f236c3ec27e3dc7afa9543cdfae961cb2b9a35a67d2c46aa80fba2ebfddbe
     - id: product-compilation-and-repair
       key: requirement.product-compilation-and-repair
       value: implemented
@@ -27,14 +27,14 @@ spec:
       source:
         path: docs/agent-install.md
         section: qualified-hosts
-        sha256: 7915246a6a0a7a25f459cc4feaec1cca80d28ebf478929789367623fa5313d88
+        sha256: 272685a6582c928ddea2b3d7c3ee51e5890217a904fe4a660b00170d54dfa8a8
     - id: agent-install-allowed-actions
       key: requirement.agent-install-allowed-actions
       value: implemented
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: 2f784820dd7558c2a6cbecaf33db05fb1b007fc50d6456b3a00d5515a32b2134
+        sha256: 37cae4d775602cfe8a0926d7d9259101c03da4e5da03e71b3426cabd0522d3bb
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented

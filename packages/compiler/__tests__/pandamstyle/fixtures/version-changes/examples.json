@@ -1,0 +1,1373 @@
+{
+  "kind": "pandamstyle-version-changes",
+  "schemaVersion": 1,
+  "source": "docs/reference/version-changes.md; run by tools/policy/migration-examples.mjs",
+  "css": "generated/styles.css without its first line, the identity of the design system. component.css has the rules that 0.1.0-alpha.1 gave, without the variables of the tokens.",
+  "baselines": {
+    "alpha2": {
+      "core": "7aac111cf2fec003313165eb7ded54ee236f338f197dbbe24904cd8ed8c486af",
+      "compiler": "842299ee23f0a8077cbd3d3b263a32c70d296f25b54dfc56d6884873e1865499"
+    }
+  },
+  "definition": {
+    "systemId": "version-changes@1",
+    "conditions": {
+      "hover": ":hover",
+      "checked": ":checked",
+      "disabled": ":disabled"
+    },
+    "tokens": {
+      "colors": {
+        "ink": {
+          "value": "#111111",
+          "visibility": "public"
+        },
+        "alt": {
+          "value": "#222222",
+          "visibility": "public"
+        }
+      },
+      "spacing": {
+        "sm": {
+          "value": "8px",
+          "visibility": "public"
+        }
+      },
+      "durations": {
+        "fast": {
+          "value": "120ms",
+          "visibility": "public"
+        }
+      },
+      "easings": {
+        "out": {
+          "value": "cubic-bezier(0, 0, 0.2, 1)",
+          "visibility": "public"
+        }
+      }
+    }
+  },
+  "component": {
+    "title": "the component that was migrated in Alpha 1",
+    "before": "component",
+    "after": "../../../../../../examples/pilots/vite-react",
+    "files": [
+      "design.pandamstyle.config.js",
+      "src/main.jsx",
+      "src/pages/App.jsx",
+      "src/pages/bridge.js",
+      "src/pages/forward.js"
+    ],
+    "changed": [],
+    "rules": "component.css"
+  },
+  "examples": [
+    {
+      "id": "animation-name-page",
+      "title": "a written animation name in a page",
+      "baseline": "alpha2",
+      "guide": [
+        "animationName: 'spin'",
+        "animationName: ['$resource', 'spin']"
+      ],
+      "before": {
+        "page": [
+          "create({ box: { animationName: 'spin' } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_UNSUPPORTED_PROPERTY",
+          "rule": "supported-properties.not-admitted"
+        }
+      },
+      "after": {
+        "role": "design-system and page",
+        "definition": {
+          "resources": {
+            "spin": {
+              "kind": "keyframes",
+              "visibility": "public",
+              "value": {
+                "to": {
+                  "opacity": 0
+                }
+              }
+            }
+          }
+        },
+        "page": [
+          "create({ box: { animationName: ['$resource', 'spin'] } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "@keyframes",
+            "animation-name:"
+          ]
+        }
+      }
+    },
+    {
+      "id": "animation-name-recipe",
+      "title": "a written animation name in a recipe",
+      "baseline": "alpha2",
+      "guide": [
+        "definition.recipes.css.supported-properties.not-admitted"
+      ],
+      "before": {
+        "definition": {
+          "recipes": {
+            "loader": {
+              "base": {
+                "animationName": "spin"
+              }
+            }
+          }
+        },
+        "page": [
+          "recipes.loader()"
+        ],
+        "imports": "recipes",
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_UNSUPPORTED_PROPERTY",
+          "rule": "definition.recipes.css.supported-properties.not-admitted"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {
+          "resources": {
+            "spin": {
+              "kind": "keyframes",
+              "visibility": "public",
+              "value": {
+                "to": {
+                  "opacity": 0
+                }
+              }
+            }
+          },
+          "recipes": {
+            "loader": {
+              "base": {
+                "animationName": [
+                  "$resource",
+                  "spin"
+                ]
+              }
+            }
+          }
+        },
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "@keyframes"
+          ]
+        }
+      }
+    },
+    {
+      "id": "animation-name-domain",
+      "title": "an approved animation name",
+      "baseline": "alpha2",
+      "guide": [
+        "propertyDomains: { animationName: { values: ['spin'] } }"
+      ],
+      "before": {
+        "propertyDomains": {
+          "animationName": {
+            "values": [
+              "spin"
+            ]
+          }
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_PROPERTY_DOMAIN",
+          "rule": "property-domains.grammar-unsupported"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "frame-timing",
+      "title": "a timing declaration inside a frame",
+      "baseline": "alpha2",
+      "guide": [
+        "keyframe-motion",
+        "animationDuration"
+      ],
+      "before": {
+        "definition": {
+          "resources": {
+            "fade": {
+              "kind": "keyframes",
+              "visibility": "public",
+              "value": {
+                "to": {
+                  "opacity": 0,
+                  "animationDuration": {
+                    "$token": "durations.fast"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "page": [
+          "create({ box: { animationName: ['$resource', 'fade'] } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_RESOURCE",
+          "rule": "definition.resources",
+          "reason": "keyframe-motion"
+        }
+      },
+      "after": {
+        "role": "design-system and page",
+        "definition": {
+          "resources": {
+            "fade": {
+              "kind": "keyframes",
+              "visibility": "public",
+              "value": {
+                "to": {
+                  "opacity": 0
+                }
+              }
+            }
+          }
+        },
+        "page": [
+          "create({ box: { animationName: ['$resource', 'fade'], animationDuration: token('durations.fast') } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "animation-duration:"
+          ]
+        }
+      }
+    },
+    {
+      "id": "frame-easing-token",
+      "title": "an easing token inside a frame",
+      "baseline": "alpha2",
+      "guide": [
+        "keyframe-easing-token",
+        "cubic-bezier(0, 0, 0.2, 1)"
+      ],
+      "before": {
+        "definition": {
+          "resources": {
+            "fade": {
+              "kind": "keyframes",
+              "visibility": "public",
+              "value": {
+                "from": {
+                  "opacity": 1,
+                  "animationTimingFunction": {
+                    "$token": "easings.out"
+                  }
+                },
+                "to": {
+                  "opacity": 0
+                }
+              }
+            }
+          }
+        },
+        "page": [
+          "create({ box: { animationName: ['$resource', 'fade'] } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_RESOURCE",
+          "rule": "definition.resources",
+          "reason": "keyframe-easing-token"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "propertyDomains": {
+          "animationTimingFunction": {
+            "values": [
+              "cubic-bezier(0, 0, 0.2, 1)"
+            ]
+          }
+        },
+        "definition": {
+          "resources": {
+            "fade": {
+              "kind": "keyframes",
+              "visibility": "public",
+              "value": {
+                "from": {
+                  "opacity": 1,
+                  "animationTimingFunction": "cubic-bezier(0, 0, 0.2, 1)"
+                },
+                "to": {
+                  "opacity": 0
+                }
+              }
+            }
+          }
+        },
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "animation-timing-function:cubic-bezier("
+          ]
+        }
+      }
+    },
+    {
+      "id": "field-patterns",
+      "title": "a field `patterns` of your own in the definition",
+      "baseline": "alpha2",
+      "guide": [
+        "`patterns`",
+        "pattern-list"
+      ],
+      "before": {
+        "definition": {
+          "patterns": {
+            "card": 1
+          }
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_DEFINITION",
+          "rule": "definition.shape",
+          "reason": "pattern-list"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "field-reset",
+      "title": "a field `reset` of your own in the definition",
+      "baseline": "alpha2",
+      "guide": [
+        "`reset`",
+        "reset-name"
+      ],
+      "before": {
+        "definition": {
+          "reset": true
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_DEFINITION",
+          "rule": "definition.shape",
+          "reason": "reset-name"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "field-resourceOrigins",
+      "title": "a field `resourceOrigins` of your own in the definition",
+      "baseline": "alpha2",
+      "guide": [
+        "`resourceOrigins`",
+        "resource-origins"
+      ],
+      "before": {
+        "definition": {
+          "resourceOrigins": "https://cdn.example"
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_DEFINITION",
+          "rule": "definition.shape",
+          "reason": "resource-origins"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "field-packages",
+      "title": "a field `packages` of your own in the definition",
+      "baseline": "alpha2",
+      "guide": [
+        "`packages`",
+        "package-list"
+      ],
+      "before": {
+        "definition": {
+          "packages": [
+            "base"
+          ]
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_DEFINITION",
+          "rule": "definition.packages",
+          "reason": "package-list"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "field-overrides",
+      "title": "a field `overrides` of your own in the definition",
+      "baseline": "alpha2",
+      "guide": [
+        "`overrides`",
+        "package-missing"
+      ],
+      "before": {
+        "definition": {
+          "overrides": {
+            "card": 1
+          }
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_DEFINITION",
+          "rule": "definition.packages",
+          "reason": "package-missing"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "field-approvedResources",
+      "title": "a field `approvedResources` of your own in the definition",
+      "baseline": "alpha2",
+      "guide": [
+        "`approvedResources`",
+        "package-missing"
+      ],
+      "before": {
+        "definition": {
+          "approvedResources": [
+            "logo"
+          ]
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_DEFINITION",
+          "rule": "definition.packages",
+          "reason": "package-missing"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "field-responsive",
+      "title": "a field `responsive` of your own in a recipe",
+      "baseline": "alpha2",
+      "guide": [
+        "`responsive`",
+        "definition.recipes.responsive"
+      ],
+      "before": {
+        "definition": {
+          "recipes": {
+            "card": {
+              "responsive": true,
+              "base": {
+                "opacity": 1
+              }
+            }
+          }
+        },
+        "page": [
+          "recipes.card()"
+        ],
+        "imports": "recipes",
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_RECIPE",
+          "rule": "definition.recipes.responsive"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {
+          "recipes": {
+            "card": {
+              "base": {
+                "opacity": 1
+              }
+            }
+          }
+        },
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "relay-depth",
+      "title": "a limit on relays below the length of the chain",
+      "baseline": "alpha2",
+      "guide": [
+        "maxRelayDepth"
+      ],
+      "before": {
+        "files": {
+          "r0.js": "export * from './r1.js';\n",
+          "r1.js": "export * from './r2.js';\n",
+          "r2.js": "export * from './r3.js';\n",
+          "r3.js": "export * from './r4.js';\n",
+          "r4.js": "export { create } from '../generated/design.pandamstyle';\n",
+          "far.js": "import { create } from './r0.js';\nexport const far = create({ box: { opacity: 0.5 } });\n"
+        },
+        "engineOptions": {
+          "maxRelayDepth": 2
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "opacity:.5"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssNotContains": [
+            "opacity:.5"
+          ]
+        }
+      },
+      "after": {
+        "role": "host configuration",
+        "engineOptions": null,
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "computed-axis",
+      "title": "a computed recipe key, read by the name of its constant",
+      "baseline": "alpha2",
+      "guide": [
+        "{ [k]: 'sm' }"
+      ],
+      "before": {
+        "definition": {
+          "recipes": {
+            "tag": {
+              "variants": {
+                "k": {
+                  "sm": {
+                    "opacity": 0.5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "page": [
+          "recipes.tag({ [k]: 'sm' })"
+        ],
+        "imports": "recipes",
+        "prelude": "const k = 'size';",
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_VARIANT_KEY",
+          "rule": null
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "recipes.tag({ k: 'sm' })"
+        ],
+        "prelude": "",
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "id": "computed-axis-dynamic",
+      "title": "a recipe key that is known at run time only",
+      "baseline": "alpha2",
+      "guide": [],
+      "before": {
+        "definition": {
+          "recipes": {
+            "tag": {
+              "variants": {
+                "size": {
+                  "sm": {
+                    "opacity": 0.5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "page": [
+          "(k) => recipes.tag({ [k]: 'sm' })"
+        ],
+        "imports": "recipes",
+        "expect": {
+          "code": "PMS_INVALID_VARIANT_KEY",
+          "rule": null
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_NON_STATIC_VALUE",
+          "rule": null
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "recipes.tag({ size: 'sm' })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "id": "condition-block-token",
+      "title": "a token where a block of declarations belongs",
+      "baseline": "alpha2",
+      "guide": [
+        "_hover: token('colors.ink')"
+      ],
+      "before": {
+        "page": [
+          "create({ box: { opacity: 1, _hover: token('colors.ink') } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_UNKNOWN_CONDITION",
+          "rule": "conditions.intersection"
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: 1, _hover: { color: token('colors.ink') } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            ":hover"
+          ]
+        }
+      }
+    },
+    {
+      "id": "style-token",
+      "title": "a token where a style belongs",
+      "baseline": "alpha2",
+      "guide": [
+        "box: token('colors.ink')"
+      ],
+      "before": {
+        "page": [
+          "create({ box: token('colors.ink') })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_NON_STATIC_VALUE",
+          "rule": "static-resolution"
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { color: token('colors.ink') } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "color:var("
+          ]
+        }
+      }
+    },
+    {
+      "id": "style-number",
+      "title": "a number or `false` where a style belongs",
+      "baseline": "alpha2",
+      "guide": [
+        "`false`"
+      ],
+      "before": {
+        "page": [
+          "create({ box: false, other: 1 })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_NON_STATIC_VALUE",
+          "rule": "static-resolution"
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: {} })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "id": "computed-style-name",
+      "title": "a computed style name, read by the name of its constant",
+      "baseline": "alpha2",
+      "guide": [
+        "create({ [n]: { opacity: 0.5 } })"
+      ],
+      "before": {
+        "page": [
+          "create({ [n]: { opacity: 0.5 }, a: { opacity: 1 } })"
+        ],
+        "prelude": "const n = 'a';",
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "opacity:.5",
+            "opacity:1"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "opacity:1"
+          ],
+          "cssNotContains": [
+            "opacity:.5"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ n: { opacity: 0.5 }, a: { opacity: 1 } })"
+        ],
+        "prelude": "",
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "computed-style-name-dynamic",
+      "title": "a style name that is known at run time only",
+      "baseline": "alpha2",
+      "guide": [],
+      "before": {
+        "page": [
+          "(n) => create({ [n]: { opacity: 0.5 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_NON_STATIC_VALUE",
+          "rule": null
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ n: { opacity: 0.5 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "id": "disabled-hover",
+      "title": "`:disabled` with a state of the pointer",
+      "baseline": "alpha2",
+      "guide": [
+        "disabled: { base: 0.4, hover: 0.8 }"
+      ],
+      "before": {
+        "page": [
+          "create({ box: { opacity: { base: 1, disabled: 0.4, hover: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, disabled: { base: 0.4, hover: 0.8 }, hover: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            ":disabled:hover"
+          ]
+        }
+      }
+    },
+    {
+      "id": "disabled-checked",
+      "title": "`:disabled` with a state of the form",
+      "baseline": "alpha2",
+      "guide": [
+        "`:checked`"
+      ],
+      "before": {
+        "page": [
+          "create({ box: { opacity: { base: 1, disabled: 0.4, checked: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, disabled: { base: 0.4, checked: 0.8 }, checked: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            ":checked:disabled"
+          ]
+        }
+      }
+    },
+    {
+      "id": "equal-weight",
+      "title": "two media conditions, where the value decided",
+      "baseline": "alpha2",
+      "guide": [
+        "prefers-reduced-motion"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "motion": "@media (prefers-reduced-motion: reduce)",
+            "dark": "@media (prefers-color-scheme: dark)"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, motion: 0.4, dark: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, motion: { base: 0.4, dark: 0.8 }, dark: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "@media"
+          ]
+        }
+      }
+    },
+    {
+      "id": "unread-token",
+      "title": "the variable of a token that nothing reads",
+      "baseline": "alpha2",
+      "guide": [
+        "token()"
+      ],
+      "before": {
+        "page": [
+          "create({ box: { color: token('colors.ink') } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "#222222"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssNotContains": [
+            "#222222"
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1-raw-key",
+      "title": "a raw condition key",
+      "baseline": "alpha1",
+      "guide": [
+        "conditions.raw-key"
+      ],
+      "before": {
+        "page": [
+          "create({ box: { ':hover': { opacity: 1 } } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_UNKNOWN_CONDITION",
+          "rule": "conditions.raw-key"
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { _hover: { opacity: 1 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            ":hover"
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1-condition-ancestor",
+      "title": "an ancestor selector without `&`",
+      "baseline": "alpha1",
+      "guide": [
+        "[data-open] &"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "open": "[data-open] [data-part]"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, open: 0.4 } } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_UNKNOWN_CONDITION",
+          "rule": "definition.conditions.shape"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {
+          "conditions": {
+            "open": "[data-open] &"
+          }
+        },
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "[data-open]"
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1-logical-side",
+      "title": "a logical block margin",
+      "baseline": "alpha1",
+      "guide": [
+        "marginBlockStart"
+      ],
+      "before": {
+        "page": [
+          "create({ box: { marginBlockStart: token('spacing.sm') } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "{margin-top:"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "{margin-block-start:"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { marginTop: token('spacing.sm') } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "{margin-top:"
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1-token-without-unit",
+      "title": "a spacing token without a unit",
+      "baseline": "alpha1",
+      "guide": [
+        "'8px'"
+      ],
+      "before": {
+        "tokens": {
+          "spacing": {
+            "sm": {
+              "value": "8",
+              "visibility": "public"
+            }
+          }
+        },
+        "page": [
+          "create({ box: { paddingTop: token('spacing.sm') } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_FORBIDDEN_VALUE",
+          "rule": "category-strict"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "tokens": {
+          "spacing": {
+            "sm": {
+              "value": "8px",
+              "visibility": "public"
+            }
+          }
+        },
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            ":8px"
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1-token-var",
+      "title": "a token value with `var()`",
+      "baseline": "alpha1",
+      "guide": [
+        "var()"
+      ],
+      "before": {
+        "tokens": {
+          "colors": {
+            "ink": {
+              "value": "var(--brand)",
+              "visibility": "public"
+            }
+          }
+        },
+        "page": [
+          "create({ box: { color: token('colors.ink') } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_FORBIDDEN_VALUE",
+          "rule": null
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "tokens": {
+          "colors": {
+            "brand": {
+              "value": "#111111"
+            },
+            "ink": {
+              "ref": "colors.brand",
+              "visibility": "public"
+            }
+          }
+        },
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "id": "a1-private-token",
+      "title": "a private token in a page",
+      "baseline": "alpha1",
+      "guide": [
+        "PMS_TOKEN_NOT_PUBLIC"
+      ],
+      "before": {
+        "tokens": {
+          "colors": {
+            "ink": {
+              "value": "#111111",
+              "visibility": "private"
+            }
+          }
+        },
+        "page": [
+          "create({ box: { color: token('colors.ink') } })"
+        ],
+        "expect": {
+          "code": "PMS_TOKEN_NOT_PUBLIC",
+          "rule": null
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_UNKNOWN_TOKEN",
+          "rule": null
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "tokens": {
+          "colors": {
+            "ink": {
+              "value": "#111111",
+              "visibility": "public"
+            }
+          }
+        },
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "id": "a1-engine-option",
+      "title": "an engine option that is removed",
+      "baseline": "alpha1",
+      "guide": [
+        "project.engine-options"
+      ],
+      "before": {
+        "engineOptions": {
+          "debug": true
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_UNSUPPORTED_FEATURE",
+          "rule": "project.engine-options"
+        }
+      },
+      "after": {
+        "role": "host configuration",
+        "engineOptions": null,
+        "expect": {
+          "accepted": true
+        }
+      }
+    }
+  ]
+}

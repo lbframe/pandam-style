@@ -1,9 +1,9 @@
 # @pandamstyle/vite
 
-Vite adapter for the PandamStyle Project Service. Alpha 2 is qualified with Vite
+Vite adapter for the PandamStyle Project Service. Alpha 3 is qualified with Vite
 8.3.1 using Rolldown.
 
-This package is **PandamStyle Alpha 2** (`0.1.0-alpha.2`); API and behavior may
+This package is **PandamStyle Alpha 3** (`0.1.0-alpha.3`); API and behavior may
 evolve before a stable release. To install it, add `@pandamstyle/agent` at this
 version, then follow `node_modules/@pandamstyle/agent/docs/agent-install.md`.
 

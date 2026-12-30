@@ -2,13 +2,18 @@
 
 ## Unreleased
 
+The sources are the candidate `0.1.0-alpha.3`, which is not published.
+[Changes between versions](docs/reference/version-changes.md) says who has to do something,
+with the text before and after.
+
 ### Builds
 
 - `styles.css` declares only the variables of the tokens that something reads (#76): a rule,
-  a recipe or a theme of the definition, used or not, or a `token()` in a page. A large
-  system with 300 tokens loses 13% of its compressed CSS. The classes, the module, the types
-  and the manifest do not change. A stylesheet of your own that names a hashed variable, such
-  as `var(--x1abc)`, can lose it: use `token()`.
+  a recipe, used or not, or a `token()` in a page. An override in a theme alone does not keep
+  a token. A large system with 300 tokens loses 13% of its compressed CSS. The classes, the
+  module, the types and the manifest do not change. A stylesheet of your own that names a
+  hashed variable, such as `var(--x1abc)`, can lose it: use `token()`. The selection holds
+  inside one session: compile server and client code in one project whose roots cover both.
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
   the old one, such as a font token that goes from `Ac` to `BB`.
@@ -116,9 +121,10 @@
   browser uses the last value that it knows. `null` in a style, a recipe or a
   declaration set removes what an earlier one declared for that property. The refusal
   of `!important` has one reason, `important`, and that of `all` says why. Two orders
-  change. `:disabled` now wins over `:hover`, `:focus`, `:focus-visible` and `:active`:
-  a style changes where one property has both states, and `disabled: { base, active }`
-  still gives the combination a value. Two conditions of equal weight on one property,
+  change. `:disabled` now wins over `:hover`, `:focus`, `:focus-visible`, `:active` and the
+  states of a form, such as `:checked`, `:invalid` and `:required`: a style changes where
+  one property has both states, and `disabled: { base, active }` still gives the
+  combination a value. Two conditions of equal weight on one property,
   such as `prefers-contrast` and `forced-colors`, two `@container`, or
   `:hover:not(:disabled)` and `:active:not(:disabled)`, have a fixed order: a style
   changes where the declared values chose the other one. Every other style keeps its
@@ -129,7 +135,7 @@
 - Animation names (#63): `animationName` takes only a `keyframes` resource. The names
   `spin` and `pulse`, which no stylesheet defined, are refused in a style, a recipe, an
   `animation` tuple and `propertyDomains`. Declare the frames and select them, as the
-  [migration guide](docs/agent-migration.md#animation-names-ce-081) shows.
+  [migration guide](docs/reference/version-changes.md#what-the-compiler-now-refuses) shows.
   An `@keyframes` rule is now in the stylesheet only when a published style names it,
   and two equal animations are one rule. Its name comes from its frames, so the names
   and the classes that use them change once, and again when a frame is edited. The name

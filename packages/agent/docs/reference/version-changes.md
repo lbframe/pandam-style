@@ -1,0 +1,142 @@
+# Changes between versions
+
+For an agent that moves a project from an earlier version of PandamStyle to the installed
+one. Adopting PandamStyle is another task: [agent-migration](../agent-migration.md).
+
+1. Install the six packages, or those that the project uses, in one exact version. Follow
+   [agent-install](../agent-install.md).
+2. Run `check` with the new version. Correct each refusal with the tables below. The rule
+   and the reason of the diagnostic are the ones in the table.
+3. Read [what changes on the screen](#what-changes-on-the-screen). No diagnostic names it.
+4. Let the host write its files again: the module, the types, the manifest and the
+   stylesheet are one set. Never edit them, and commit no old one beside a new one.
+
+A project from `0.1.0-alpha.1` needs the two parts of this page: first
+[its own table](#what-is-more-from-010-alpha1), then the others.
+
+## From 0.1.0-alpha.2
+
+### What the compiler now refuses
+
+| Who | What is seen | Before | After |
+| --- | --- | --- | --- |
+| A style that writes an animation name | `PMS_UNSUPPORTED_PROPERTY`, `supported-properties.not-admitted`. In a recipe, `definition.recipes.css.supported-properties.not-admitted` | `animationName: 'spin'` or `'pulse'` | A `keyframes` resource, then `animationName: ['$resource', 'spin']`. No stylesheet ever defined these names, so nothing moved |
+| A definition that approves such a name | `PMS_INVALID_PROPERTY_DOMAIN`, `property-domains.grammar-unsupported` | `propertyDomains: { animationName: { values: ['spin'] } }` | Remove the entry |
+| A frame with a duration, a delay, a count or a transition | `PMS_INVALID_RESOURCE`, `definition.resources`, reason `keyframe-motion` | `to: { opacity: 0, animationDuration: token('durations.fast') }` | Move it to the style. CSS ignored it in the frame |
+| A frame with an easing token | The same, reason `keyframe-easing-token` | `animationTimingFunction: token('easings.out')` | The easing itself, `'cubic-bezier(0, 0, 0.2, 1)'`, approved in `propertyDomains.animationTimingFunction` |
+| A definition with a field of its own that this version reads | See [the names](#names-that-the-definition-now-reads) | `packages: ['base']` | Another place for it, outside the definition |
+| A recipe called with a computed key | `PMS_INVALID_VARIANT_KEY`, or `PMS_NON_STATIC_VALUE` when no constant gives the key | `const k = 'size'`, then `{ [k]: 'sm' }`, for an axis named `k` | `{ k: 'sm' }`. The key is now the value of the constant, here the axis `size` |
+| A token where a block of declarations belongs. It wrote nothing | `PMS_UNKNOWN_CONDITION`, `conditions.intersection` | `_hover: token('colors.ink')` | `_hover: { color: token('colors.ink') }` |
+| A token, a number or `false` where a style belongs. It wrote nothing | `PMS_NON_STATIC_VALUE`, `static-resolution` | `box: token('colors.ink')` | `box: { color: token('colors.ink') }` |
+
+The animation, in a definition:
+
+```js
+import { token } from '@pandamstyle/compiler/config';
+
+export default {
+  systemId: 'motion@1',
+  tokens: { transforms: { turn: { value: 'rotate(360deg)' } } },
+  resources: {
+    spin: {
+      kind: 'keyframes',
+      visibility: 'public',
+      value: { to: { transform: token('transforms.turn') } },
+    },
+  },
+};
+```
+
+#### Names that the definition now reads
+
+An earlier version ignored these fields without a message. A field with another name is still
+ignored.
+
+| Field | Refusal of a value that is not the documented form | Its form |
+| --- | --- | --- |
+| `patterns` | `PMS_INVALID_DEFINITION`, `definition.shape`, reason `pattern-list` or `pattern-name` | [Layout patterns](layout-patterns.md) |
+| `reset` | The same, reason `reset-name` | [Global rules](property-values.md#global-rules-reset-fonts-and-counters) |
+| `resourceOrigins` | The same, reason `resource-origins` | [Files and addresses](property-values.md#files-addresses-and-host-variables) |
+| `packages` | `PMS_INVALID_DEFINITION`, `definition.packages`, reason `package-list` or `package-form` | [Packages](packages.md) |
+| `overrides`, `approvedResources` | The same, reason `package-missing` | [Packages](packages.md) |
+| `responsive` in a recipe | `PMS_INVALID_RECIPE`, `definition.recipes.responsive` | [Responsive recipes](responsive-recipes.md) |
+
+### What changes on the screen
+
+These compile before and after, with another result.
+
+| Who | What is seen | To keep the old result |
+| --- | --- | --- |
+| One property has `:disabled` and a state such as `:hover`, `:focus`, `:active`, `:checked`, `:invalid` or `:required` | `:disabled` wins. It lost to each of them | `disabled: { base: 0.4, hover: 0.8 }` |
+| One property has two conditions of one weight, such as `prefers-reduced-motion` and `prefers-color-scheme`, two `@container`, or two attributes | [One order](property-values.md#order-of-conditions). The declared values decided before, so another token value could turn it | Write the value for both: `motion: { base: 0.4, dark: 0.8 }` |
+| `engineOptions.maxRelayDepth` is lower than the longest chain of modules that export the design module again | The styles behind the chain are not compiled. `check` says nothing, and the page throws an error at run time. The option had no effect before | Remove it, or raise it. The default is 16 |
+| A style with a computed name, such as `const n = 'a'` and `create({ [n]: { opacity: 0.5 } })` | The style is `a`, the value of the constant. It was `n`, so `props(styles.n)` now gives nothing, and `check` says nothing. A name known at run time only is refused, `PMS_NON_STATIC_VALUE` | `create({ n: { opacity: 0.5 } })`, or read `styles.a` |
+| A stylesheet of your own names a hashed variable, such as `var(--x1abc)` | The variable is gone when no rule and no `token()` in a page reads its token. An override in a theme alone does not keep it | `token()`, in a file that is compiled |
+| Two sessions, with separate `roots` and outputs, compile the server and the client code | Server code that keeps `token()` in a constant can name a variable that the other stylesheet does not declare | One project whose roots cover both |
+| A stylesheet or a script of your own names a generated animation, or the class that uses it | Other names. They come from the frames, and change when a frame does | Select the resource. Never name a generated one |
+| A frame writes a longhand before its shorthand, in the default style resolution | The longhand wins, as in a style | Remove the longhand |
+
+### Types
+
+The compiler accepted the first two and wrote nothing, or not what was meant.
+
+| Before | Now | Write |
+| --- | --- | --- |
+| `opacity: {}` | An error of the types | Remove it |
+| `opacity: { base: 1, default: 0.5 }` | An error of the types | One of the two |
+| A record with a field that it does not have | The same error, at that field | Remove the field |
+| A property accepts its values | It also accepts `null`, which removes an earlier value | Nothing. Code that reads the type of a value can meet `null` |
+
+### Nothing to do
+
+- The default domains admit the same literals and tokens, with the same CSS, except the
+  two animation names.
+- A theme or a token that nothing reads leaves the stylesheet. `@keyframes` are written
+  only when a style uses them, and two equal ones are one rule.
+- Unknown fields of the definition are still ignored, except those above.
+- `!important`, `all`, unitless times and a wrong `$use` have another reason or a better place
+  in their refusal. They were refused before.
+- An attribute value with `::` in a condition no longer breaks its rule without
+  `useCSSLayers`.
+- `animationDelay` no longer gives a target warning. The default targets and the engine
+  options are the same.
+- Next.js with webpack adds the stylesheet to each layout of `app`, also outside the
+  roots. Vite writes the link of the stylesheet once with a `base`, and
+  `vite build --watch` builds again after an edit.
+- `build-report.json` has `loads`, and `coverage.json` names the import that brings a file.
+- The manifest keeps its version, 3. Its catalog of properties is version 8, and was 6. The
+  ABI of the generated module and the protocol of the agent are still version 1, with the
+  same operations.
+
+## What is more from 0.1.0-alpha.1
+
+The sections of [agent-migration](../agent-migration.md) have the details of
+[numbers and selectors](../agent-migration.md#finite-numeric-domains-ce-022-behavior-change),
+[records and logical sides](../agent-migration.md#composite-declarations-and-logical-sides-ce-023),
+[relationships](../agent-migration.md#selectors-and-relationships-ce-072) and
+[targets](../agent-migration.md#browser-targets-ce-011-behavior-change).
+
+| Subject | What is seen | Before | After |
+| --- | --- | --- | --- |
+| Conditions in a page | `PMS_UNKNOWN_CONDITION`, `conditions.raw-key` | `':hover': { opacity: 1 }` | `hover: ':hover'` in `conditions`, then `_hover: { opacity: 1 }` |
+| Conditions in the definition | `PMS_UNKNOWN_CONDITION`, `definition.conditions.shape` | `[data-open] [data-part]`, `[data-step=2]`, a condition named `base` | `[data-open] &` on the part itself, `[data-step="2"]`, another name |
+| Relationships | `PMS_UNKNOWN_CONDITION`. The fields were ignored | `marker` and `relation` without `markers` | `markers: ['card']`, and `props(markers.card)` on the other element |
+| Numeric literals | `PMS_FORBIDDEN_VALUE`, `structural-domain` | `opacity: 0.33`, `flexGrow: 1.5` | A step of 0.05, an integer from 0 to 12, or an entry in `propertyDomains` |
+| Token units | `PMS_FORBIDDEN_VALUE`, `category-strict` | A `spacing` token `'8'`, a duration `'120'` | `'8px'`, `'120ms'` |
+| Token signs and decimals | The same | A negative length on a padding or a gap, `0.00938em` | Zero or more, and at most four decimals |
+| Token text | `PMS_FORBIDDEN_VALUE`, a rule such as `value-safety.important` | `var()`, `env()`, `url()`, a gradient or `!important` in a value | The plain value, `ref` for an alias, a resource for a gradient or a file |
+| Private tokens | `PMS_UNKNOWN_TOKEN`. The code `PMS_TOKEN_NOT_PUBLIC` is gone | A test of the old code | A test of the new one |
+| Logical sides | Another output: the logical property, not the top or bottom side | `marginBlockStart`, `paddingBlockEnd`, `insetBlockStart` | `marginTop`, `paddingBottom`, `top` for the physical side |
+| Order of breakpoints | Another output, for `rem` and `em`: the larger `min-width` wins | `{ medium: '24px', wide: '20px' }` gave `24px` on a wide screen | Nothing. Look at a wide and at a narrow screen |
+| Focus | Another output: `:focus-visible` and `:focus-within` win over `:hover` | | Nothing |
+| Generated imports | The same module and the same names. Its types list the admitted numbers, not `number` | | Let the host write the set again |
+| Targets | Warnings without `targets`, errors with it | | Nothing without `targets` |
+| Engine options | `PMS_UNSUPPORTED_FEATURE`, `project.engine-options` | `debug`, `enableMinifiedKeys`, `legacyDisableLayers` | [The closed list](compiler-api.md#migrating-from-removed-surfaces) |
+| Definition | `PMS_INVALID_DEFINITION`, `definition.shape` or `definition.system-id` | A function, a `Date`, an empty `systemId` | Plain data, 1 to 128 bytes |
+| Metadata | `PMS_INVALID_METADATA` | A token group named `meta` | Another name |
+| Manifest | Version 3, and it was 1 | `supportedProperties` | `properties.byProperty` |
+| Build without a host | The command that `@pandamstyle/compiler` had is gone | That command | [`check` and `publish`](agent-cli.md#build-without-a-host) |
+| SDK | A `PmsError`, not a `TypeError`. Some exports are [gone](compiler-api.md#migrating-from-removed-surfaces) | A test of `TypeError` | [Its code](compiler-api.md#expected-errors-of-the-sdk) |
+
+A small component of `0.1.0-alpha.1`, with tokens, two themes, a recipe with variants and a
+page, compiles without a change and without a diagnostic. Its rules are the same.

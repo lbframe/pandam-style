@@ -119,7 +119,7 @@ const WRONG = {
   },
   'a package of another version': {
     file: 'docs/agent-install.md',
-    from: '@pandamstyle/core@0.1.0-alpha.2',
+    from: '@pandamstyle/core@0.1.0-alpha.3',
     to: '@pandamstyle/core@0.0.9',
     refusal: /names another version/,
   },
