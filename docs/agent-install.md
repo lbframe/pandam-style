@@ -144,8 +144,11 @@ export default withPandamStyle({
 The roots above are examples; include only directories that exist, and keep `./app`
 for webpack with `0.1.0-alpha.2` and earlier. The adapter adds the stylesheet to each
 `layout.js`, `.jsx`, `.ts` or `.tsx` in `app` or `src/app`, and changes nothing else in
-a layout outside the roots. The build stops when a page uses PandamStyle styles and no
-such layout is above it, as in the Pages Router.
+a layout outside the roots. Without such a layout, as in the Pages Router, import the
+published `.pandamstyle/styles.css` in `pages/_app` after a first build has written it.
+A build reads the file that the previous one wrote: after a style changes, build twice.
+A warning names the pages where the adapter did not find the stylesheet. It does not
+stop the build, and it can be ignored when the project loads the stylesheet another way.
 
 The generated module of Next.js is `.pandamstyle/design.js`; the other hosts write
 `.pandamstyle/design.pandamstyle.js`, the name in the page examples.

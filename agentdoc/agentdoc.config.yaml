@@ -452,13 +452,13 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
         sha256: 1937d72c4e65d087447d44d9f205b374394bc3105018ca6cc593df6fe2db0a5c
       - path: packages/next/test/webpack-owner.test.js
-        sha256: d452b382367116c8480e22708bd73ecd24ada67f1d76649717ce92ff04fde90e
+        sha256: 1ee06d988d45409a7c6c031fa73c34876208315435e77b4b91e6012a95f9f112
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
         sha256: 30d7eaf6af66d2651b265025838671a51ec99b68cb09e05ba97277040f449f3c
       - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs
@@ -715,7 +715,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -752,7 +752,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -789,7 +789,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -1928,7 +1928,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/src/agent-options.js
@@ -1971,7 +1971,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -2359,7 +2359,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -2677,7 +2677,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -3183,7 +3183,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -3556,7 +3556,7 @@ reviewedOverrides:
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 2cd571564fc538dd000b52aa4201fc1756e6a534b13f5a547818c0591666d40e
+        sha256: 20beb9c961a0de62172218c2400da84b59cb277eb7b23e366c0ad6f9fc88b8b8
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction

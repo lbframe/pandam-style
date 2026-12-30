@@ -626,15 +626,33 @@ export default function Layout({ children }) { return <div>{children}</div>; }
   });
 
   describe('without a layout that can import it', () => {
-    const refusal = (pages) =>
-      `PMS_UNSUPPORTED_FEATURE: The PandamStyle stylesheet does not reach ${pages}. `;
+    const warning = (pages) =>
+      `PMS_UNSUPPORTED_FEATURE: The PandamStyle stylesheet was not found on these pages: ${pages}. `;
 
     beforeEach(() =>
       write({
         'ui/box.jsx': box('inline-flex'),
+        'ui/index.js': `
+export { default as Box } from './box.jsx';
+export const size = 4;
+`,
         'ui/ink.js': `
 import { token } from '../.pandamstyle/design.js';
 export const ink = token('colors.text');
+`,
+        'ui/styles.js': `
+import { create } from '../.pandamstyle/design.js';
+export const styles = create({ box: { display: 'inline-flex' } });
+`,
+        // It uses no style: the graph also holds the unused imports.
+        'pages/barrel.jsx': `
+import { size } from '../ui';
+export default function Page() { return <p>{size}</p>; }
+`,
+        'pages/create.jsx': `
+import { props } from '@pandamstyle/core';
+import { styles } from '../ui/styles';
+export default function Page() { return <p {...props(styles.box)}>create</p>; }
 `,
         'pages/index.jsx': page('../ui/box'),
         'pages/ink.jsx': `
@@ -644,6 +662,10 @@ export default function Page() { return <p style={{ color: ink }}>ink</p>; }
         'pages/plain.jsx': `
 export default function Page() { return <p>plain</p>; }
 `,
+        'pages/recipe.jsx': `
+import { props, recipes } from '../.pandamstyle/design.js';
+export default function Page() { return <p {...props(recipes.bare())}>recipe</p>; }
+`,
         'pages/api/box.jsx': `
 import Box from '../../ui/box';
 export default function handler(request, response) { response.json(Box.name); }
@@ -651,32 +673,44 @@ export default function handler(request, response) { response.json(Box.name); }
       }),
     );
 
-    test('a build stops and names the pages, also from the cache of webpack', async () => {
-      const app = (statement) => `
-${statement}
-export default function App({ Component, pageProps }) { return <Component {...pageProps} />; }
-`;
-      // A project can import the published file itself.
+    test('a build names the pages in a warning, also from the cache of webpack', async () => {
+      const build = async () => {
+        const host = await start('build', './ui');
+        expect((await host.exited).code).toBe(0);
+        expect(host.events().some(({ type }) => type === 'committed')).toBe(
+          true,
+        );
+        return host;
+      };
+      const pages =
+        'pages/barrel, pages/create, pages/index, pages/ink, pages/recipe';
+      expect((await build()).output()).toContain(warning(pages));
+      const cached = await build();
+      expect(compiled(cached)).toEqual([]);
+      expect(cached.output()).toContain(warning(pages));
+      // The repair that the warning gives, with the file of the first build.
       write({
-        '.pandamstyle/styles.css': '',
-        'pages/_app.jsx': app("import '../.pandamstyle/styles.css';"),
+        'pages/_app.jsx': `
+import '../.pandamstyle/styles.css';
+export default function App({ Component, pageProps }) { return <Component {...pageProps} />; }
+`,
       });
-      expect((await (await start('build', './ui')).exited).code).toBe(0);
-      write({ 'pages/_app.jsx': app('') });
-      const host = await start('build', './ui');
-      expect((await host.exited).code).toBe(1);
-      expect(host.output()).toContain(refusal('pages/index, pages/ink'));
-      expect(host.events().some(({ type }) => type === 'committed')).toBe(
-        false,
-      );
+      expect((await build()).output()).not.toContain('PMS_');
     });
 
-    test('dev refuses the page', async () => {
+    test('dev names the pages in a warning and serves them all', async () => {
       const host = await start('dev', './ui');
       const origin = `http://127.0.0.1:${await host.ready()}`;
-      expect((await fetch(`${origin}/plain`)).status).toBe(200);
-      expect((await fetch(origin)).status).toBe(500);
-      expect(host.output()).toContain(refusal('pages/index'));
+      const status = async (name) => (await fetch(`${origin}/${name}`)).status;
+      expect(await status('barrel')).toBe(200);
+      await host.until(() => host.output().includes(warning('pages/barrel')));
+      expect(await status('')).toBe(200);
+      await host.until(() =>
+        host.output().includes(warning('pages/barrel, pages/index')),
+      );
+      for (const name of ['plain', 'barrel', ''])
+        expect(await status(name)).toBe(200);
+      await host.wait('committed');
     });
   });
 });

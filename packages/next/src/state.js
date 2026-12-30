@@ -549,11 +549,13 @@ function compilationRefused(owner, errors) {
   refused(owner, 'host-compilation', cause);
 }
 
-// A compiled module has no effect on a page without the stylesheet when it calls
-// `props` or holds a custom property of the stylesheet.
+// A compiled module needs the stylesheet when it calls `props`, holds styles or
+// a theme, or holds a custom property of the stylesheet.
 function needsStylesheet({ javascript, css }) {
   return (
-    /["']@pandamstyle\/core["']/.test(javascript) ||
+    /["']@pandamstyle\/core["']|pandamstyle-(?:style|theme)-ref/.test(
+      javascript,
+    ) ||
     [...javascript.matchAll(/var\((--[\w-]+)/g)].some(([, name]) =>
       css.some(({ content }) => content.includes(`${name}:`)),
     )
@@ -565,11 +567,12 @@ function needsStylesheet({ javascript, css }) {
 const PAGE_ENTRY =
   /^(?:app\/(?!_global-error\/|_not-found\/)(?:.*\/)?page|pages\/(?!api(?:\/|$)|_document$).+)$/;
 
-/** The pages of a server compilation with covered styles and no stylesheet. */
+/** The pages of a server compilation that reach styles and no stylesheet. */
 function pagesWithoutStylesheet(owner, compilation) {
   const stylesheets = [owner.hostDir, owner.outDir].map((directory) =>
     path.join(directory, 'styles.css'),
   );
+  const designs = [path.join(owner.hostDir, 'design.js'), owner.designPath];
   const { moduleGraph } = compilation;
   return [...compilation.entries]
     .filter(([name, { dependencies, includeDependencies }]) => {
@@ -584,7 +587,9 @@ function pagesWithoutStylesheet(owner, compilation) {
       for (const module of reached) {
         if (module == null) continue;
         if (stylesheets.includes(module.resource)) return false;
-        styled ||= module.buildInfo?.pandamstyleStyled === true;
+        styled ||=
+          module.buildInfo?.pandamstyleStyled === true ||
+          designs.includes(module.resource);
         for (const connection of moduleGraph.getOutgoingConnections(module))
           reached.add(connection.module);
       }
@@ -594,17 +599,22 @@ function pagesWithoutStylesheet(owner, compilation) {
     .sort();
 }
 
-// #518: such a page is served without a rule, and nothing else says so.
-function refuseMissingStylesheet(owner, compilation, modules) {
+// #518: such a page can be served without a rule. A warning and not an error: the
+// graph also holds unused imports, and does not show each way to load a file.
+function warnMissingStylesheet(owner, compilation, modules) {
   // A page that is not complete already has its own error.
   if (compilation.errors.length > 0) return;
   for (const module of modules) if (module.getNumberOfErrors() > 0) return;
   const pages = pagesWithoutStylesheet(owner, compilation);
   if (pages.length === 0) return;
-  compilation.errors.push(
+  const published = path
+    .relative(owner.root, path.join(owner.outDir, 'styles.css'))
+    .split(path.sep)
+    .join('/');
+  compilation.warnings.push(
     unsupported(
-      `The PandamStyle stylesheet does not reach ${pages.join(', ')}. With webpack, the adapter adds it to the App Router layouts: layout.js, layout.jsx, layout.ts or layout.tsx in app or src/app. Put a root layout with one of these names above each page that uses PandamStyle styles.`,
-      { reason: 'stylesheet-not-delivered', pages },
+      `The PandamStyle stylesheet was not found on these pages: ${pages.join(', ')}. If they use PandamStyle styles, put them below an app layout (layout.js, .jsx, .ts or .tsx), or import the published ${published} in pages/_app. If the project already loads it another way, ignore this warning.`,
+      { reason: 'stylesheet-not-found', pages },
     ),
   );
 }
@@ -649,7 +659,7 @@ export function wireCompiler(owner, compiler) {
     // The client compiler has no entry that holds a page with its layouts.
     if (compiler.name !== 'client')
       compilation.hooks.finishModules.tap('PandamStyle', (modules) =>
-        refuseMissingStylesheet(owner, compilation, modules),
+        warnMissingStylesheet(owner, compilation, modules),
       );
   });
   compiler.hooks.done.tapPromise('PandamStyle', (stats) =>
