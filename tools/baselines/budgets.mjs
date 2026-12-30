@@ -164,6 +164,13 @@ export function statisticProblems(budgets) {
 // metrics) and baseline raws. Pure: identical inputs give identical output.
 export function deriveBudgets(policy, raws, resultRefs, options = {}) {
   const epochs = [policy.baseline.reference, policy.baseline.nullEpoch];
+  // `limits: 'predecessor'` keeps every limit of the superseded version as it
+  // is: only the baseline that the control must reproduce is derived again.
+  const carried = policy.thresholdRule.limits;
+  if (carried != null && carried !== 'predecessor')
+    throw new Error(`thresholdRule.limits must be predecessor, not ${carried}`);
+  if (carried != null && options.previous?.budgets == null)
+    throw new Error('the limits are carried from a missing predecessor');
   const samples = raws.flatMap((r) => r.samples);
   const metrics = metricsFor(samples);
   const statistics = statisticOverrides(policy, metrics);
@@ -327,6 +334,14 @@ export function deriveBudgets(policy, raws, resultRefs, options = {}) {
       // An override is matched by the budget it names, whatever its
       // statistic; an explicit `median` derives exactly like no override.
       if (statistics.has(key)) used.add(key);
+      if (carried != null) {
+        const old = options.previous.budgets.find(
+          (b) => b.workload === workload && b.metric === metric.id,
+        );
+        if (old == null)
+          throw new Error(`${workload} ${metric.id} has no limit to carry`);
+        entry.limit = old.limit;
+      }
       budgets.push(entry);
     }
   for (const key of statistics.keys())
@@ -497,7 +512,13 @@ export function policyChainProblems(
 
 export const BENCH_DIR = 'benchmarks/core-evolution';
 export const MANIFEST_PATH = `${BENCH_DIR}/epochs/alpha1/manifest.v1.json`;
-export const WORKLOADS_PATH = `${BENCH_DIR}/workloads.v1.json`;
+// The workloads record is versioned: each budgets version names the one its
+// baseline was measured with, and the gate judges with the one in force.
+const WORKLOADS_RE = /^benchmarks\/core-evolution\/workloads\.v\d+\.json$/;
+const workloadsPathOf = (budgets) => {
+  const file = budgets?.baseline?.workloads?.path;
+  return WORKLOADS_RE.test(file) ? file : `${BENCH_DIR}/workloads.v1.json`;
+};
 export const HARNESS_FILES = [
   'lib.mjs',
   'sample.mjs',
@@ -620,9 +641,10 @@ export function verifyBudgetsChain(source, file, seen = new Set()) {
     sha256(manifestBytes) !== budgets.baseline.manifest.sha256
   )
     problems.push(`${at}: alpha1 manifest missing or changed`);
-  const workloadsBytes = source.read(WORKLOADS_PATH);
+  const workloadsPath = workloadsPathOf(budgets);
+  const workloadsBytes = source.read(workloadsPath);
   if (
-    budgets.baseline?.workloads?.path !== WORKLOADS_PATH ||
+    budgets.baseline?.workloads?.path !== workloadsPath ||
     workloadsBytes == null ||
     sha256(workloadsBytes) !== budgets.baseline.workloads.sha256
   )
@@ -646,7 +668,7 @@ export function verifyBudgetsChain(source, file, seen = new Set()) {
     };
     let derived = null;
     try {
-      derived = `${JSON.stringify(deriveBudgets(policy, raws, budgets.baseline.results, { manifestSha256: sha256(manifestBytes) }), null, 2)}\n`;
+      derived = `${JSON.stringify(deriveBudgets(policy, raws, budgets.baseline.results, { manifestSha256: sha256(manifestBytes), previous: jsonOf(source.read(budgets.supersedes?.path)) }), null, 2)}\n`;
     } catch (error) {
       problems.push(`${at}: cannot re-derive: ${error.message}`);
     }
@@ -670,6 +692,8 @@ export function verifyBudgetsChain(source, file, seen = new Set()) {
   const planIds = [...new Set(raws.map((raw) => raw?.plan?.id))];
   if (raws.length > 0 && planIds.length !== 1)
     problems.push(`${at}: baseline evidence mixes plans`);
+  if (new Set(raws.map((raw) => raw?.workloadsRecord?.sha256)).size > 1)
+    problems.push(`${at}: baseline evidence mixes workloads records`);
   return {
     budgets,
     problems,
@@ -997,6 +1021,7 @@ export function reconcile(raw, expected) {
   const {
     plan,
     workloadsRecord,
+    workloadsPath,
     workloadsSha256,
     harness,
     pins,
@@ -1013,7 +1038,7 @@ export function reconcile(raw, expected) {
       label: T.str,
       plan: () => true,
       workloadsRecord: {
-        path: T.eq(WORKLOADS_PATH),
+        path: T.eq(workloadsPath),
         sha256: T.eq(workloadsSha256),
       },
       harness: Object.fromEntries(
@@ -1598,6 +1623,7 @@ export function prepareGate({ rev = 'HEAD', budgetsFile = null, root = REPO }) {
   const inForce = inForceBudgets(source);
   let budgets = null;
   let planId = null;
+  let workloadsPath = workloadsPathOf(null);
   if (inForce == null)
     provenance.problems.push(`no committed budgets at ${rev}`);
   else {
@@ -1606,6 +1632,7 @@ export function prepareGate({ rev = 'HEAD', budgetsFile = null, root = REPO }) {
     provenance.problems.push(...chain.problems);
     budgets = chain.budgets;
     planId = chain.planId;
+    workloadsPath = workloadsPathOf(chain.budgets);
   }
   if (budgetsFile != null) {
     const bytes = fs.readFileSync(budgetsFile);
@@ -1621,7 +1648,7 @@ export function prepareGate({ rev = 'HEAD', budgetsFile = null, root = REPO }) {
     }
   }
   const manifest = jsonOf(source.read(MANIFEST_PATH));
-  const workloadsBytes = source.read(WORKLOADS_PATH);
+  const workloadsBytes = source.read(workloadsPath);
   const workloadsRecord = jsonOf(workloadsBytes);
   const harness = Object.fromEntries(
     HARNESS_FILES.map((f) => {
@@ -1641,6 +1668,7 @@ export function prepareGate({ rev = 'HEAD', budgetsFile = null, root = REPO }) {
       ? {
           plan,
           workloadsRecord,
+          workloadsPath,
           workloadsSha256: sha256(workloadsBytes),
           harness,
           manifest,
@@ -1729,6 +1757,9 @@ if (isMain(import.meta.url)) {
       policy,
       files.map(readJson),
       files.map(resultRef),
+      policy.supersedes == null
+        ? {}
+        : { previous: readJson(path.join(REPO, policy.supersedes.path)) },
     );
     writeJson(collect(argv, '--out')[0], budgets);
     console.log(

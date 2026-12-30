@@ -29,6 +29,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { loadWorkloads, materialize } from '../baselines/workloads.mjs';
+import { WORKLOADS } from '../targets/corpus-features.mjs';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
@@ -37,7 +38,7 @@ const inspection = require(
 );
 
 const ids = process.argv.slice(2);
-const record = loadWorkloads();
+const record = loadWorkloads(path.join(REPO, WORKLOADS));
 const workloads =
   ids.length === 0
     ? record.workloads

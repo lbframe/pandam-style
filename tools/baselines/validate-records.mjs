@@ -15,11 +15,13 @@
 //
 // - manifest: `archive.mjs verify --committed`, the alpha1 manifest records
 //   that Git can prove;
-// - workloads: `workloads.mjs digest`, every frozen workload materializes to
-//   its frozen digest;
-// - ce-corpus derivation: the CE-00.2 corpus record is the pinned accounting
-//   and policy candidates (derive-ce-corpus.mjs `candidates` and `prune`),
-//   less its recorded exclusions;
+// - workloads: every workload of every workloads.vN.json materializes to its
+//   frozen digest, and the harness measures the record that the budgets in
+//   force are bound to;
+// - ce-corpus derivation: each version of the CE-00.2 corpus record is the
+//   pinned accounting and policy candidates (derive-ce-corpus.mjs
+//   `candidates` and `prune`), less its recorded exclusions; those of
+//   version 2 are the ones of version 1 and its keyframes rule, no others;
 // - budgets: every budgets.vN.json re-freezes byte for byte from its policy
 //   and baseline runs (`budgets.mjs freeze`). This couples the derivation to
 //   the committed policies on purpose: a derivation change must keep every
@@ -57,11 +59,20 @@ import {
   ACCOUNTING,
   CORPUS_COMMIT,
   POLICY_COMMIT,
-  RECORD,
+  VERSIONS,
   candidates,
   loadPolicy,
   prune,
+  recordPath,
+  undefinedKeyframes,
+  without,
 } from './derive-ce-corpus.mjs';
+import {
+  WORKLOADS_FILE,
+  buildFiles,
+  loadWorkloads,
+  projectDigest,
+} from './workloads.mjs';
 import { isMain } from '../pms/is-main.mjs';
 
 const BENCH_DIR = path.relative(REPO, BENCH);
@@ -95,75 +106,94 @@ function manifestCheck() {
       : [`archive.mjs verify --committed exited ${r.status}: ${r.stderr}`];
 }
 
+// The committed files `<name>.vN.json`, oldest first.
+const versionsOf = (name) =>
+  fs
+    .readdirSync(BENCH)
+    .filter((f) => new RegExp(`^${name}\\.v\\d+\\.json$`).test(f))
+    .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+
 function workloadsCheck() {
-  const ids = readJson(path.join(BENCH, 'workloads.v1.json')).workloads.map(
-    (w) => w.id,
-  );
-  const r = tool('workloads.mjs', ['digest']);
-  if (r.status !== 0)
-    return [`workloads.mjs digest exited ${r.status}: ${r.stderr}`];
-  const lines = r.stdout.split('\n').filter(Boolean);
-  const problems = lines.filter((l) => !l.endsWith(' frozen'));
-  const seen = lines.map((l) => l.split(' ')[0]);
-  if (JSON.stringify(seen) !== JSON.stringify(ids))
-    problems.push(`digested ${seen.join(', ')}; frozen ${ids.join(', ')}`);
+  const problems = [];
+  const digests = new Map();
+  for (const name of versionsOf('workloads'))
+    for (const workload of loadWorkloads(path.join(BENCH, name)).workloads) {
+      const key = JSON.stringify(workload.source);
+      if (!digests.has(key))
+        digests.set(key, projectDigest(buildFiles(workload)));
+      if (digests.get(key) !== workload.contentSha256)
+        problems.push(
+          `${name}: ${workload.id} materializes to ${digests.get(key)}, not the frozen ${workload.contentSha256}`,
+        );
+    }
+  const inForce = versionsOf('budgets').at(-1);
+  const bound =
+    inForce && readJson(path.join(BENCH, inForce)).baseline.workloads.path;
+  if (bound !== rel(WORKLOADS_FILE))
+    problems.push(
+      `the harness measures ${rel(WORKLOADS_FILE)}, but ${inForce} is bound to ${bound}`,
+    );
   return problems;
 }
 
 async function derivationCheck() {
   const problems = [];
-  const record = readJson(path.join(BENCH, RECORD));
   const accountingBytes = gitBlob(CORPUS_COMMIT, ACCOUNTING);
-  const same = (name, actual, expected) => {
-    if (JSON.stringify(actual) !== JSON.stringify(expected))
-      problems.push(`${name} differs from the derivation`);
-  };
-  same('inputs.accounting', record.inputs?.accounting, {
-    commit: CORPUS_COMMIT,
-    path: ACCOUNTING,
-    sha256: sha256(accountingBytes),
-  });
-  same('inputs.policy', record.inputs?.policy, {
-    commit: POLICY_COMMIT,
-    ...ALPHA1_POLICY,
-  });
   const all = prune(
     candidates(JSON.parse(accountingBytes), await loadPolicy()),
   );
   const ids = new Set(declarationsOf(all).map((d) => d.id));
-  const excluded = (record.excluded ?? []).map((e) => e.id);
-  for (const id of excluded)
-    if (!ids.has(id)) problems.push(`excluded ${id} is not a candidate`);
-  if (new Set(excluded).size !== excluded.length)
-    problems.push('an exclusion is listed twice');
-  const out = new Set(excluded);
-  const expected = prune({
-    ...all,
-    stylesheets: all.stylesheets.map((s) => ({
-      ...s,
-      declarations: s.declarations.filter((d) => !out.has(d.id)),
-    })),
-  });
-  same('tokens', record.tokens, expected.tokens);
-  same('stylesheets', record.stylesheets, expected.stylesheets);
-  same('totals', record.totals, {
-    candidates: ids.size,
-    included: declarationsOf(expected).length,
-    excluded: out.size,
-    tokens: Object.values(expected.tokens).reduce(
-      (n, t) => n + Object.keys(t).length,
-      0,
-    ),
-  });
+  // What only the Alpha 1 compiler decides is recorded once, in version 1.
+  const rejected =
+    readJson(path.join(BENCH, recordPath(VERSIONS[0]))).excluded ?? [];
+  for (const version of VERSIONS) {
+    const record = readJson(path.join(BENCH, recordPath(version)));
+    const same = (name, actual, expected) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected))
+        problems.push(`v${version} ${name} differs from the derivation`);
+    };
+    same('inputs.accounting', record.inputs?.accounting, {
+      commit: CORPUS_COMMIT,
+      path: ACCOUNTING,
+      sha256: sha256(accountingBytes),
+    });
+    same('inputs.policy', record.inputs?.policy, {
+      commit: POLICY_COMMIT,
+      ...ALPHA1_POLICY,
+    });
+    const excluded = (record.excluded ?? []).map((e) => e.id);
+    for (const id of excluded)
+      if (!ids.has(id))
+        problems.push(`v${version}: excluded ${id} is not a candidate`);
+    if (new Set(excluded).size !== excluded.length)
+      problems.push(`v${version}: an exclusion is listed twice`);
+    if (version > 1)
+      same(
+        'excluded',
+        record.excluded,
+        [...rejected, ...undefinedKeyframes(all)].sort((a, b) =>
+          a.id < b.id ? -1 : 1,
+        ),
+      );
+    const expected = without(all, excluded);
+    same('tokens', record.tokens, expected.tokens);
+    same('stylesheets', record.stylesheets, expected.stylesheets);
+    same('totals', record.totals, {
+      candidates: ids.size,
+      included: declarationsOf(expected).length,
+      excluded: new Set(excluded).size,
+      tokens: Object.values(expected.tokens).reduce(
+        (n, t) => n + Object.keys(t).length,
+        0,
+      ),
+    });
+  }
   return problems;
 }
 
 function budgetsCheck(work) {
   const problems = [];
-  const versions = fs
-    .readdirSync(BENCH)
-    .filter((f) => /^budgets\.v\d+\.json$/.test(f))
-    .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+  const versions = versionsOf('budgets');
   if (versions.length === 0) problems.push('no committed budgets');
   for (const name of versions) {
     const file = path.join(BENCH, name);
@@ -287,6 +317,24 @@ const corpusEdit = (record) => {
   d.literal += 1;
 };
 
+// Binds the workloads record to the edited corpus record of a clone.
+const rebind = (dir, version) => {
+  const file = `${B}/workloads.v${version}.json`;
+  const digest = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { buildFiles, findWorkload, loadWorkloads, projectDigest } from './tools/baselines/workloads.mjs';
+      console.log(projectDigest(buildFiles(findWorkload('ce-corpus', loadWorkloads('${file}')))));`,
+    ],
+    { cwd: dir, encoding: 'utf8' },
+  ).trim();
+  editJson(dir, file, (w) => {
+    w.workloads.find((x) => x.id === 'ce-corpus').contentSha256 = digest;
+  });
+};
+
 const MUTATIONS = [
   { name: 'control: no edit', expect: [] },
   {
@@ -305,30 +353,35 @@ const MUTATIONS = [
         m.source.tree = flip(m.source.tree);
       }),
   },
-  {
-    name: 'frozen workload: ce-corpus declaration',
-    expect: ['workloads', 'ce-corpus derivation'],
-    edit: (dir) => editJson(dir, `${B}/${RECORD}`, corpusEdit),
-  },
-  {
-    name: 'frozen workload: ce-corpus declaration, digest re-bound',
-    expect: ['ce-corpus derivation'],
-    edit: (dir) => {
-      editJson(dir, `${B}/${RECORD}`, corpusEdit);
-      const digest = execFileSync(
-        process.execPath,
-        [
-          path.join(dir, 'tools/baselines/workloads.mjs'),
-          'digest',
-          'ce-corpus',
-        ],
-        { cwd: dir, encoding: 'utf8' },
-      ).split(' ')[1];
-      editJson(dir, `${B}/workloads.v1.json`, (w) => {
-        w.workloads.find((x) => x.id === 'ce-corpus').contentSha256 = digest;
-      });
+  ...VERSIONS.flatMap((version) => [
+    {
+      name: `frozen workload: ce-corpus v${version} declaration`,
+      expect: ['workloads', 'ce-corpus derivation'],
+      edit: (dir) => editJson(dir, `${B}/${recordPath(version)}`, corpusEdit),
     },
-  },
+    {
+      name: `frozen workload: ce-corpus v${version} declaration, digest re-bound`,
+      expect: ['ce-corpus derivation'],
+      edit: (dir) => {
+        editJson(dir, `${B}/${recordPath(version)}`, corpusEdit);
+        rebind(dir, version);
+      },
+    },
+    {
+      name: `frozen workload: one more exclusion from ce-corpus v${version}, digest re-bound`,
+      expect: [version === 1 ? 'frozen' : 'ce-corpus derivation'],
+      edit: (dir) => {
+        editJson(dir, `${B}/${recordPath(version)}`, (record) => {
+          const [gone] = record.stylesheets[0].declarations.splice(1, 1);
+          record.excluded.push({ id: gone.id, stage: 'source', code: null });
+          record.excluded.sort((a, b) => (a.id < b.id ? -1 : 1));
+          record.totals.included -= 1;
+          record.totals.excluded += 1;
+        });
+        rebind(dir, version);
+      },
+    },
+  ]),
   {
     name: 'frozen workload: synthetic seed',
     expect: ['workloads'],
