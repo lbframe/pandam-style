@@ -12,7 +12,8 @@
  */
 
 import { bounded, createConditionOrder } from './condition-order';
-import { compareText, withoutStrings } from './rule-text';
+import { compareText } from '../../protocol/text-order';
+import { withoutStrings } from './rule-text';
 import { GLOBAL_SUBJECT } from './state-order';
 import { renderLiveVariables } from './variables';
 import { MediaQuery } from './media-query/media-query';

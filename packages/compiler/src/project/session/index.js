@@ -92,7 +92,7 @@ import {
   processStylexRules,
   variableNames,
 } from '../../engine/index';
-import { compareText } from '../../engine/ordering/rule-text';
+import { compareText } from '../../protocol/text-order';
 import { createCssState } from '../css-state/index';
 import { widthWarnings } from '../../design-system/policy/width-units';
 import {

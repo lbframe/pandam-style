@@ -6,7 +6,7 @@
  */
 
 import path from 'node:path';
-import { compareText } from '../engine/ordering/rule-text.js';
+import { compareText } from './text-order.js';
 import {
   actionableDiagnostic,
   isDefinitionDiagnostic,

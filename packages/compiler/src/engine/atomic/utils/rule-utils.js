@@ -8,7 +8,7 @@
  */
 
 import { arraySort } from './object-utils';
-import { compareText } from '../../ordering/rule-text';
+import { compareText } from '../../../protocol/text-order';
 
 export const sortPseudos = (
   pseudos: $ReadOnlyArray<string>,
