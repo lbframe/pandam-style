@@ -160,15 +160,15 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/global-domains.js
-        sha256: 3e0e9992861dd06c22784f820466e0577733e0a62285e7644e5b242d5368cb2c
+        sha256: 76b0725ddd63a02ce9cd98be0cb91b82723e0ee2e4d5d61bf02aafcc9daa78bf
       - path: packages/compiler/src/design-system/registry/global-rules.js
         sha256: fb50c33305637041dfe92ca68244dbf9b98b7c513c3d8b258a4f3e8addd12e6a
       - path: packages/compiler/src/engine/lowering/globals.js
         sha256: af3421d7fc214f91952f5488c6527eb1ede079df3d987cd6aad3d50804e63ed8
       - path: packages/compiler/__tests__/pandamstyle/global-rules-test.js
-        sha256: a329690b4a13e9c5950ebf9105bba27c2b0c4dd80e0b2cc2648c4a3a5941b741
+        sha256: 849c6cb5107690f8d5b18bf7cf668cc7f6a59c8eb070cf20e60825cbab333b2c
       - path: packages/compiler/__tests__/pandamstyle/global-rules-cascade-test.js
-        sha256: fda61cb655897e24b90d02b10317f5f858018c0d5d9cff02877c09641d84b1a9
+        sha256: 9638a39851bbf22ed8d97b0b789032dad676aa0d233dbd05c2d52905f922e8a3
       - path: packages/compiler/src/design-system/policy/composite-forms.js
         sha256: 814a9cc622af94fb1c29fb22c4195d4f3988c352331bc7ace8c9ce9b85adfeec
       - path: packages/compiler/src/design-system/policy/grid-domains.js
@@ -4085,7 +4085,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-extend.md
     section: answer-a-request
-    sha256: afeb8692aa1002f1e856024d55c0433c4d08f729fc4ab2dec915c76198679449
+    sha256: e7141369d4c5054e8bfdd97273277ec9831b46a23dfe95d0f23486024112a2b6
     disposition: no-implementation-obligation
     reason: "Orders the steps of the design-system agent. The checks, the write and the refusals of these operations are obligations of the compiler reference."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

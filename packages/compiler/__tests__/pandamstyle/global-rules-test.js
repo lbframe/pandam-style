@@ -174,10 +174,10 @@ test('the reset is a small set that the stylesheet shows, and nothing without th
       ':where(*){box-sizing:border-box}',
       ':where(*)::before{box-sizing:border-box}',
       ':where(*)::after{box-sizing:border-box}',
-      `:where(${TEXT}){margin:0}`,
-      ':where(img, svg, video, canvas){display:block}',
+      `:where(${TEXT}):where(:not([popover])){margin:0}`,
+      ':where(img, svg, video, canvas):where(:not([hidden]):not([popover])){display:block}',
       ':where(img, svg, video, canvas){max-width:100%}',
-      ':where(img, video){height:auto}',
+      ':where(img, video):where(:not([popover])){height:auto}',
       ...[
         'font-family',
         'font-size',
@@ -586,6 +586,52 @@ test('a refusal has the resource, the path and a closed reason', () => {
   expect(
     at(inter, { y: { ...inter, value: { ...inter.value, family: 'INTER' } } }),
   ).toMatchObject({ reason: 'family-duplicate' });
+});
+
+test('a list with a hole is refused at the hole', () => {
+  // `[, value]`: a hole is no member, and `forEach` and `map` pass over it.
+  const holed = (value) => Object.assign([], { 1: value });
+  const face = (more) => ({
+    kind: 'fontFace',
+    value: { family: 'F', faces: [{ src: [{ local: 'F' }], ...more }] },
+  });
+  const counter = (more) => ({
+    kind: 'counterStyle',
+    value: { system: 'cyclic', symbols: ['a'], ...more },
+  });
+  const additive = (additiveSymbols) => ({
+    kind: 'counterStyle',
+    value: { system: 'additive', additiveSymbols },
+  });
+  const [source] = inter.value.faces[0].src;
+  const cases = [
+    [global(holed('p'), {}), 'elements.0'],
+    [{ ...inter, value: { family: 'F', faces: holed({}) } }, 'faces.0'],
+    [face({ src: holed(source) }), 'faces.0.src.0'],
+    [face({ weight: holed(500) }), 'faces.0.weight.0'],
+    [face({ unicodeRange: holed('U+20') }), 'faces.0.unicodeRange.0'],
+    [counter({ symbols: holed('a') }), 'symbols.0'],
+    [counter({ range: holed([1, 2]) }), 'range.0'],
+    [counter({ range: [holed(2)] }), 'range.0.0'],
+    [counter({ range: [holed('infinite')] }), 'range.0.0'],
+    [counter({ pad: holed('0') }), 'pad.0'],
+    [additive(holed([1, 'a'])), 'additiveSymbols.0'],
+    [additive([holed('a')]), 'additiveSymbols.0.0'],
+  ];
+  for (const [resource, place] of cases) {
+    const [first] = refusalsOf(() => build({ resources: { x: resource } }));
+    expect([place, first?.code, first?.context.path?.join('.')]).toEqual([
+      place,
+      'PMS_INVALID_RESOURCE',
+      `0.value.${place}`,
+    ]);
+  }
+  const tokens = withFont(holed(ref('inter')));
+  const [first] = refusalsOf(() => build({ resources: { inter }, tokens }));
+  expect([first?.code, first?.context.componentPath]).toEqual([
+    'PMS_FORBIDDEN_VALUE',
+    [0],
+  ]);
 });
 
 test('one element has one value for a property under a condition, whatever the order', () => {

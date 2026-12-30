@@ -868,6 +868,10 @@ definition changes nothing.
 | `img`, `video` | `height: auto` |
 | `button`, `input`, `select`, `textarea` | The font, line height and letter spacing are inherited |
 
+It undoes no state of the browser. `display` skips an element with `hidden` or `popover`, and
+`margin` and `height` skip one with `popover`: these elements keep the values of the browser.
+A lone `height` attribute on an `img` or a `video` is ignored: set the height with a class.
+
 **Order.** The reset is the weakest, then the global rules, then each class, whatever its
 property or condition, with and without `useCSSLayers`. Between two global rules, the
 [weights of conditions](#order-of-conditions) decide. They have no specificity, so a bare

@@ -95,6 +95,11 @@ const read=()=>JSON.stringify(documents.map(text=>{
   return out;
 }));
 </script>`;
+  return inBrowser(html);
+}
+
+/** The value of `read()` in a page. */
+function inBrowser(html) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-global-'));
   try {
     const job = path.join(dir, 'job.json');
@@ -136,6 +141,7 @@ const FLOWS = [
   'writing-mode:vertical-lr;direction:rtl',
 ];
 // The defaults of a browser that the reset changes are written by hand.
+// Without the guards of the states: no node of a generated document has one.
 const PLAIN_RESET = `*,*::before,*::after{box-sizing:border-box}
 body,h1,h2,h3,h4,h5,h6,p,blockquote,figure,pre,dl,dd,ul,ol,menu{margin:0}
 img,svg,video,canvas{display:block;max-width:100%}
@@ -294,6 +300,107 @@ test('global rules, the reset and classes compute as the plain declarations, the
     new Set(report.map((row) => JSON.stringify(row))).size,
   ).toBeGreaterThan(CASES / 2);
 }, 300000);
+
+// ------------------------------------------------- the reset and the states ---
+
+/** What the browser's own sheet hides or places, as `[attributes, call, parent]`. */
+const STATES = {
+  none: [{}],
+  hidden: [{ hidden: '' }],
+  'hidden until found': [{ hidden: 'until-found' }],
+  'closed popover': [{ popover: 'auto' }],
+  'open popover': [{ popover: 'auto' }, 'showPopover'],
+  'hidden open popover': [{ popover: 'auto', hidden: '' }, 'showPopover'],
+  'in a closed dialog': [{}, null, 'dialog'],
+  'in closed details': [{}, null, 'details'],
+};
+
+/**
+ * For each element and state, the properties that the state changes on a page
+ * without a reset, each with its value under every sheet, the first being none.
+ * `computedStyleMap` gives computed values (`auto`), not the used sizes.
+ */
+const statesOf = (elements, sheets) =>
+  inBrowser(`<!doctype html><body><script>
+const [elements,states,sheets]=${JSON.stringify([elements, STATES, sheets]).replaceAll('<', '\\u003c')};
+const read=()=>{
+  const pages=sheets.map(text=>{
+    const frame=document.createElement('iframe');
+    document.body.append(frame);
+    const inner=frame.contentDocument;
+    inner.open();inner.write('<!doctype html><style>'+text+'</style><body>');inner.close();
+    return (name,[attributes,call,parent])=>{
+      const element=name==='body'?inner.body:inner.createElementNS(
+        name==='svg'?'http://www.w3.org/2000/svg':'http://www.w3.org/1999/xhtml',name);
+      const top=parent?inner.createElement(parent):element;
+      if(parent) top.append(element);
+      if(name!=='body') inner.body.append(top);
+      for(const key in attributes) element.setAttribute(key,attributes[key]);
+      if(call) element[call]?.();
+      const out={visible:String(element.checkVisibility())};
+      for(const [key,value] of element.computedStyleMap()) out[key]=value.join(',');
+      for(const key in attributes) element.removeAttribute(key);
+      if(name!=='body') top.remove();
+      return out;
+    };
+  });
+  const out={};
+  for(const name of elements) for(const state in states){
+    if(name==='body'&&states[state][2]) continue;
+    const all=pages.map(page=>page(name,states[state]));
+    const plain=pages[0](name,states.none);
+    const row=out[name+', '+state]={};
+    for(const key in all[0])
+      if(state==='none'?new Set(all.map(values=>values[key])).size>1:all[0][key]!==plain[key])
+        row[key]=all.map(values=>values[key]);
+  }
+  return JSON.stringify(out);
+};
+</script>`);
+
+test('the reset undoes no state that the browser gives to an element', () => {
+  const { injected } = compiler.buildDesignSystem({
+    ...definition,
+    reset: 'base',
+  });
+  // The elements come from the emitted reset. The others stand for its `*`.
+  const elements = new Set(['div', 'dialog', 'details']);
+  for (const { ltr } of Object.values(injected))
+    for (const name of /^:where\(([a-z\d, ]+)\)/.exec(ltr)?.[1].split(', ') ??
+      [])
+      elements.add(name);
+  expect(elements.size).toBe(3 + 16 + 4 + 4);
+  // The size of a control, so an `em` of the browser is one length everywhere.
+  const size = 'html{font-size:calc(40px / 3)}';
+  const rows = statesOf(
+    [...elements],
+    ['', sheet(injected, true), sheet(injected, false), PLAIN_RESET].map(
+      (css) => size + css,
+    ),
+  );
+  const wrong = [];
+  for (const [place, changed] of Object.entries(rows))
+    for (const [property, [browser, ...reset]] of Object.entries(changed)) {
+      const [layered, lowered, plain] = reset;
+      const wanted = place.endsWith(', none') ? plain : browser;
+      if (layered !== wanted || lowered !== wanted)
+        wrong.push([place, property, wanted, layered, lowered].join(' | '));
+    }
+  expect(wrong).toEqual([]);
+  // The states are on in the browser, and without one the reset applies.
+  const valueOf = (place, property) => rows[place][property]?.slice(0, 3);
+  const [none, auto] = [Array(3).fill('none'), Array(3).fill('auto')];
+  for (const name of ['img', 'video', 'canvas'])
+    for (const state of ['hidden', 'closed popover'])
+      expect(valueOf(`${name}, ${state}`, 'display')).toEqual(none);
+  for (const name of ['ul', 'menu', 'p', 'h1'])
+    for (const state of ['closed popover', 'open popover'])
+      expect(valueOf(`${name}, ${state}`, 'margin-left')).toEqual(auto);
+  for (const state of ['in a closed dialog', 'in closed details'])
+    expect(valueOf(`img, ${state}`, 'visible')).toEqual(Array(3).fill('false'));
+  expect(valueOf('img, none', 'display')).toEqual(['inline', 'block', 'block']);
+  expect(valueOf('p, none', 'margin-top')?.slice(1)).toEqual(['0px', '0px']);
+}, 120000);
 
 // ----------------------------------------------------------- written cases ---
 

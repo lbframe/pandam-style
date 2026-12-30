@@ -227,7 +227,7 @@ const FACE_FIELDS = {
       .join(','),
   }),
   weight: (value, path) => {
-    const range = Array.isArray(value) ? value : [value, value];
+    const range = Array.isArray(value) ? Array.from(value) : [value, value];
     if (range.length !== 2) refuse(path, 'weight-range', value);
     range.forEach((weight, index) =>
       integerOf(
@@ -404,7 +404,7 @@ const COUNTER_FIELDS = {
         const own = [...path, String(index)];
         if (!Array.isArray(entry) || entry.length !== 2)
           refuse(own, 'counter-range', entry, 'It takes [first, last].');
-        const ends = entry.map((end, side) =>
+        const ends = Array.from(entry, (end, side) =>
           end === 'infinite'
             ? end
             : integerOf(end, [...own, String(side)], -MAX_NUMBER, MAX_NUMBER),
@@ -490,10 +490,19 @@ const all = (keys, value) =>
  * The reset, as a definition of its own: what a project approves or restricts
  * does not change it. It leaves the markers of lists, the size of headings, the
  * colors of controls and the focus rings to the browser.
+ *
+ * It undoes no state of an element: the browser hides `[hidden]` and a closed
+ * `[popover]` with `display`, and places a popover with `margin` and `height`.
+ * A declaration of these properties needs the guard of each state that sets it.
  */
 export const RESET_DEFINITION = Object.freeze({
   systemId: 'pandamstyle-reset',
-  conditions: { before: '::before', after: '::after' },
+  conditions: {
+    before: '::before',
+    after: '::after',
+    shown: ':not([hidden]):not([popover])',
+    inPlace: ':not([popover])',
+  },
   propertyDomains: {
     boxSizing: { values: ['border-box'] },
     margin: { values: ['0'] },
@@ -514,18 +523,21 @@ export const RESET_DEFINITION = Object.freeze({
     },
     blocks: {
       kind: 'global',
-      value: { elements: TEXT_BLOCKS, style: { margin: '0' } },
+      value: { elements: TEXT_BLOCKS, style: { margin: { inPlace: '0' } } },
     },
     media: {
       kind: 'global',
       value: {
         elements: ['img', 'svg', 'video', 'canvas'],
-        style: { display: 'block', maxWidth: '100%' },
+        style: { display: { shown: 'block' }, maxWidth: '100%' },
       },
     },
     ratio: {
       kind: 'global',
-      value: { elements: ['img', 'video'], style: { height: 'auto' } },
+      value: {
+        elements: ['img', 'video'],
+        style: { height: { inPlace: 'auto' } },
+      },
     },
     controls: {
       kind: 'global',
