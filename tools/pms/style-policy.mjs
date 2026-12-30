@@ -414,6 +414,7 @@ export async function observeStyles({ page, beforeScripts }) {
     async problems(until, known = []) {
       let now;
       let missing;
+      let applied;
       const unheard = async (from) => {
         await read();
         return [
@@ -445,6 +446,7 @@ export async function observeStyles({ page, beforeScripts }) {
           2000,
         ).catch(() => {});
         missing = await unheard(from);
+        ({ applied } = await page.evaluate(NOW, CONTROL));
         return page.evaluate(
           (name) => document.getElementById(name) != null,
           CONTROL,
@@ -454,7 +456,6 @@ export async function observeStyles({ page, beforeScripts }) {
       const problems = foreign.map((href) => `a sheet of no file: ${href}`);
       if (adopted > 0) problems.push(`${adopted} adopted sheets`);
       problems.push(...missing);
-      const { applied } = await page.evaluate(NOW, CONTROL);
       problems.push(...applied.map((one) => `a refused ${one} is applied`));
       return [
         ...problems,
