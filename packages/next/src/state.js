@@ -106,6 +106,7 @@ function enqueue(owner, operation) {
 async function loadDefinition(owner) {
   if (typeof owner.options.definition !== 'string')
     return owner.options.definition;
+  if (owner.dev) return owner.definitionLoader.update();
   const file = owner.definitionPath;
   const hash = digest(fs.readFileSync(file));
   const url = pathToFileURL(file);
@@ -115,9 +116,29 @@ async function loadDefinition(owner) {
   if (typeof definition === 'function') definition = await definition();
   owner.definitionDigest = hash;
   // CE-10.3: the packages of a definition, as they are now.
-  owner.definitionLoader ??= createDefinitionLoader(file);
   return owner.definitionLoader.fresh(definition);
 }
+
+// The definition when it is not the one of the last load. One build has the
+// modules as they are, and Node keeps them for the next ones.
+async function movedDefinition(owner, packageFiles) {
+  if (owner.definitionPath == null) return undefined;
+  if (owner.dev) return owner.definitionLoader.update(packageFiles);
+  return digest(fs.readFileSync(owner.definitionPath)) !==
+    owner.definitionDigest || owner.definitionLoader.moved(packageFiles)
+    ? loadDefinition(owner)
+    : undefined;
+}
+
+// The files that make the definition. A refused load has its own list: one of
+// them has the correction.
+const definitionInputs = (owner) => [
+  ...new Set([
+    ...(owner.definitionPath == null ? [] : [owner.definitionPath]),
+    ...(owner.definitionLoader?.files() ?? []),
+    ...owner.resourcePaths,
+  ]),
+];
 
 // The errors that only repeat the diagnostics of an invalid revision.
 const invalidRevisions = new WeakSet();
@@ -180,8 +201,8 @@ function settleLater(owner) {
   void enqueue(owner, () => restartStale(owner)).catch(() => {});
 }
 
-/** The compilation that starts reads the packages again. */
-function restartForPackages(owner) {
+/** The compilation that starts reads the definition again. */
+function restartForDefinition(owner) {
   void enqueue(owner, async () => {
     if (owner.closeRequested || owner.state !== 'committed') return;
     const { changed, packageFiles } = await owner.host.resourceFiles();
@@ -359,30 +380,33 @@ async function refreshInputs(owner) {
   await flushWatcher(owner);
   await resynchronize(owner);
   const { changed, packageFiles } = await owner.host.resourceFiles();
-  const edited =
-    owner.definitionPath != null &&
-    (digest(fs.readFileSync(owner.definitionPath)) !== owner.definitionDigest ||
-      owner.definitionLoader?.moved(packageFiles) === true);
-  // A font or an image of the definition can change without it.
-  if (edited || changed) {
-    const definition = edited ? await loadDefinition(owner) : null;
-    const current = await owner.project.current();
-    await owner.project.applyChanges({
-      baseRevision: current.revision,
-      mode: 'verified-explicit',
-      changed: [],
-      added: [],
-      removed: [],
-      renamed: [],
-      ...(edited ? { definition } : {}),
-    });
-  }
-  const watched = await owner.host.resourceFiles();
-  owner.resourcePaths = [...watched.files, ...watched.packageFiles];
-  if (owner.dev && watched.packageFiles.length > 0) {
-    // Next does not watch `node_modules`.
-    owner.packageWatcher ??= watchPackages(() => restartForPackages(owner));
-    owner.packageWatcher.follow(owner.resourcePaths);
+  let definition;
+  try {
+    definition = await movedDefinition(owner, packageFiles);
+    // A font or an image of the definition can change without it.
+    if (definition !== undefined || changed) {
+      const current = await owner.project.current();
+      await owner.project.applyChanges({
+        baseRevision: current.revision,
+        mode: 'verified-explicit',
+        changed: [],
+        added: [],
+        removed: [],
+        renamed: [],
+        ...(definition === undefined ? {} : { definition }),
+      });
+    }
+    const watched = await owner.host.resourceFiles();
+    owner.resourcePaths = [...watched.files, ...watched.packageFiles];
+  } catch (error) {
+    if (definition !== undefined) owner.definitionLoader?.refused(error);
+    throw error;
+  } finally {
+    if (owner.dev && owner.definitionPath != null) {
+      // Next does not watch `node_modules`, or a directory that comes back.
+      owner.packageWatcher ??= watchPackages(() => restartForDefinition(owner));
+      owner.packageWatcher.follow(definitionInputs(owner));
+    }
   }
   await validate(owner);
 }
@@ -551,6 +575,10 @@ export function createOwner(root, options, dev, distDir) {
       'Another PandamStyle Next configuration owns this output.',
     );
   const designFile = options.designSystemFile ?? 'design.js';
+  const definitionPath =
+    typeof options.definition === 'string'
+      ? path.resolve(root, options.definition)
+      : null;
   const owner = {
     id,
     root,
@@ -564,13 +592,11 @@ export function createOwner(root, options, dev, distDir) {
     designPath: path.resolve(outDir, designFile),
     // The files that the definition names, missing ones too.
     resourcePaths: [],
-    // CE-10.3: what loads and watches the packages of the definition.
-    definitionLoader: null,
+    // What loads the definition, and what watches the files that make it.
+    definitionLoader:
+      definitionPath == null ? null : createDefinitionLoader(definitionPath),
     packageWatcher: null,
-    definitionPath:
-      typeof options.definition === 'string'
-        ? path.resolve(root, options.definition)
-        : null,
+    definitionPath,
     tail: Promise.resolve(),
     project: null,
     host: null,
@@ -708,9 +734,7 @@ export function wireCompiler(owner, compiler) {
     if (record.validationError != null)
       compilation.errors.push(record.validationError);
     for (const file of owner.roots) compilation.contextDependencies.add(file);
-    if (owner.definitionPath != null)
-      compilation.fileDependencies.add(owner.definitionPath);
-    for (const file of owner.resourcePaths)
+    for (const file of definitionInputs(owner))
       compilation.fileDependencies.add(file);
     // The client compiler has no entry that holds a page with its layouts.
     if (compiler.name !== 'client')
@@ -810,8 +834,11 @@ export async function transportSource({
   for (const root of owner.roots) addContextDependency(root);
   if (owner.definitionPath != null) addDependency(owner.definitionPath);
   return enqueue(owner, async () => {
-    await refresh(owner);
-    for (const resource of owner.resourcePaths) addDependency(resource);
+    try {
+      await refresh(owner);
+    } finally {
+      for (const input of definitionInputs(owner)) addDependency(input);
+    }
     await materialize(owner);
     if (kind !== 'source') {
       const set = await generated(owner);

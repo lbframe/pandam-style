@@ -112,12 +112,24 @@ cache at the start: `performance.buildCache`, or a `cache` in `tools.rspack` of 
 | A linked package: its `package.json`, and the modules that `url` reaches by relative imports inside the package | Yes |
 | An installed package: its `package.json` | Yes |
 | The modules of an installed package that keeps its version | No |
-| A module that the definition or a package imports, and that is none of the above | No. Under Vitest, or with `server.hmr: false` in Vite: yes for a project module that the definition imports |
+| Any other module or JSON file that the definition loads, directly or not, inside the project or outside of it | Yes, and its deletion and its return |
+| A file that the definition reads by itself, such as with `fs` | No |
 | A `package.json` that was not there, or a second copy of a package installed nearer to the definition | No |
 
 After an edit that is not seen, start the server again. A build always reads each file. A
 definition given as an object cannot be loaded again: only the files of its resources and the
 `package.json` of its packages are read again.
+
+The definition is all the files that its evaluation loaded (#564). Node keeps each module
+that a process imported, and no call removes one. So Rsbuild, Next and `vite build --watch`
+load the definition in a worker, whose memory goes with it: once at the start, and once for
+each edit. A load takes 30 to 70 ms. The worker shares no `globalThis` with the configuration
+of the host. `rsbuild build --watch` knows that it watches only when it runs, so it has loaded
+the definition in its own process before. The development server of Vite loads it in a Vite
+environment of its own. A build of one run loads the definition as before.
+
+While an edit is refused, the accepted output stays. The page shows the refusal, with the
+file at fault, until a save corrects it.
 
 ## The test
 

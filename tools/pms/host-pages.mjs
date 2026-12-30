@@ -228,6 +228,23 @@ const READ = () => {
   };
 };
 
+// These run in the open page: its state, a value of the definition, and what the
+// host shows over the page, which is in a tree of its own.
+const OPEN_PAGE = {
+  hydrated: () => document.documentElement.dataset.hydrated != null,
+  padding: () =>
+    getComputedStyle(document.querySelector('#page') ?? document.body)
+      .paddingTop,
+  refusal: () => {
+    const textOf = (root) =>
+      [...root.querySelectorAll('*')]
+        .filter(({ shadowRoot }) => shadowRoot != null)
+        .map(({ shadowRoot }) => shadowRoot.textContent + textOf(shadowRoot))
+        .join('\n');
+    return textOf(document);
+  },
+};
+
 // Runs in the page: each variable that a matching rule or a kept constant
 // reads, and whether the element has a value for it.
 const VARIABLES = () => {
@@ -325,12 +342,7 @@ async function waitHydrated({ page, answers, errors }) {
     ]);
   await until(
     async () => {
-      if (
-        await page.evaluate(
-          () => document.documentElement.dataset.hydrated != null,
-        )
-      )
-        return true;
+      if (await page.evaluate(OPEN_PAGE.hydrated)) return true;
       if (errors.length + refused().length > 0) failedAt ??= performance.now();
       if (failedAt != null && performance.now() - failedAt > 5000)
         throw new Stop(`The page is not hydrated: ${why()}`);
@@ -645,7 +657,7 @@ const SHOWS_ERROR = () =>
 
 /**
  * An edit that the compiler refuses, a page that loads during it, the
- * correction, then a reload.
+ * correction, then a reload. It tells whether the page had to be loaded by hand.
  */
 async function refuseAndCorrect({ host, live, origin, shows }) {
   const { page, errors } = live;
@@ -668,8 +680,10 @@ async function refuseAndCorrect({ host, live, origin, shows }) {
   editPage(host, 'corrected text', true);
   await until(async () => (await status()) === 200, 'the corrected page');
   // A bare answer 500 has no client that could load the page again.
+  let byHand = false;
   await until(async () => {
     if (await page.evaluate(() => document.scripts.length > 0)) return true;
+    byHand = true;
     await page.goto(origin + BASE);
     return false;
   }, 'a page of the host');
@@ -677,7 +691,7 @@ async function refuseAndCorrect({ host, live, origin, shows }) {
     until(async () => {
       const { rows } = await page.evaluate(READ);
       const { color, 'margin-left': margin } = rowOf(rows, 'server') ?? {};
-      return color === INK.light && margin === VALUES.first.gap;
+      return color === INK.light && margin === VALUES.second.gap;
     }, 'the styles of the corrected page');
   await shows('corrected text');
   await right();
@@ -685,6 +699,7 @@ async function refuseAndCorrect({ host, live, origin, shows }) {
   await waitHydrated(live);
   await shows('corrected text');
   await right();
+  return byHand;
 }
 
 /** The same site with one answer changed. */
@@ -988,49 +1003,106 @@ export async function qualifyHostPages({
       );
       row('development', 'dynamic import and lazy route', started, []);
       started = performance.now();
-      const live = await open(browser, server.origin + BASE);
-      const { page } = live;
-      try {
-        await waitHydrated(live);
-        const others = await Promise.all(
-          engines.map(({ name, ...engine }) =>
-            open(engine, server.origin + BASE).then((other) => ({
-              ...other,
-              name,
-            })),
+      // The same page in each engine, the first one for the steps that only it has.
+      const openPage = async ({ name = 'the first engine', ...engine }) => {
+        const opened = await open(engine, server.origin + BASE);
+        await waitHydrated(opened).catch(async (error) => {
+          await opened.page.close();
+          throw error;
+        });
+        return { ...opened, name };
+      };
+      let lives = [];
+      const openPages = async () => {
+        const opened = await Promise.allSettled(
+          [browser, ...engines].map(openPage),
+        );
+        lives = opened.flatMap(({ value }) => value ?? []);
+        const failed = opened.find(({ status }) => status === 'rejected');
+        if (failed) throw failed.reason;
+      };
+      /** What the pages did with styles, then their end. */
+      const closePages = async (closing) => {
+        for (const { name, page, styles } of closing) {
+          assert.deepEqual(
+            await styles.problems(until, hostStyles.development),
+            [],
+            `the styles of the open page in ${name}`,
+          );
+          if (name === lives[0].name) heard.development.push(...styles.heard);
+          await page.close();
+        }
+      };
+      const inEach = (predicate, label) =>
+        Promise.all(
+          lives.map(({ name, page }) =>
+            until(() => predicate(page), `${label}, in ${name}`),
           ),
         );
-        await Promise.all(others.map(waitHydrated));
+      try {
+        await openPages();
+        // A host can load the page again for an edit. It hears of the next one
+        // once it runs: Next sends no edit twice.
         const shows = (text) =>
-          until(
-            async () => (await page.evaluate(READ)).text === text,
+          inEach(
+            async (page) =>
+              (await page.evaluate(READ)).text === text &&
+              (await page.evaluate(OPEN_PAGE.hydrated)),
             `the open page with the ${text}`,
           );
+        // A host can still load the last page again for the step before.
+        const reopen = async () => {
+          await closePages(lives);
+          await openPages();
+        };
+        // A module that only the definition imports, and no source.
+        const { padding, refusal } = OPEN_PAGE;
+        host.write('design/values.js', values(VALUES.second));
+        await inEach(
+          async (page) => (await page.evaluate(padding)) === VALUES.second.gap,
+          'the open page with the edit of a module of the definition',
+        );
+        row('development', 'edit of a module of the definition', started, []);
+        await reopen();
+        started = performance.now();
+        // The page says which file is refused, and keeps what it has.
+        host.write('design/values.js', `${values(VALUES.first)}}\n`);
+        await inEach(
+          async (page) => (await page.evaluate(refusal)).includes('values.js'),
+          'the refused module of the definition on the open page',
+        );
+        assert.ok(canonical().css.includes(VALUES.second.gap));
+        host.write('design/values.js', values(VALUES.second));
+        await inEach(
+          async (page) =>
+            (await page.evaluate(padding)) === VALUES.second.gap &&
+            !(await page.evaluate(refusal)).includes('values.js'),
+          'the open page with the correction',
+        );
+        row('development', 'refused edit of that module', started, []);
+        await reopen();
+        started = performance.now();
         // The edit alone: a deletion could load the page again for it.
         editPage(host, 'second text', true);
         await shows('second text');
-        for (const other of others) {
-          await until(async () => {
-            const { rows, text } = await other.page.evaluate(READ);
-            const { color, 'margin-left': margin } =
-              rowOf(rows, 'server') ?? {};
-            return (
-              text === 'second text' &&
-              color === INK.light &&
-              margin === VALUES.first.gap
-            );
-          }, `the edit in ${other.name}`);
-          assert.deepEqual(
-            await other.styles.problems(until, hostStyles.development),
-            [],
-            `the edit in ${other.name}`,
-          );
-          await other.page.close();
-        }
+        await inEach(async (page) => {
+          const { rows } = await page.evaluate(READ);
+          const { color, 'margin-left': margin } = rowOf(rows, 'server') ?? {};
+          return color === INK.light && margin === VALUES.second.gap;
+        }, 'the styles of the edited page');
+        const [live, ...others] = lives;
+        await closePages(others);
+        lives = [live];
         row('development', 'edit', started, []);
         started = performance.now();
-        await refuseAndCorrect({ host, live, origin: server.origin, shows });
+        const byHand = await refuseAndCorrect({
+          host,
+          live,
+          origin: server.origin,
+          shows,
+        });
         row('development', 'refused edit, correction, reload', started, []);
+        report.modes.at(-1).loadedByHand = byHand;
         started = performance.now();
         // At the same moment, as a refactoring saves them.
         editPage(host, 'third text');
@@ -1049,18 +1121,17 @@ export async function qualifyHostPages({
           () => !canonical().css.includes(ORPHAN),
           'the stylesheet without the module that nothing imports',
         );
-        assert.deepEqual(
-          await live.styles.problems(until, hostStyles.development),
-          [],
-        );
-        heard.development.push(...live.styles.heard);
+        await closePages(lives);
+        lives = [];
       } finally {
-        await page.close();
+        await Promise.all(
+          lives.map(({ page }) => page.close().catch(() => {})),
+        );
       }
       const pages = await inspect(
         'development, deleted module',
         server.origin,
-        VALUES.first,
+        VALUES.second,
       );
       for (const { css, html } of pages)
         assert.ok(
