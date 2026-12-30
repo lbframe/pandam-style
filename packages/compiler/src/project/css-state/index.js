@@ -68,9 +68,11 @@
 import {
   createRuleComparator,
   layerHeader,
+  liveVariables,
   logicalFloatVars as computeLogicalFloatVars,
   splitConstantRules,
   transformRuleEntry,
+  variablesReadBy,
 } from '../../engine/index';
 import { count, perfNow } from '../../observability/metrics';
 
@@ -100,13 +102,19 @@ function sameRules(a, b) {
   );
 }
 
+const sameNames = (a, b) =>
+  b !== null && a.size === b.size && [...a].every((name) => b.has(name));
+
 /**
  * @param config the aggregator's own config object, passed straight through so
  *        the two cannot disagree about layers.
  */
 export function createCssState(config) {
   const compare = createRuleComparator();
-  const transform = transformRuleEntry;
+  const base = typeof config === 'boolean' ? { useLayers: config } : config;
+  let transformConfig = base;
+  const transform = (record, index) =>
+    transformRuleEntry(record, index, transformConfig);
 
   /** Rule key (className plus an optional branch priority) -> record. */
   let records = new Map();
@@ -142,6 +150,15 @@ export function createCssState(config) {
   let groups = [];
   /** How many records carry a logical float, for the preamble. */
   let logicalFloatCount = 0;
+  /** Name of a variable -> how many records read it. */
+  let readers = new Map();
+  /** Changes when a name gets its first reader or loses its last one. */
+  let readersVersion = 0;
+  /** The names that the code of a page holds. */
+  let namesInCode = new Set();
+  /** The variables that the stylesheet declares, and what they were read from. */
+  let live = null;
+  let liveFrom = null;
   let lastCss = null;
 
   // Per-revision. A benchmark row has to describe the revision it was taken in,
@@ -272,10 +289,22 @@ export function createCssState(config) {
       rtl,
       selectorGroups: styleObj.selectorGroups,
       within: styleObj.within,
+      variables: styleObj.variables,
+      reads: variablesReadBy({ ...styleObj, ltr, rtl }),
       owners: new Set(),
       hasLogicalFloat,
       isConstant: styleObj?.constKey != null && styleObj?.constVal != null,
     };
+  };
+
+  /** Counts what a record reads when it enters (1) or leaves (-1). */
+  const countReads = (record, by) => {
+    for (const name of record.reads) {
+      const before = readers.get(name) ?? 0;
+      if (before + by === 0) readers.delete(name);
+      else readers.set(name, before + by);
+      if (before === 0 || before + by === 0) readersVersion += 1;
+    }
   };
 
   /** The reason the current state cannot be maintained incrementally. */
@@ -301,6 +330,7 @@ export function createCssState(config) {
       // only one that claims to have done nothing.
       revision.rulesAdded += 1;
       if (record.hasLogicalFloat) logicalFloatCount += 1;
+      countReads(record, 1);
     } else {
       // THE IDENTITY CLAIM, CHECKED RATHER THAN ASSUMED.
       //
@@ -351,6 +381,7 @@ export function createCssState(config) {
       }
       dead.add(record);
       if (record.hasLogicalFloat) logicalFloatCount -= 1;
+      countReads(record, -1);
       records.delete(className);
     }
     if (dead.size === 0) return 0;
@@ -375,6 +406,7 @@ export function createCssState(config) {
       }
       dead.add(record);
       if (record.hasLogicalFloat) logicalFloatCount -= 1;
+      countReads(record, -1);
       records.delete(className);
     }
     if (owned.size === 0) ownerIndex.delete(owner);
@@ -474,6 +506,8 @@ export function createCssState(config) {
     applied = new Map();
     ordered = [];
     logicalFloatCount = 0;
+    readers = new Map();
+    readersVersion += 1;
     identityViolation = null;
     const { constantRules } = splitConstantRules(designSystemRules);
     const { constsMap, sig } = buildConsts(constantRules);
@@ -520,18 +554,21 @@ export function createCssState(config) {
       applied,
       ordered,
       logicalFloatCount,
+      readers,
       identityViolation,
       currentConsts,
       constSig,
       designSystemRuleKeys,
     };
     return () => {
+      readersVersion += 1;
       ({
         records,
         ownerIndex,
         applied,
         ordered,
         logicalFloatCount,
+        readers,
         identityViolation,
         currentConsts,
         constSig,
@@ -577,6 +614,36 @@ export function createCssState(config) {
 
   // ------------------------------------------------------------ serialize ----
 
+  /**
+   * Brings `live` up to date. It stays the same object while the names are the
+   * same, so a group is written again only when one of them came or went.
+   */
+  const updateLive = () => {
+    const declaring = [];
+    // The rules of the tokens come before every rule of a class.
+    for (const record of ordered) {
+      if (record.priority >= 1) break;
+      if (record.variables !== undefined) declaring.push(record);
+    }
+    if (
+      liveFrom !== null &&
+      liveFrom.version === readersVersion &&
+      liveFrom.namesInCode === namesInCode &&
+      liveFrom.declaring.length === declaring.length &&
+      declaring.every((record, i) => record === liveFrom.declaring[i])
+    )
+      return;
+    liveFrom = { version: readersVersion, namesInCode, declaring };
+    const next = liveVariables(
+      declaring.map(({ variables }) => variables),
+      (name) => readers.has(name) || namesInCode.has(name),
+    );
+    count('css_live_variable_updates');
+    if (sameNames(next, live)) return;
+    live = next;
+    transformConfig = { ...base, liveVariables: live };
+  };
+
   const sameGroupMembers = (group, start, end) => {
     if (group.members === undefined || group.members.length !== end - start) {
       return false;
@@ -596,7 +663,7 @@ export function createCssState(config) {
       const record = ordered[i];
       if (seen.has(record.className)) continue;
       seen.add(record.className);
-      for (const text of transform(record, index, config)) {
+      for (const text of transform(record, index)) {
         parts.push(text);
       }
     }
@@ -607,7 +674,7 @@ export function createCssState(config) {
     const parts = [];
     for (let i = start; i < end; i++) {
       if (ordered[i].priority <= 0) continue;
-      for (const text of transform(ordered[i], 0, config)) {
+      for (const text of transform(ordered[i], 0)) {
         parts.push(text);
       }
     }
@@ -618,7 +685,7 @@ export function createCssState(config) {
     const parts = [];
     for (let i = start; i < end; i++) {
       if (ordered[i].priority !== 0) continue;
-      for (const text of transform(ordered[i], 0, config)) {
+      for (const text of transform(ordered[i], 0)) {
         parts.push(text);
       }
     }
@@ -645,6 +712,7 @@ export function createCssState(config) {
    */
   const serialize = () => {
     const orderStart = perfNow();
+    updateLive();
     const nextGroups = [];
     let start = 0;
     for (let i = 1; i <= ordered.length; i++) {
@@ -668,6 +736,7 @@ export function createCssState(config) {
       for (let g = 0; g < nextGroups.length; g++) {
         reuse[g] =
           groups[g].text != null &&
+          (nextGroups[g].level !== 0 || groups[g].live === live) &&
           sameGroupMembers(groups[g], nextGroups[g].start, nextGroups[g].end);
       }
     }
@@ -678,6 +747,7 @@ export function createCssState(config) {
       if (reuse[g]) {
         nextGroups[g].members = groups[g].members;
         nextGroups[g].text = groups[g].text;
+        nextGroups[g].live = groups[g].live;
         nextGroups[g].wrapped = groups[g].wrapped;
         continue;
       }
@@ -701,6 +771,7 @@ export function createCssState(config) {
         text = collectGroup(s, e, g);
       }
       nextGroups[g].text = text;
+      nextGroups[g].live = live;
     }
 
     const logicalFloatVars =
@@ -714,7 +785,11 @@ export function createCssState(config) {
           )
         : '';
     const header = layerHeader(config, nextGroups.length);
-    const collectedCSS = nextGroups.map((g) => g.text).join('\n');
+    const collectedCSS = nextGroups
+      .map((g) => g.text)
+      // The variables can be all of a group, and none of them live.
+      .filter((text) => text !== '')
+      .join('\n');
     const serializeNs = perfNow() - serializeStart;
     groups = nextGroups;
 
@@ -754,11 +829,20 @@ export function createCssState(config) {
      * @param designSystemRules the design system's injected rules. Their
      *                         owner is diffed incrementally when the constant
      *                         substitution table is stable.
+     * @param variablesInCode   the names of variables that the code of a page
+     *                         holds. The stylesheet declares them too.
      * @param fallback         `true`, or a reason string, to rebuild.
      */
-    apply({ fileRules, designSystemRules, fallback = null }) {
+    apply({
+      fileRules,
+      designSystemRules,
+      variablesInCode = new Set(),
+      fallback = null,
+    }) {
       const start = perfNow();
       rollBack();
+      if (!sameNames(variablesInCode, namesInCode))
+        namesInCode = variablesInCode;
       revision = {
         rulesAdded: 0,
         rulesRemoved: 0,

@@ -109,10 +109,12 @@ function constructCssVariablesString(
   const result: { [string]: InjectableStyle } = {};
   for (const [id, rule] of rules) {
     const suffix = rule.level === 0 ? '' : `-${createHash(id)}`;
+    const selector = `:root, .${varGroupHash}`;
     result[varGroupHash + suffix] = {
-      ltr: renderVarRule(`:root, .${varGroupHash}`, rule),
+      ltr: renderVarRule(selector, rule),
       rtl: null,
       priority: varRulePriority(0.1, rule.level),
+      variables: { selector, ...rule },
     };
   }
 

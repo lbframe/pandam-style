@@ -22,6 +22,13 @@ export type RawStyles = $ReadOnly<{ [string]: NestedStyleValue }>;
 export type PrimitiveStyles = $ReadOnly<{ [string]: NestedStyleValue }>;
 
 export type SelectorGroups = $ReadOnlyArray<$ReadOnlyArray<string>>;
+/** A rule that declares variables of tokens, in parts. */
+export type VariableRule = $ReadOnly<{
+  selector: string,
+  level: number,
+  atRule: string,
+  declarations: $ReadOnlyArray<string>,
+}>;
 export type InjectableStyle = {
   +additionalRules?: $ReadOnlyArray<InjectableStyle>,
   +selectorGroups?: SelectorGroups,
@@ -31,6 +38,7 @@ export type InjectableStyle = {
   +ltr: string,
   +rtl: null | string,
   +generatedResets?: $ReadOnlyArray<string>,
+  +variables?: VariableRule,
 };
 
 export type StyleRule = [string, string, InjectableStyle];

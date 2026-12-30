@@ -27,6 +27,13 @@ export {
   transformRuleEntry,
 } from './ordering/rules';
 
+export {
+  liveVariables,
+  liveVariablesOf,
+  variableNames,
+  variablesReadBy,
+} from './ordering/variables';
+
 export function normalizeEngineOptions(options = {}) {
   return { ...defaultOptions, ...options };
 }

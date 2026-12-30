@@ -14,10 +14,11 @@
 import { bounded, createConditionOrder } from './condition-order';
 import { compareText, withoutStrings } from './rule-text';
 import { GLOBAL_SUBJECT } from './state-order';
+import { renderLiveVariables } from './variables';
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
 import { count } from '../../observability/metrics';
-import type { SelectorGroups } from '../types';
+import type { SelectorGroups, VariableRule } from '../types';
 import type { MediaQueryRule } from './media-query/media-query';
 import {
   LOGICAL_FLOAT_END_VAR,
@@ -35,6 +36,8 @@ export type Rule = [
     // CE-10.1: the at-rules around a copy for one state of a recipe, each one
     // with its brace. The copy has the place of the rule inside them.
     within?: string,
+    // The parts of a rule that declares variables of tokens.
+    variables?: VariableRule,
   },
   number,
 ];
@@ -49,6 +52,8 @@ type LayerConfig =
 
 type CSSRulesOptions = $ReadOnly<{
   useLayers?: LayerConfig,
+  // The variables to declare. Without it, the rules of the tokens stay whole.
+  liveVariables?: $ReadOnlySet<string>,
   __pmsPerfPhase?: <T>(name: string, work: () => T) => T,
   ...
 }>;
@@ -622,13 +627,14 @@ function processStylexRulesInner(
           parts.push(collectRules(unlayered, index));
         }
         // Don't put @property, @keyframe, @position-try in layers
-        if (layerable.length > 0) {
-          parts.push(
-            `@layer ${layerName(index)}{\n${collectRules(layerable, index)}\n}`,
-          );
+        const layered = collectRules(layerable, index);
+        if (layered !== '') {
+          parts.push(`@layer ${layerName(index)}{\n${layered}\n}`);
         }
         return parts.join('\n');
       })
+      // The variables can be all of a group, and none of them live.
+      .filter((text) => text !== '')
       .join('\n'),
   );
 
@@ -799,6 +805,14 @@ function transformRuleEntry(
   // `rule` is the VALUE of `new Map(rules.map(([a, b]) => [a, b]))`, i.e. the
   // InjectableStyle, not the rule tuple. The key distinguishes priority
   // groups for a class, so deduplication retains every group.
+  const live =
+    typeof config === 'boolean' ? null : (config?.liveVariables ?? null);
+  if (rule.variables != null && live != null) {
+    const ltr = renderLiveVariables(rule.variables, live);
+    if (ltr == null) return [];
+    const { variables: _, ...rest } = rule;
+    return transformRuleEntry({ ...rest, ltr }, index, config);
+  }
   // The CE-01.2 transformation stage: after ordering (which read the
   // untransformed text), before the final text and every digest over it.
   const groups = rule.selectorGroups;

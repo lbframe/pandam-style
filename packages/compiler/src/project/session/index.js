@@ -87,7 +87,11 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { processStylexRules } from '../../engine/index';
+import {
+  liveVariablesOf,
+  processStylexRules,
+  variableNames,
+} from '../../engine/index';
 import { compareText } from '../../engine/ordering/rule-text';
 import { createCssState } from '../css-state/index';
 import { widthWarnings } from '../../design-system/policy/width-units';
@@ -3274,6 +3278,8 @@ export function createProjectSession(config, isolatedInputs) {
           // previous generation.
           codeDigest: sha256(result.code),
           codeBytes: Buffer.byteLength(result.code, 'utf8'),
+          // A page that keeps `token()` in a constant holds the name.
+          variablesInCode: variableNames(result.code),
           rules,
           warnings: result.metadata.pandamstyleWarnings ?? [],
           coverage: {
@@ -3459,10 +3465,12 @@ export function createProjectSession(config, isolatedInputs) {
    * 220ms (c10000), and it is what Phase A is measured against - publication
    * and CSS are changed and attributed separately, never together.
    */
-  function aggregateCssFull(closureRules, cfg) {
+  function aggregateCssFull(active, cfg) {
+    const { allRules } = active;
     return phase('session_aggregate_ms', () =>
-      processStylexRules(closureRules, {
+      processStylexRules(allRules, {
         useLayers: cfg.useCSSLayers,
+        liveVariables: liveVariablesOf(allRules, variablesInCodeOf(active)),
         __pmsPerfPhase: phase,
       }),
     );
@@ -3486,7 +3494,7 @@ export function createProjectSession(config, isolatedInputs) {
    */
   function aggregateCss(active, cfg, variant) {
     if (!usesIncrementalCss(variant)) {
-      return aggregateCssFull(active.allRules, cfg);
+      return aggregateCssFull(active, cfg);
     }
     // The state caches the aggregator's CONFIG - the comparator, the layer
     // naming, the RTL wrapping, the specificity bump. A configuration change
@@ -3506,6 +3514,7 @@ export function createProjectSession(config, isolatedInputs) {
     const outcome = cssState.apply({
       fileRules: ruleContributionsOf(active),
       designSystemRules: active.designSystemRules,
+      variablesInCode: variablesInCodeOf(active),
       fallback:
         requestedCssFallback ??
         (publishedCss == null
@@ -3554,6 +3563,16 @@ export function createProjectSession(config, isolatedInputs) {
       out.set(file, fileState.contribution.rules);
     }
     return out;
+  }
+
+  /** The names of variables that the code of the pages holds (CE-12.3). */
+  function variablesInCodeOf(active) {
+    const names = new Set();
+    for (const file of active.coveredFiles) {
+      const own = state.fileStates.get(file)?.contribution?.variablesInCode;
+      if (own != null) for (const name of own) names.add(name);
+    }
+    return names;
   }
 
   function designSystemRules() {
@@ -5702,7 +5721,7 @@ export function createProjectSession(config, isolatedInputs) {
         return null;
       }
       const css = withDesignSystemCssIdentity(
-        aggregateCssFull(active.allRules, state.config),
+        aggregateCssFull(active, state.config),
         snapshot.identity,
       );
       const manifest = manifestFor(active, snapshot).text;
@@ -5766,7 +5785,7 @@ export function createProjectSession(config, isolatedInputs) {
       // This is a candidate read. It must not update the incremental CSS
       // owner state or read an older committed stylesheet from disk.
       return withDesignSystemCssIdentity(
-        aggregateCssFull(active.allRules, state.config),
+        aggregateCssFull(active, state.config),
         state.designSystem.snapshot.identity,
       );
     },
@@ -5793,7 +5812,7 @@ export function createProjectSession(config, isolatedInputs) {
         .sort((a, b) => compareText(a.file, b.file));
       const snapshot = state.designSystem.snapshot;
       const css = withDesignSystemCssIdentity(
-        aggregateCssFull(active.allRules, state.config),
+        aggregateCssFull(active, state.config),
         snapshot.identity,
       );
       const artifactSet = createArtifactSet(snapshot, {
