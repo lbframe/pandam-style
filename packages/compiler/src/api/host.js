@@ -7,6 +7,12 @@
 
 import { requestRefusal } from '../protocol/diagnostics.js';
 
+// CE-10.3: a definition that names packages.
+export {
+  createDefinitionLoader,
+  watchPackages,
+} from '../project/resources/definition.js';
+
 const HOST_OPERATIONS = Object.freeze([
   'readArtifact',
   'readGeneratedArtifacts',

@@ -223,6 +223,9 @@ export function createResourceFiles(
     return record;
   }
 
+  const readManifest = (file, root) =>
+    part(file, root, 'version', (bytes) => ({ identity: identityOf(bytes) }));
+
   function readPlace(url) {
     let file;
     try {
@@ -244,16 +247,31 @@ export function createResourceFiles(
         return { reason: 'package-json' };
       const manifest = path.join(root, 'package.json');
       if (!fs.existsSync(manifest)) continue;
-      const { identity, reason } = part(manifest, root, 'version', (bytes) => ({
-        identity: identityOf(bytes),
-      }));
+      const { identity, reason } = readManifest(manifest, root);
       if (reason !== undefined) return { reason: 'package-json' };
       if (identity === null) continue;
       if (identity.reason !== undefined) return identity;
+      const place = Object.freeze({ root, directory });
+      followLink(identity.name, root);
       // An installed package changes with its version. Another one is a source.
       if (!root.split(path.sep).includes('node_modules'))
         followModules(file, root);
-      return { ...identity, place: Object.freeze({ root, directory }) };
+      return { ...identity, place };
+    }
+  }
+
+  /**
+   * The entry of `node_modules` that led to a package. An install can point it
+   * at another directory, and leave this one as it is.
+   */
+  function followLink(name, root) {
+    for (let from = base; ; from = path.dirname(from)) {
+      const file = path.join(from, 'node_modules', name, 'package.json');
+      if (fs.existsSync(file)) {
+        if (real(path.dirname(file)) === root) readManifest(file, root);
+        return;
+      }
+      if (from === path.dirname(from)) return;
     }
   }
 
@@ -355,13 +373,10 @@ export function createResourceFiles(
       [...records.values()].some((record) => moved(record.file, record)) ||
       packageChange() !== null,
     packageChange,
-    /** The files that this build named, found or not, and those of packages. */
-    paths: () => [
-      ...new Set([
-        ...[...records.values()].map(({ file }) => file),
-        ...parts.keys(),
-      ]),
-    ],
+    /** What the host watches to load the definition again. */
+    packageFiles: () => [...parts.keys()],
+    /** The files that this build named, found or not. */
+    paths: () => [...new Set([...records.values()].map(({ file }) => file))],
     /** The files with these names, for a stylesheet or a host. */
     named(names) {
       const byName = new Map();

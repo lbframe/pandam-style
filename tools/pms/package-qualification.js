@@ -65,6 +65,7 @@ const EXPECTED = {
       'lib/agent.mjs',
       'lib/agent-client.mjs',
       'lib/candidate-compiler-load-worker.mjs',
+      'lib/definition-worker.mjs',
       'lib/candidate-target-data-entry.mjs',
       'lib/compat-data.v1.json',
       'lib/recognized-properties.v1.json',

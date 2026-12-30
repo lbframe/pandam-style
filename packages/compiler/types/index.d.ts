@@ -1161,6 +1161,12 @@ export interface ResourceFiles {
   readonly files: readonly string[];
   /** Whether one is not the file that the current design system holds. */
   readonly changed: boolean;
+  /**
+   * CE-10.3: the files that make the packages of the definition: each
+   * `package.json`, and the modules of a package that is not installed. A host
+   * loads the definition again when one moves.
+   */
+  readonly packageFiles: readonly string[];
 }
 
 export interface PublicationTicket {

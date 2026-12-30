@@ -24,6 +24,7 @@ import {
   observedTriple,
   request as envelope,
 } from './agent-helpers.js';
+import { APPROVED, evaluate, place } from './design-packages-support.js';
 import { evaluateDefinitionText } from './pms-helpers.js';
 import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 
@@ -93,7 +94,7 @@ function createHost(session, definitionFile) {
     if (files.length === 0) return null;
     seen.writes += 1;
     await hooks.afterWrite?.();
-    const definition = evaluateDefinitionText(definitionFile);
+    const definition = evaluate(definitionFile).default;
     hooks.load?.(definition);
     const { revision: baseRevision } = await session.current();
     const { revision } = await session.applyChanges({
@@ -123,20 +124,26 @@ function createHost(session, definitionFile) {
   };
 }
 
-async function open({ text = definitionText, source = pageText() } = {}) {
-  const root = fs.realpathSync(
+async function open({
+  text = definitionText,
+  source = pageText(),
+  workspace = null,
+} = {}) {
+  const parent = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'pms-extend-')),
   );
-  roots.push(root);
+  roots.push(parent);
+  const root = workspace === null ? parent : path.join(parent, 'app');
+  workspace?.(parent, root);
   const definitionFile = path.join(root, definitionName);
-  fs.mkdirSync(path.join(root, 'src'));
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   fs.writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
   fs.writeFileSync(definitionFile, text);
   fs.writeFileSync(path.join(root, page), source);
   const session = compiler.createPublicProjectSession({
     projectId: 'extension',
     rootDir: root,
-    definition: evaluateDefinitionText(definitionFile),
+    definition: evaluate(definitionFile).default,
     roots: ['src'],
     outDir: '.pandamstyle',
     designSystemFile: 'design.pandamstyle.js',
@@ -187,7 +194,7 @@ async function open({ text = definitionText, source = pageText() } = {}) {
         removed: [],
         renamed: [],
         ...(name === definitionName
-          ? { definition: evaluateDefinitionText(definitionFile) }
+          ? { definition: evaluate(definitionFile).default }
           : {}),
       });
       return session.validate(next);
@@ -1059,6 +1066,69 @@ qualifiedTest(
   },
 );
 
+qualifiedTest(
+  'a definition that imports packages is extended, with the packages that it has',
+  async () => {
+    const approved = JSON.stringify(APPROVED).slice(1);
+    const text = `import { token } from '@pandamstyle/compiler/config';
+import brand from '@acme/brand';
+
+const packages = { brand };
+const spacing = {
+  md: { value: '16px' },
+};
+
+export default {
+  systemId: 'extension@1',
+  packages,
+  tokens: { spacing, colors: { ink: { ref: 'colors.brand.accent' } } },
+  recipes: { button: { base: { color: token('colors.brand.soft') } } },
+  ${approved};
+`;
+    // A package of the workspace is outside the root that a check reads.
+    const workspace = (parent, root) => {
+      for (const name of ['brand', 'ui']) {
+        const target = place(parent, name, { workspace: true });
+        fs.mkdirSync(path.join(root, 'node_modules/@acme'), {
+          recursive: true,
+        });
+        fs.symlinkSync(target, path.join(root, 'node_modules/@acme', name));
+      }
+    };
+    project = await open({ text, source: pageText('status'), workspace });
+    const status = "  status: { value: '4px' },\n";
+    const after = text.replace(
+      'const spacing = {\n',
+      `const spacing = {\n${status}`,
+    );
+
+    // Another package has code that no check runs.
+    const { checked: other } = await check(
+      after
+        .replace('import brand', "import ui from '@acme/ui';\nimport brand")
+        .replace('{ brand }', '{ brand, ui }'),
+    );
+    expect(other.failure?.reason).toBe('definition-not-static');
+
+    const { input, checked } = await check(after);
+    expect([checked.failure, checked.outcome]).toEqual([null, 'success']);
+    expect(checked.result).toMatchObject({
+      verdict: { ok: true },
+      vocabulary: { status: 'changed', added: 1, changed: 0, removed: 0 },
+    });
+    expect(JSON.stringify(checked)).not.toMatch(/sentinelRaw|libs|00aaff/);
+    const response = await project.call('extend.apply', {
+      rev: input.rev,
+      checkId: checked.result.checkId,
+    });
+    expect(response.result).toMatchObject({
+      state: 'applied',
+      publication: { status: 'published' },
+    });
+    expect(project.read()).toBe(after);
+  },
+);
+
 describe('the definition as data', () => {
   const read = (text, file = 'design.mjs') =>
     compiler.definitionFingerprints(compiler.readDefinitionModule(text, file))
@@ -1099,6 +1169,18 @@ export default { a, b: a, c: t('q.r'), [\`k\${px}\`]: \`\${px}px\`, 'x': 1, x: 2
     ['a function', 'export default () => ({});'],
     ['a call', 'export default Object.freeze({});'],
     ['another import', "import a from './a.js';\nexport default a;"],
+    [
+      'an import that is not a package',
+      "import a from './a.js';\nexport default { tokens: { a }, packages: {} };",
+    ],
+    [
+      'a package that the host did not load',
+      "import a from 'a';\nexport default { packages: { a } };",
+    ],
+    [
+      'a named import',
+      "import { a } from 'a';\nexport default { packages: { a } };",
+    ],
     [
       'a namespace',
       "import * as c from '@pandamstyle/compiler/config';\nexport default {};",

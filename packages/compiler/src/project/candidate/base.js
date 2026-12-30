@@ -50,6 +50,7 @@ export function captureCandidateBase({
   targetsDigest,
   targetResolution,
   babelTargets,
+  packageFacts = null,
   sourceHashes,
   hostSourceOverlays,
 }) {
@@ -85,6 +86,13 @@ export function captureCandidateBase({
     targetResolutionDigest: digestCandidateData(targetResolution),
     babelTargets,
     babelTargetsDigest: digestCandidateData(babelTargets),
+    // CE-10.3: a package can be outside the root, where a check reads nothing.
+    ...(packageFacts === null
+      ? {}
+      : {
+          packageFacts: encodeCandidateData(packageFacts),
+          packageFactsDigest: digestCandidateData(packageFacts),
+        }),
     sources: sourceRecord,
     hostSourceOverlays: overlayRecord,
     sourcesDigest: digestCandidateData([sourceRecord, overlayRecord]),
@@ -123,6 +131,7 @@ export function digestCandidateBase(base, compilerDigest) {
     base.targetsDigest,
     base.babelTargetsDigest,
     base.sourcesDigest,
+    ...(base.packageFacts === undefined ? [] : [base.packageFactsDigest]),
   ]);
 }
 

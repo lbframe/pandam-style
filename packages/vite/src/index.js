@@ -11,7 +11,11 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Codes, PmsError, createProjectSession } from '@pandamstyle/compiler';
-import { createHostBridge } from '@pandamstyle/compiler/host';
+import {
+  createDefinitionLoader,
+  createHostBridge,
+  watchPackages,
+} from '@pandamstyle/compiler/host';
 
 const SOURCE_EXTENSIONS = new Set([
   '.js',
@@ -220,7 +224,7 @@ async function readDefinition(file, paths) {
   }
 }
 
-async function loadDefinition(option, root, server = null) {
+async function loadDefinition(option, root, loader, server = null) {
   if (option != null && typeof option === 'object') return option;
   if (typeof option !== 'string' || option === '') {
     throw unsupportedConfig(
@@ -246,7 +250,14 @@ async function loadDefinition(option, root, server = null) {
       { file },
     );
   }
-  return definition;
+  try {
+    return await loader.fresh(definition);
+  } catch (error) {
+    // Vite's own loader can read a definition that Node alone cannot.
+    if (error instanceof PmsError || typeof ssrRunner?.import !== 'function')
+      throw error;
+    return definition;
+  }
 }
 
 function clientModuleSource(cssUrl) {
@@ -337,6 +348,10 @@ export function pandamstyle(options = {}) {
   let appliedDefinition = null;
   // The fonts and images that the definition names, missing ones too.
   let resourceFiles = [];
+  // CE-10.3: the packages of the definition, and the files that make them.
+  let definitionLoader = null;
+  let packageWatcher = null;
+  let packageFiles = [];
 
   function enqueue(operation) {
     const record = owner;
@@ -478,10 +493,37 @@ export function pandamstyle(options = {}) {
   }
 
   async function followResourceFiles() {
-    const { files } = await owner.host.resourceFiles();
-    resourceFiles = files;
-    if (files.length > 0) server?.watcher.add([...files]);
+    const record = owner;
+    const watched = await record.host.resourceFiles();
+    resourceFiles = watched.files;
+    if (resourceFiles.length > 0) server?.watcher.add([...resourceFiles]);
+    packageFiles = watched.packageFiles;
+    if (packageFiles.length === 0 && packageWatcher == null) return;
+    if (server != null) {
+      packageWatcher ??= watchPackages(() => queuePackageEvent(record));
+      packageWatcher.follow([
+        ...packageFiles,
+        ...resourceFiles.filter(isNodeModules),
+      ]);
+      // An edit can come between the load and this watcher.
+      if (packagesMoved()) queuePackageEvent(record);
+    }
   }
+
+  const packagesMoved = () => definitionLoader?.moved(packageFiles) === true;
+
+  // Vite keeps the modules that the definition imports from outside
+  // `node_modules`, and has not always seen the write yet.
+  const loadCurrentDefinition = () => {
+    const graph = server?.environments?.ssr?.moduleGraph;
+    for (const file of packageFiles) graph?.onFileChange(file);
+    return loadDefinition(
+      userOptions.definition,
+      root,
+      definitionLoader,
+      server,
+    );
+  };
 
   async function processMutation(transaction) {
     const { revision: beforeRevision } = await currentState();
@@ -579,7 +621,7 @@ export function pandamstyle(options = {}) {
     definitionTaken();
     appliedDefinition = await fsp.readFile(definitionPath);
     server?.environments?.ssr?.moduleGraph.onFileChange(definitionPath);
-    return loadDefinition(userOptions.definition, root, server);
+    return loadCurrentDefinition();
   }
 
   async function definitionAlreadyApplied() {
@@ -682,7 +724,9 @@ export function pandamstyle(options = {}) {
     const { revision: current } = await currentState();
     const bytes =
       definitionPath == null ? null : await fsp.readFile(definitionPath);
-    const edited = bytes != null && !bytes.equals(owner.definitionBytes);
+    const edited =
+      bytes != null &&
+      (!bytes.equals(owner.definitionBytes) || packagesMoved());
     const accepted = await owner.session.applyChanges({
       baseRevision: current,
       mode: 'full-discovery',
@@ -691,9 +735,7 @@ export function pandamstyle(options = {}) {
       removed: [],
       renamed: [],
       forceFullDiscovery: true,
-      ...(edited
-        ? { definition: await loadDefinition(userOptions.definition, root) }
-        : {}),
+      ...(edited ? { definition: await loadCurrentDefinition() } : {}),
     });
     if (edited) owner.definitionBytes = bytes;
     revision = accepted.revision;
@@ -912,9 +954,7 @@ export function pandamstyle(options = {}) {
     }, 300);
   }
 
-  async function applyDefinitionChange(
-    load = () => loadDefinition(userOptions.definition, root, server),
-  ) {
+  async function applyDefinitionChange(load = loadCurrentDefinition) {
     definitionTaken();
     return applyDesignSystemChange({ definition: await load() });
   }
@@ -953,6 +993,18 @@ export function pandamstyle(options = {}) {
         if ((await owner.host.resourceFiles()).changed)
           await applyDesignSystemChange({});
         else eventsTaken([RESOURCE_EVENT]);
+      });
+    }).catch((error) => refreshFailed(record, 'refresh-failed', error));
+  }
+
+  function queuePackageEvent(record) {
+    void afterCommit(record, () => {
+      eventsReceived([DEFINITION_EVENT, RESOURCE_EVENT]);
+      return enqueue(async () => {
+        if (packagesMoved()) await applyDefinitionChange();
+        else if ((await owner.host.resourceFiles()).changed)
+          await applyDesignSystemChange({});
+        eventsTaken([DEFINITION_EVENT, RESOURCE_EVENT]);
       });
     }).catch((error) => refreshFailed(record, 'refresh-failed', error));
   }
@@ -1420,6 +1472,9 @@ export function pandamstyle(options = {}) {
         transformedArtifacts.clear();
         appliedSources.clear();
         appliedDefinition = null;
+        packageWatcher?.close();
+        packageWatcher = null;
+        packageFiles = [];
         pendingAdded.clear();
         pendingRemoved.clear();
         revision = null;
@@ -1468,6 +1523,7 @@ export function pandamstyle(options = {}) {
             const definition = await loadDefinition(
               userOptions.definition,
               root,
+              definitionLoader,
             );
             checkClose();
             await record.session.close();
@@ -1811,8 +1867,10 @@ export function pandamstyle(options = {}) {
               rootDir: root,
               outDir: compilerOutDir,
             });
+      definitionLoader =
+        definitionPath == null ? null : createDefinitionLoader(definitionPath);
       const session = newSession(
-        await loadDefinition(userOptions.definition, root),
+        await loadDefinition(userOptions.definition, root, definitionLoader),
       );
       owner = {
         session,
@@ -1862,7 +1920,8 @@ export function pandamstyle(options = {}) {
       if (rebuilds) await enqueue(takeSavedChanges);
       if (this.meta.watchMode) {
         await followResourceFiles();
-        for (const file of resourceFiles) this.addWatchFile(file);
+        for (const file of [...resourceFiles, ...packageFiles])
+          this.addWatchFile(file);
       }
       reportFindings(this.environment, await validateCurrent());
     },

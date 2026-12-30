@@ -30,8 +30,9 @@ const PACKAGES = path.join(__dirname, 'design-packages');
 const CONFIG = '@pandamstyle/compiler/config';
 
 /**
- * The default export of an ES module and of what it imports by a relative
- * path, from the bytes that are there now. Jest loads no ES module.
+ * The exports of an ES module, from the bytes that are there now, with what it
+ * imports by a relative path or from its own `node_modules`. Jest loads no ES
+ * module.
  */
 function evaluate(file, seen = new Map()) {
   const real = fs.realpathSync(file);
@@ -50,7 +51,12 @@ function evaluate(file, seen = new Map()) {
   const load = (name) =>
     name === CONFIG
       ? { token, definePackage: (input) => input }
-      : evaluate(path.resolve(path.dirname(real), name), seen);
+      : evaluate(
+          name.startsWith('.')
+            ? path.resolve(path.dirname(real), name)
+            : path.join(path.dirname(real), 'node_modules', name, 'index.js'),
+          seen,
+        );
   // eslint-disable-next-line no-new-func
   new Function('require', 'module', 'exports', code)(
     load,
@@ -180,6 +186,7 @@ module.exports = {
   PACKAGES,
   PAGE,
   directory,
+  evaluate,
   openPackages,
   packageAt,
   place,

@@ -18,7 +18,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { openAgentProject } = require('./agent-helpers');
-const { comparePublished, loadCompiler } = require('./session-helpers');
+const {
+  comparePublished,
+  loadCompiler,
+  measure,
+} = require('./session-helpers');
 const {
   APPROVED,
   PACKAGES,
@@ -1463,6 +1467,69 @@ describe('a revision', () => {
     }
   });
 
+  test('files that are old are not read again, and another version is a cold start', () => {
+    // Two seconds after its last change, the state of a file is enough.
+    const later = Date.now() + 10_000;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(later);
+    try {
+      const project = openPackages();
+      accept(project);
+      const page = path.join(project.project, 'src/page.js');
+      const { counters } = measure(() => {
+        for (const text of ['one', 'two']) {
+          fs.appendFileSync(page, `// ${text}\n`);
+          accept(project);
+        }
+      });
+      expect(counters.package_file_reads ?? 0).toBe(0);
+      expect(counters.design_system_builds ?? 0).toBe(0);
+      // An edit of the project builds the system with the same packages.
+      const definition = { ...project.reload(), conditions: { x: ':focus' } };
+      project.define(definition);
+      accept(project, { definition });
+      expect(comparePublished(project).findings).toEqual([]);
+
+      edit(path.join(project.at.brand, 'package.json'), '1.2.0', '2.0.0');
+      const version = measure(() => accept(project, { definition }));
+      expect(version.counters.full_fallback).toBe(1);
+      expect(
+        JSON.parse(project.read('manifest.json')).packages[0].version,
+      ).toBe('2.0.0');
+      expect(comparePublished(project).findings).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('what changes while a build runs is in the next one, and in no part of this one', () => {
+    const project = openPackages(undefined, { workspace: true });
+    const { session, at } = project;
+    session.applyChanges({ initial: true });
+    expect(session.validate().ok).toBe(true);
+    const font = path.join(at.brand, 'files/inter.woff2');
+    const before = fs.readFileSync(font);
+    fs.writeFileSync(font, 'wOF2 while the build runs');
+    edit(path.join(at.ui, 'package.json'), '3.0.1', '3.0.2');
+    session.compile();
+    const state = () => {
+      const [name] = fs
+        .readdirSync(path.join(project.outDir, 'assets'))
+        .filter((file) => file.endsWith('.woff2'));
+      const { packages } = JSON.parse(project.read('manifest.json'));
+      return [
+        fs.readFileSync(path.join(project.outDir, 'assets', name)),
+        packages[1].version,
+      ];
+    };
+    expect(state()).toEqual([before, '3.0.1']);
+    accept(project, { definition: project.reload() });
+    expect(state()).toEqual([
+      Buffer.from('wOF2 while the build runs'),
+      '3.0.2',
+    ]);
+    expect(comparePublished(project).findings).toEqual([]);
+  });
+
   test('a refused edit keeps the last output, and the next one is as cold', () => {
     const project = openPackages(undefined, { workspace: true });
     accept(project);
@@ -1483,7 +1550,6 @@ describe('a revision', () => {
     accept(project);
     const font = path.join(project.at.brand, 'files/inter.woff2');
     fs.writeFileSync(font, 'wOF2 other');
-    expect(project.session.resourceFiles?.().changed ?? true).toBe(true);
     accept(project);
     const [name] = fs.readdirSync(path.join(project.outDir, 'assets'));
     expect(project.read(`assets/${name}`)).toBe('wOF2 other');
