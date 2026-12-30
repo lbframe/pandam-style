@@ -563,6 +563,61 @@ test('an edit of the list is a cold build, and a used pattern cannot leave it', 
   }
 }, 120000);
 
+test('an edit of the list or of a queried name changes the unit of that pattern', async () => {
+  const fixture = openPage([
+    "export const query = patterns.queryContainer({ name: 'card' });\n",
+  ]);
+  const definition = {
+    ...definitionOf(PATTERNS),
+    patterns: ['queryContainer'],
+    recipes: {},
+  };
+  const session = fixture.openPublicSession({ definition });
+  let { revision } = await session.initialize();
+  expect((await session.validate(revision)).diagnostics).toEqual([]);
+  await session.compile(revision);
+  const changedBy = async (next) => {
+    const counts = {};
+    const stop = c.installPerfCollector({
+      addCount(name, n = 1) {
+        counts[name] = (counts[name] ?? 0) + n;
+      },
+      addDuration() {},
+      addParse() {},
+      sampleMemory() {},
+    });
+    try {
+      ({ revision } = await session.applyChanges({
+        ...emptyMutation(revision),
+        definition: next,
+      }));
+      expect((await session.validate(revision)).diagnostics).toEqual([]);
+      await session.compile(revision);
+    } finally {
+      stop();
+    }
+    return counts.semantic_units_changed ?? 0;
+  };
+  try {
+    const listed = { ...definition, patterns: ['queryContainer', 'bleed'] };
+    expect(await changedBy(listed)).toBe(1);
+    // The unit of the property domains.
+    const propertyDomains = {
+      ...listed.propertyDomains,
+      containerName: { values: ['card', 'side'] },
+    };
+    expect(await changedBy({ ...listed, propertyDomains })).toBe(1);
+    // The unit of the conditions, and the pattern that takes the new name.
+    const conditions = {
+      ...listed.conditions,
+      sideWide: '@container side (min-inline-size: 250px)',
+    };
+    expect(await changedBy({ ...listed, propertyDomains, conditions })).toBe(2);
+  } finally {
+    await session.close();
+  }
+});
+
 test('a pattern that a project does not have says what to write', () => {
   const plain = build(definitionOf(null));
   const messageOf = (id) => refusalsOf(() => lowered(plain, id))[0].message;

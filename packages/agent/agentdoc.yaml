@@ -70,6 +70,27 @@ spec:
         path: docs/reference/agent-cli.md
         section: envelope
         sha256: 48217428fec3be3f91e47cbde8d8f81143e5476afb3e9c5893e431aacf7f3817
+    - id: reference-named-patterns
+      key: requirement.reference-named-patterns
+      value: implemented
+      source:
+        path: docs/reference/layout-patterns.md
+        section: patterns-that-the-definition-adds
+        sha256: 701f9c8a3a856562e9bb5a94d7e450918bb25fc8878c45aa86e8c50497d148cd
+    - id: reference-layouts-without-pattern
+      key: requirement.reference-layouts-without-pattern
+      value: implemented
+      source:
+        path: docs/reference/layout-patterns.md
+        section: layouts-that-need-no-pattern
+        sha256: 3b2353e954f992b6abcac77c6ed94d1a13032db21542b53c81628686d9ba7e75
+    - id: reference-declaration-bundles
+      key: requirement.reference-declaration-bundles
+      value: implemented
+      source:
+        path: docs/reference/layout-patterns.md
+        section: bundles-recipes-and-patterns
+        sha256: b8c5c4698190b93a28c2ffd006130855a8f738a1d072718590633eee6520fb0c
   context:
     docs:
       - packages/agent/README.md
