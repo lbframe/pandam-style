@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Cascade (#62): the `value` of a token can be a list, `['100vh', '100dvh']`. The
+### Cascade
+
+- Fallback values and order (#62): the `value` of a token can be a list, `['100vh', '100dvh']`. The
   browser uses the last value that it knows. `null` in a style, a recipe or a
   declaration set removes what an earlier one declared for that property. The refusal
   of `!important` has one reason, `important`, and that of `all` says why. Two orders
@@ -11,7 +13,20 @@
   still gives the combination a value. Two conditions of equal weight on one property,
   such as `prefers-contrast` and `forced-colors`, or two `@container`, have a fixed
   order: a style changes where the declared values chose the other one. Every other
-  style keeps its CSS.
+  style keeps its CSS. The generated types gain ` | null` once.
+
+### Hosts
+
+- Next.js with webpack (#518): the pages have the stylesheet also when no root covers
+  the root layout. The adapter adds the import to each `layout.js`, `.jsx`, `.ts` or
+  `.tsx` in `app` or `src/app`, and does not compile or check a layout outside the
+  roots. A project whose roots cover `app` keeps its output. For the pages where the
+  adapter does not find the stylesheet, a warning with the code
+  `PMS_UNSUPPORTED_FEATURE` names them, in build and in development. It can also name a
+  page that only imports a module with styles and does not use them, or that loads the
+  stylesheet another way, and it never stops a build. Before, no message said so. The
+  supported Next.js projects use the App Router; the Pages Router is not supported
+  (#523).
 
 ## 0.1.0-alpha.2
 

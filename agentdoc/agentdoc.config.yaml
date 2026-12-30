@@ -452,19 +452,19 @@ reviewedOverrides:
     reviewWhen: "When pinned source, fixtures or the qualification record change, review lifecycle assertions and rerun the affected Turbopack coordinator or webpack dev and build cells before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
         sha256: 1937d72c4e65d087447d44d9f205b374394bc3105018ca6cc593df6fe2db0a5c
       - path: packages/next/test/webpack-owner.test.js
-        sha256: 768517a04b94bbc1bd99ed4734c8d8e62e47904fe9ffd00572f58a27735e2e48
+        sha256: 2b04d48188b82c81896ffc7ff96f3b1a380268078c89aa8c08f837ce99ef23fb
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
-        sha256: e94cc3d04a5bf10a65271a6da95bae0698ccfb5605ad6c1b8228ebc4db56776e
+        sha256: 30d7eaf6af66d2651b265025838671a51ec99b68cb09e05ba97277040f449f3c
       - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs
         sha256: 52e4104f576d3ce44b18115ed93d4867609771a3c3b06a9f5ed9b7867814a5cf
       - path: packages/next/test/fixtures/webpack-owner/preload.cjs
@@ -715,11 +715,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -752,11 +752,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -789,11 +789,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -1241,7 +1241,7 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
   - fact: requirement-satisfaction
@@ -1314,7 +1314,7 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
   - fact: requirement-satisfaction
@@ -1928,11 +1928,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/src/agent-options.js
@@ -1971,11 +1971,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -2359,11 +2359,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -2677,11 +2677,11 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -3063,7 +3063,7 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
   - fact: requirement-satisfaction
@@ -3183,11 +3183,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction
@@ -3306,7 +3306,7 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: 344518d0aa7ebf78fe6d2b3f9dabb0d0db8b6d4e01e34de3a8d99648f850af28
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
   - fact: requirement-satisfaction
@@ -3560,11 +3560,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 50043a6f305c830b6b2c847f307c25e261822a856061f5285f04c712eae05e72
+        sha256: 4aeca48e5c4d0ec6f6b87933145317a1518a8ac7e903213771ff4af76e76aa6e
       - path: packages/next/types/index.d.ts
         sha256: 1bac1b7850b52110ef016c50e926fdb25db5181384606855628411776e117bd7
       - path: packages/next/src/state.js
-        sha256: 5ea4209ca8202696f0d7fc2046fcb1c9e24309448ca783ac9b304ee56508c923
+        sha256: f75c9f91dd4637038808c2a618ac26b2d6f663ec853c01c2c5864c41f19d93b6
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
   - fact: requirement-satisfaction

@@ -51,6 +51,8 @@ for required commands and configuration.
 | Rsbuild 2.2.11 / Rspack 2.2.8 | Supported | Local and global edits, production, maps, recovery and full-reload policy |
 | Other host, bundler, or major-version combinations | Not yet qualified | Do not infer support from package dependency compatibility |
 
+The supported Next.js projects use the App Router. The Pages Router is not supported.
+
 ## What the compiler decides
 
 The design system defines the vocabulary, and you compose it. The compiler checks
