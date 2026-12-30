@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -398,6 +399,8 @@ export function pandamstyle(options = {}) {
   // CE-10.3: the packages of the definition, and the files that make them.
   let definitionLoader = null;
   let packageWatcher = null;
+  // A file of a watch build, which changes when such a directory comes back.
+  let directoryReturned = null;
   let packageFiles = [];
 
   function enqueue(operation) {
@@ -420,9 +423,10 @@ export function pandamstyle(options = {}) {
     clientHot.send(event, data);
   }
 
+  // A page keeps what it has until the definition loads, and loads again then.
   function emitReload() {
     const clientHot = server?.environments?.client?.hot;
-    if (clientHot == null) return;
+    if (clientHot == null || definitionFault != null) return;
     clientHot.send({ type: 'full-reload' });
   }
 
@@ -573,7 +577,31 @@ export function pandamstyle(options = {}) {
     }
   }
 
+  // Vite sees no file of a directory that is missing. A watch of the directory
+  // above would see the output, and build for ever. So this writes a file.
+  function definitionWatchFiles() {
+    const files = definitionLoader?.files() ?? [];
+    if (files.some((file) => !fs.existsSync(path.dirname(file)))) {
+      if (directoryReturned == null) {
+        const directory = fs.mkdtempSync(
+          path.join(os.tmpdir(), 'pandamstyle-watch-'),
+        );
+        directoryReturned = path.join(directory, 'returned');
+        fs.writeFileSync(directoryReturned, '');
+      }
+      packageWatcher ??= watchPackages(() => {
+        if (packagesMoved()) fs.appendFileSync(directoryReturned, '.');
+      });
+    }
+    packageWatcher?.follow(files);
+    return directoryReturned == null ? files : [...files, directoryReturned];
+  }
+
   const packagesMoved = () => definitionLoader?.moved(packageFiles) === true;
+
+  // One build has the modules as they are. Node keeps them for the next ones.
+  const isWatchBuild = () =>
+    config.command === 'build' && config.build?.watch != null;
 
   // The loader of a server that closes gives no answer, and the close waits for
   // the queue.
@@ -859,23 +887,23 @@ export function pandamstyle(options = {}) {
       await owner.host.abortPrepared(ticket);
     }
     const { revision: current } = await currentState();
-    const bytes =
-      definitionPath == null ? null : await fsp.readFile(definitionPath);
-    const edited =
-      bytes != null &&
-      (!bytes.equals(owner.definitionBytes) || packagesMoved());
-    const accepted = await owner.session.applyChanges({
-      baseRevision: current,
-      mode: 'full-discovery',
-      changed: [],
-      added: [],
-      removed: [],
-      renamed: [],
-      forceFullDiscovery: true,
-      ...(edited ? { definition: await loadCurrentDefinition() } : {}),
-    });
-    if (edited) owner.definitionBytes = bytes;
-    revisionTaken(accepted.revision);
+    const definition = await definitionLoader?.update(packageFiles);
+    try {
+      const accepted = await owner.session.applyChanges({
+        baseRevision: current,
+        mode: 'full-discovery',
+        changed: [],
+        added: [],
+        removed: [],
+        renamed: [],
+        forceFullDiscovery: true,
+        ...(definition === undefined ? {} : { definition }),
+      });
+      revisionTaken(accepted.revision);
+    } catch (error) {
+      if (definition !== undefined) definitionLoader.refused(error);
+      throw error;
+    }
   }
 
   async function sourceArtifact(code, file, fileRelative) {
@@ -1654,6 +1682,7 @@ export function pandamstyle(options = {}) {
   // module that the definition imports as long as the process lives. So one that
   // changed since comes from the loader of the server.
   async function definitionAtStart(record, bytes) {
+    if (isWatchBuild()) return (await definitionLoader.update()) ?? null;
     await definitionModules?.ask();
     if (
       bytes.equals(record.definitionBytes) &&
@@ -1716,6 +1745,12 @@ export function pandamstyle(options = {}) {
         askedFiles.clear();
         packageWatcher?.close();
         packageWatcher = null;
+        if (directoryReturned != null)
+          fs.rmSync(path.dirname(directoryReturned), {
+            recursive: true,
+            force: true,
+          });
+        directoryReturned = null;
         packageFiles = [];
         pendingAdded.clear();
         pendingRemoved.clear();
@@ -2278,10 +2313,13 @@ export function pandamstyle(options = {}) {
         definitionPath == null ? null : createDefinitionLoader(definitionPath);
       if (!nodeLoads.has(definitionPath))
         nodeLoads.set(definitionPath, Date.now());
-      const definition = await freshDefinition(
-        await importDefinition(userOptions.definition, root),
-        definitionLoader,
-      );
+      const definition =
+        definitionLoader != null && isWatchBuild()
+          ? await definitionLoader.update()
+          : await freshDefinition(
+              await importDefinition(userOptions.definition, root),
+              definitionLoader,
+            );
       const session = newSession(definition);
       owner = {
         session,
@@ -2321,16 +2359,23 @@ export function pandamstyle(options = {}) {
         }
       }
       const rebuilds = this.meta.watchMode && owner?.state === 'committed';
+      const watchDefinition = () => {
+        if (config.command === 'build' && this.meta.watchMode)
+          for (const file of definitionWatchFiles()) this.addWatchFile(file);
+      };
       // First, so that a build that fails here still starts again.
       if (config.command === 'build' && this.meta.watchMode)
-        for (const file of [
-          ...sourcesOnDisk().files.keys(),
-          ...(definitionPath == null ? [] : [definitionPath]),
-        ])
+        for (const file of sourcesOnDisk().files.keys())
           this.addWatchFile(file);
+      watchDefinition();
       await readyForRequest();
       if (config.command !== 'build') return;
-      if (rebuilds) await enqueue(takeSavedChanges);
+      try {
+        if (rebuilds) await enqueue(takeSavedChanges);
+      } finally {
+        // A refused edit can name others, and one of them has the correction.
+        watchDefinition();
+      }
       if (this.meta.watchMode) {
         await followResourceFiles();
         for (const file of [...resourceFiles, ...packageFiles])

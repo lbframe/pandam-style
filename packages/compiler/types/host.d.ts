@@ -56,24 +56,40 @@ export interface HostBridge {
 export function createHostBridge(project: ProjectSession): HostBridge;
 
 /**
- * CE-10.3: the definition of a host whose packages change. Node keeps the
- * modules that a definition imports, so one that names packages is loaded once
- * more in a worker. A definition without packages is returned as it is.
+ * CE-10.3, #564: the definition of a host whose files change. The definition is
+ * all the files that its evaluation loaded. Node keeps each module that a
+ * process imported, so `update` evaluates it in a worker, which leaves nothing
+ * behind. A host that loads once imports the definition itself, then `fresh`.
  */
 export interface DefinitionLoader {
   /** `definition` as the host imported it, with its packages as they are now. */
   fresh<T>(definition: T): Promise<T>;
-  /** Whether one of `ResourceFiles.packageFiles` moved since the last load. */
+  /**
+   * The definition when one of its files moved since the last call, and at the
+   * first call. Otherwise `undefined`, or it throws the refusal that stands.
+   */
+  update(packageFiles?: readonly string[]): Promise<unknown>;
+  /** The session refused what the last `update` gave: it stands as a refusal. */
+  refused(error: unknown): void;
+  /**
+   * The absolute files of the last `update`, the definition first, with the ones
+   * that are missing. Files of installed packages are not in it.
+   */
+  files(): readonly string[];
+  /**
+   * Whether one of `files()` or of `ResourceFiles.packageFiles` is not the file
+   * of the last load.
+   */
   moved(packageFiles: readonly string[]): boolean;
 }
 /** `file` is the module of the definition. */
 export function createDefinitionLoader(file: string): DefinitionLoader;
 
-/** Calls `onChange` after a change of `packageFiles` or of an installation. */
+/** Calls `onChange` after a change of `files`, or of an installation. */
 export function watchPackages(
   onChange: () => void,
   options?: { readonly delayMs?: number },
 ): {
-  follow(packageFiles: readonly string[]): void;
+  follow(files: readonly string[]): void;
   close(): void;
 };
