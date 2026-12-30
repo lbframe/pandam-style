@@ -588,7 +588,10 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
       'utf8',
     );
     assert.ok(canonical.includes('-webkit-user-select:none;user-select:none'));
-    return hostCssIdentity({ host: 'next', mode, canonical, assets });
+    const identity = hostCssIdentity({ host: 'next', mode, canonical, assets });
+    // CE-12.2: Next minifies, so the rules are sure and the first line is not.
+    assert.ok(['header', 'rules'].includes(identity.keeps), identity.keeps);
+    return identity;
   }
 
   async function qualifyRuntime() {

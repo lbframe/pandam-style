@@ -937,6 +937,8 @@ async function main() {
           assets,
         });
         assert.deepEqual(cssIdentityProblems(identity), []);
+        // CE-12.2: the bundler adds text, and the first line stays.
+        assert.equal(identity.keeps, 'header');
         assert.ok(
           result.canonical.files['styles.css'].includes(
             '-webkit-user-select:none;user-select:none',
