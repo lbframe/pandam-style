@@ -28,6 +28,8 @@ A project from `0.1.0-alpha.1` needs the two parts of this page: first
 | A recipe called with a computed key | `PMS_INVALID_VARIANT_KEY`, or `PMS_NON_STATIC_VALUE` when no constant gives the key | `const k = 'size'`, then `{ [k]: 'sm' }`, for an axis named `k` | `{ k: 'sm' }`. The key is now the value of the constant, here the axis `size` |
 | A token where a block of declarations belongs. It wrote nothing | `PMS_UNKNOWN_CONDITION`, `conditions.intersection` | `_hover: token('colors.ink')` | `_hover: { color: token('colors.ink') }` |
 | A token, a number or `false` where a style belongs. It wrote nothing | `PMS_NON_STATIC_VALUE`, `static-resolution` | `box: token('colors.ink')` | `box: { color: token('colors.ink') }` |
+| Rsbuild with a build cache on the disk | `PMS_UNSUPPORTED_FEATURE`, `rsbuild.host-contract`, option `performance.buildCache` | `performance: { buildCache: true }`, or a persistent `cache` in `tools.rspack`. The second build failed, and a development server could serve old pages | Remove the option |
+| Next with Turbopack that asks for the rewrite of `:dir()` or `light-dark()` | `PMS_UNSUPPORTED_FEATURE`, `next.host-contract`, option `experimental.lightningCssFeatures.include` | `include: ['selectors']` | Remove `selectors`, `dir-selector`, `colors` and `light-dark` from the list |
 
 The animation, in a definition:
 
@@ -75,6 +77,7 @@ These compile before and after, with another result.
 | Two sessions, with separate `roots` and outputs, compile the server and the client code | Server code that keeps `token()` in a constant can name a variable that the other stylesheet does not declare | One project whose roots cover both |
 | A stylesheet or a script of your own names a generated animation, or the class that uses it | Other names. They come from the frames, and change when a frame does | Select the resource. Never name a generated one |
 | A frame writes a longhand before its shorthand, in the default style resolution | The longhand wins, as in a style | Remove the longhand |
+| Next with Turbopack, and a `:dir()` condition or a `light-dark()` value | It works. Turbopack made a list of languages of `:dir(rtl)`, so `dir="rtl"` alone had no effect, and a `light-dark()` color was lost | Nothing. Look at a right-to-left page |
 
 ### Types
 

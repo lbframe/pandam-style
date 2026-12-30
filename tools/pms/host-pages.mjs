@@ -1,0 +1,858 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// CE-13.1 (#78): one small project, served by each announced host from the
+// candidate archives, and the checks of its pages. The host qualifiers call
+// `qualifyHostPages` with their own way to start, build and serve; there is one
+// project and one set of checks for all of them.
+//
+// Each check gives a list of problems, by name. The last step of a production
+// mode serves the same pages through a proxy that breaks one thing at a time,
+// and the check of that thing must see it: a check that sees nothing fails.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
+
+/** The public base path of every host. */
+export const BASE = '/sub/app';
+
+const INK = { light: 'rgb(17, 34, 51)', dark: 'rgb(221, 238, 255)' };
+// Text of a chunk that only a click loads.
+const DYNAMIC = 'dynamic chunk of the page';
+// The rule of `Extra.jsx`, which an edit deletes.
+const DELETED = '71px';
+const UNREAD = '#010203';
+
+/** What `design/values.js` holds: a module that only the definition imports. */
+export const VALUES = {
+  first: { gap: '16px', active: ':hover' },
+  second: { gap: '40px', active: ':focus' },
+};
+const values = ({ gap, active }) =>
+  `export const gap = '${gap}';\nexport const active = '${active}';\n`;
+
+const pageSource = (design, { text, extra }) => `import {
+  __pandamstyle, create, props, themes, token,
+} from '../.pandamstyle/${design}';
+import Client from './Client.jsx';
+import Hydrated from './Hydrated.jsx';
+${extra ? "import Extra from './Extra.jsx';\n" : ''}
+const styles = create({
+  panel: { display: 'flex', flexDirection: 'column', padding: token('spacing.gap') },
+  text: {
+    color: token('colors.ink'),
+    marginInlineStart: { base: token('spacing.gap'), rtl: token('spacing.turned') },
+    display: { base: 'block', active: 'flex' },
+  },
+  brand: { color: token('colors.brand.accent'), backgroundColor: token('colors.paired') },
+});
+const kept = token('colors.kept');
+export default function Page({ nav }) {
+  return <main id="page" data-system={__pandamstyle.designSystem.registryDigest} {...props(styles.panel)}>
+    <p id="server" {...props(styles.text)}>${text}</p>
+    <section {...props(themes.night)}><p id="night" data-reads={kept} {...props(styles.text)}>theme</p></section>
+    <p id="brand" {...props(styles.brand)}>package</p>
+    ${extra ? '<Extra />' : ''}
+    <Client />
+    {nav}
+    <Hydrated />
+  </main>;
+}
+`;
+
+/** The files that every host shares, below the root of the project. */
+export function projectFiles(design) {
+  const from = `'../.pandamstyle/${design}'`;
+  return {
+    'design/values.js': values(VALUES.first),
+    // The definition is outside the source roots and takes a package.
+    'design/system.js': `import { token } from '@pandamstyle/compiler/config';
+import brand from '@acme/brand';
+import { active, gap } from './values.js';
+export default {
+  systemId: 'host-pages@1',
+  packages: { brand },
+  conditions: { dark: '@media (prefers-color-scheme: dark)', rtl: ':dir(rtl)', active },
+  tokens: {
+    colors: {
+      ink: { value: { default: '#112233', dark: '#ddeeff' } },
+      kept: { value: '#445566' },
+      // Light here: the page has no color-scheme.
+      paired: { value: 'light-dark(#aabbcc, #332211)' },
+      unread: { value: '${UNREAD}' },
+    },
+    spacing: { gap: { value: gap }, turned: { value: '24px' }, dynamic: { value: '23px' }, extra: { value: '${DELETED}' }, lazy: { value: '29px' } },
+  },
+  themes: { night: { tokens: { colors: { ink: { value: '#ffeedd' } } } } },
+  recipes: {
+    button: {
+      base: { color: token('colors.ink') },
+      variants: { tone: { quiet: { paddingTop: token('spacing.gap') }, loud: { paddingTop: token('spacing.turned') } } },
+      defaultVariants: { tone: 'quiet' },
+    },
+  },
+};
+`,
+    'design/node_modules/@acme/brand/package.json':
+      '{"name":"@acme/brand","version":"1.0.0","type":"module","exports":"./index.js"}\n',
+    'design/node_modules/@acme/brand/index.js': `export default {
+  format: 1,
+  url: import.meta.url,
+  tokens: { colors: { accent: { value: '#0055ff', visibility: 'public' } } },
+};
+`,
+    'src/Page.jsx': pageSource(design, { text: 'first text', extra: true }),
+    'src/Extra.jsx': `import { create, props, token } from ${from};
+const styles = create({ extra: { paddingLeft: token('spacing.extra') } });
+export default function Extra() { return <p id="extra" {...props(styles.extra)}>extra</p>; }
+`,
+    'src/Client.jsx': `'use client';
+import { useState } from 'react';
+import { props, recipes } from ${from};
+export default function Client() {
+  const [tone, setTone] = useState('quiet');
+  const [Dynamic, setDynamic] = useState(null);
+  return <div>
+    <button id="recipe" {...props(recipes.button({ tone }))} onClick={() => setTone('loud')}>{tone}</button>
+    <button id="show-dynamic" onClick={async () => { const loaded = await import('./Dynamic.jsx'); setDynamic(() => loaded.default); }}>show</button>
+    {Dynamic && <Dynamic />}
+  </div>;
+}
+`,
+    'src/Dynamic.jsx': `'use client';
+import { create, props, token } from ${from};
+const styles = create({ dynamic: { color: token('colors.ink'), marginTop: token('spacing.dynamic') } });
+export default function Dynamic() { return <p id="dynamic" {...props(styles.dynamic)}>${DYNAMIC}</p>; }
+`,
+    'src/Lazy.jsx': `import { __pandamstyle, create, props, token } from ${from};
+import Hydrated from './Hydrated.jsx';
+const styles = create({ lazy: { color: token('colors.ink'), paddingTop: token('spacing.lazy') } });
+export default function Lazy() {
+  return <main id="page" data-system={__pandamstyle.designSystem.registryDigest}><p id="lazy" {...props(styles.lazy)}>lazy route</p><Hydrated /></main>;
+}
+`,
+    // The digest of the module that the browser runs, written after hydration.
+    'src/Hydrated.jsx': `'use client';
+import { useEffect } from 'react';
+import { __pandamstyle } from ${from};
+export default function Hydrated() {
+  useEffect(() => { document.documentElement.dataset.hydrated = __pandamstyle.designSystem.registryDigest; }, []);
+  return null;
+}
+`,
+  };
+}
+
+/** The edit of a page: another text, and nothing of `Extra.jsx`. */
+const editPage = (host) =>
+  host.write(
+    'src/Page.jsx',
+    pageSource(host.design, { text: 'second text', extra: false }),
+  );
+const deleteExtra = (host) => fs.rmSync(path.join(host.root, 'src/Extra.jsx'));
+
+/** An answer that no later try changes. */
+class Stop extends Error {}
+
+async function until(predicate, label, limit = 20000) {
+  const end = performance.now() + limit;
+  let last;
+  while (performance.now() < end) {
+    try {
+      if (await predicate()) return;
+      last = null;
+    } catch (error) {
+      if (error instanceof Stop) throw error;
+      last = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+  throw new Error(`Never seen: ${label}`, { cause: last });
+}
+
+// Runs in the page. Elements that a host adds beside the page are left out.
+const READ = () => {
+  const rows = {};
+  const skipped =
+    /^(SCRIPT|STYLE|LINK|TEMPLATE|NOSCRIPT|HEAD|NEXTJS-PORTAL|NEXT-ROUTE-ANNOUNCER)$/;
+  const visit = (element, at) => {
+    const style = getComputedStyle(element);
+    rows[at] = Object.fromEntries(
+      [...style].map((name) => [name, style.getPropertyValue(name)]),
+    );
+    [...element.children]
+      .filter((child) => !skipped.test(child.tagName))
+      .forEach((child, index) =>
+        visit(child, `${at}/${child.id || child.tagName}:${index}`),
+      );
+  };
+  visit(document.documentElement, 'html');
+  const page = document.querySelector('#page');
+  return {
+    rows,
+    system: page?.dataset.system ?? null,
+    hydrated: document.documentElement.dataset.hydrated ?? null,
+    classes: [...document.querySelectorAll('[class]')].flatMap((node) => [
+      ...node.classList,
+    ]),
+    text: document.querySelector('#server')?.textContent ?? null,
+    sheets: [...document.styleSheets].map(({ href }) => href),
+  };
+};
+
+// Runs in the page: each variable that a matching rule or a kept constant
+// reads, and whether the element has a value for it.
+const VARIABLES = () => {
+  const undeclared = new Set();
+  const names = new Set();
+  const rulesOf = (rules) =>
+    [...rules].flatMap((rule) => {
+      if (
+        rule instanceof CSSMediaRule &&
+        !matchMedia(rule.conditionText).matches
+      )
+        return [];
+      return rule.selectorText == null
+        ? rulesOf(rule.cssRules ?? [])
+        : [[rule.selectorText, rule.style.cssText]];
+    });
+  const rules = [...document.styleSheets].flatMap((sheet) =>
+    rulesOf(sheet.cssRules),
+  );
+  const scan = (element, text) => {
+    for (const [, name] of text.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      names.add(name);
+      if (getComputedStyle(element).getPropertyValue(name) === '')
+        undeclared.add(name);
+    }
+  };
+  for (const element of document.querySelectorAll('*')) {
+    for (const [selector, text] of rules)
+      if (element.matches(selector)) scan(element, text);
+    if (element.dataset?.reads) scan(element, element.dataset.reads);
+  }
+  return { names: [...names], undeclared: [...undeclared] };
+};
+
+/** Opens a page and keeps each answer that it got. */
+async function open(browser, url, { javaScript = true } = {}) {
+  const page = await browser.newPage({ javaScript });
+  const answers = [];
+  const errors = [];
+  const reads = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(String(error?.message ?? error)));
+  page.on('response', (response) => {
+    const answer = {
+      url: response.url(),
+      status: response.status(),
+      type: response.request().resourceType(),
+      body: '',
+    };
+    answers.push(answer);
+    if (['document', 'stylesheet', 'script'].includes(answer.type))
+      reads.push(
+        (response.body?.() ?? response.buffer()).then(
+          (bytes) => {
+            answer.body = bytes.toString('utf8');
+          },
+          // A redirect, or a page that closed: it has no body.
+          () => {},
+        ),
+      );
+  });
+  const first = await page.goto(url, { waitUntil: 'load', timeout: 20000 });
+  if (first.status() !== 200)
+    throw new Stop(
+      `${first.status()} ${url}: ${(await first.text()).slice(0, 2000)}`,
+    );
+  return {
+    page,
+    answers,
+    errors,
+    async settle() {
+      await Promise.all(reads);
+    },
+  };
+}
+
+/** Waits for hydration. A page that has an error gets a short time only. */
+async function waitHydrated({ page, answers, errors }) {
+  let failedAt = null;
+  const refused = () => answers.filter(({ status }) => status >= 400);
+  const why = () =>
+    JSON.stringify([
+      ...errors,
+      ...refused().map(({ url, status }) => `${status} ${url}`),
+    ]);
+  await until(
+    async () => {
+      if (
+        await page.evaluate(
+          () => document.documentElement.dataset.hydrated != null,
+        )
+      )
+        return true;
+      if (errors.length + refused().length > 0) failedAt ??= performance.now();
+      if (failedAt != null && performance.now() - failedAt > 5000)
+        throw new Stop(`The page is not hydrated: ${why()}`);
+      return false;
+    },
+    'the page is hydrated',
+    20000,
+  );
+}
+
+const differences = (served, hydrated) => {
+  const problems = [];
+  for (const at of new Set([
+    ...Object.keys(served),
+    ...Object.keys(hydrated),
+  ])) {
+    if (served[at] == null || hydrated[at] == null) {
+      problems.push(
+        `${at} is only in the ${served[at] ? 'served' : 'hydrated'} page`,
+      );
+      continue;
+    }
+    for (const name of new Set([
+      ...Object.keys(served[at]),
+      ...Object.keys(hydrated[at]),
+    ]))
+      if (served[at][name] !== hydrated[at][name])
+        problems.push(
+          `${at} ${name}: served ${served[at][name]}, hydrated ${hydrated[at][name]}`,
+        );
+  }
+  return problems;
+};
+
+/** The computed values of one element, whatever the host puts around it. */
+const rowOf = (rows, id) =>
+  Object.entries(rows).find(([at]) =>
+    at.split('/').at(-1).startsWith(`${id}:`),
+  )?.[1];
+
+/**
+ * What the minifier of Turbopack writes in a shorter way, in the long form on
+ * both sides: `#123` for `#112233`, and no space after a comma.
+ */
+const oneForm = (css) =>
+  css
+    .replace(
+      /#([0-9a-f]{3,4})(?![\w-])/gi,
+      (_, digits) => `#${[...digits].map((digit) => digit + digit).join('')}`,
+    )
+    .replace(/,\s+/g, ',');
+
+/** What the page must show: the same without and with a style would be equal too. */
+const expectedStyles = (route, { gap }) =>
+  route === '/lazy'
+    ? { lazy: { color: INK.light, 'padding-top': '29px' } }
+    : {
+        page: { display: 'flex', 'padding-top': gap },
+        server: { color: INK.light, 'margin-left': gap },
+        night: { color: 'rgb(255, 238, 221)' },
+        brand: {
+          color: 'rgb(0, 85, 255)',
+          'background-color': 'rgb(170, 187, 204)',
+        },
+        recipe: { color: INK.light, 'padding-top': gap },
+      };
+
+/**
+ * One route, without and with JavaScript. The problems are by check:
+ * `firstPage`, `console`, `identity`, `variables`, `basePath`, `classes`.
+ */
+export async function inspectPage({
+  browser,
+  origin,
+  route,
+  expected,
+  canonical,
+}) {
+  const url = origin + BASE + (route === '/' ? '' : route);
+  const problems = {};
+  const plain = await open(browser, url, { javaScript: false });
+  const served = await plain.page.evaluate(READ);
+  await plain.settle();
+  await plain.page.close();
+  const live = await open(browser, url);
+  try {
+    await waitHydrated(live);
+    const hydrated = await live.page.evaluate(READ);
+    await live.settle();
+    problems.firstPage = differences(served.rows, hydrated.rows);
+    for (const [id, styles] of Object.entries(expectedStyles(route, expected)))
+      for (const [name, value] of Object.entries(styles)) {
+        const seen = rowOf(served.rows, id)?.[name];
+        if (seen !== value)
+          problems.firstPage.push(`#${id} ${name}: ${seen}, expected ${value}`);
+      }
+    problems.console = [...plain.errors, ...live.errors];
+
+    // The module: what the server ran, what the browser runs, what is published.
+    // The stylesheet: what each page loaded, against the published file.
+    const set = canonical();
+    const { registryDigest } = JSON.parse(set.artifacts);
+    problems.identity = Object.entries({
+      'the module of the server': served.system,
+      'the module of the browser': hydrated.hydrated,
+      'the rendered module of the browser': hydrated.system,
+    })
+      .filter(([, digest]) => digest !== registryDigest)
+      .map(
+        ([name, digest]) => `${name}: ${digest}, published ${registryDigest}`,
+      );
+    // Those that the document uses: a development client replaces its link.
+    const sheets = [
+      [plain, served],
+      [live, hydrated],
+    ].map(([{ answers }, { sheets: used }]) =>
+      used.flatMap((href) =>
+        answers
+          .filter(({ url: file, status }) => file === href && status === 200)
+          .slice(-1)
+          .map(({ body }) => ({
+            file: href.replace(origin, ''),
+            content: body,
+          })),
+      ),
+    );
+    const identities = sheets.map((assets, index) => {
+      const compare = (text) =>
+        hostCssIdentity({
+          host: 'page',
+          mode: index === 0 ? 'served' : 'hydrated',
+          canonical: text(set.css),
+          assets: assets.map(({ file, content }) => ({
+            file,
+            content: text(content),
+          })),
+        });
+      const exact = compare((css) => css);
+      return cssIdentityProblems(exact).length > 0 ? compare(oneForm) : exact;
+    });
+    problems.identity.push(...identities.flatMap(cssIdentityProblems));
+
+    const css = sheets[1].map(({ content }) => content).join('\n');
+    const known = new Set(
+      [...css.matchAll(/\.([\w-]+)/g)].map(([, name]) => name),
+    );
+    problems.classes = [...new Set([...served.classes, ...hydrated.classes])]
+      .filter((name) => !known.has(name))
+      .map((name) => `class ${name} has no rule`);
+
+    problems.basePath = [...plain.answers, ...live.answers]
+      .filter(({ url: file }) => file.startsWith(origin))
+      .filter(
+        ({ url: file, status }) =>
+          status >= 400 || !new URL(file).pathname.startsWith(BASE),
+      )
+      .map(({ url: file, status }) => `${status} ${file.slice(origin.length)}`);
+
+    // #76: the selection of the stylesheet, in each state that reads another one.
+    problems.variables = css.includes(UNREAD)
+      ? ['the variable of a token that nothing reads is declared']
+      : [];
+    const read = new Set();
+    for (const scheme of ['light', 'dark'])
+      for (const dir of ['ltr', 'rtl']) {
+        await browser.colorScheme(live.page, scheme);
+        await live.page.evaluate((value) => {
+          document.documentElement.dir = value;
+        }, dir);
+        const state = await live.page.evaluate(VARIABLES);
+        for (const name of state.names) read.add(name);
+        problems.variables.push(
+          ...state.undeclared.map((name) => `${scheme} ${dir}: ${name}`),
+        );
+        if (route !== '/') continue;
+        const { rows } = await live.page.evaluate(READ);
+        const server = rowOf(rows, 'server');
+        const start = dir === 'rtl' ? 'margin-right' : 'margin-left';
+        const want = [INK[scheme], dir === 'rtl' ? '24px' : expected.gap];
+        if (server.color !== want[0] || server[start] !== want[1])
+          problems.variables.push(
+            `${scheme} ${dir}: ${server.color} ${server[start]}, expected ${want}`,
+          );
+      }
+    if (read.size === 0) problems.variables.push('the page reads no variable');
+    return {
+      route,
+      problems,
+      served,
+      css,
+      html: plain.answers.find(({ type }) => type === 'document').body,
+      scripts: live.answers.filter(({ type }) => type === 'script'),
+      identity: {
+        registryDigest,
+        css: identities.map(({ keeps }) => keeps),
+      },
+      variables: read.size,
+      elements: Object.keys(served.rows).length,
+    };
+  } finally {
+    await live.page.close();
+  }
+}
+
+const assertClean = (name, { route, problems }) => {
+  const found = Object.entries(problems).filter(([, list]) => list.length > 0);
+  assert.deepEqual(
+    Object.fromEntries(found.map(([check, list]) => [check, list.slice(0, 8)])),
+    {},
+    `${name} ${route}`,
+  );
+};
+
+/** A click loads the chunk of a dynamic import, then the lazy route. */
+async function followLinks({ browser, origin }) {
+  const live = await open(browser, origin + BASE);
+  const { page, answers, errors, settle } = live;
+  try {
+    await waitHydrated(live);
+    await settle();
+    const chunk = () =>
+      answers.some(
+        ({ body, type }) => type === 'script' && body.includes(DYNAMIC),
+      );
+    assert.equal(chunk(), false, 'the first page loads the dynamic chunk');
+    const style = (selector, name) =>
+      page.evaluate(
+        ([target, property]) => {
+          const element = document.querySelector(target);
+          return (
+            element && getComputedStyle(element).getPropertyValue(property)
+          );
+        },
+        [selector, name],
+      );
+    await page.click('#show-dynamic');
+    await until(
+      async () => (await style('#dynamic', 'margin-top')) === '23px',
+      'the styles of the dynamic component',
+    );
+    await settle();
+    assert.equal(
+      chunk(),
+      true,
+      'the dynamic component has no chunk of its own',
+    );
+    await page.click('#recipe');
+    await until(
+      async () => (await style('#recipe', 'padding-top')) === '24px',
+      'the selection of the recipe',
+    );
+    await page.click('#to-lazy');
+    await until(
+      async () => (await style('#lazy', 'padding-top')) === '29px',
+      'the styles of the lazy route',
+    );
+    assert.equal(await style('#lazy', 'color'), INK.light);
+    await settle();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      answers
+        .filter(({ url }) => url.startsWith(origin))
+        .filter(
+          ({ url, status }) =>
+            status >= 400 || !new URL(url).pathname.startsWith(BASE),
+        )
+        .map(({ url }) => url),
+      [],
+    );
+  } finally {
+    await page.close();
+  }
+}
+
+/** The same site with one answer changed. */
+async function proxy(origin, change) {
+  const server = http.createServer(async (request, response) => {
+    try {
+      const answer = await fetch(origin + request.url, {
+        headers: { accept: request.headers.accept ?? '*/*' },
+      });
+      const type = answer.headers.get('content-type') ?? '';
+      const bytes = Buffer.from(await answer.arrayBuffer());
+      const kind = /text\/html/.test(type)
+        ? 'html'
+        : /text\/css/.test(type)
+          ? 'css'
+          : null;
+      response.writeHead(answer.status, { 'content-type': type });
+      response.end(kind ? change(kind, bytes.toString('utf8')) : bytes);
+    } catch (error) {
+      response.writeHead(502);
+      response.end(String(error));
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    origin: `http://127.0.0.1:${server.address().port}`,
+    stop: () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
+  };
+}
+
+const LINK = /<link[^>]*rel="stylesheet"[^>]*>/g;
+
+/** Each fault, and the check that must see it. */
+const faults = ({ registryDigest, staleCss }) => [
+  [
+    'a stylesheet link removed',
+    'firstPage',
+    (kind, text) => (kind === 'html' ? text.replace(LINK, '') : text),
+  ],
+  [
+    'a stale stylesheet',
+    'identity',
+    (kind, text) => (kind === 'css' ? staleCss : text),
+  ],
+  [
+    'a wrong base path',
+    'basePath',
+    (kind, text) =>
+      kind === 'html'
+        ? text.replace(LINK, (link) => link.replace(BASE, '/sub/other'))
+        : text,
+  ],
+  [
+    'a variable not declared',
+    'variables',
+    (kind, text) => {
+      if (kind !== 'css') return text;
+      const [, name] = text.match(/margin-inline-start:var\((--[\w-]+)\)/);
+      return text.replaceAll(new RegExp(`${name}:[^;}]+;?`, 'g'), '');
+    },
+  ],
+  [
+    'a digest changed',
+    'identity',
+    (kind, text) =>
+      kind === 'html'
+        ? text.replace(
+            `data-system="${registryDigest}"`,
+            'data-system="0000000000000000"',
+          )
+        : text,
+  ],
+];
+
+/**
+ * Qualifies the modes of one host. `host` has `name`, `root`, `design`,
+ * `write(file, text)`, and for each mode that it announces: `dev()`, or
+ * `build()` with `start()` and maybe `startStatic()`. The three starts give
+ * `{ origin, stop }`. `browser` has `newPage` and `colorScheme`.
+ */
+export async function qualifyHostPages({ host, browser, log = () => {} }) {
+  const report = { host: host.name, base: BASE, modes: [], pass: false };
+  const canonical = () => ({
+    css: fs.readFileSync(
+      path.join(host.root, '.pandamstyle/styles.css'),
+      'utf8',
+    ),
+    artifacts: fs.readFileSync(
+      path.join(host.root, '.pandamstyle/artifacts.json'),
+      'utf8',
+    ),
+  });
+  const inspect = async (name, origin, expected) => {
+    const pages = [];
+    for (const route of ['/', '/lazy']) {
+      const page = await inspectPage({
+        browser,
+        origin,
+        route,
+        expected,
+        canonical,
+      });
+      assertClean(name, page);
+      pages.push(page);
+    }
+    return pages;
+  };
+  const row = (mode, name, started, pages) => {
+    report.modes.push({
+      mode,
+      case: name,
+      ms: Math.round(performance.now() - started),
+      pages: pages.map(({ route, identity, variables, elements }) => ({
+        route,
+        elements,
+        variables,
+        ...identity,
+      })),
+    });
+    log(`${host.name} ${mode}: ${name}`);
+  };
+  const reset = () => {
+    for (const [file, text] of Object.entries({
+      ...projectFiles(host.design),
+      ...host.files,
+    }))
+      host.write(file, text);
+  };
+
+  if (host.dev) {
+    reset();
+    let started = performance.now();
+    const server = await host.dev();
+    try {
+      row(
+        'development',
+        'first page',
+        started,
+        await inspect('development', server.origin, VALUES.first),
+      );
+      started = performance.now();
+      await followLinks({ browser, origin: server.origin });
+      row('development', 'dynamic import and lazy route', started, []);
+      started = performance.now();
+      const live = await open(browser, server.origin + BASE);
+      const { page } = live;
+      try {
+        await waitHydrated(live);
+        // One after the other. The compiler refuses a file that is gone before it
+        // hears of it while another one is edited: docs/research/ce-13.1-host-matrix.md.
+        editPage(host);
+        await until(
+          async () => (await page.evaluate(READ)).text === 'second text',
+          'the edited page',
+        );
+        deleteExtra(host);
+        await until(
+          () => !canonical().css.includes(DELETED),
+          'the stylesheet without the deleted module',
+        );
+      } finally {
+        await page.close();
+      }
+      const pages = await inspect(
+        'development, edited',
+        server.origin,
+        VALUES.first,
+      );
+      for (const { css, html } of pages)
+        assert.ok(
+          !css.includes(DELETED) && !html.includes('first text'),
+          'the page keeps a deleted rule or text',
+        );
+      row('development', 'edit, and a deleted module', started, pages);
+    } finally {
+      await server.stop();
+    }
+  }
+
+  if (host.build) {
+    reset();
+    let started = performance.now();
+    await host.build();
+    let server = await host.start();
+    let before;
+    try {
+      before = await inspect('production', server.origin, VALUES.first);
+      row('production', 'first page', started, before);
+      started = performance.now();
+      await followLinks({ browser, origin: server.origin });
+      row('production', 'dynamic import and lazy route', started, []);
+    } finally {
+      await server.stop();
+    }
+    // The second build keeps the cache of the first one. A module that only the
+    // definition imports changes the values and the class of a condition.
+    started = performance.now();
+    host.write('design/values.js', values(VALUES.second));
+    editPage(host);
+    deleteExtra(host);
+    const cache = host.cache?.() ?? null;
+    await host.build();
+    server = await host.start();
+    try {
+      const after = await inspect(
+        'production, second build',
+        server.origin,
+        VALUES.second,
+      );
+      const names = (css) =>
+        new Set([...css.matchAll(/\.(x[\w-]+)/g)].map(([, name]) => name));
+      const now = names(after[0].css);
+      const old = [...names(before[0].css)].filter((name) => !now.has(name));
+      assert.ok(old.length > 0, 'the edit removes no class');
+      for (const { css, html, scripts } of after) {
+        assert.ok(
+          !css.includes(DELETED) && !css.includes(VALUES.first.gap),
+          'an old value stays',
+        );
+        assert.ok(!html.includes('first text'), 'an old text stays');
+        const all = [html, ...scripts.map(({ body }) => body)].join('\n');
+        assert.deepEqual(
+          old.filter((name) => new RegExp(`\\b${name}\\b`).test(all)),
+          [],
+          'an old class stays',
+        );
+      }
+      row('production', 'second build after an edit', started, after);
+      report.modes.at(-1).cache = cache;
+      started = performance.now();
+      const { registryDigest } = JSON.parse(canonical().artifacts);
+      const seen = [];
+      for (const [name, check, change] of faults({
+        registryDigest,
+        staleCss: before[0].css,
+      })) {
+        const broken = await proxy(server.origin, change);
+        try {
+          const { problems } = await inspectPage({
+            browser,
+            origin: broken.origin,
+            route: '/',
+            expected: VALUES.second,
+            canonical,
+          });
+          assert.ok(
+            problems[check].length > 0,
+            `${host.name}: ${check} does not see ${name}`,
+          );
+          seen.push({ fault: name, check, problem: problems[check][0] });
+        } finally {
+          await broken.stop();
+        }
+      }
+      row('production', 'each fault is seen', started, []);
+      report.modes.at(-1).faults = seen;
+    } finally {
+      await server.stop();
+    }
+    if (host.startStatic) {
+      started = performance.now();
+      server = await host.startStatic();
+      try {
+        row(
+          'production',
+          'static files only',
+          started,
+          await inspect('static', server.origin, VALUES.second),
+        );
+      } finally {
+        await server.stop();
+      }
+    }
+  }
+  report.pass = true;
+  return report;
+}

@@ -959,9 +959,11 @@ test('every tracked browser launch states its sandbox in options a parser can re
   expect(launches).toEqual([
     'tests/core-evolution/check-references.mjs: playwright chromium.launch',
     'tests/core-evolution/migration/run.mjs: playwright chromium.launch',
+    'tools/pilot/qualify-host-pages.mjs: playwright chromium.launch',
     'tools/pilot/qualify-rsbuild.mjs: playwright chromium.launch',
     'tools/pilot/rsbuild-start-boundary.mjs: playwright chromium.launch',
     'tools/pms/__tests__/next-browser-profile-test.js: test double launchWithNextBrowserProfile',
+    'tools/pms/qualify-next-pages.mjs: puppeteer puppeteer.launch',
     'tools/pms/qualify-next-semantic-dev.mjs: puppeteer launchWithNextBrowserProfile',
     'tools/pms/qualify-next.mjs: puppeteer puppeteer.launch',
     'tools/pms/semantic-dev-probes.mjs: puppeteer puppeteer.default.launch',

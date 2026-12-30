@@ -571,7 +571,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -609,7 +609,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -720,11 +720,11 @@ reviewedOverrides:
       - path: tools/pms/step-contracts.js
         sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
       - path: tools/pms/qualify-next.mjs
-        sha256: cf3c4d24868846226d0d1f8a4307418e7a4747521a513bb4228ad3bf731cea35
+        sha256: 28646c3075f558ce6a35c25314058234fbb6da44e27ce411760632dcffce959f
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 4ba16925732b7fc698555169447d52ba0c4197a788f20f6b7e72678eff0ece51
+        sha256: bd3e871a8b2c1cfcf4bb73f0691b905c32409d2a74684b6a118c322316fe0f1e
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
@@ -836,7 +836,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -862,7 +862,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -873,7 +873,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -899,7 +899,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -910,7 +910,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -936,7 +936,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -1368,7 +1368,7 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: 4141c73228da695fb0cfa15f53c822a656b9b697010f8ebc0b02bd3ac95cfba4
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -1394,7 +1394,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -1441,7 +1441,7 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: 4141c73228da695fb0cfa15f53c822a656b9b697010f8ebc0b02bd3ac95cfba4
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -1467,7 +1467,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -2069,7 +2069,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -2101,7 +2101,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -2112,7 +2112,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -2140,7 +2140,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/declared-checks.test.mjs
         sha256: 620592b11fa2c9c4c7ea58acddda50038322c26cd0fa889d65c02f884ac975ac
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
       - path: packages/rsbuild/test/owner-kill.test.mjs
@@ -2157,7 +2157,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
       - path: packages/rsbuild/test/owner-dev.test.mjs
@@ -2193,7 +2193,7 @@ reviewedOverrides:
     reviewWhen: "When Rsbuild watch path resolution, bridge placement or the watcher evidence changes."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: 867b940db5d7f02f1bf72980e386e6e637ebda7b206b6ab4e88fd9e4b6cd86c3
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -2206,7 +2206,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: 867b940db5d7f02f1bf72980e386e6e637ebda7b206b6ab4e88fd9e4b6cd86c3
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -2508,7 +2508,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -2534,7 +2534,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -2714,7 +2714,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -2824,7 +2824,7 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: 4141c73228da695fb0cfa15f53c822a656b9b697010f8ebc0b02bd3ac95cfba4
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -2854,7 +2854,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -3325,7 +3325,7 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: 4141c73228da695fb0cfa15f53c822a656b9b697010f8ebc0b02bd3ac95cfba4
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -3351,7 +3351,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -3362,7 +3362,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -3375,7 +3375,7 @@ reviewedOverrides:
       - path: packages/vite/test/declared-checks.test.mjs
         sha256: 52b27385952287d4583f4550556f58eb4ffec0440a2be8a1caa8bf36026f9c1f
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
       - path: packages/vite/test/owner-kill.test.mjs
@@ -3392,7 +3392,7 @@ reviewedOverrides:
     reviewWhen: "When grants, startup, bridge scope, audit exclusion, release order, dev shutdown, watcher behavior, CLI signals or publication evidence change."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
       - path: packages/vite/test/agent-owner.test.mjs
@@ -3427,7 +3427,7 @@ reviewedOverrides:
     reviewWhen: "When the watcher path, the resync or the host failure of session.status changes."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/test/agent-owner.test.mjs
         sha256: 8f38b384c090931edfdcff3bfeeaa5f40d7ff898050a54800540d24ae4be6e91
   - fact: requirement-satisfaction
@@ -3438,7 +3438,7 @@ reviewedOverrides:
     reviewWhen: "When the watcher path, the version of Vite or the full discovery of the adapter changes."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/test/first-scan.test.mjs
         sha256: 25cd657563d217869cc7adc708ff8bcbfea7c75ef65327722aaeb8ac88184367
   - fact: requirement-satisfaction
@@ -3477,7 +3477,7 @@ reviewedOverrides:
       - path: packages/next/src/host-error.js
         sha256: 8e553cc8da7cd9f18a9e519eb74debee1a77a2c69234e0bc219976c0583daa30
       - path: packages/next/test/semantic-dev/host-errors.test.mjs
-        sha256: fdd4aede81b0f602e4af774a46fe83c346fbf0657844c1238cc4a12eab18c2d2
+        sha256: 976cb5d4a19672df4a2d427d1f332d73fa4f3d22e9e0384a87a3dc66252ba76d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-host-option-types
@@ -3486,7 +3486,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -3568,7 +3568,7 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: 4141c73228da695fb0cfa15f53c822a656b9b697010f8ebc0b02bd3ac95cfba4
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -3594,7 +3594,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -3826,7 +3826,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
+        sha256: 04ecf97c31ba79421719073c5f7aaa4f724c7a15d4d2d2bd0667559dd377ac02
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
@@ -3852,7 +3852,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: a736ece10f21d273bbef388a19f384640078211a7888507c039c8bf700d260f4
+        sha256: d60919a0deaeec86cfca49b587c25a569dd4f541d82766868063cbc79828f3a0
       - path: packages/rsbuild/types/index.d.ts
         sha256: 20122c895409ef53e044588c6056452ec05d200c9aa5ac3b32f8792066bbf3d5
   - fact: requirement-satisfaction
@@ -3864,7 +3864,7 @@ reviewedOverrides:
     reviewWhen: "When the canonical verifier, delegated integrity implementation or cited section changes; re-review delegation, totals and failure paths before repinning."
     evidence:
       - path: verify-pms.sh
-        sha256: d501a1e57eda3ce6a9fd2b6bd24206a479a27bbcee2d5b1987f288572c4787c6
+        sha256: afc90fd8ca8f99980170cb6b42e05a9e5236537db7a0069eafeea9d3cb947997
       - path: tools/pms/run-summary.js
         sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
@@ -4416,7 +4416,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/version-changes.md
     section: from-010-alpha2
-    sha256: 830e9271aaba8976def94130d9edbd596592a3fa4f2a5b6fa36ab69a93cef1cd
+    sha256: 860668b7418e0ce91ec87d94ce9679d737069fba6a8003d6709e9069399b89dc
     disposition: no-implementation-obligation
     reason: "Tells the agent of a project on 0.1.0-alpha.2 what is refused or changes, and what to write. The pages of each subject state the behavior, and the version-changes suite compiles each refusal with its correction."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

@@ -46,7 +46,8 @@ qualified host/version combinations in this table.
 The supported Next.js projects use the App Router. The Pages Router is not supported.
 
 Other bundlers, other versions, Next custom output modes, a competing Next
-deployment adapter, webpack worker compilation, and strict Turbopack
+deployment adapter, webpack worker compilation, a build cache of Rsbuild on the
+disk (`performance.buildCache`), and strict Turbopack
 development are unsupported or not qualified. `semantic-dev` is only for the
 qualified Turbopack development command; strict production build is a separate
 mode. If the detected setup does not match the table, stop before package/config

@@ -176,6 +176,7 @@ async function main() {
         'puppeteer-core@25.9.0',
         'node22-next@npm:node@22.12.0',
         'node24-next@npm:node@24.21.0',
+        'node26-next@npm:node@26.10.0',
       ],
       'external-install',
     );
@@ -509,6 +510,28 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
       .map(JSON.parse);
     assert(report.events.some((event) => event.type === 'committed'));
     await qualifyRuntime();
+    // CE-13.1: the pages that every announced host serves.
+    report.hostPages = [];
+    for (const [name, runtime] of [
+      ['node22', process.execPath],
+      ['node24', path.join(app, 'node_modules/node24-next/bin/node')],
+      ['node26', path.join(app, 'node_modules/node26-next/bin/node')],
+    ]) {
+      const pages = path.join(output, 'pages', name);
+      const qualified = await run(
+        repo,
+        process.execPath,
+        ['tools/pms/qualify-next-pages.mjs', app, 'webpack', pages, runtime],
+        `host-pages-${name}`,
+      );
+      assert.equal(qualified.code, 0, qualified.text);
+      report.hostPages.push({
+        ...JSON.parse(
+          await fs.readFile(path.join(pages, 'host-pages.json'), 'utf8'),
+        ),
+        ms: qualified.ms,
+      });
+    }
     const strictProofFile = path.join(output, 'strict-regression-result.json');
     const strictRunId = `strict-webpack-${runId}`;
     const strictReportFile = path.join(output, 'strict-regression-report.json');

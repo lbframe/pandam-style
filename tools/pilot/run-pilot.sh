@@ -228,5 +228,19 @@ cp "${REPO_ROOT}/tools/pilot/qualify-vite-node-minimum.mjs" "${APP_NODE22}/.qual
     node .qualify-vite-node-minimum.mjs "${APP_NODE22}" "${WORK_DIR}/pilot-node22-minimum-report.json"
 )
 
+# CE-13.1: the pages that every announced host serves, in a real browser. A
+# directory of its own: the app above keeps the dependencies that it declares.
+echo "== qualify the served pages on Node 22, 24 and 26 =="
+PAGES_DIR="${WORK_DIR}/pages"
+mkdir -p "${PAGES_DIR}"
+cd "${PAGES_DIR}"
+echo '{"private":true,"type":"module"}' > package.json
+npm install --save-exact --no-audit --no-fund --loglevel=error \
+  "${PACK_DIR}"/*.tgz vite@8.3.1 @vitejs/plugin-react@6.1.1 \
+  react@19.2.0 react-dom@19.2.0 playwright-core@1.56.1 \
+  node24-pages@npm:node@24.21.0 node26-pages@npm:node@26.10.0
+node "${REPO_ROOT}/tools/pilot/run-host-pages.js" vite "${PAGES_DIR}" "${WORK_DIR}/pages-report" \
+  "$(command -v node)" node_modules/node24-pages/bin/node node_modules/node26-pages/bin/node
+
 echo
 echo "PILOT OK: ${APP_DIR}"

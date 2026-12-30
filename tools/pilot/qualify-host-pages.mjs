@@ -1,0 +1,339 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// The pages of tools/pms/host-pages.mjs on Vite and on Rsbuild, with server
+// rendering: one web and one server environment, below a base path.
+//
+//   node --experimental-vm-modules qualify-host-pages.mjs <vite|rsbuild> <report.json>
+//
+// Rsbuild needs that option to run a server bundle in development.
+//
+// It runs as a copy in an external consumer that has the archives installed,
+// beside host-pages.mjs, host-css-identity.mjs and css-equivalence.cjs.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import { BASE, qualifyHostPages } from './host-pages.mjs';
+
+const consumer = path.dirname(fileURLToPath(import.meta.url));
+const DESIGN = 'design.pandamstyle.js';
+const PANDAMSTYLE = { definition: './design/system.js', roots: ['src'] };
+const ROUTES = ['/', '/lazy'];
+const MARK = '<!--page-->';
+
+const FILES = {
+  'package.json': '{"private":true,"type":"module"}\n',
+  'src/App.jsx': `import { lazy, startTransition, Suspense, useState } from 'react';
+import Page from './Page.jsx';
+const Lazy = lazy(() => import('./Lazy.jsx'));
+export default function App({ route }) {
+  const [at, setAt] = useState(route);
+  const nav = <button id="to-lazy" onClick={() => startTransition(() => setAt('/lazy'))}>lazy</button>;
+  return <Suspense fallback={null}>{at === '/lazy' ? <Lazy /> : <Page nav={nav} />}</Suspense>;
+}
+`,
+  'src/entry-client.jsx': `import { hydrateRoot } from 'react-dom/client';
+import App from './App.jsx';
+const root = document.querySelector('#root');
+hydrateRoot(root, <App route={root.dataset.route} />, { onRecoverableError: (error) => console.error(error) });
+`,
+  'src/entry-server.jsx': `import { prerenderToNodeStream } from 'react-dom/static';
+import App from './App.jsx';
+export async function render(route) {
+  const { prelude } = await prerenderToNodeStream(<App route={route} />);
+  let html = '';
+  for await (const chunk of prelude) html += chunk;
+  return html;
+}
+`,
+};
+
+const documentWith = (entry) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>pages</title><link rel="icon" href="data:," /></head>
+<body><div id="root" data-route="route-of-the-page">${MARK}</div>${entry}</body></html>
+`;
+
+const fill = (template, route, html) => {
+  assert.ok(template.includes(MARK), 'the document has no place for the page');
+  return template.replace('route-of-the-page', route).replace(MARK, () => html);
+};
+
+/** The route of a request for a page, or null for another file. */
+const routeOf = (url) => {
+  const { pathname } = new URL(url, 'http://host.invalid');
+  const route = pathname.replace(BASE, '').replace(/\/$/, '') || '/';
+  return pathname.startsWith(BASE) && ROUTES.includes(route) ? route : null;
+};
+
+async function listen(server, close = () => {}) {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    origin: `http://127.0.0.1:${server.address().port}`,
+    async stop() {
+      await close();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+const sendPage = (response, page) =>
+  page.then(
+    (html) => {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end(html);
+    },
+    (error) => {
+      response.writeHead(500);
+      response.end(String(error?.stack ?? error));
+    },
+  );
+
+const TYPES = {
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.html': 'text/html',
+};
+
+/** Files of `directory` below the base path, and pages when `render` is given. */
+function serve(directory, render) {
+  return listen(
+    http.createServer((request, response) => {
+      const { pathname } = new URL(request.url, 'http://host.invalid');
+      const route = routeOf(request.url);
+      if (route != null && render)
+        return void sendPage(response, render(route));
+      const file = path.join(
+        directory,
+        path.normalize(pathname.slice(BASE.length)),
+        route == null ? '' : 'index.html',
+      );
+      if (
+        !pathname.startsWith(BASE + (route === '/' ? '' : '/')) ||
+        !fs.existsSync(file)
+      ) {
+        response.writeHead(404);
+        return void response.end();
+      }
+      response.writeHead(200, {
+        'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
+      });
+      response.end(fs.readFileSync(file));
+    }),
+  );
+}
+
+// Each build gives other server modules, and a chunk can keep its name. A new
+// directory for each load, because this process keeps the modules of the last one.
+let loads = 0;
+function load(root, entry) {
+  const copy = path.join(root, `running-${++loads}`);
+  fs.cpSync(path.join(root, 'dist/server'), copy, { recursive: true });
+  return import(pathToFileURL(path.join(copy, entry)).href);
+}
+
+/** What both hosts do with a finished build. */
+function production(root, client, entry) {
+  const renderer = async () => {
+    const template = fs.readFileSync(
+      path.join(root, client, 'index.html'),
+      'utf8',
+    );
+    const { render } = await load(root, entry);
+    return async (route) => fill(template, route, await render(route));
+  };
+  return {
+    start: async () => serve(path.join(root, client), await renderer()),
+    // The pages written as files: the server only reads them.
+    async startStatic() {
+      const render = await renderer();
+      const site = path.join(root, 'site');
+      fs.rmSync(site, { recursive: true, force: true });
+      fs.cpSync(path.join(root, client), site, { recursive: true });
+      for (const route of ROUTES) {
+        fs.mkdirSync(path.join(site, route), { recursive: true });
+        fs.writeFileSync(
+          path.join(site, route, 'index.html'),
+          await render(route),
+        );
+      }
+      return serve(site);
+    },
+  };
+}
+
+async function viteHost(root) {
+  const { createBuilder, createServer } = await import('vite');
+  const { default: react } = await import('@vitejs/plugin-react');
+  const { pandamstyle } = await import('@pandamstyle/vite');
+  const config = () => ({
+    configFile: false,
+    root,
+    base: `${BASE}/`,
+    logLevel: 'error',
+    plugins: [react(), pandamstyle(PANDAMSTYLE)],
+  });
+  const template = documentWith(
+    '<script type="module" src="/src/entry-client.jsx"></script>',
+  );
+  return {
+    files: { ...FILES, 'index.html': template },
+    async dev() {
+      const server = http.createServer((request, response) => {
+        const route = routeOf(request.url);
+        if (route == null) return void vite.middlewares(request, response);
+        sendPage(
+          response,
+          (async () => {
+            const html = await vite.transformIndexHtml(request.url, template);
+            const { render } = await vite.ssrLoadModule(
+              '/src/entry-server.jsx',
+            );
+            return fill(html, route, await render(route));
+          })(),
+        );
+      });
+      const vite = await createServer({
+        ...config(),
+        appType: 'custom',
+        server: { middlewareMode: true, hmr: { server } },
+      });
+      return listen(server, () => vite.close());
+    },
+    async build() {
+      const builder = await createBuilder({
+        ...config(),
+        builder: { sharedPlugins: true },
+        environments: {
+          client: { build: { outDir: 'dist/client' } },
+          ssr: {
+            build: {
+              outDir: 'dist/server',
+              rolldownOptions: { input: 'src/entry-server.jsx' },
+            },
+          },
+        },
+      });
+      await builder.buildApp();
+    },
+    ...production(root, 'dist/client', 'entry-server.js'),
+  };
+}
+
+async function rsbuildHost(root) {
+  const { createRsbuild } = await import('@rsbuild/core');
+  const { pluginReact } = await import('@rsbuild/plugin-react');
+  const { pandamstyle } = await import('@pandamstyle/rsbuild');
+  const create = (mode) =>
+    createRsbuild({
+      cwd: root,
+      rsbuildConfig: {
+        mode,
+        logLevel: 'error',
+        plugins: [pluginReact(), pandamstyle(PANDAMSTYLE)],
+        server: { base: BASE, middlewareMode: true },
+        dev: { lazyCompilation: false },
+        environments: {
+          web: {
+            source: { entry: { index: './src/entry-client.jsx' } },
+            html: { template: './index.html' },
+            output: { distPath: { root: 'dist/client' } },
+          },
+          node: {
+            source: { entry: { index: './src/entry-server.jsx' } },
+            output: { target: 'node', distPath: { root: 'dist/server' } },
+          },
+        },
+      },
+    });
+  return {
+    files: { ...FILES, 'index.html': documentWith('') },
+    async dev() {
+      const rsbuild = await (await create('development')).createDevServer();
+      const { web, node } = rsbuild.environments;
+      const server = http.createServer((request, response) => {
+        const route = routeOf(request.url);
+        if (route == null) return void rsbuild.middlewares(request, response);
+        sendPage(
+          response,
+          (async () => {
+            const { render } = await node.loadBundle('index');
+            const html = await web.getTransformedHtml('index');
+            return fill(html, route, await render(route));
+          })(),
+        );
+      });
+      rsbuild.connectWebSocket({ server });
+      const listening = await listen(server, () => rsbuild.close());
+      await rsbuild.afterListen();
+      return listening;
+    },
+    async build() {
+      const result = await (await create('production')).build();
+      const failed = result.stats.hasErrors();
+      await result.close();
+      assert.equal(failed, false);
+    },
+    ...production(root, 'dist/client', 'index.js'),
+  };
+}
+
+async function main() {
+  const [name, output] = process.argv.slice(2);
+  const hosts = { vite: viteHost, rsbuild: rsbuildHost };
+  assert.ok(
+    Object.hasOwn(hosts, name) && output,
+    'usage: <vite|rsbuild> <report.json>',
+  );
+  const root = path.join(consumer, `host-pages-${name}`);
+  fs.rmSync(root, { recursive: true, force: true });
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  };
+  assert.ok(
+    process.env.PMS_CHROMIUM,
+    'PMS_CHROMIUM names the qualified browser',
+  );
+  const chrome = await chromium.launch({
+    executablePath: process.env.PMS_CHROMIUM,
+    headless: true,
+    chromiumSandbox: true,
+  });
+  const browser = {
+    newPage: ({ javaScript }) =>
+      chrome.newPage({ javaScriptEnabled: javaScript }),
+    colorScheme: (page, colorScheme) => page.emulateMedia({ colorScheme }),
+  };
+  let report;
+  try {
+    fs.mkdirSync(root, { recursive: true });
+    const host = await hosts[name](root);
+    report = await qualifyHostPages({
+      host: { name, root, design: DESIGN, write, ...host },
+      browser,
+      log: (line) => console.log(line),
+    });
+    report.node = process.version;
+    fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);
+  } finally {
+    await chrome.close();
+  }
+}
+
+main().then(
+  // An owner that stays open must not keep a finished run alive.
+  () => process.exit(0),
+  (error) => {
+    console.error(error);
+    process.exit(1);
+  },
+);

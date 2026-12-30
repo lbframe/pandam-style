@@ -109,10 +109,26 @@ with the text before and after.
   condition or an address with `::` or `{` broke the rule. An SVG file can start with a doctype
   that has no internal subset. A `variable` cannot take a name that the compiler gives to tokens.
 
+### Hosts
+
+- Next with Turbopack: a `:dir(rtl)` condition and a `light-dark()` value work (#78).
+  Turbopack made a list of languages of the first and two undeclared variables of the
+  second, so a right-to-left page kept its left-to-right styles and the color was lost. The
+  adapter keeps both out of that step, for the CSS of the application too, and refuses
+  `experimental.lightningCssFeatures.include` with one of them.
+- Rsbuild refuses a build cache on the disk at the start, `performance.buildCache` or a
+  persistent `cache` of Rspack (#552). The second build failed, and a development server
+  could serve pages with the classes of an earlier design system.
+- Rsbuild with a web and a node environment: a development server publishes again after a
+  round that a newer one replaced (#78). It refused each later edit with
+  `PMS_STALE_REVISION`.
+
 ### Vite
 
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
+- A development server no longer stops after a save of a definition that imports a module of
+  the project (#78).
 - The development server serves the stylesheet and its files for `GET` and `HEAD` only (#538).
 
 ### Cascade
