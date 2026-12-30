@@ -30,6 +30,7 @@ const CSS_ROUTE = '__pandamstyle.css';
 const CSS_ASSET_FILE = 'pandamstyle/styles.css';
 const CLIENT_ID = 'virtual:pandamstyle/client';
 const RESOLVED_CLIENT_ID = '\0pandamstyle:client';
+const RUNTIME = '@pandamstyle/core';
 const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
@@ -2071,6 +2072,15 @@ export function pandamstyle(options = {}) {
         for (const environment of Object.values(environments))
           appFindings.set(environment, findings);
       },
+    },
+
+    // Vite would meet the runtime at the first page only, because the module
+    // that imports it is generated. It would then prepare it, and could load
+    // that page again. The browser can read the runtime as it is.
+    config(userConfig) {
+      return userConfig.optimizeDeps?.include?.includes(RUNTIME)
+        ? undefined
+        : { optimizeDeps: { exclude: [RUNTIME] } };
     },
 
     async configResolved(resolvedConfig) {
