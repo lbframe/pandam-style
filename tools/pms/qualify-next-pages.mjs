@@ -22,8 +22,10 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import browserTooling from './browser.js';
+import { otherEngines } from './engines.mjs';
 import { BASE, qualifyHostPages } from './host-pages.mjs';
 import nextBrowserProfile from './next-browser-profile.js';
+import { STYLE_POLICY } from './style-policy.mjs';
 
 const DESIGN = 'design.js';
 
@@ -40,6 +42,9 @@ export default (phase, context) => withPandamStyle({
   }
 })({
   basePath: '${BASE}',
+  headers: async () => [
+    { source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: ${JSON.stringify(STYLE_POLICY)} }] },
+  ],
   devIndicators: false,
   experimental: { cpus: 2 },
 })(phase, context);
@@ -173,7 +178,9 @@ async function main() {
   const profile = await nextBrowserProfile.createNextBrowserProfile(output);
   const root = `${consumer}-pages-${mode}`;
   let chrome;
+  let others;
   try {
+    others = await otherEngines();
     chrome = await puppeteer.launch({
       executablePath: executable,
       headless: true,
@@ -190,6 +197,7 @@ async function main() {
       },
       colorScheme: (page, value) =>
         page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value }]),
+      beforeScripts: (page, script) => page.evaluateOnNewDocument(script),
     };
     // Turbopack reads no package outside the project, so this one has its own
     // directory of packages: the same files, by hard links.
@@ -214,6 +222,7 @@ async function main() {
         ...nextHost({ root, mode, node, output }),
       },
       browser,
+      engines: others.engines,
       log: (line) => console.log(line),
     });
     const report = {
@@ -225,6 +234,7 @@ async function main() {
       `${JSON.stringify(report, null, 2)}\n`,
     );
   } finally {
+    await others?.close();
     await chrome?.close();
     await profile.cleanup();
     if (process.env.PMS_KEEP_NEXT_QUALIFICATION_TMP !== '1')

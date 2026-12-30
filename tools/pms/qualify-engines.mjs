@@ -1,0 +1,344 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// CE-13.4 (#81): the cases of engine-cases.mjs in one engine.
+//
+//   PMS_ENGINES=<directory> node tools/pms/qualify-engines.mjs <report.json> <engine>
+//
+// `engine` is one of engines.mjs. The repository is built. Each case is one
+// element that gets the class of the compiler, then the class of the plain CSS.
+// Nothing else changes between the two, so each computed value must be equal.
+// The engine must also keep each rule and each declaration: what it drops, it
+// drops on both sides, and the values would be equal.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { REFUSED, engineCases } from './engine-cases.mjs';
+import { ENGINES, launchEngine } from './engines.mjs';
+
+// What an engine of the list lacks and the browser that has its name does not.
+// An entry that no case needs is a problem.
+const PORT = {
+  'webkit-floor': [
+    {
+      cases: /^overscroll-behavior: /,
+      why: 'the Linux build of WebKit 18.2 has it off; Safari has it from 16',
+    },
+  ],
+};
+
+const PSEUDO = /::([a-z-]+)$/;
+
+// Elements that have, together, the states of the selectors.
+const BANK = `
+<div class="b" id="plain">text<i>child</i></div>
+<div class="b" data-on="yes">on</div>
+<div class="b" data-on="yes" lang="fr">fr</div>
+<div class="b" lang="de"></div>
+<div class="b"><input type="checkbox" checked></div>
+<p class="b">first <b>line</b></p><p class="b">second</p>
+<section dir="rtl"><div class="b">rtl</div></section>
+<ul><li class="b">one</li><li class="b" data-on>two</li><li class="b" data-on>three</li><li class="b">four</li></ul>
+<a class="b" href="#target">link</a><span class="b" id="target">target</span>
+<form><input class="b" type="checkbox" checked><input class="b" type="checkbox" id="mixed"><input class="b" type="radio" checked>
+<input class="b" required placeholder="empty"><input class="b" type="email" value="wrong"><input class="b" type="number" min="1" max="3" value="2"><input class="b" type="number" min="1" max="3" value="9">
+<input class="b" disabled><input class="b" readonly value="fixed"><input class="b" type="file"><button class="b">submit</button></form>
+<details class="b" open><summary>open</summary>text</details>
+<dialog class="b" id="dialog">dialog</dialog><div class="b" id="popover" popover="manual">popover</div>
+<div><span class="b">only</span></div>
+<input class="b" id="focused"><button class="b" id="pressed">pressed</button>`;
+
+// One element in each direction and writing mode, in a container.
+const TARGETS = ['ltr', 'rtl']
+  .flatMap((dir) =>
+    ['horizontal-tb', 'vertical-rl'].map(
+      (mode) =>
+        `<div dir="${dir}" class="around" style="writing-mode: ${mode}"><div class="t">text<i>child</i></div></div>`,
+    ),
+  )
+  .join('');
+
+const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>cases</title>
+<style>:root { color-scheme: light dark } .around { container: box / inline-size; --on: yes; width: 300px; height: 200px; font-size: 15px }</style>
+<body>${TARGETS}<main class="around" id="bank">${BANK}</main></body></html>`;
+
+/** Runs in the page. */
+const COMPARE = ([cases, states]) => {
+  const read = (element, pseudo) => {
+    const style = getComputedStyle(element, pseudo);
+    // Of a shorthand each longhand is in the list, and a variable is not.
+    return [...style].map((name) => [name, style.getPropertyValue(name)]);
+  };
+  const leaves = (rules) =>
+    [...rules].flatMap((rule) =>
+      rule.style ? [rule] : rule.cssRules ? leaves(rule.cssRules) : [],
+    );
+  // What each block of the text declares, against the rules of the engine.
+  const dropped = (sheet, text) => {
+    const blocks = [
+      ...text.replace(/"[^"]*"/g, '""').matchAll(/\{([^{}]*)\}/g),
+    ].map(([, body]) =>
+      body
+        .split(';')
+        .map((one) => one.split(':')[0].trim())
+        .filter(Boolean),
+    );
+    const rules = leaves(sheet.cssRules);
+    if (rules.length !== blocks.length)
+      return [`${blocks.length - rules.length} of ${blocks.length} rules`];
+    return blocks.flatMap((names, at) =>
+      // One name of a pair is enough: `-webkit-` and the property itself.
+      names.filter((name) =>
+        [name, name.startsWith('-') ? name.slice(8) : `-webkit-${name}`].every(
+          (one) =>
+            !names.includes(one) ||
+            rules[at].style.getPropertyValue(one) === '',
+        ),
+      ),
+    );
+  };
+  const sheets = ['ours', 'plain'].map(() => {
+    const style = document.createElement('style');
+    document.head.append(style);
+    return style;
+  });
+  const targets = [...document.querySelectorAll('.t')];
+  const bank = [...document.querySelectorAll('.b')];
+  // Of an element without a class of a case: the same in each case.
+  const without = new Map();
+  const base = (element, pseudo) => {
+    const key = `${[...targets, ...bank].indexOf(element)} ${pseudo}`;
+    if (!without.has(key)) without.set(key, read(element, pseudo));
+    return without.get(key);
+  };
+  const found = cases.map(
+    ({ className, css, plain, pseudo, selector, media }) => {
+      [css, plain].forEach((text, at) => {
+        sheets[at].textContent = text;
+      });
+      const result = {
+        dropped: dropped(sheets[0].sheet, css),
+        droppedPlain: dropped(sheets[1].sheet, plain),
+        // Neither the query nor its negation: the engine does not know it.
+        unknown:
+          media != null &&
+          !matchMedia(media).matches &&
+          !matchMedia(`not all and ${media}`).matches,
+        different: [],
+        compared: 0,
+        changed: false,
+      };
+      for (const element of selector ? bank : targets) {
+        const own = element.className;
+        const none = base(element, pseudo);
+        const [ours, theirs] = [className, 'plain-css'].map((name) => {
+          // Without a class between the two: in a popover, WebKit 18.2 gives no
+          // values of `::first-letter` when one rule for it replaces another.
+          element.className = own;
+          if (pseudo) void getComputedStyle(element, pseudo).color;
+          element.className = `${own} ${name}`;
+          return read(element, pseudo);
+        });
+        element.className = own;
+        result.compared += theirs.length;
+        if (ours.length !== theirs.length)
+          result.different.push(`${ours.length} and ${theirs.length} values`);
+        theirs.forEach(([name, value], at) => {
+          if (value !== none[at]?.[1]) result.changed = true;
+          if (value !== ours[at]?.[1] && result.different.length < 4)
+            result.different.push(
+              `${element.localName}${element.id && `#${element.id}`} ${name}: ${ours[at]?.[1]}, plain ${value} (${states})`,
+            );
+        });
+      }
+      return result;
+    },
+  );
+  // The next part has its own.
+  sheets.forEach((style) => style.remove());
+  return found;
+};
+
+async function compareCases(engine, cases) {
+  const jobs = cases.map(({ id, className, css, plain }) => ({
+    className,
+    css,
+    plain: plain('plain-css'),
+    pseudo: PSEUDO.exec(id)?.[0] ?? null,
+    selector: /^[:[]/.test(id),
+    media: /^@media (\([a-z-]+: [a-z0-9-]+\))$/.exec(id)?.[1] ?? null,
+  }));
+  const results = cases.map(({ id, admitted }) => ({
+    id,
+    admitted,
+    dropped: [],
+    droppedPlain: [],
+    unknown: false,
+    different: [],
+    compared: 0,
+    changed: false,
+  }));
+  // The two schemes have a page each, at the same time.
+  const inScheme = async (scheme) => {
+    const page = await engine.newPage({ javaScript: true });
+    try {
+      await page.setContent(PAGE);
+      await engine.colorScheme(page, scheme);
+      await page.evaluate(() => {
+        document.querySelector('#mixed').indeterminate = true;
+        document.querySelector('#dialog').show();
+        document.querySelector('#popover').showPopover?.();
+        location.hash = 'target';
+        document.querySelector('#focused').focus();
+      });
+      await page.hover('#pressed');
+      await page.mouse.down();
+      const all = [];
+      // The page stays free between two parts.
+      for (let from = 0; from < jobs.length; from += 150)
+        all.push(
+          ...(await page.evaluate(COMPARE, [
+            jobs.slice(from, from + 150),
+            scheme,
+          ])),
+        );
+      return all;
+    } finally {
+      await page.close();
+    }
+  };
+  for (const all of await Promise.all(['light', 'dark'].map(inScheme)))
+    all.forEach((found, at) => {
+      const result = results[at];
+      for (const name of ['dropped', 'droppedPlain', 'unknown'])
+        result[name] = found[name];
+      result.different.push(...found.different);
+      result.compared += found.compared;
+      result.changed ||= found.changed;
+    });
+  return results;
+}
+
+/** What is wrong in the results, without what `PORT` explains. */
+function engineProblems(results, port) {
+  const used = new Set();
+  const problems = results.flatMap(
+    ({ id, admitted, dropped, droppedPlain, unknown, different }) => {
+      const lost = [
+        ...new Set([...dropped, ...droppedPlain]),
+        ...(unknown ? ['the condition'] : []),
+      ];
+      const known = port.find(({ cases }) => cases.test(id));
+      if (known && lost.length > 0) used.add(known);
+      return [
+        ...different.map((one) => `${id}: ${one}`),
+        ...(admitted && !known
+          ? lost.map((name) => `${id}: the engine does not know ${name}`)
+          : []),
+      ];
+    },
+  );
+  return [
+    ...problems,
+    ...port
+      .filter((entry) => !used.has(entry))
+      .map(({ cases }) => `no case needs the entry ${cases}`),
+  ];
+}
+
+// A case that is right, each time with another fault that must be seen.
+const FAULTS = {
+  'a value that is not the requested one': (one) => ({
+    ...one,
+    css: one.css.replace(/margin-top:[^;}]+/, 'margin-top:1px'),
+  }),
+  'a declaration that the engine drops': (one) => ({
+    ...one,
+    css: one.css.replace('margin-top', 'margin-nonsense'),
+  }),
+  'a declaration that the engine drops on both sides': (one) => ({
+    ...one,
+    css: one.css.replace('margin-top', 'margin-nonsense'),
+    plain: (name) => `.${name} { margin-nonsense: 2.5px }`,
+  }),
+  'a selector that the engine does not know': (one) => ({
+    ...one,
+    css: `${one.css} .${one.className}:nonsense { color: red }`,
+    plain: (name) => `${one.plain(name)} .${name}:nonsense { color: red }`,
+  }),
+  'a condition that the engine does not know': (one) => ({
+    ...one,
+    id: '@media (nonsense: none)',
+  }),
+};
+
+export async function qualifyEngine(engine) {
+  const { cases, refused, notAdmitted } = engineCases(
+    ENGINES[engine.name].profile,
+  );
+  const results = await compareCases(engine, cases);
+  const port = PORT[engine.name] ?? [];
+  const problems = engineProblems(results, port);
+  const refusedNow = refused.map(({ id }) => id);
+  if (refusedNow.join() !== REFUSED.join())
+    problems.push(`the compiler refuses ${refusedNow.join(', ')}`);
+  const right = cases.find(({ id }) => id === 'spacing px');
+  const faults = Object.entries(FAULTS);
+  const broken = await compareCases(
+    engine,
+    faults.map(([, change]) => change(right)),
+  );
+  faults.forEach(([name], at) => {
+    if (engineProblems([broken[at]], []).length === 0)
+      problems.push(`no check sees ${name}`);
+  });
+  const lacks = ({ droppedPlain, unknown }) =>
+    unknown || droppedPlain.length > 0;
+  return {
+    engine: engine.name,
+    version: engine.version,
+    chromium: engine.chromium,
+    cases: cases.length,
+    admitted: cases.filter(({ admitted }) => admitted).length,
+    changed: results.filter(({ changed }) => changed).length,
+    values: results.reduce((sum, { compared }) => sum + compared, 0),
+    faults: faults.length,
+    // The default targets refuse these, or `PORT` has the reason.
+    lacks: results.filter(lacks).map(({ id }) => id),
+    port: port.map(({ cases: of, why }) => `${of.source} ${why}`),
+    refused,
+    notAdmitted: Object.fromEntries(notAdmitted),
+    problems,
+  };
+}
+
+async function main() {
+  const [output, name] = process.argv.slice(2);
+  assert.ok(output && name, 'usage: <report.json> <engine>');
+  const started = performance.now();
+  const engine = await launchEngine(name);
+  let report;
+  try {
+    report = await qualifyEngine(engine);
+  } finally {
+    await engine.close();
+  }
+  report.ms = Math.round(performance.now() - started);
+  fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);
+  console.log(
+    `${name} ${report.version}: ${report.cases} cases, ${report.admitted} that its targets take, ` +
+      `${report.values} values, ${report.lacks.length} refused by the engine, ` +
+      `${report.problems.length} problems, ${report.ms} ms`,
+  );
+  assert.deepEqual(report.problems.slice(0, 40), []);
+}
+
+if (process.argv[1] === import.meta.filename)
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });

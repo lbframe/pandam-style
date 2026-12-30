@@ -22,6 +22,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { BASE, qualifyHostPages } from './host-pages.mjs';
+import { otherEngines } from './engines.mjs';
+import { STYLE_POLICY } from './style-policy.mjs';
 
 const consumer = path.dirname(fileURLToPath(import.meta.url));
 const DESIGN = 'design.pandamstyle.js';
@@ -74,6 +76,10 @@ const routeOf = (url) => {
 };
 
 async function listen(server, close = () => {}) {
+  // Before each other listener, so that no answer of a host is without it.
+  server.prependListener('request', (request, response) =>
+    response.setHeader('content-security-policy', STYLE_POLICY),
+  );
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   return {
     origin: `http://127.0.0.1:${server.address().port}`,
@@ -88,7 +94,7 @@ async function listen(server, close = () => {}) {
 const sendPage = (response, page) =>
   page.then(
     (html) => {
-      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.setHeader('content-type', 'text/html; charset=utf-8');
       response.end(html);
     },
     (error) => {
@@ -194,10 +200,16 @@ async function viteHost(root) {
           response,
           (async () => {
             const html = await vite.transformIndexHtml(request.url, template);
-            const { render } = await vite.ssrLoadModule(
-              '/src/entry-server.jsx',
-            );
-            return fill(html, route, await render(route));
+            const page = await vite
+              .ssrLoadModule('/src/entry-server.jsx')
+              .then(({ render }) => render(route))
+              // The document keeps the client of Vite, which shows the error and
+              // loads the page again after the correction.
+              .catch(() => {
+                response.statusCode = 500;
+                return '';
+              });
+            return fill(html, route, page);
           })(),
         );
       });
@@ -312,19 +324,24 @@ async function main() {
     newPage: ({ javaScript }) =>
       chrome.newPage({ javaScriptEnabled: javaScript }),
     colorScheme: (page, colorScheme) => page.emulateMedia({ colorScheme }),
+    beforeScripts: (page, script) => page.addInitScript(script),
   };
   let report;
+  let others;
   try {
+    others = await otherEngines();
     fs.mkdirSync(root, { recursive: true });
     const host = await hosts[name](root);
     report = await qualifyHostPages({
       host: { name, root, design: DESIGN, write, ...host },
       browser,
+      engines: others.engines,
       log: (line) => console.log(line),
     });
     report.node = process.version;
     fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);
   } finally {
+    await others?.close();
     await chrome.close();
   }
 }

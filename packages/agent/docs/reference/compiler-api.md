@@ -606,6 +606,11 @@ does not publish. In both modes the build report records each profile as
 `passing` or `failing`. A design-system `enhancements` policy turns a covered
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning.
 
+An outcome comes from the public data of browser support, not from a run of that browser.
+The output is qualified in Chrome, Firefox, Electron 44.7 on Linux and the Linux build of WebKit
+only, which is not Safari. For Safari, iOS, Edge and Android, look at the page there before you say
+that it works.
+
 ### Expected errors of the SDK
 
 A method of the SDK rejects an expected failure with a `PmsError`. Read
