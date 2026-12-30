@@ -5,9 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// The design system of the two migrated reference pages (CE-15.0).
+// The design system of the migrated reference pages. This file has the words of
+// `app-shell` and `forms` (CE-15.0); design.pages.js adds those of the others.
 
 import { token } from '@pandamstyle/compiler/config';
+import * as pages from './design.pages.js';
 
 export default {
   systemId: 'ce150-migration@1',
@@ -35,6 +37,7 @@ export default {
       shade: { value: 'rgb(31 36 33 / 0.2)' },
       tint: { value: { default: '#eef1ea', narrow: '#dce5d6' } },
       panel: { value: '#ffffff' },
+      ...pages.tokens.colors,
     },
     spacing: {
       zero: { value: '0' },
@@ -44,6 +47,7 @@ export default {
       md: { value: '12px' },
       lg: { value: '16px' },
       xl: { value: '24px' },
+      ...pages.tokens.spacing,
     },
     sizes: {
       zero: { value: '0' },
@@ -63,38 +67,61 @@ export default {
       check: { value: '24px' },
       checkbox: { value: '16px' },
       form: { value: '46ch' },
+      ...pages.tokens.sizes,
     },
-    radii: { control: { value: '6px' }, round: { value: '50%' } },
+    radii: {
+      control: { value: '6px' },
+      round: { value: '50%' },
+      ...pages.tokens.radii,
+    },
     fontFamilies: {
       base: { value: 'system-ui, sans-serif' },
       code: { value: 'ui-monospace, monospace' },
+      ...pages.tokens.fontFamilies,
     },
     fontSizes: {
       sm: { value: '12px' },
       md: { value: '14px' },
       lg: { value: '18px' },
       xl: { value: '20px' },
+      ...pages.tokens.fontSizes,
     },
-    fontWeights: { strong: { value: '600' } },
-    lineHeights: { base: { value: '1.5' } },
-    letterSpacings: { code: { value: '0.04em' } },
-    opacities: { disabled: { value: '0.6' } },
+    fontWeights: { strong: { value: '600' }, ...pages.tokens.fontWeights },
+    lineHeights: { base: { value: '1.5' }, ...pages.tokens.lineHeights },
+    letterSpacings: {
+      code: { value: '0.04em' },
+      ...pages.tokens.letterSpacings,
+    },
+    opacities: { disabled: { value: '0.6' }, ...pages.tokens.opacities },
     durations: {
       pulse: { value: '2s' },
       spin: { value: '800ms' },
       spinReduced: { value: '2400ms' },
+      ...pages.tokens.durations,
     },
     easings: { steady: { value: 'linear' } },
-    zIndices: { sticky: { value: '1' }, toast: { value: '10' } },
+    zIndices: {
+      sticky: { value: '1' },
+      toast: { value: '10' },
+      ...pages.tokens.zIndices,
+    },
     transforms: {
       pressed: { value: 'translateY(1px)' },
       turn: { value: 'rotate(360deg)' },
     },
-    borderWidths: { hairline: { value: '1px' }, focus: { value: '2px' } },
+    borderWidths: {
+      hairline: { value: '1px' },
+      focus: { value: '2px' },
+      ...pages.tokens.borderWidths,
+    },
+    ratios: pages.tokens.ratios,
+    shadows: pages.tokens.shadows,
   },
   themes: {
     dusk: { tokens: { colors: { panel: { value: '#1f2421' } } } },
+    ...pages.themes,
   },
+  markers: pages.markers,
   conditions: {
     hover: ':hover',
     active: ':active',
@@ -110,6 +137,7 @@ export default {
     reducedMotion: '@media (prefers-reduced-motion: reduce)',
     forcedColors: '@media (forced-colors: active)',
     moreContrast: '@media (prefers-contrast: more)',
+    ...pages.conditions,
   },
   resources: {
     shell: {
@@ -163,6 +191,7 @@ export default {
         },
       },
     },
+    ...pages.resources,
   },
   // `Mark` (colors.systemMark) under forced-colors. The policy names the token
   // as the diagnostic prints it.
@@ -174,6 +203,7 @@ export default {
         note: 'Safari has neither Mark nor forced colors',
       },
     },
+    ...pages.enhancements,
   ],
   recipes: {
     button: {
@@ -229,6 +259,7 @@ export default {
         },
       },
     },
+    ...pages.recipes,
   },
   propertyDomains: {
     WebkitAppRegion: { values: ['drag', 'no-drag'] },
@@ -238,31 +269,39 @@ export default {
       tokens: ['colors'],
       values: ['transparent', 'currentColor'],
     },
-    borderStyle: { values: ['none', 'solid'] },
+    borderStyle: { values: ['none', 'solid', 'dashed'] },
     borderTopColor: { tokens: ['colors'], values: ['transparent'] },
     color: { tokens: ['colors'], values: ['inherit'] },
-    cursor: { values: ['pointer', 'not-allowed'] },
-    fill: { values: ['currentColor'] },
+    cursor: {
+      values: ['pointer', 'not-allowed', 'progress', 'default', 'text'],
+    },
+    fill: { tokens: ['colors'], values: ['currentColor', 'none'] },
+    fontVariantNumeric: { values: ['tabular-nums'] },
     flexWrap: { values: ['wrap'] },
     fontFamily: { tokens: ['fontFamilies'], values: ['inherit'] },
     fontSize: { tokens: ['fontSizes'], values: ['inherit'] },
     fontWeight: { tokens: ['fontWeights'], values: ['inherit'] },
     gridColumn: { values: ['1 / -1'] },
-    outlineOffset: { values: ['2px'] },
+    listStyleType: { values: ['none', 'decimal'] },
+    outlineOffset: { values: ['-2px', '1px', '2px', '3px'] },
     outlineStyle: { values: ['solid'] },
     lineHeight: { tokens: ['lineHeights'], values: ['inherit'] },
     marginBlockStart: { tokens: ['spacing'], values: ['auto'] },
-    overflow: { values: ['auto', 'hidden'] },
-    overflowWrap: { values: ['anywhere'] },
+    overflow: { values: ['auto', 'hidden', 'visible'] },
+    overflowWrap: { values: ['anywhere', 'break-word'] },
+    overflowX: { values: ['auto'] },
     overflowY: { values: ['auto'] },
     overscrollBehavior: { values: ['contain'] },
     resize: { values: ['vertical'] },
     scrollbarGutter: { values: ['stable'] },
-    textDecorationLine: { values: ['none'] },
+    textDecorationLine: { values: ['none', 'underline'] },
     textOverflow: { values: ['ellipsis'] },
     touchAction: { values: ['manipulation'] },
     transform: { tokens: ['transforms'], values: ['none'] },
-    userSelect: { values: ['none', 'all'] },
-    position: { values: ['sticky', 'fixed'] },
+    userSelect: { values: ['none', 'all', 'text'] },
+    position: {
+      values: ['sticky', 'fixed', 'relative', 'absolute', 'static'],
+    },
+    ...pages.propertyDomains,
   },
 };
