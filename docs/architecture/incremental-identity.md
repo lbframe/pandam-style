@@ -34,16 +34,16 @@ each input in one project and reads this page. A `-` in the columns `css map`, `
 | Input | registry | module | types | manifest | css | css map | page | artifact set | report | session |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `definition.systemId`, `definition.conditions`, `definition.recipes`, `resources: shadow`, `resources: border`, `resources: font`, `resources: declarations`, `resources: keyframes`, `resources: mask`, `resources: tracks`, `resources: autoTracks`, `resources: clipShape`, `resources: dashArray`, `resources: asset`, `resources: counterStyle`, `resources: fontFeatures`, `resources: fontVariations`, `resources: quotes`, `resources: counter`, `resources: counterGroup` | x | x | x | x | x | x | x | x | x | x |
-| `definition.markers`, `definition.patterns`, `definition.enhancements`, `tokens.radii`, `tokens.fontWeights`, `tokens.lineHeights`, `tokens.letterSpacings`, `tokens.shadows`, `tokens.easings`, `tokens.sizes`, `tokens.filters`, `tokens.transforms`, `tokens.opacities`, `tokens.zIndices`, `tokens.ratios`, `resources: global`, `resources: fontFace`, `resources: variable` | x | x | x | x | x | - | - | x | x | - |
-| `definition.themes`, `bytes of a resource file`, `resources: gradient`, `resources: animation`, `resources: filter`, `resources: transform`, `resources: areas`, `resources: floatShape` | x | x | x | x | x | - | x | x | x | x |
-| `definition.propertyDomains`, `tokens.colors`, `tokens.spacing`, `tokens.fontFamilies`, `tokens.fontSizes`, `tokens.durations`, `tokens.borderWidths`, `resources: background`, `resources: content` | x | x | x | x | x | - | - | x | x | x |
-| `definition.resourceOrigins` | - | - | - | - | - | - | - | - | - | - |
+| `definition.markers`, `definition.patterns`, `definition.enhancements`, `definition.packages`, `definition.overrides`, `tokens.radii`, `tokens.fontWeights`, `tokens.lineHeights`, `tokens.letterSpacings`, `tokens.shadows`, `tokens.easings`, `tokens.sizes`, `tokens.filters`, `tokens.transforms`, `tokens.opacities`, `tokens.zIndices`, `tokens.ratios`, `resources: global`, `resources: fontFace`, `resources: variable` | x | x | x | x | x | - | - | x | x | - |
+| `definition.themes`, `bytes of a resource file`, `file of a package`, `resources: gradient`, `resources: animation`, `resources: filter`, `resources: transform`, `resources: areas`, `resources: floatShape` | x | x | x | x | x | - | x | x | x | x |
+| `definition.propertyDomains`, `version of a package`, `tokens.colors`, `tokens.spacing`, `tokens.fontFamilies`, `tokens.fontSizes`, `tokens.durations`, `tokens.borderWidths`, `resources: background`, `resources: content` | x | x | x | x | x | - | - | x | x | x |
+| `definition.resourceOrigins`, `definition.approvedResources`, `module of a package, the same data` | - | - | - | - | - | - | - | - | - | - |
 | `definition.reset` | x | x | x | x | x | x | - | x | x | - |
 | `definition.meta`, `metadata of a member` | - | - | x | x | - | - | - | x | - | - |
 | `order of the definition` | - | x | x | x | x | - | - | x | - | - |
 | `source file` | - | - | - | - | x | x | x | x | x | x |
 | `source file, no style` | - | - | - | - | - | x | x | - | - | x |
-| `imported module`, `engineOptions.enableFontSizePxToRem`, `engineOptions.enableLegacyValueFlipping`, `engineOptions.enableMediaQueryOrder`, `engineOptions.maxRelayDepth`, `engineOptions.propertyValidationMode` | - | - | - | - | - | - | - | - | - | x |
+| `imported module`, `place of a package`, `package.json of a package, the same version`, `engineOptions.enableFontSizePxToRem`, `engineOptions.enableLegacyValueFlipping`, `engineOptions.enableMediaQueryOrder`, `engineOptions.maxRelayDepth`, `engineOptions.propertyValidationMode` | - | - | - | - | - | - | - | - | - | x |
 | `way to the design system`, `another page` | - | - | - | - | - | x | - | - | x | x |
 | `designSystemFile` | - | - | - | - | - | x | - | x | x | x |
 | `roots`, `engineOptions.enableLogicalStylesPolyfill` | - | - | - | - | - | - | - | - | x | x |
@@ -60,9 +60,12 @@ What follows from it:
   changes the code of a page and nothing else. The key of a page is its own digest.
 - `registryDigest` does not cover the order of a definition, its descriptions, the targets
   or the engine options. Do not use it alone as the key of a cache.
-- `resourceOrigins` only refuses. `maxRelayDepth` changes a page only when more modules
+- `resourceOrigins` and `approvedResources` only refuse. `maxRelayDepth` changes a page only when more modules
   than that lie between it and the design system: its styles are then not compiled.
 - The files of a resource are inputs: their names in the output hold a digest of the bytes.
+- A package counts by its prefix, name, version and data, and by the bytes of its files. Its
+  place does not count: linked or installed, it gives the same output. Another version
+  compiles each page again, and so does each other edit of its `package.json`.
 - The digests are taken after the target transformation.
 - The packages of the compiler and of the runtime have one version. The compiler keeps no
   cache on the disk, so a new version compiles each page again. `compilerContractVersion`
@@ -89,15 +92,31 @@ as `styles.css.map` without a link in the stylesheet, which would change its byt
 
 A host that keeps compiled pages between two runs needs one file that changes with them.
 For Next this is the generated module, which holds the `registryDigest`. The definition
-file alone is not enough, because it can import other modules. Such a module is not watched:
-after an edit of it, start the development server again. Rsbuild with `buildCache` refuses
-the second build, because the plugin did not see the kept pages.
+file alone is not enough, because it imports packages and other modules. Rsbuild with
+`performance.buildCache` refuses the second build with `PMS_COVERAGE_GAP`, because the plugin
+did not see the kept pages: leave that option off.
+
+## What a development server follows
+
+| Input | An edit is seen |
+| --- | --- |
+| The definition file, and the files that its resources and packages name | Yes |
+| A linked package: its `package.json`, and the modules that `url` reaches by relative imports inside the package | Yes |
+| An installed package: its `package.json` | Yes |
+| The modules of an installed package that keeps its version | No |
+| A module that the definition or a package imports, and that is none of the above | No |
+| A `package.json` that was not there, or a second copy of a package installed nearer to the definition | No |
+
+After an edit that is not seen, start the server again. A build always reads each file. A
+definition given as an object cannot be loaded again: only the files of its resources and the
+`package.json` of its packages are read again.
 
 ## The test
 
 `incremental-matrix.js` makes projects from the registrations and edits them at random. A
 new kind of property, resource or pattern is covered without an edit. A new kind of input
-is one entry of `EDITS`, and one row above. A field of the definition, a field of the
+is one entry of `EDITS`, and one row above. A package is real files, linked or installed,
+and the cold process has them at another path. A field of the definition, a field of the
 configuration or an engine option without a row fails `incremental-identity-test.js`.
 
 ```sh

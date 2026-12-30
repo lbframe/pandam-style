@@ -37,6 +37,7 @@ const WIDE = process.env.PMS_INCREMENTAL_SEEDS != null;
 const SYSTEMS = [
   'resources',
   'patterns',
+  'packages',
   'approved',
   'private',
   'narrowed',
@@ -309,7 +310,11 @@ describe('edits', () => {
           // An edit that finds no place finds one after a change.
           for (let tries = 0; tries < 9; tries++) {
             if ((await project.step([names[i]])) !== null) break;
-            await project.step(['member, change', 'import, add']);
+            await project.step([
+              'package, add',
+              'member, change',
+              'import, add',
+            ]);
             await project.back();
           }
           // A refused project hides the next edits.

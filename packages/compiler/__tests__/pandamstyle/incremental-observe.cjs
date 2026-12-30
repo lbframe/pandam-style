@@ -19,6 +19,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 const COMPILER = path.resolve(
   __dirname,
@@ -33,13 +34,19 @@ const isRecord = (value) =>
 const sha256 = (bytes) =>
   crypto.createHash('sha256').update(bytes).digest('hex');
 
-/** A definition is plain data, but for the references to its tokens. */
-function decode(value, token) {
-  if (Array.isArray(value)) return value.map((item) => decode(item, token));
+/**
+ * A definition is plain data, but for the references to its tokens, and for the
+ * address of a package: a project has it from its own place.
+ */
+function decode(value, token, rootDir) {
+  const inside = (item) => decode(item, token, rootDir);
+  if (Array.isArray(value)) return value.map(inside);
   if (!isRecord(value)) return value;
   if (Object.hasOwn(value, '$token')) return token(value.$token);
+  if (Object.hasOwn(value, '$url'))
+    return pathToFileURL(path.join(rootDir, value.$url)).href;
   return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [key, decode(item, token)]),
+    Object.entries(value).map(([key, item]) => [key, inside(item)]),
   );
 }
 
@@ -126,7 +133,8 @@ const onDisk = (rootDir) => ({
 async function observe(session, { rootDir, revision, modules, audit = false }) {
   const checked = await session.validate(revision);
   const diagnostics = withoutRevision(checked.agentResult.diagnostics);
-  if (!checked.ok) return { ok: false, diagnostics };
+  const watches = await watched(session, rootDir);
+  if (!checked.ok) return { ok: false, diagnostics, watches };
   if (audit) await session.requestFullAudit(revision);
   const {
     files,
@@ -165,6 +173,7 @@ async function observe(session, { rootDir, revision, modules, audit = false }) {
   return {
     ok: true,
     diagnostics,
+    watches,
     identities,
     sources: Object.fromEntries(
       Object.keys(sources)
@@ -202,13 +211,23 @@ function differences(warm, cold, at = [], out = []) {
 
 const loadCompiler = () => require(COMPILER);
 
+/** The files that a host watches, by their path in the project. */
+async function watched(session, rootDir) {
+  const { files, changed, packageFiles } = await loadCompiler()
+    .createHostBridge(session)
+    .resourceFiles();
+  const names = (list) =>
+    list.map((file) => path.relative(rootDir, file)).sort();
+  return { files: names(files), changed, packageFiles: names(packageFiles) };
+}
+
 function openSession({ rootDir, definition, config }) {
   const compiler = loadCompiler();
   return compiler.createPublicProjectSession({
     ...config,
     rootDir,
     outDir: OUT,
-    definition: decode(definition, compiler.token),
+    definition: decode(definition, compiler.token, rootDir),
   });
 }
 

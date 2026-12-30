@@ -24,6 +24,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   OUT,
+  decode,
   differences,
   isRecord,
   observe,
@@ -93,19 +94,36 @@ function encode(value) {
       .map(([key, item]) => [key, encode(item)]),
   );
 }
-const decodeValue = (value) => {
-  if (Array.isArray(value)) return value.map(decodeValue);
-  if (!isRecord(value)) return value;
-  if (Object.hasOwn(value, '$token')) return token(value.$token);
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [key, decodeValue(item)]),
-  );
-};
+const decodeValue = (value, rootDir) => decode(value, token, rootDir);
 const copyOf = (value) => structuredClone(value);
 const isAtom = (value) =>
   !(Array.isArray(value) || isRecord(value)) ||
   Object.hasOwn(value, '$token') ||
+  Object.hasOwn(value, '$url') ||
   value[0] === '$resource';
+
+/** Where a package has its module, linked or installed. */
+const HOMES = {
+  linked: (prefix) => `libs/${prefix}/index.js`,
+  installed: (prefix) => `node_modules/@acme/${prefix}/index.js`,
+};
+const homeOf = (entry) => path.posix.dirname(entry.url.$url);
+/** Each package of a definition gets a module in the project. */
+function withPlaces(definition) {
+  for (const [prefix, entry] of Object.entries(definition.packages ?? {}))
+    entry.url = { $url: HOMES.linked(prefix) };
+  return definition;
+}
+/** The files of a package: what its resources name, and its version. */
+const filesOf = (entry, name) => ({
+  [`${homeOf(entry)}/package.json`]: `{"name":"${name}","version":"1.0.0"}`,
+  ...Object.fromEntries(
+    Object.entries(EXAMPLE_FILES).map(([file, bytes]) => [
+      `${homeOf(entry)}/${file}`,
+      bytes,
+    ]),
+  ),
+});
 
 const pools = new Map();
 /** What a page of a system can write: `{ definition, styles, calls }`. */
@@ -113,7 +131,9 @@ function poolOf(name) {
   if (!pools.has(name)) {
     const [entry] = buildAll([name]);
     pools.set(name, {
-      definition: encode({ ...entry.definition, systemId: 'matrix' }),
+      definition: withPlaces(
+        encode({ ...entry.definition, systemId: 'matrix' }),
+      ),
       styles: casesOf(entry, { values: 3, foreign: 0, names: 0 })
         .filter(({ style }) => compilerVerdict(entry.system, style) == null)
         .map(({ style }) => encode(style)),
@@ -152,9 +172,10 @@ function createModel(system, random) {
     theme: null,
     imports: [],
   });
+  const definition = copyOf(pool.definition);
   return {
     system,
-    definition: copyOf(pool.definition),
+    definition,
     config: {
       designSystemFile: 'design.js',
       roots: ['src'],
@@ -164,7 +185,14 @@ function createModel(system, random) {
       targets:
         system === 'platform' ? { profiles: ['pandamstyle:electron@1'] } : null,
     },
-    files: { ...EXAMPLE_FILES },
+    files: Object.assign(
+      { ...EXAMPLE_FILES },
+      ...Object.entries(definition.packages ?? {}).map(([prefix, entry]) =>
+        filesOf(entry, `@acme/${prefix}`),
+      ),
+    ),
+    // What a module of a package says beside its data.
+    notes: {},
     modules: {
       'src/a.js': { ...page(DESIGN, 3), theme: 'dark' },
       'src/b.tsx': { ...page('src/relay.js', 2), imports: ['lib/values.js'] },
@@ -178,9 +206,20 @@ function createModel(system, random) {
 
 const EXTENSION = /\.(jsx?|tsx?|mjs|cjs)$/;
 /** The text of each file of a model, by its path. */
-function render({ config, files, modules }) {
+function render({ config, definition, files, modules, notes }) {
   const design = `${OUT}/${config.designSystemFile}`;
   const out = { ...files };
+  for (const entry of Object.values(definition.packages ?? {})) {
+    const file = entry?.url?.$url;
+    if (file === undefined) continue;
+    const { tokens, ...rest } = entry;
+    const text = (value) => JSON.stringify(value ?? null);
+    const tokensFile = `${path.posix.dirname(file)}/tokens.js`;
+    out[file] =
+      `import { tokens } from './tokens.js';\n${notes[file] ?? ''}export default [tokens, ${text(rest)}];\n`;
+    out[tokensFile] =
+      `${notes[tokensFile] ?? ''}export const tokens = ${text(tokens)};\n`;
+  }
   for (const [file, spec] of Object.entries(modules)) {
     const request = (target) => {
       const to = path.posix.relative(
@@ -200,6 +239,8 @@ function render({ config, files, modules }) {
   return out;
 }
 
+const memberOf = (of, id) =>
+  /^\w+$/.test(id) ? `${of}.${id}` : `${of}[${JSON.stringify(id)}]`;
 function pageText({ design, styles, calls, theme, imports }, request) {
   const names = new Set(['create', 'props']);
   const lines = [];
@@ -208,13 +249,14 @@ function pageText({ design, styles, calls, theme, imports }, request) {
   );
   lines.push(`const s = create({\n${rules.join('\n')}\n});`);
   styles.forEach((_, i) => {
-    const more = theme === null || i > 0 ? '' : `, themes.${theme}`;
+    const more =
+      theme === null || i > 0 ? '' : `, ${memberOf('themes', theme)}`;
     if (more !== '') names.add('themes');
     lines.push(`export const p${i} = props(s.s${i}${more});`);
   });
   calls.forEach(({ of, id, options, slots }, i) => {
     names.add(of);
-    const call = `${of}.${id}(${sourceOf(decodeValue(options))})`;
+    const call = `${memberOf(of, id)}(${sourceOf(decodeValue(options))})`;
     if (slots == null) lines.push(`export const c${i} = props(${call});`);
     else
       lines.push(
@@ -260,6 +302,11 @@ function recordsOf(definition) {
 }
 const at = (root, keys) => keys.reduce((value, key) => value[key], root);
 
+/** The path of a record in the package that has it, or in the project. */
+const ownKeys = (keys) =>
+  (keys[0] === 'packages' && keys.length > 2) || keys[0] === 'overrides'
+    ? keys.slice(keys[0] === 'packages' ? 2 : 1)
+    : keys;
 /**
  * A record of the definition and one key of it. A member of the vocabulary
  * comes first: a token, a condition, a recipe, a resource, an entry.
@@ -268,9 +315,10 @@ function pickMember({ definition }, random, { deep = 0.3 } = {}) {
   const records = recordsOf(definition).filter(
     (keys) => Object.keys(at(definition, keys)).length > 0,
   );
-  const named = records.filter(
-    (keys) => keys.length === (keys[0] === 'tokens' ? 2 : 1),
-  );
+  const named = records.filter((keys) => {
+    const own = ownKeys(keys);
+    return own.length === (own[0] === 'tokens' ? 2 : 1);
+  });
   // Each kind of member has the same chance, whatever the number of its names.
   const keys = random.chance(deep) ? random.pick(records) : random.pick(named);
   const record = at(definition, keys);
@@ -301,20 +349,42 @@ const WORDS = {
   ancestor: 'descendant',
   'closest-side': 'farthest-side',
 };
+/** The full names below `keys` of each package. */
+const inPackages = (definition, ...keys) =>
+  Object.entries(definition.packages ?? {}).flatMap(([prefix, entry]) =>
+    Object.keys(keys.reduce((value, key) => value?.[key], entry) ?? {}).map(
+      (name) => `${prefix}.${name}`,
+    ),
+  );
 /** Another value of the same shape, most of the time. */
 function vary(value, model, random) {
   const { definition } = model;
   if (isRecord(value)) {
-    const [category, own] = value.$token.split('.');
-    const names = Object.keys(definition.tokens?.[category] ?? {}).filter(
-      (name) => name !== own,
-    );
-    return { $token: `${category}.${random.pick(['zz', ...names, ...names])}` };
+    if (Object.hasOwn(value, '$url')) return { $url: `${value.$url}x` };
+    const [category] = value.$token.split('.');
+    const names = [
+      ...Object.keys(definition.tokens?.[category] ?? {}),
+      ...inPackages(definition, 'tokens', category),
+    ]
+      .map((name) => `${category}.${name}`)
+      .filter((name) => name !== value.$token);
+    return { $token: random.pick([`${category}.zz`, ...names, ...names]) };
   }
   if (Array.isArray(value)) {
-    const kind = definition.resources?.[value[1]]?.kind;
-    const names = Object.keys(definition.resources ?? {}).filter(
-      (name) => name !== value[1] && definition.resources[name].kind === kind,
+    const all = {
+      ...definition.resources,
+      ...Object.fromEntries(
+        Object.entries(definition.packages ?? {}).flatMap(([prefix, entry]) =>
+          Object.entries(entry?.resources ?? {}).map(([name, one]) => [
+            `${prefix}.${name}`,
+            one,
+          ]),
+        ),
+      ),
+    };
+    const kind = all[value[1]]?.kind;
+    const names = Object.keys(all).filter(
+      (name) => name !== value[1] && all[name]?.kind === kind,
     );
     return ['$resource', random.pick(['zz', ...names, ...names])];
   }
@@ -341,13 +411,42 @@ function vary(value, model, random) {
 
 /** The same definition and pages with another name for one member. */
 function renameEverywhere(model, keys, from, to) {
+  const own = ownKeys(keys);
+  if (keys[0] === 'packages' && own !== keys) {
+    // The package writes its name, and the project the full one.
+    const [, prefix] = keys;
+    const { packages } = model.definition;
+    packages[prefix] = renamer(own, from, to)(packages[prefix]);
+    if (own[0] !== 'conditions')
+      [from, to] = [from, to].map((name) => `${prefix}.${name}`);
+  }
+  const { packages, ...project } = model.definition;
+  const inValue = renamer(own, from, to);
+  model.definition = {
+    ...inValue(project),
+    ...(packages === undefined ? {} : { packages }),
+  };
+  for (const spec of Object.values(model.modules)) {
+    if (spec.kind !== 'page') continue;
+    spec.styles = spec.styles.map(inValue);
+    spec.calls = spec.calls.map((call) => ({
+      ...call,
+      id: own[0] === call.of && call.id === from ? to : call.id,
+      options: inValue(call.options),
+    }));
+    if (own[0] === 'themes' && spec.theme === from) spec.theme = to;
+  }
+}
+
+/** Renames the member `from` of the record at `keys` in a value. */
+function renamer(keys, from, to) {
   const place = keys.join('.');
+  // The id of a token has its category.
+  const [old, next] =
+    keys[0] === 'tokens'
+      ? [`${keys[1]}.${from}`, `${keys[1]}.${to}`]
+      : [null, null];
   const inValue = (value) => {
-    if (isRecord(value) && Object.hasOwn(value, '$token'))
-      return place === `tokens.${value.$token.split('.')[0]}` &&
-        value.$token.endsWith(`.${from}`)
-        ? { $token: value.$token.replace(/[^.]+$/, to) }
-        : value;
     if (Array.isArray(value)) {
       if (value[0] === '$resource')
         return place === 'resources' && value[1] === from
@@ -356,33 +455,33 @@ function renameEverywhere(model, keys, from, to) {
       return value.map(inValue);
     }
     if (!isRecord(value)) return value;
+    if (Object.hasOwn(value, '$token'))
+      return value.$token === old ? { $token: next } : value;
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => {
         if (place === 'conditions' && key === from) return [to, inValue(item)];
         if (place === 'conditions' && key === `_${from}`)
           return [`_${to}`, inValue(item)];
-        if (
-          key === 'ref' &&
-          typeof item === 'string' &&
-          place === `tokens.${item.split('.')[0]}` &&
-          item.endsWith(`.${from}`)
-        )
-          return [key, item.replace(/[^.]+$/, to)];
+        if (key === 'ref' && item === old) return [key, next];
+        if (key === 'approvedResources' && place === 'resources')
+          return [key, item.map((name) => (name === from ? to : name))];
+        if (key === 'overrides' && isRecord(item?.[keys[0]]))
+          return [
+            key,
+            {
+              ...item,
+              [keys[0]]: replaceKey(
+                inValue(item[keys[0]]),
+                old ?? from,
+                next ?? to,
+              ),
+            },
+          ];
         return [key, inValue(item)];
       }),
     );
   };
-  model.definition = inValue(model.definition);
-  for (const spec of Object.values(model.modules)) {
-    if (spec.kind !== 'page') continue;
-    spec.styles = spec.styles.map(inValue);
-    spec.calls = spec.calls.map((call) => ({
-      ...call,
-      id: place === 'recipes' && call.id === from ? to : call.id,
-      options: inValue(call.options),
-    }));
-    if (place === 'themes' && spec.theme === from) spec.theme = to;
-  }
+  return inValue;
 }
 
 const replaceKey = (record, from, to) =>
@@ -429,6 +528,67 @@ const other = (values, value, random) =>
   random.pick(
     values.filter((item) => JSON.stringify(item) !== JSON.stringify(value)),
   );
+
+/** The packages of the matrix system, for a project that has none. */
+function kitOf(random) {
+  const pool = poolOf('packages');
+  const { packages, approvedResources, propertyDomains } = pool.definition;
+  const text = JSON.stringify([
+    copyOf(packages.lib),
+    approvedResources,
+    pool.styles.filter((style) => JSON.stringify(style).includes('lib.')),
+    pool.calls.filter(({ id }) => id.startsWith('lib.')),
+  ]).replaceAll('lib.', 'kit.');
+  const [entry, approved, styles, calls] = JSON.parse(text);
+  // One vocabulary for two packages, one marker for one component, and one
+  // resource for the faces of a family and for the rule of an element.
+  delete entry.conditions.libOn;
+  for (const { value } of Object.values(entry.resources)) {
+    if (value.family !== undefined) value.family += ' Kit';
+    if (value.elements !== undefined) value.elements = ['body'];
+  }
+  entry.url = {
+    $url: random.pick(Object.values(HOMES).map((home) => home('kit'))),
+  };
+  return {
+    entry,
+    approved,
+    domains: propertyDomains,
+    styles,
+    calls: [random.pick(calls)],
+  };
+}
+/** A package with a place, and its `package.json`; or `[null]`. */
+function pickPackage({ definition }, random) {
+  const entries = Object.values(definition.packages ?? {}).filter(
+    (entry) => entry?.url?.$url !== undefined,
+  );
+  if (entries.length === 0) return [null];
+  const entry = random.pick(entries);
+  return [entry, `${homeOf(entry)}/package.json`];
+}
+/** The files that the resources of the packages can name. */
+const packageFilesOf = ({ definition, files }) =>
+  Object.values(definition.packages ?? {}).flatMap((entry) =>
+    entry?.url?.$url === undefined
+      ? []
+      : Object.keys(files).filter(
+          (name) =>
+            name.startsWith(`${homeOf(entry)}/`) && !name.endsWith('.json'),
+        ),
+  );
+function dropFiles(model, home) {
+  for (const name of Object.keys(model.files))
+    if (name.startsWith(`${home}/`)) delete model.files[name];
+}
+function otherBytes(model, names, random) {
+  if (names.length === 0) return false;
+  const name = random.pick(names);
+  model.files[name] += name.endsWith('.svg')
+    ? '<!-- -->'
+    : String.fromCharCode(random.int(256));
+  return undefined;
+}
 
 /**
  * One entry for each kind of edit. An entry changes the model, or returns false
@@ -576,14 +736,8 @@ const EDITS = {
     model.modules[random.pick(files)].value += 1;
   },
   // ------------------------------------------- the files of a resource ---
-  'resource file, other bytes': (model, random) => {
-    const names = Object.keys(model.files);
-    if (names.length === 0) return false;
-    const name = random.pick(names);
-    model.files[name] += name.endsWith('.svg')
-      ? '<!-- -->'
-      : String.fromCharCode(random.int(256));
-  },
+  'resource file, other bytes': (model, random) =>
+    otherBytes(model, Object.keys(model.files), random),
   'resource file, delete': (model, random) => {
     const names = Object.keys(model.files);
     if (names.length === 0) return false;
@@ -593,14 +747,223 @@ const EDITS = {
     const names = Object.keys(model.files);
     if (names.length === 0) return false;
     const from = random.pick(names);
-    const to = `images/${freeName(new Set(), `n${random.int(99)}`)}${path.posix.extname(from)}`;
-    model.files = replaceKey(model.files, from, to);
-    model.definition = JSON.parse(
-      JSON.stringify(model.definition).replaceAll(
-        new RegExp(`"(\\./)?${from.replaceAll('.', '\\.')}"`, 'g'),
-        () => JSON.stringify(`./${to}`),
-      ),
+    // A file of a package has its name from there.
+    const owner = Object.values(model.definition.packages ?? {}).find(
+      (entry) =>
+        entry?.url?.$url !== undefined && from.startsWith(`${homeOf(entry)}/`),
     );
+    const home = owner === undefined ? '' : `${homeOf(owner)}/`;
+    const to = `images/${freeName(new Set(), `n${random.int(99)}`)}${path.posix.extname(from)}`;
+    model.files = replaceKey(model.files, from, `${home}${to}`);
+    const local = from.slice(home.length).replaceAll('.', '\\.');
+    const renamed = ({ packages: _, ...part }) =>
+      JSON.parse(
+        JSON.stringify(part).replaceAll(
+          new RegExp(`"(\\./)?${local}"`, 'g'),
+          () => JSON.stringify(`./${to}`),
+        ),
+      );
+    if (owner !== undefined) Object.assign(owner, renamed(owner));
+    else Object.assign(model.definition, renamed(model.definition));
+  },
+  // ------------------------------------------------------- the packages ---
+  'package, add': (model, random) => {
+    const { definition } = model;
+    if (definition.packages?.kit !== undefined) return false;
+    const { entry, approved, domains, styles, calls } = kitOf(random);
+    definition.packages = { ...definition.packages, kit: entry };
+    definition.approvedResources = [
+      ...(definition.approvedResources ?? []),
+      ...approved,
+    ];
+    definition.propertyDomains = { ...domains, ...definition.propertyDomains };
+    Object.assign(model.files, filesOf(entry, '@acme/kit'));
+    const page = pickPage(model, random);
+    page?.styles.push(random.pick(styles));
+    page?.calls.push(...calls);
+  },
+  'package, remove': (model, random) => {
+    const { definition } = model;
+    const [prefix, next] = random.shuffle(
+      Object.keys(definition.packages ?? {}),
+    );
+    if (prefix === undefined) return false;
+    dropFiles(model, homeOf(definition.packages[prefix]));
+    delete definition.packages[prefix];
+    if (Object.keys(definition.packages).length === 0)
+      delete definition.packages;
+    if (random.chance(0.2)) return undefined;
+    // The project says nothing more of its names.
+    const names = (value) => JSON.stringify(value).includes(`${prefix}.`);
+    definition.approvedResources = definition.approvedResources?.filter(
+      (name) => !names(name),
+    );
+    for (const [key, entries] of Object.entries(definition.overrides ?? {}))
+      definition.overrides[key] = Object.fromEntries(
+        Object.entries(entries).filter((item) => !names(item)),
+      );
+    if (definition.packages === undefined) {
+      delete definition.approvedResources;
+      delete definition.overrides;
+    }
+    for (const file of pagesOf(model)) {
+      const page = model.modules[file];
+      page.styles = page.styles.filter((style) => !names(style));
+      page.calls = page.calls.filter(
+        ({ id, options }) => !names([id, options]),
+      );
+      if (page.theme?.startsWith(`${prefix}.`)) page.theme = null;
+      // The styles of the system can need what the package gave.
+      if (next === undefined || page.styles.length === 0)
+        page.styles = [random.pick(poolOf('plain').styles)];
+    }
+    return undefined;
+  },
+  'package, another version': (model, random) => {
+    const [entry, manifest] = pickPackage(model, random);
+    if (entry === null) return false;
+    model.files[manifest] = (model.files[manifest] ?? '').replace(
+      /"version":"[^"]*"/,
+      `"version":"${random.int(9)}.${random.int(9)}.0"`,
+    );
+    // A version comes with other data and other files, or with the same ones.
+    if (random.chance(0.5)) {
+      const leaves = leavesOf(entry, ['tokens']);
+      const [holder, key] = random.pick(leaves.length > 0 ? leaves : [[{}, 0]]);
+      holder[key] = vary(holder[key], model, random);
+    }
+    if (random.chance(0.5)) otherBytes(model, packageFilesOf(model), random);
+  },
+  'package, a broken package.json': (model, random) => {
+    const [entry, manifest] = pickPackage(model, random);
+    if (entry === null) return false;
+    const text = random.pick([
+      undefined,
+      '{',
+      '{"type":"module"}',
+      '{"name":"@acme/kit","version":"next"}',
+      '{"name":"../kit","version":"1.0.0"}',
+    ]);
+    if (text === undefined) delete model.files[manifest];
+    else model.files[manifest] = text;
+  },
+  'package, a good package.json': (model) => {
+    // It says the same again, or it is there again.
+    let moved = false;
+    for (const [prefix, entry] of Object.entries(
+      model.definition.packages ?? {},
+    )) {
+      if (entry?.url?.$url === undefined) continue;
+      const file = `${homeOf(entry)}/package.json`;
+      const text = filesOf(entry, `@acme/${prefix}`)[file];
+      moved ||= model.files[file] !== text;
+      model.files[file] = text;
+    }
+    return moved ? undefined : false;
+  },
+  'package, linked or installed': (model, random) => {
+    const { packages = {} } = model.definition;
+    const [entry] = pickPackage(model, random);
+    if (entry === null) return false;
+    const prefix = Object.keys(packages).find((key) => packages[key] === entry);
+    const from = homeOf(entry);
+    const url = other(
+      Object.values(HOMES).map((home) => home(prefix)),
+      entry.url.$url,
+      random,
+    );
+    const to = path.posix.dirname(url);
+    for (const name of Object.keys(model.files))
+      if (name.startsWith(`${from}/`))
+        model.files = replaceKey(
+          model.files,
+          name,
+          `${to}/${name.slice(from.length + 1)}`,
+        );
+    entry.url = { $url: url };
+  },
+  'package, a module that says the same': (model, random) => {
+    const [entry] = pickPackage(model, random);
+    if (entry === null) return false;
+    const file = random.pick([entry.url.$url, `${homeOf(entry)}/tokens.js`]);
+    model.notes[file] = `// ${random.int(99)}\n`;
+  },
+  'package, a value of its module': (model, random) => {
+    const { packages = {} } = model.definition;
+    const [entry] = pickPackage(model, random);
+    if (entry === null) return false;
+    const prefix = Object.keys(packages).find((key) => packages[key] === entry);
+    const part = random.pick(
+      Object.keys(entry).filter((key) => !isAtom(entry[key])),
+    );
+    if (part === undefined) return false;
+    const leaves = leavesOf(model.definition, ['packages', prefix, part]);
+    if (leaves.length === 0) return false;
+    const [holder, key] = random.pick(leaves);
+    holder[key] = vary(holder[key], model, random);
+  },
+  'package, a file': (model, random) =>
+    otherBytes(model, packageFilesOf(model), random),
+  'package, a file is gone': (model, random) => {
+    const names = packageFilesOf(model);
+    if (names.length === 0) return false;
+    delete model.files[random.pick(names)];
+  },
+  'package, override': (model, random) => {
+    const { definition } = model;
+    const { packages = {}, overrides = {} } = definition;
+    const [prefix] = random.shuffle(Object.keys(packages));
+    const collection = random.pick(['tokens', 'conditions', 'resources']);
+    const taken = overrides[collection] ?? {};
+    const choices = Object.entries(packages[prefix]?.[collection] ?? {})
+      .flatMap(([name, one]) =>
+        collection === 'tokens'
+          ? Object.entries(one ?? {}).map(([key, leaf]) => [
+              `${name}.${prefix}.${key}`,
+              leaf,
+            ])
+          : [[collection === 'conditions' ? name : `${prefix}.${name}`, one]],
+      )
+      .filter(
+        ([id, one]) =>
+          one != null &&
+          one.visibility !== 'private' &&
+          // The project declares it, or overrides it.
+          !(collection === 'conditions' && definition.conditions?.[id] != null),
+      );
+    if (choices.length === 0) return false;
+    const [id, one] = random.pick(choices);
+    if (Object.hasOwn(taken, id)) delete taken[id];
+    else {
+      const { visibility: _visibility, ...value } = isRecord(one)
+        ? copyOf(one)
+        : { value: one };
+      const next = isRecord(one) ? value : value.value;
+      const holder = { next };
+      const leaves = leavesOf(holder, ['next']).filter(
+        ([, key]) => key !== 'kind' && key !== 'ref',
+      );
+      if (leaves.length > 0) {
+        const [at_, key] = random.pick(leaves);
+        at_[key] = vary(at_[key], model, random);
+      }
+      taken[id] = holder.next;
+    }
+    definition.overrides = { ...overrides, [collection]: taken };
+  },
+  'package, approval': (model, random) => {
+    const { definition } = model;
+    const { approvedResources: given } = definition;
+    if (given === undefined) return false;
+    const names = inPackages(definition, 'resources');
+    const missing = names.filter((name) => !given.includes(name));
+    if (missing.length > 0 && random.chance(0.4))
+      given.push(random.pick(missing));
+    else if (given.length > 1 && random.chance(0.5))
+      definition.approvedResources = random.shuffle(given);
+    else if (given.length > 0) given.splice(random.int(given.length), 1);
+    else return false;
+    return undefined;
   },
   // ----------------------------------------------------- the definition ---
   'member, change': (model, random) => {
@@ -838,7 +1201,9 @@ async function openProject(
     });
     ({ revision } = await session.initialize());
   }
-  const isSource = (file) => EXTENSION.test(file);
+  // A host gives no module of a package: the session finds what moved.
+  const isSource = (file) =>
+    EXTENSION.test(file) && !/^(libs|node_modules)\//.test(file);
   const modulesOf = () => Object.keys(model.modules);
 
   /** What a cold process shows of a model, `there` on the files themselves. */
@@ -909,7 +1274,7 @@ async function openProject(
         JSON.stringify(model.config[field]) !==
         JSON.stringify(before.config[field]),
     );
-    const { definition } = openRequest(model);
+    const { definition } = openRequest(model, rootDir);
     const lists = {
       changed: listed(changes.changed),
       added: listed(changes.added),
@@ -1063,8 +1428,8 @@ async function openProject(
   };
 }
 
-const openRequest = ({ definition }) => ({
-  definition: decodeValue(definition),
+const openRequest = ({ definition }, rootDir) => ({
+  definition: decodeValue(definition, rootDir),
 });
 
 const WAYS = [
