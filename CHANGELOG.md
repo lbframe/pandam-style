@@ -11,6 +11,30 @@
   bundle, a recipe or a pattern is right. A project without the list keeps its output. A
   field named `patterns` had no effect before.
 
+### Recipes
+
+- Responsive selections (#68). A recipe that names minimum widths in `responsive` takes a
+  map on each axis: `recipes.button({ size: { base: 'sm', md: 'lg' } })`. In each state the
+  element is exactly what the static selection gives, compounds and slots included. The
+  rules are compiled before the page runs, and the types accept only these names. A recipe
+  without `responsive` keeps its output.
+  [Responsive recipes](docs/reference/responsive-recipes.md) has the rules and limits.
+- A computed key of a recipe selection, `{ [axis]: 'sm' }`, is the constant that it names.
+  Before, the compiler read the name of the constant as the axis. A key without a constant is
+  refused at its place.
+
+### Types and diagnostics
+
+- The types and the compiler give one verdict on a style (#74). An extra field in a record
+  or a layer, an empty condition map, and `base` beside `default` are now errors of the
+  types too. The compiler takes `null` on a property that only a resource supplies, such as
+  `mask`, and refuses a token used as a condition block or as a whole style, which wrote
+  nothing. A resource no longer shows a property that `propertyDomains` closes to it. A
+  `$use` that is no reference, a `null` namespace and a computed namespace name have a
+  located diagnostic. A `counterStyle` with a list as its value has one too. The generated
+  types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
+  type is accepted as before.
+
 ### Typography
 
 - Fonts, lists, generated content and writing modes (#66): 42 properties exist once

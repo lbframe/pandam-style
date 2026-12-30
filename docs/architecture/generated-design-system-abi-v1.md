@@ -76,6 +76,20 @@ Core owns the runtime reference shapes and composition behavior. Compiler owns
 generation, identity checks, static recognition, CSS extraction, and generated
 declarations. The application runtime does not depend on compiler code.
 
+A recipe that names conditions in `responsive` (CE-10.1) adds to ABI 1 without a
+change of what exists:
+
+- its generated module imports `defineResponsiveRecipeSelector` in place of
+  `defineRecipeSelector`. Other modules keep their text, and their bundles do not
+  hold the code of the states;
+- a reference of a selection by conditions can have a third item in an entry:
+  how its classes meet an earlier entry of the same key (`StyleEntry`).
+
+Every module of an earlier compiler runs with this core. The other direction fails
+closed: an earlier core has no export of that name, so the module does not link, and
+its `props()` refuses an entry of three items. The packages of one release go
+together, and `abiVersion` stays 1.
+
 ## Identity and consistency
 
 Generated references from different design systems or incompatible ABI versions

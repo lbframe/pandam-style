@@ -797,6 +797,9 @@ export function createProjectSession(config, isolatedInputs) {
         variantMap: definition.variantMap,
         defaultVariants: definition.defaultVariants,
         slotOrder: definition.slotOrder,
+        ...(definition.responsive === undefined
+          ? {}
+          : { responsive: definition.responsive }),
       });
       semanticUnits.set(
         `recipe:${recipeId}`,

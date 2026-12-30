@@ -49,6 +49,7 @@ const DX_SUITES = [
   'packages/vite/test/build-findings.test.mjs',
   'packages/vite/test/build-watch.test.mjs',
   'packages/vite/test/resource-files.test.mjs',
+  'packages/vite/test/responsive-recipes.test.mjs',
   'packages/vite/test/agent-owner.test.mjs',
   'packages/vite/test/repair-apply.test.mjs',
   'packages/vite/test/extend-apply.test.mjs',

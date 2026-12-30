@@ -115,9 +115,17 @@ function recipeDomainType(snapshot) {
 
 function recipeSelectionTypes(snapshot) {
   const axes = snapshot.tooling.candidateDomains.recipes.byRecipe;
+  // CE-10.1: one entry at least, and `base` or `default`.
+  const states = Object.values(axes).some((axis) => axis.responsive)
+    ? [
+        "type RecipeStates<Name extends string, Value> = StatesFrom<Name | 'base', 'default', Value> | StatesFrom<Name | 'default', 'base', Value>;",
+        'type StatesFrom<Name extends string, Other extends string, Value> = { [Key in Name]: Readonly<{ [One in Key]: Value } & { [Rest in Exclude<Name, Key>]?: Value } & { [None in Other]?: never }> }[Name];',
+      ]
+    : [];
   return snapshot.vocabulary.publicRecipeIds
     .map((recipeId, index) => {
       const definition = axes[recipeId];
+      const { responsive } = definition;
       const properties = definition.axes
         .map((axis) => {
           const domain = definition.values[axis];
@@ -130,7 +138,11 @@ function recipeSelectionTypes(snapshot) {
                 ? 'true'
                 : 'false'
             : union(domain);
-          return `  readonly ${literal(axis)}?: ${value};`;
+          return `  readonly ${literal(axis)}?: ${
+            responsive === undefined
+              ? value
+              : `${value} | RecipeStates<${union(responsive)}, ${value}>`
+          };`;
         })
         .join('\n');
       const defaults = typeRecord(
@@ -142,6 +154,7 @@ function recipeSelectionTypes(snapshot) {
         properties,
         '}>;',
         `type RecipeDefaults_${index} = ${defaults};`,
+        ...(index === 0 ? states : []),
       ].join('\n');
     })
     .join('\n\n');
@@ -235,7 +248,11 @@ function manifestRecipeType(snapshot) {
     const compoundField = snapshot.capabilities?.compoundVariants
       ? `\n  readonly compoundVariants: ${compoundsType};`
       : '';
-    return `Readonly<{\n  readonly axisOrder: readonly [${recipe.axisOrder.map(literal).join(', ')}];\n  readonly axes: ${typeRecord(axisEntries, (values) => `readonly [${values.map(literal).join(', ')}]`)};\n  readonly defaults: ${defaultsType};${slotField}${compoundField}\n}>`;
+    const responsiveField =
+      recipe.responsive === undefined
+        ? ''
+        : `\n  readonly responsive: readonly [${recipe.responsive.map(literal).join(', ')}];`;
+    return `Readonly<{\n  readonly axisOrder: readonly [${recipe.axisOrder.map(literal).join(', ')}];\n  readonly axes: ${typeRecord(axisEntries, (values) => `readonly [${values.map(literal).join(', ')}]`)};\n  readonly defaults: ${defaultsType};${slotField}${compoundField}${responsiveField}\n}>`;
   });
 }
 
@@ -711,8 +728,16 @@ export function generateEnforcedDeclarations(snapshot) {
     `type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed'; aliases?: readonly string[]; composite?: Readonly<{ kind: 'tuple'; slots: readonly string[]; min: number; preset?: Readonly<Record<string, unknown>> } | { kind: 'record'; fields: Readonly<Record<string, readonly string[]>>; resets: readonly string[]; required: readonly string[]; preset?: Readonly<Record<string, unknown>> }${bundleShape}> } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;`,
     `export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | PmsConditionMap<PropertyValue<Property>> } & { [Key in ConditionBlock]?: PmsStyleRule }${resource?.declarations ? ' & { $use?: DeclarationSetRef }' : ''};`,
     'export type PmsStyleSheet = Readonly<Record<string, PmsStyleRule>>;',
-    'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
-    `type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : ${resource?.declarations ? "Key extends '$use' ? DeclarationSetRef : " : ''}never };`,
+    // CE-12.1: `extends` lets an extra field of a record through, so a value is
+    // walked beside its domain and a field that no member has becomes `never`.
+    // A mapped type gives a scalar back as it is. A token stops the walk, so that
+    // the call of `token` keeps the type of its place.
+    'type Fields<V,D>=V extends CoreTokenRef<string,string>?V:V extends readonly unknown[]?{[I in keyof V]:Fields<V[I],D extends readonly(infer E)[]?E:never>}:{[K in keyof V]:K extends(D extends object?keyof D:never)?Fields<V[K],D extends{[P in K]?:infer E}?E:never>:never};',
+    // A map has an arm, and one base arm at most. The type is asked of each member
+    // of a union by itself: an annotated style (`PmsStyleRule`) is a union in each
+    // property, with a map whose arms are optional, and a page can write it.
+    'type CheckedConditionMap<V,B>=B extends V|undefined?Fields<B,V>:B extends{base:unknown;default:unknown}?never:keyof B extends never?never:{[K in keyof B]:K extends ConditionKey?CheckedConditionMap<V,B[K]>:never};',
+    `type CheckedRule<R>={[K in keyof R]:K extends StyleProperty?CheckedConditionMap<PropertyValue<K>,R[K]>:K extends ConditionBlock?CheckedRule<R[K]>:${resource?.declarations ? "K extends '$use'?R[K]:" : ''}never};`,
     '',
     'export declare function token<Path extends PublicTokenPath>(path: Path): CoreTokenRef<TokenCategoryForPath<Path>, Path>;',
     'export declare function create<Sheet extends PmsStyleSheet>(sheet: Sheet & { [Namespace in keyof Sheet]: CheckedRule<Sheet[Namespace]> }): Readonly<{ [Namespace in keyof Sheet]: StyleRef }>;',

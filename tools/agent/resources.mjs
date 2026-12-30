@@ -24,6 +24,7 @@ const REFERENCES = [
   'definition-format',
   'layout-patterns',
   'property-values',
+  'responsive-recipes',
 ];
 
 /** Each file of this repository that the agent package ships as a copy. */

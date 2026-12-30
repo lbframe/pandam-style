@@ -7,9 +7,12 @@
 
 export type AbiVersion = 1;
 
+// The third item is of a responsive selection: how its classes meet an earlier
+// entry of the key (`mergeStates`, responsive.js).
 export type StyleEntry = readonly [
   conflictKey: string,
   className: string | null,
+  meets?: 0 | 1 | 2,
 ];
 
 export type StyleRef = Readonly<{
@@ -49,10 +52,19 @@ export type RecipeSpec = Readonly<{
   defaultVariants: Readonly<Record<string, string | boolean>>;
   base: StyleRef;
   branches: Readonly<Record<string, Readonly<Record<string, StyleRef>>>>;
+  // The classes that a class has in each state, from the smallest widths.
+  responsive?: Readonly<{
+    conditions: readonly string[];
+    classes: Readonly<Record<string, readonly (string | null)[]>>;
+    exact?: readonly string[];
+  }>;
 }>;
 
+type VariantValue = string | number | boolean | null | undefined;
+
+/** A map of conditions is for a recipe that names them in `responsive`. */
 export type RecipeSelection = Readonly<
-  Record<string, string | number | boolean | null | undefined>
+  Record<string, VariantValue | Readonly<Record<string, VariantValue>>>
 >;
 
 export type RecipeRef = ((_selection?: RecipeSelection | null) => StyleRef) &
@@ -164,3 +176,8 @@ export declare function props(
   ..._inputs: readonly CompositionInput[]
 ): CompositionProps;
 export declare function defineRecipeSelector(_spec: RecipeSpec): RecipeRef;
+
+/** For a recipe with `responsive`: its selector also takes maps of conditions. */
+export declare function defineResponsiveRecipeSelector(
+  _spec: RecipeSpec & Required<Pick<RecipeSpec, 'responsive'>>,
+): RecipeRef;

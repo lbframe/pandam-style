@@ -139,6 +139,9 @@ function recipeCatalogOf(recipes, definitions) {
               ({ when }) => ({ when }),
             ),
           }),
+      ...(definitions[recipeId].responsive === undefined
+        ? {}
+        : { responsive: [...definitions[recipeId].responsive] }),
     };
   }
   return out;
@@ -281,6 +284,11 @@ export function createCanonicalDesignSystemSnapshot({
             ...(recipes[recipeId].slotOrder === undefined
               ? {}
               : { slots: [...recipes[recipeId].slotOrder] }),
+            ...(recipes[recipeId].spec.responsive === undefined
+              ? {}
+              : {
+                  responsive: [...recipes[recipeId].spec.responsive.conditions],
+                }),
           },
         ]),
       ),

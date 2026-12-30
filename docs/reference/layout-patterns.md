@@ -12,7 +12,7 @@ write: a refusal has the exact entries to add.
 | Pattern | Parameters | Use |
 | --- | --- | --- |
 | `container` | `size`: a `sizes` token; `gutter`: a `spacing` token | A centred width with a padding, also in a flex or grid parent |
-| `queryContainer` | `name`: a name that a `@container` condition queries | The element that those conditions measure. It takes its width from its parent |
+| `queryContainer` | `name`: a name that a `@container` condition queries | The element that those conditions measure. Its content gives it no width: see below |
 | `divider` | `orientation`: `horizontal`, `vertical`; `thickness`: a `borderWidths` token; `color`: a `colors` token | A line on an `hr`, or on a `role="separator"` |
 | `float` | `placement`: `top-end` by default, or `top`, `middle`, `bottom` with `start`, `center`, `end`; `offsetBlock`, `offsetInline`: `spacing` tokens | A wrapper that centres its content on a corner or a side of the parent |
 | `bleed` | `inline`, `block`: the `spacing` token of the padding of the parent | An element that leaves that padding |
@@ -38,20 +38,27 @@ propertyDomains: {
 - `linkOverlay` goes on three elements. The parent has `part: 'root'`, the one link has no
   parameter, and each other link or control has `part: 'above'`. No element between
   the root and the link can have a position. The focus and its ring stay on the link.
+  A pointer cannot select the text under the link: give `above` to a text to copy.
   The definition needs `isolation: 'isolate'`, the condition `before: '::before'`, the
   resource `empty: { kind: 'content', value: [''] }` and the token `zIndices.above`, 1.
+- `queryContainer` fills a block, a grid cell and a `stack`. In `patterns.inline()`, or where
+  items are centred, its width is 0: give it `flex: 1` or a width.
 - `float` needs a parent with a position. Its content stays on one line. An offset moves
   it to the inside, a negative token to the outside.
 - `bleed` takes one length that is not negative. An element with a stated width moves and
   does not grow. A parent without that padding lets it overflow.
 - `divider` draws a border, which forced colours keep. For a vertical one add
-  `aria-orientation="vertical"`. It needs a flex or grid parent to have a height.
+  `aria-orientation="vertical"`. It needs a flex or grid parent to have a height. A grid that centres its
+  items gives a horizontal one no width: add `justifySelf: 'stretch'`.
 - A `min-width` in a container condition is physical. In vertical writing, write
   `min-inline-size`.
 
 `patternStyles()` takes all of them in a recipe, without the list.
 
 ## Layouts that need no pattern
+
+`flexWrap`, `objectFit`, `gridColumn` and other properties of this table exist once
+`propertyDomains` approves the value; the refusal in the page names the property.
 
 | Layout | Write |
 | --- | --- |

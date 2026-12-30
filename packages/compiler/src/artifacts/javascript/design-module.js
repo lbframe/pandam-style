@@ -28,7 +28,7 @@
 import { count } from '../../observability/metrics';
 import { DESIGN_SYSTEM_MARKER } from '../../project/graph/resolution';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
-import { toRecipeSpec, toThemeRefs } from './refs';
+import { selectorNameOf, toRecipeSpec, toThemeRefs } from './refs';
 import { markerRef } from '../../design-system/policy/markers';
 
 const BANNER = [
@@ -165,11 +165,14 @@ export function generateDesignSystemModule({ designSystem }) {
   };
 
   const recipeEntries = [];
+  // The runtime of the states is in the bundle of a project that uses it only.
+  const selectors = new Set(['defineRecipeSelector']);
   for (const [index, [, recipe]] of runtime.recipes.entries()) {
     const spec = toRecipeSpec(recipe, systemId);
+    selectors.add(selectorNameOf(spec));
     recipeEntries.push(
       [
-        `const __pmsRecipe_${index} = /*#__PURE__*/ defineRecipeSelector(${JSON.stringify(spec)});`,
+        `const __pmsRecipe_${index} = /*#__PURE__*/ ${selectorNameOf(spec)}(${JSON.stringify(spec)});`,
         '',
       ].join('\n'),
     );
@@ -190,7 +193,7 @@ export function generateDesignSystemModule({ designSystem }) {
   const lines = [
     BANNER,
     '',
-    "import { assertAbi, defineRecipeSelector, props as __pmsProps, PmsSelectionError } from '@pandamstyle/core';",
+    `import { assertAbi, ${[...selectors].join(', ')}, props as __pmsProps, PmsSelectionError } from '@pandamstyle/core';`,
     '',
     'assertAbi(1);',
     '',

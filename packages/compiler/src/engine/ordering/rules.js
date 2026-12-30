@@ -32,6 +32,9 @@ export type Rule = [
     rtl?: null | string,
     constKey?: string,
     constVal?: string | number,
+    // CE-10.1: the at-rules around a copy for one state of a recipe, each one
+    // with its brace. The copy has the place of the rule inside them.
+    within?: string,
   },
   number,
 ];
@@ -635,11 +638,12 @@ function processStylexRulesInner(
 // What the comparator reads of one rule: never the value of a declaration
 // before the conditions have been compared.
 type RuleFacts = $ReadOnly<{
-  rule: string,
+  text: string,
   block: string,
   property: string,
   width: WidthSortKey | null,
   conditions: null | (() => mixed),
+  isCopy: boolean,
 }>;
 
 // What the comparator reads depends on the text of a rule only, so it is kept from
@@ -683,17 +687,22 @@ function getWidthSortKey(rule: string, marks: string): WidthSortKey | null {
 }
 
 function factsOf(style: Rule[1]): RuleFacts {
-  const rule = style.ltr;
+  const { ltr, within } = style;
   let facts = knownRules.get(style);
-  if (facts === undefined || facts.rule !== rule) {
+  if (facts === undefined || facts.text !== ltr) {
     count('css_rules_read');
+    const rule =
+      within == null
+        ? ltr
+        : ltr.slice(within.length, 1 - within.split('{').length);
     const marks = withoutStrings(rule);
     facts = {
-      rule,
+      text: ltr,
       block: rule.slice(marks.lastIndexOf('{')),
       property: declaredPropertyName(rule, marks),
       width: getWidthSortKey(rule, marks),
       conditions: conditionOrder.factsOf(rule, marks),
+      isCopy: within != null,
     };
     knownRules.set(style, facts);
   }
@@ -726,9 +735,13 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
       if (conditionComparison !== 0) return conditionComparison;
     }
 
+    // The copy for a state wins over a plain class of the same property and
+    // conditions: the plain one is what the other states show.
+    if (a.isCopy !== b.isCopy) return a.isCopy ? 1 : -1;
+
     const blockComparison = a.block.localeCompare(b.block);
     if (blockComparison !== 0) return blockComparison;
-    return a.rule.localeCompare(b.rule);
+    return a.text.localeCompare(b.text);
   };
 }
 

@@ -785,6 +785,19 @@ const contracts = new Map([
     },
   ],
   [
+    'PMS_UNKNOWN_CONDITION/recipe.responsive-map',
+    {
+      phases: ['build-selection'],
+      subject: ['recipeId', 'axis', 'condition'],
+      reason: 'invalid-responsive-map',
+      kind: 'use-declared-condition',
+      list: 'condition',
+      target: ['recipeId', 'axis', 'condition'],
+      step: 'edit-source',
+      discover: admittedList,
+    },
+  ],
+  [
     'PMS_UNKNOWN_CONDITION/patterns.raw-condition-key',
     {
       phases: ['patterns'],
@@ -914,6 +927,7 @@ const definitionRules = {
   PMS_UNKNOWN_CONDITION: [
     'definition.conditions.shape',
     'definition.tokens.condition',
+    'definition.recipes.responsive',
     'definition.recipes.css.conditions.named-only',
     'definition.recipes.css.conditions.raw-key',
     'definition.recipes.css.conditions.intersection',
@@ -924,6 +938,7 @@ const definitionRules = {
     'definition.recipes.shape',
     'definition.recipes.compounds-shape',
     'definition.recipes.compound-no-axis',
+    'definition.recipes.responsive',
   ],
   PMS_INVALID_RECIPE_SLOT: [
     'definition.recipes.slots',
@@ -1483,7 +1498,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
       ? null
       : options.repairDomain?.({ kind: contract.vocabulary });
   const discovered =
-    contract.list === 'condition'
+    contract.list === 'condition' && contract.discover == null
       ? vocabulary
       : contract.discover?.(record, options);
   const validatedValues =

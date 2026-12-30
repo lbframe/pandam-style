@@ -328,6 +328,7 @@
         "PmsSelectionError",
         "assertAbi",
         "defineRecipeSelector",
+        "defineResponsiveRecipeSelector",
         "props"
       ],
       "@pandamstyle/compiler": [
@@ -646,6 +647,7 @@
         "file @pandamstyle/core src/props.js",
         "file @pandamstyle/core src/recipe.js",
         "file @pandamstyle/core src/recipe-select.js",
+        "file @pandamstyle/core src/responsive.js",
         "file @pandamstyle/core src/selection-error.js"
       ],
       "check": {
@@ -948,7 +950,7 @@
       "id": "EXP-core",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/core`: `ABI_VERSION`, `assertAbi`, `props`, `defineRecipeSelector`, `PmsSelectionError`",
+      "surface": "`@pandamstyle/core`: `ABI_VERSION`, `assertAbi`, `props`, `defineRecipeSelector`, `defineResponsiveRecipeSelector`, `PmsSelectionError`",
       "location": "packages/core/src/index.js",
       "function": "Reference composition and structured runtime selection errors.",
       "workflow": "composition",
@@ -958,6 +960,7 @@
         "export @pandamstyle/core . assertAbi",
         "export @pandamstyle/core . props",
         "export @pandamstyle/core . defineRecipeSelector",
+        "export @pandamstyle/core . defineResponsiveRecipeSelector",
         "export @pandamstyle/core . PmsSelectionError"
       ],
       "check": {
@@ -3087,7 +3090,7 @@
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format,layout-patterns,property-values}.md`",
+      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format,layout-patterns,property-values,responsive-recipes}.md`",
       "location": "docs/reference/",
       "function": "API reference and format of the definition.",
       "workflow": "composition, repair, design-system extension",
@@ -3098,7 +3101,8 @@
         "file @pandamstyle/agent docs/reference/compiler-api.md",
         "file @pandamstyle/agent docs/reference/definition-format.md",
         "file @pandamstyle/agent docs/reference/layout-patterns.md",
-        "file @pandamstyle/agent docs/reference/property-values.md"
+        "file @pandamstyle/agent docs/reference/property-values.md",
+        "file @pandamstyle/agent docs/reference/responsive-recipes.md"
       ],
       "check": {
         "by": "archive"

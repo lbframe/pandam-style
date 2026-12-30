@@ -26,6 +26,7 @@ export type InjectableStyle = {
   +additionalRules?: $ReadOnlyArray<InjectableStyle>,
   +selectorGroups?: SelectorGroups,
   +selectorConditions?: $ReadOnlyArray<string>,
+  +within?: string,
   +priority: number,
   +ltr: string,
   +rtl: null | string,

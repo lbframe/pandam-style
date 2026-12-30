@@ -1044,6 +1044,7 @@ testOnLinux(
         'docs/reference/definition-format.md',
         'docs/reference/layout-patterns.md',
         'docs/reference/property-values.md',
+        'docs/reference/responsive-recipes.md',
         'lib/mcp-sdk.LICENSES.txt',
         'lib/mcp-sdk.js',
         'lib/transport-fallback.js',
