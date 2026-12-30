@@ -594,6 +594,7 @@ test('a refusal has the resource, the path and a closed reason', () => {
     [global([], {}), ['elements'], 'element-list'],
     [global('p', {}), ['elements'], 'element-list'],
     [global(['p'], 'color:red'), ['style'], 'expected-record'],
+    [{ ...steps, value: [steps.value] }, [], 'expected-record'],
     [font({ family: 'serif', faces: [{ src }] }), ['family'], 'font-name'],
     [
       font({ family: 'F', faces: [{ src: [{ url: '/f.woff2' }] }] }),

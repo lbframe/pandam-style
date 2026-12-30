@@ -10,7 +10,8 @@
   `mask`, and refuses a token used as a condition block or as a whole style, which wrote
   nothing. A resource no longer shows a property that `propertyDomains` closes to it. A
   `$use` that is no reference, a `null` namespace and a computed namespace name have a
-  located diagnostic. The generated types gain 256 bytes.
+  located diagnostic. A `counterStyle` with a list as its value has one too. The generated
+  types gain 256 bytes.
 
 ### Typography
 

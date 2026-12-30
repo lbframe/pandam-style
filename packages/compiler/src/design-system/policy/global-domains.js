@@ -520,7 +520,7 @@ export const GLOBAL_RESOURCE_KINDS = Object.freeze({
     properties: ['listStyleType'],
     approved: ['listStyleType'],
     atRule: checked(readCounterStyle),
-    named: 'counter-style',
+    ruleName: 'counter-style',
   },
 });
 
