@@ -69,7 +69,7 @@ Correct the file, or add the missing one: the tests run again. The page of `vite
 - When the first run is already refused, Vitest does not know yet what the tests import. After the
   correction, press `r` or save the test.
 - A module of an installed package that the definition imports needs a new start.
-- A file that the definition reads itself, as with `readFileSync`, is not followed. Import it, or save
+- A file that the definition reads from the disk itself is not followed. Import it, or save
   the definition too. An `import()` with a computed name is followed.
 
 ## One owner for one output directory

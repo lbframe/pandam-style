@@ -139,7 +139,7 @@ spec:
       source:
         path: docs/reference/component-tests.md
         section: watch-mode
-        sha256: ca1c3978d04a3ed8765b9ac8c29dfc6b14bc9a7cf5141346a6b938aec2138042
+        sha256: 488bc9a71ae56b5fc41c2b901fd3b6cd974a8cbf62ede6422c784346b279cdd2
     - id: component-tests-one-owner-for-one-output-directory
       key: requirement.component-tests-one-owner-for-one-output-directory
       value: implemented

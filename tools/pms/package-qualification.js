@@ -144,9 +144,10 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/vite'),
     slug: 'vite',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:index|project)\.js|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:definition-modules|index|project)\.js|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
+      'src/definition-modules.js',
       'src/index.js',
       'src/project.js',
       'types/index.d.ts',
