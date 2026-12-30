@@ -657,6 +657,37 @@ const REFUSALS = () => [
     "write approvedResources: ['brand.logo', 'brand.inter', 'brand.unused']",
     define(only(['brand.logo', 'brand.inter', 'brand.unused'])),
   ],
+  // A family name is not hashed: `Helvetica` of a package is the one of a page.
+  ...[
+    ['a local font', { local: 'Comic Sans MS' }],
+    ['an address', { url: 'https://cdn.example/inter.woff2' }],
+  ].map(([name, source]) => {
+    const definition = (approved) =>
+      define({
+        ...withPackage('brand', {
+          resources: {
+            ...brand.resources,
+            inter: {
+              kind: 'fontFace',
+              value: { family: 'Helvetica', faces: [{ src: [source] }] },
+            },
+            // Another name for it writes nothing more, so it has no approval.
+            again: { kind: 'fontFace', value: ['$resource', 'inter'] },
+          },
+        }),
+        ...only(approved),
+        resourceOrigins: ['https://cdn.example'],
+      });
+    return [
+      `a font face without a file that the project did not approve: ${name}`,
+      definition(['brand.logo', 'brand.unused']),
+      'PMS_INVALID_DEFINITION',
+      'approval-missing',
+      ['approvedResources'],
+      "write approvedResources: ['brand.logo', 'brand.unused', 'brand.inter']",
+      definition(['brand.logo', 'brand.unused', 'brand.inter']),
+    ];
+  }),
   [
     'an approval of nothing',
     define(only([...APPROVED.approvedResources, 'brand.nothing'])),

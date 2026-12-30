@@ -596,8 +596,10 @@ function readOverrides(input, packages, project, names) {
 function needsApproval({ kind, value } = {}) {
   if (typeof kind !== 'string' || !Object.hasOwn(resourceKinds, kind))
     return false;
-  const { elements, files } = resourceKinds[kind];
+  const { elements, ownName, files } = resourceKinds[kind];
   if (elements === true) return true;
+  // Another name for a resource writes nothing: that one is approved itself.
+  if (ownName === true && !isResourceReference(value)) return true;
   return (
     files !== undefined &&
     value !== null &&

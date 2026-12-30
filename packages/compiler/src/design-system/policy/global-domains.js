@@ -504,6 +504,9 @@ export const GLOBAL_RESOURCE_KINDS = Object.freeze({
   fontFace: {
     properties: [],
     atRule: checked(readFontFace),
+    // Its family is the name that the resource gives, not a hashed one: it can
+    // change the font of a page that does not use the resource.
+    ownName: true,
     files: ({ faces }) =>
       [faces].flat().flatMap((face) => [face?.src].flat().map((s) => s?.file)),
   },

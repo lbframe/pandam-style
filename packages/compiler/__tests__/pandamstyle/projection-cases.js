@@ -342,7 +342,9 @@ const withPackage = (base) => {
     approvedResources: given
       .filter(
         ([, one]) =>
-          isGlobal(one) || JSON.stringify(one.value).includes('"file":'),
+          isGlobal(one) ||
+          (resourceKinds[one.kind].ownName && !Array.isArray(one.value)) ||
+          JSON.stringify(one.value).includes('"file":'),
       )
       .map(([name]) => `lib.${name}`),
     overrides: { tokens: { 'colors.lib.b': { ref: 'colors.a' } } },

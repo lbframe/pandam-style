@@ -196,7 +196,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/global-domains.js
-        sha256: a1c0ae5ac6944beb8b721c3d183a12c1b18ee29eba3b74d6834de1647c1fd267
+        sha256: 341f918483e83df1113a16993948ab071ac422717e96d31486e062f6e158fc77
       - path: packages/compiler/src/design-system/registry/global-rules.js
         sha256: ac1d4e2a64ec94e0cb8e7447eb8545087a149f3501f9fa8a6166cb195d6dfd25
       - path: packages/compiler/src/engine/lowering/globals.js
@@ -3097,7 +3097,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: c77e746b12d3c2375e9d3791dea087af950501f3c0f750ba4e016da1d8523ab5
+        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-use-a-package
@@ -3106,7 +3106,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: c77e746b12d3c2375e9d3791dea087af950501f3c0f750ba4e016da1d8523ab5
+        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-overrides
@@ -3115,7 +3115,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: c77e746b12d3c2375e9d3791dea087af950501f3c0f750ba4e016da1d8523ab5
+        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-files
@@ -3124,7 +3124,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: c77e746b12d3c2375e9d3791dea087af950501f3c0f750ba4e016da1d8523ab5
+        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-versions
@@ -3133,7 +3133,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: c77e746b12d3c2375e9d3791dea087af950501f3c0f750ba4e016da1d8523ab5
+        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.authoring-styles-and-tokens
@@ -3142,13 +3142,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/registry/packages.js
-        sha256: a11add8910fe90a0b1767c92ceda191618dab19054901ac1290df65c9a537b49
+        sha256: 18d39f6b174c68cfe71fc12d9dc4ac1dfbc50d8c515da59d0d3afd86bc6d1d36
       - path: packages/compiler/src/project/resources/files.js
         sha256: cecf1efe04f27365436883e3a702188fd19e749007604cc35a710da0177724e2
       - path: packages/compiler/src/project/resources/definition.js
         sha256: 1ecf7d4613ece3db28b55077bfae539f7da9af52a2473d25d5ea8d65f51e84fa
       - path: packages/compiler/__tests__/pandamstyle/design-packages-test.js
-        sha256: f357137db2175911c572bdbd52be0501eefdb8f65b849b0885754b92324f734a
+        sha256: b254aa8d677702e5e71964b38e196f640e1dc91812ff32f4f7b0d32c3236e49c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.authoring-themes-and-generated-types

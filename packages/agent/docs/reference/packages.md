@@ -71,7 +71,7 @@ A refusal says what to write. The usual ones, by `context.reason`:
 | Reason | Do |
 | --- | --- |
 | `package-needs` | Add the entry of the message to `propertyDomains`, or `reset` |
-| `approval-missing` | Read the resources, then copy `approvedResources` from the message. Each one publishes a file or writes a global rule |
+| `approval-missing` | Read the resources, then copy `approvedResources` from the message. Each one publishes a file or writes a global rule (`global`, `fontFace`) |
 | `package-name` | A name of yours starts with a prefix. Rename it, or use `overrides` |
 | `condition-conflict` | Two owners give `wide` two texts. Decide in `overrides.conditions` |
 | `package-format` | Install a compiler or a package that fits |
