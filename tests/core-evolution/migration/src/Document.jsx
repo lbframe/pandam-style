@@ -17,7 +17,6 @@ export function Head({ title }) {
       <meta content="width=device-width, initial-scale=1" name="viewport" />
       <title>{title}</title>
       <link href="pandamstyle/styles.css" rel="stylesheet" />
-      <link href="gaps.css" rel="stylesheet" />
     </head>
   );
 }

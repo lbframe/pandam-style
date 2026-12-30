@@ -50,9 +50,8 @@ export const PAGES = [
     fixture: 'CE-CORPUS-APP-SHELL-01',
     page: 'app-shell',
     profiles: ['desktop-renderer', 'web'],
-    // V1: PMS_MISSING_RESOURCE does not name the item. C1: ORC-CSS wants every
-    // declaration in the emitted stylesheet. Both are in the report.
-    knownGaps: ['SHELL-V1', 'SHELL-C1'],
+    // V1: the oracle accepts no diagnostic, and the policy of `Mark` has one.
+    knownGaps: ['SHELL-V1'],
     // state -> the elements that a screenshot of the state needs
     states: {
       rest: [null],
@@ -88,7 +87,7 @@ export const PAGES = [
     fixture: 'CE-CORPUS-FORMS-01',
     page: 'forms',
     profiles: ['web'],
-    knownGaps: ['FORMS-V1', 'FORMS-C1', 'FORMS-C2'],
+    knownGaps: ['FORMS-V1'],
     states: {
       rest: [null],
       'pointer-hover': ['input-name', 'input-email', 'submit', 'disabled'],
@@ -132,30 +131,6 @@ export const PAGES = [
   },
 ];
 
-/** What public/gaps.css holds, with the ticket of each rule. */
-export const GAPS = [
-  {
-    ticket: '#66',
-    page: 'app-shell',
-    css: 'list-style-type: none',
-    probe: 'list-style-type',
-  },
-  {
-    ticket: '#66',
-    page: 'app-shell',
-    css: 'font-variant-numeric: tabular-nums',
-    probe: 'font-variant-numeric',
-  },
-  {
-    ticket: '#66',
-    page: 'forms',
-    css: 'font: inherit, without its family, size, weight and line height',
-    probe: 'font-inherit',
-  },
-];
-
-const PRESENCE_DOT = "    borderRadius: token('radii.round'),\n";
-const REDUCED = "      reducedMotion: 'none',\n";
 const approve = (entry) => ({
   file: DEFINITION,
   from: '  propertyDomains: {\n',
@@ -165,41 +140,7 @@ const MARK = / {2}\/\/ `Mark` \(colors[\s\S]*?\n {2}\],\n/;
 
 /** Small edits that show a gap or a fault: the messages go in the record. */
 export const PROBES = [
-  {
-    id: 'list-style-type',
-    edits: [approve("listStyleType: { values: ['none'] }")],
-  },
-  {
-    id: 'font-variant-numeric',
-    edits: [approve("fontVariantNumeric: { values: ['tabular-nums'] }")],
-  },
   { id: 'font-inherit', edits: [approve("font: { values: ['inherit'] }")] },
-  {
-    // A domain for `none` takes the named keyframes away.
-    id: 'keyframes-and-none',
-    edits: [
-      approve("animationName: { values: ['none'] }"),
-      {
-        file: 'src/AppShell.jsx',
-        from: PRESENCE_DOT,
-        to: `${PRESENCE_DOT}    animationName: {
-      base: ['$resource', 'pulse'],
-      reducedMotion: 'none',
-    },
-`,
-      },
-    ],
-  },
-  {
-    id: 'none-in-an-animation-record',
-    edits: [
-      {
-        file: 'src/AppShell.jsx',
-        from: REDUCED,
-        to: "      reducedMotion: [{ animationName: 'none' }],\n",
-      },
-    ],
-  },
   {
     id: 'style-of-another-module',
     edits: [

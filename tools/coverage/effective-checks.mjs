@@ -49,18 +49,77 @@ test('the committed record is what the built compiler gives today', () => {
   );
 });
 
-test('every declaration has one result, and every `none` an owner', () => {
+test('every declaration has one result, and every `none` a disposition', () => {
   const record = JSON.parse(committed);
   assert.deepEqual(recordProblems(record, files), []);
   assert.equal(record.totals.all.declarations, 1902);
+  assert.deepEqual(record.totals.noneByDisposition, {
+    'invalid-input': 3,
+    refused: 8,
+  });
 
-  const orphan = structuredClone(record);
-  delete orphan.cases.find((c) => c.result === 'none').owner;
-  assert.match(recordProblems(orphan, files).join('\n'), /has no owner/);
+  const changed = (property, value, change) => {
+    const copy = structuredClone(record);
+    change(
+      copy.cases.find((c) => c.property === property && c.value === value),
+    );
+    return recordProblems(copy, files).join('\n');
+  };
+  const lost = changed('outline', 'none', (c) => delete c.decision);
+  assert.match(lost, /outline: none does not have its recorded disposition/);
+  // Something refused is called expressed, and an expression is called a gap.
+  const called = changed('outline', 'none', (c) => (c.result = 'approval'));
+  assert.match(called, /outline: none is approval, and a decision refuses it/);
+  assert.match(called, /the totals are not the ones of the cases/);
+  const gap = changed('font', 'inherit', (c) => (c.result = 'none'));
+  assert.match(gap, /is a gap of the compiler/);
 
   const short = structuredClone(record);
   short.cases.pop();
   assert.match(recordProblems(short, files).join('\n'), /has 0 results for/);
+});
+
+test('each expression of CE-14.1 needs its proof', () => {
+  const without = (change) =>
+    measureEffective({ ...compiler, ...change }, files);
+  const changedCss = (from, to) => (rules) =>
+    compiler.renderCss(rules).replace(from, to);
+  for (const [property, from, to] of [
+    ['-webkit-font-smoothing', 'smoothing:antialiased', 'smoothing:auto'],
+    ['clip', 'inset(50%)', 'inset(49%)'],
+    ['font', 'font-kerning:inherit', 'font-kerning:auto'],
+  ])
+    assert.ok(
+      noneOf(without({ renderCss: changedCss(from, to) }), property).some(
+        (c) => c.disposition === 'compiler-gap',
+      ),
+      property,
+    );
+  // The face is in the stylesheet of the design, not in the one of a style.
+  const faceless = without({
+    buildDesignSystem: (...args) => {
+      const design = compiler.buildDesignSystem(...args);
+      return {
+        ...design,
+        renderCss: () => design.renderCss().replace('400 700', '400'),
+      };
+    },
+  });
+  assert.equal(
+    noneOf(faceless, 'font-weight').filter((c) => c.descriptor).length,
+    1,
+  );
+
+  // The rewrite of `clip` is for a box out of flow only.
+  const inFlow = structuredClone(
+    Object.fromEntries(
+      Object.entries(files).map(([id, { set }]) => [id, { bytes: '', set }]),
+    ),
+  );
+  for (const { set } of Object.values(inFlow))
+    for (const d of set.declarations)
+      if (d.property === 'position') d.value = 'relative';
+  assert.equal(noneOf(measureEffective(compiler, inFlow), 'clip').length, 1);
 });
 
 test('a compiler that emits another value loses the expression', () => {
@@ -76,10 +135,13 @@ test('a compiler that emits another value loses the expression', () => {
   const record = measureEffective(faulty, files);
   const grid = noneOf(record, 'display').filter((c) => c.value === 'grid');
   assert.equal(grid.length, 1);
-  assert.equal(grid[0].owner, null);
+  assert.equal(grid[0].disposition, 'compiler-gap');
   assert.ok(noneOf(record, 'border-top').length > 0);
   assert.ok(noneOf(record, 'grid-template-columns').length > 0);
-  assert.match(recordProblems(record, files).join('\n'), /grid has no owner/);
+  assert.match(
+    recordProblems(record, files).join('\n'),
+    /grid is a gap of the compiler/,
+  );
   assert.notEqual(serializeEffective(record), committed);
 });
 
@@ -163,5 +225,6 @@ test('equal CSS is equal, and only equal CSS', () => {
     'initial',
   );
   assert.throws(() => longhandsOf('background', 'url(x)'), /unread/);
-  assert.throws(() => longhandsOf('font', 'inherit'), /unread/);
+  assert.equal(longhandsOf('font', 'inherit').get('font-kerning'), 'inherit');
+  assert.throws(() => longhandsOf('border', 'inherit'), /unread/);
 });

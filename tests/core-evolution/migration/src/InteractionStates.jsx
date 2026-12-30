@@ -65,6 +65,8 @@ const styles = create({
     opacity: { disabled: token('opacities.disabled') },
     transform: {
       active: token('transforms.pressed'),
+      // `:active` is stronger than `:disabled` alone.
+      nativeDisabled: { active: 'none' },
     },
     transitionProperty: 'backgroundColor',
     transitionDuration: {

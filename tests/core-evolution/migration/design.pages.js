@@ -145,6 +145,8 @@ export const markers = ['row', 'switch'];
 
 export const conditions = {
   busy: '[aria-busy="true"]',
+  // `disabled` is also `aria-disabled`.
+  nativeDisabled: ':disabled',
   visited: ':visited',
   marker: '::marker',
   after: '::after',
@@ -344,7 +346,7 @@ export const recipes = {
     base: {
       display: 'grid',
       gridTemplateColumns: ['$resource', 'notice'],
-      alignItems: 'flex-start',
+      alignItems: 'start',
       gap: token('spacing.sm'),
       padding: token('spacing.md'),
       borderWidth: token('borderWidths.hairline'),
@@ -376,30 +378,64 @@ export const recipes = {
 
 /** Approvals that only these eight pages need. */
 export const propertyDomains = {
+  alignItems: {
+    values: [
+      'center',
+      'start',
+      'flex-start',
+      'flex-end',
+      'stretch',
+      'baseline',
+    ],
+  },
   animationDirection: { values: ['alternate'] },
+  backgroundColor: { tokens: ['colors'], values: ['transparent'] },
   borderCollapse: { values: ['separate'] },
+  borderInlineEndColor: { tokens: ['colors'], values: ['transparent'] },
   borderSpacing: { values: ['0'] },
   breakAfter: { values: ['avoid'] },
   breakInside: { values: ['avoid'] },
   captionSide: { values: ['top'] },
   columnCount: { values: [1, 2] },
+  columnRuleColor: { tokens: ['colors'] },
   columnRuleStyle: { values: ['solid'] },
+  columnRuleWidth: { tokens: ['borderWidths'] },
+  display: {
+    values: [
+      'block',
+      'inline',
+      'inline-block',
+      'flex',
+      'inline-flex',
+      'grid',
+      'inline-grid',
+      'none',
+      'contents',
+    ],
+  },
   dominantBaseline: { values: ['middle'] },
   forcedColorAdjust: { values: ['none'] },
+  height: { tokens: ['sizes'], values: ['auto'] },
   hyphens: { values: ['auto'] },
   imageRendering: { values: ['pixelated'] },
   lineBreak: { values: ['strict'] },
+  marginInlineEnd: { tokens: ['spacing'], values: ['auto'] },
+  marginInlineStart: { tokens: ['spacing'], values: ['auto'] },
+  maxWidth: { tokens: ['sizes'], values: ['none'] },
   mixBlendMode: { values: ['multiply'] },
   objectFit: { values: ['cover', 'contain'] },
   objectPosition: { values: ['50% 30%'] },
+  outlineColor: { tokens: ['colors'], values: ['currentColor'] },
   placeItems: { values: ['center'] },
   rubyPosition: { values: ['over'] },
   scrollMarginTop: { tokens: ['spacing'] },
+  stroke: { tokens: ['colors'], values: ['currentColor'] },
   strokeLinecap: { values: ['round'] },
   strokeLinejoin: { values: ['round'] },
   strokeWidth: { values: [2] },
-  tabSize: { values: [2] },
   tableLayout: { values: ['fixed'] },
+  tabSize: { values: [2] },
+  textAlign: { values: ['start', 'center', 'end', 'justify'] },
   textCombineUpright: { values: ['all'] },
   textDecorationThickness: { values: ['1px'] },
   textOrientation: { values: ['mixed'] },
@@ -414,10 +450,20 @@ export const propertyDomains = {
   unicodeBidi: { values: ['isolate'] },
   vectorEffect: { values: ['non-scaling-stroke'] },
   verticalAlign: { values: ['middle'] },
+  whiteSpace: { values: ['nowrap', 'pre', 'pre-line'] },
+  width: { tokens: ['sizes'], values: ['max-content'] },
   writingMode: { values: ['vertical-rl'] },
 };
 
 export const enhancements = [
+  {
+    feature: 'combination:selector:::marker+property:font-weight',
+    fallback: { kind: 'degrade', note: 'Safari keeps the weight of the item' },
+  },
+  {
+    feature: 'value:break-after/avoid',
+    fallback: { kind: 'degrade', note: 'a heading may end a printed page' },
+  },
   {
     feature: 'value:text-wrap/pretty',
     fallback: { kind: 'degrade', note: 'the lines break as without it' },

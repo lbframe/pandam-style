@@ -21,7 +21,6 @@ export const APP_FILES = [
   'design.pandamstyle.config.js',
   'package.json',
   'prerender.mjs',
-  'public',
   'src',
   'vite.config.js',
 ];
@@ -94,6 +93,7 @@ export function copyApp(target) {
       recursive: true,
     });
   // The image of the reference page, which stays in one place.
+  fs.mkdirSync(path.join(target, 'public'));
   fs.copyFileSync(MEDIA, path.join(target, 'public/media.svg'));
 }
 

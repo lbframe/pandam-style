@@ -91,6 +91,7 @@ const styles = create({
   navCount: {
     display: { narrow: 'none' },
     fontSize: token('fontSizes.sm'),
+    fontVariantNumeric: 'tabular-nums',
   },
   presence: {
     display: 'inline-flex',
@@ -107,16 +108,12 @@ const styles = create({
       base: token('colors.online'),
       forcedColors: token('colors.systemText'),
     },
-    animation: {
-      base: [
-        {
-          animationName: ['$resource', 'pulse'],
-          animationDuration: token('durations.pulse'),
-          animationIterationCount: 'infinite',
-        },
-      ],
+    animationName: {
+      base: ['$resource', 'pulse'],
       reducedMotion: 'none',
     },
+    animationDuration: token('durations.pulse'),
+    animationIterationCount: 'infinite',
   },
   content: {
     display: 'flex',
@@ -142,6 +139,7 @@ const styles = create({
     transform: { active: token('transforms.pressed') },
   },
   feed: {
+    listStyleType: 'none',
     margin: token('spacing.zero'),
     paddingTop: token('spacing.zero'),
     paddingInline: token('spacing.lg'),
