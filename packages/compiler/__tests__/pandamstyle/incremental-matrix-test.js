@@ -132,4 +132,15 @@ describe('faults that this matrix found', () => {
     expect(verdict).toBe('refused');
     expect(project.faults).toEqual([]);
   });
+
+  test('a refusal does not say where the project is', async () => {
+    const project = await openIn('plain', { seed: 16 });
+    const { warm } = await project.edit((model) => {
+      model.config.roots = ['src/gone.js'];
+    });
+    const [{ message, context }] = warm.diagnostics;
+    expect(message).toBe('Declared root does not exist: src/gone.js');
+    expect(context).toEqual({ root: 'src/gone.js' });
+    expect(project.faults).toEqual([]);
+  });
 });

@@ -2279,6 +2279,10 @@ export function createProjectSession(config, isolatedInputs) {
 
   // ------------------------------------------------------------ coverage ----
 
+  // A diagnostic is public, its message and context too: no absolute path.
+  const projectPath = (file) =>
+    relativeToRoot(state.config.rootDir, file) || '.';
+
   /**
    * THE CONTEXT THE COVERAGE GRAPH READS THE SESSION THROUGH.
    *
@@ -2339,9 +2343,9 @@ export function createProjectSession(config, isolatedInputs) {
           diagnostic({
             code: Codes.COVERAGE_GAP,
             phase: 'coverage',
-            message: `Declared root does not exist: ${abs}`,
+            message: `Declared root does not exist: ${projectPath(abs)}`,
             rule: 'coverage.roots',
-            context: { root: abs },
+            context: { root: projectPath(abs) },
           }),
         ]),
     };
@@ -2903,9 +2907,6 @@ export function createProjectSession(config, isolatedInputs) {
       state.inputsPending = false;
 
       if (closure.unresolved.length > 0) {
-        // A message is a public field too: it holds no absolute path.
-        const projectPath = (file) =>
-          path.relative(state.config.rootDir, file).split(path.sep).join('/');
         throw new PmsError(
           closure.unresolved.map((u) =>
             u.form === 'syntax'
@@ -3206,7 +3207,7 @@ export function createProjectSession(config, isolatedInputs) {
             diagnostic({
               code: Codes.COVERAGE_GAP,
               phase: 'coverage',
-              message: `Covered file could not be read: ${file}`,
+              message: `Covered file could not be read: ${projectPath(file)}`,
               source: file,
               rule: 'coverage.readable',
               context: { file },
