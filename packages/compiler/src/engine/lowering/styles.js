@@ -36,10 +36,11 @@ import {
   lowerResourceLayer,
   lowerResourceLayers,
   lowerShadowLayer,
-  resourceFieldsOf,
+  recordField,
   resourceHint,
   resourceKinds,
   structuredResourceProperty,
+  takesFrames,
   tupleComponentIndex,
 } from '../../design-system/policy/composite-forms';
 import {
@@ -416,7 +417,14 @@ function unprefixedKey(property) {
     .replace(/^./, (c) => c.toLowerCase());
 }
 
-function unsupportedProperty(property, properties, row, where, diagnose) {
+function unsupportedProperty(
+  property,
+  properties,
+  row,
+  where,
+  diagnose,
+  literal,
+) {
   const replacement = row == null ? compositeAliasOf(property) : null;
   if (replacement != null) {
     return diagnose(
@@ -501,7 +509,7 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       message:
         property === 'all'
           ? ALL_NOTE
-          : `Property not covered by the profile: ${property}.${hint == null ? '' : ` ${hint}`}`,
+          : `${literal === undefined ? `Property not covered by the profile: ${property}` : `${JSON.stringify(literal)} is not a value that ${property} takes`}.${hint == null ? '' : ` ${hint}`}`,
       source: where,
       context,
     };
@@ -768,8 +776,15 @@ function checkDeclaration(input) {
     const node = resourceUse(input, value, property, []);
     if (node == null) return null;
     if (node.cssName != null) {
-      const isApproved = resourceKinds[node.kind].approved?.includes(property);
-      if (row != null && row.origin !== 'default' && !isApproved)
+      // An entry of the author shuts out a resource, unless the entry admits the
+      // kind or the kind has a literal that undoes it (CE-08.2).
+      const { approved, undo } = resourceKinds[node.kind];
+      if (
+        row != null &&
+        row.origin !== 'default' &&
+        undo == null &&
+        !approved?.includes(property)
+      )
         return checkValue(input);
       // The rule of a counter style is one of the definition.
       if (node.rule != null) input.onKeyframes?.(node);
@@ -913,17 +928,11 @@ function checkDeclaration(input) {
     for (const key of form.required) {
       if (!Object.hasOwn(fields, key)) fail(['0'], `missing ${key}`);
     }
-    const suppliesResource = (key) =>
-      isResourceReference(fields[key]) &&
-      resourceFieldsOf(property)?.includes(key);
     for (const key of Object.keys(fields)) {
-      if (!Object.hasOwn(form.fields, key) && !suppliesResource(key))
-        fail(
-          ['0', key],
-          resourceFieldsOf(property)?.includes(key)
-            ? resourceHint(key).slice(0, -1)
-            : `unknown component ${key}`,
-        );
+      if (Object.hasOwn(form.fields, key)) continue;
+      // CE-08.2: a field whose row is not admitted has the refusal of its row.
+      if (recordField(property, key)) write(key, fields[key], ['0', key]);
+      else fail(['0', key], `unknown component ${key}`);
     }
     for (const [field, keys] of Object.entries(form.fields)) {
       for (const key of keys) {
@@ -932,10 +941,7 @@ function checkDeclaration(input) {
         else reset(key);
       }
     }
-    for (const key of form.resets) {
-      if (suppliesResource(key)) write(key, fields[key], ['0', key]);
-      else reset(key);
-    }
+    for (const key of form.resets) reset(key);
   }
   if (diagnostics.length !== start) return null;
   return new CompositeValue([...declarations], generatedResets);
@@ -1012,9 +1018,24 @@ function checkValue({
     );
     return null;
   }
-  if (row == null || row.domain == null) {
+  const named =
+    takesFrames(property) &&
+    row?.domain != null &&
+    !(value === null && removable);
+  if (
+    row == null ||
+    row.domain == null ||
+    (named && !literalAllowed(row.domain, value))
+  ) {
     diagnostics.push(
-      unsupportedProperty(property, properties, row, where, diagnose),
+      unsupportedProperty(
+        property,
+        properties,
+        row,
+        where,
+        diagnose,
+        named ? value : undefined,
+      ),
     );
     return null;
   }

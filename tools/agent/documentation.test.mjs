@@ -192,8 +192,8 @@ const WRONG = {
   },
   'an example that selects a resource its entry shuts out': {
     file: PROPERTY_VALUES,
-    from: "conditions: { reducedMotion: '@media (prefers-reduced-motion: reduce)' },",
-    to: "conditions: { reducedMotion: '@media print' },\npropertyDomains: { animationName: { values: ['none'] } },",
+    from: 'resources: {\n  pulse:',
+    to: "propertyDomains: { filter: { values: ['none'] } },\nresources: {\n  soft: { kind: 'filter', value: [{ blur: '1px' }] },\n  set: { kind: 'declarations', value: { filter: ['$resource', 'soft'] } },\n  pulse:",
     refusal: /the compiler answers PMS_INVALID_RESOURCE/,
   },
   'an example that uses `none` without its approval': {

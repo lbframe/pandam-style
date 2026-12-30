@@ -93,7 +93,7 @@ describe('the fixtures', () => {
     });
     expect(v3Manifest.manifestSchemaVersion).toBe(3);
     expect(ce022.metadata.manifestSchemaVersion).toBe(3);
-    expect(v3Manifest.properties.catalogVersion).toBe(6);
+    expect(v3Manifest.properties.catalogVersion).toBe(7);
     expect(ce022.contents.manifest).not.toMatch(/"range"/);
     expect(v3Manifest.properties.byProperty.opacity.values).toHaveLength(21);
   });

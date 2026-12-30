@@ -4,8 +4,8 @@
   "task": "CE-15.0",
   "generatedBy": "node tools/coverage/cli.mjs effective",
   "compiler": {
-    "catalogVersion": 6,
-    "catalogDigest": "sha256:cf29638f7d4c11cead0f55c77bd6db7a8edac359cea38b33123386ed71817e74"
+    "catalogVersion": 7,
+    "catalogDigest": "sha256:2b3268cffee46081fc00b128572ee6af69519819266b0c5e2f040a7f108835a2"
   },
   "inputs": [
     {
@@ -26,10 +26,10 @@
         "default": 362,
         "token": 1163,
         "approval": 123,
-        "composite": 166,
+        "composite": 176,
         "resource": 46,
         "rewrite": 3,
-        "none": 39
+        "none": 29
       }
     },
     "byInput": {
@@ -39,10 +39,10 @@
           "default": 53,
           "token": 188,
           "approval": 37,
-          "composite": 39,
+          "composite": 43,
           "resource": 12,
           "rewrite": 2,
-          "none": 12
+          "none": 8
         }
       },
       "W-MOCKUP-1559": {
@@ -51,25 +51,24 @@
           "default": 309,
           "token": 975,
           "approval": 86,
-          "composite": 127,
+          "composite": 133,
           "resource": 34,
           "rewrite": 1,
-          "none": 27
+          "none": 21
         }
       }
     },
     "noneByOwner": {
       "62": 7,
-      "64": 12,
       "65": 3,
       "66": 9,
       "67": 2,
       "82": 2,
-      "no-ticket": 4
+      "no-ticket": 6
     },
     "withTargetFinding": 1,
     "cases": 854,
-    "candidatesCompiled": 819
+    "candidatesCompiled": 828
   },
   "conditions": {"declarations":392,"notWritten":0,"contexts":[
     {"state":{"attributes":["aria-checked"]},"count":{"W-UTIL-343":3,"W-MOCKUP-1559":1},"written":true},
@@ -211,7 +210,7 @@
     "text-wrap": {"approval":2},
     "top": {"token":8},
     "transform": {"approval":1,"default":2,"token":5},
-    "transition": {"none":13},
+    "transition": {"composite":10,"none":3},
     "user-select": {"approval":1},
     "vertical-align": {"approval":2},
     "white-space": {"approval":5,"default":6},
@@ -1010,17 +1009,17 @@
     {"property":"transform","value":"translateX(12px)","count":{"W-MOCKUP-1559":1},"result":"token"},
     {"property":"transform","value":"translateX(-50%)","count":{"W-MOCKUP-1559":1},"result":"token"},
     {"property":"transform","value":"scale(.88)","count":{"W-MOCKUP-1559":1},"result":"token"},
-    {"property":"transition","value":"background-color 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"background-color 160ms cubic-bezier(0.2,0,0,1),border-color 160ms cubic-bezier(0.2,0,0,1),transform 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"border-color 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"border-color 160ms cubic-bezier(0.2,0,0,1),box-shadow 160ms","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"background-color 160ms cubic-bezier(0.2,0,0,1),color 160ms","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"transform 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"background .16s,color .16s,transform .16s","count":{"W-MOCKUP-1559":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"background .16s","count":{"W-MOCKUP-1559":2},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"background .16s,color .16s","count":{"W-MOCKUP-1559":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"transform .16s","count":{"W-MOCKUP-1559":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
-    {"property":"transition","value":"background .15s","count":{"W-MOCKUP-1559":1},"result":"none","reason":"transition-property-list","owner":64,"refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
+    {"property":"transition","value":"background-color 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"background-color 160ms cubic-bezier(0.2,0,0,1),border-color 160ms cubic-bezier(0.2,0,0,1),transform 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"border-color 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"border-color 160ms cubic-bezier(0.2,0,0,1),box-shadow 160ms","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":"no-ticket","refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
+    {"property":"transition","value":"background-color 160ms cubic-bezier(0.2,0,0,1),color 160ms","count":{"W-UTIL-343":1},"result":"none","reason":"transition-property-list","owner":"no-ticket","refusal":"PMS_UNSUPPORTED_PROPERTY_FORM"},
+    {"property":"transition","value":"transform 160ms cubic-bezier(0.2,0,0,1)","count":{"W-UTIL-343":1},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"background .16s,color .16s,transform .16s","count":{"W-MOCKUP-1559":1},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"background .16s","count":{"W-MOCKUP-1559":2},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"background .16s,color .16s","count":{"W-MOCKUP-1559":1},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"transform .16s","count":{"W-MOCKUP-1559":1},"result":"composite","form":"record","needs":["approval","token"]},
+    {"property":"transition","value":"background .15s","count":{"W-MOCKUP-1559":1},"result":"composite","form":"record","needs":["approval","token"]},
     {"property":"transition","value":"none","important":true,"count":{"W-MOCKUP-1559":1},"result":"none","reason":"important","owner":62},
     {"property":"user-select","value":"text","count":{"W-UTIL-343":1},"result":"approval"},
     {"property":"vertical-align","value":"-3px","count":{"W-MOCKUP-1559":1},"result":"approval"},

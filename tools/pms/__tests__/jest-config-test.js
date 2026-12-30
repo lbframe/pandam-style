@@ -405,6 +405,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/resource-files-test.js',
         // CE-08.1 keyframes.
         'packages/compiler/__tests__/pandamstyle/keyframes-test.js',
+        // CE-08.2 transitions, animations and transforms.
+        'packages/compiler/__tests__/pandamstyle/motion-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/motion-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/motion-render-test.js',
       ].sort(),
     );
   });

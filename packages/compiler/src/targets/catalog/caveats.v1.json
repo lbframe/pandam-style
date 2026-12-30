@@ -1416,6 +1416,30 @@
       "disposition": "irrelevant",
       "effectiveFrom": "36",
       "rationale": "Historical: colors were not interpolated premultiplied before Firefox 36. Fixed in the version that the note names, so the review applies only to floors from that version."
+    },
+    {
+      "path": "css.properties.animation-delay",
+      "engines": ["firefox"],
+      "note": "3b33ae2d48b5d52b",
+      "disposition": "irrelevant",
+      "effectiveFrom": "57",
+      "rationale": "The repaint bug in the note was fixed in Firefox 57."
+    },
+    {
+      "path": "css.properties.perspective",
+      "engines": ["safari_ios"],
+      "note": "809d754fd6ebf9ce",
+      "disposition": "irrelevant",
+      "effectiveFrom": "14",
+      "rationale": "The note says that the property was fixed in iOS 14."
+    },
+    {
+      "path": "css.properties.transform-style",
+      "engines": ["safari"],
+      "note": "219a9cefe7add8de",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17",
+      "rationale": "The note is about ::before and ::after in a 3D rendering context, fixed in Safari 17."
     }
   ],
   "compatData": {

@@ -75,7 +75,7 @@ export const OWNERS = [
     reason: 'css-wide-shorthand',
     owner: 62,
   },
-  property(['transition'], 'transition-property-list', 64),
+  property(['transition'], 'transition-property-list', NO_TICKET),
   property(['list-style'], 'list-property', 66),
   property(['content'], 'generated-content', 66),
   property(

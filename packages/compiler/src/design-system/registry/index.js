@@ -16,11 +16,13 @@
 
 import { normalizeEnhancements } from '../../targets/policy';
 import {
+  derivedDomains,
   effectivePropertiesOf,
   normalizePropertyDomains,
   patternConflicts,
   unresolvedPlacements,
 } from '../policy/domains';
+import { undoLiterals } from '../policy/composite-forms';
 import { definedGridLines } from '../policy/grid-domains';
 import { createHash } from 'crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -1031,6 +1033,11 @@ export function buildRegistry(
         digestTypedData(definition.resources),
         ...(graph.files ?? []),
       ]);
+      const derived = derivedDomains(
+        propertyDomains,
+        undoLiterals(graph.nodes),
+      );
+      if (derived != null) registry.derivedDomains = derived;
     }
   }
   diagnostics.push(
