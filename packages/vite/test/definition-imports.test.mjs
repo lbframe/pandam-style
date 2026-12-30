@@ -174,8 +174,39 @@ export const page = props(s.a);
       return message;
     }
   };
+  /** What Vite tells a page that is open. */
+  const page = async () => {
+    const messages = [];
+    const socket = new WebSocket(
+      `ws://127.0.0.1:${port}/?token=${server.config.webSocketToken}`,
+      'vite-hmr',
+    );
+    socket.onmessage = ({ data }) => messages.push(JSON.parse(data));
+    t.after(() => socket.close());
+    const has = async (predicate, what) => {
+      for (const end = Date.now() + 8000; !predicate(); await delay(20))
+        assert.ok(Date.now() < end, `${what}: ${JSON.stringify(messages)}`);
+    };
+    const errors = () =>
+      messages
+        .filter(({ type }) => type === 'error')
+        .map(({ err }) => [err.message, err.id, err.stack].join('\n'));
+    await has(() => messages.length > 0, 'the connection');
+    return {
+      messages,
+      errors,
+      shows: (cause) =>
+        has(() => errors().some((text) => cause.test(text)), `${cause}`),
+      reloads: () =>
+        has(
+          () => messages.some(({ type }) => type === 'full-reload'),
+          'the reload',
+        ),
+    };
+  };
   return {
     file,
+    page,
     // Vite's watcher drops a save that follows another one within 50 ms.
     async save(name, text) {
       await delay(60);
@@ -238,6 +269,41 @@ test('an edit of any module of the definition reaches the page', async (t) => {
   await save('design/unit.js', "export const unit = 'px';\n");
   await save('../shared/step.js', 'export const step = 3;\n');
   await until('63px', 'its correction');
+});
+
+test('each page shows a refused module of the definition until its correction', async (t) => {
+  const { file, page, save, until } = await open(t, MODULES);
+  await until('16px', 'the start');
+  const first = await page();
+  const isOld = (text) => text.includes('no unit today');
+  const edits = [
+    // Text that is no module, a module that throws, and one that is not there.
+    ["export const unit = 'px'; }\n", /unit\.js/],
+    ["throw new Error('no unit today');\n", /no unit today[^]*unit\.js/],
+    [null, /unit\.js/],
+  ];
+  for (const [text, cause] of edits) {
+    first.messages.length = 0;
+    if (text == null) fs.rmSync(file('design/unit.js'));
+    else await save('design/unit.js', text);
+    await first.shows(cause);
+    // A page that loads again at that moment, or that opens later.
+    await (await page()).shows(cause);
+    await until('16px', 'the accepted output');
+    first.messages.length = 0;
+    await save('design/unit.js', MODULES['design/unit.js']);
+    await first.reloads();
+    await delay(100);
+    const later = await page();
+    await delay(100);
+    assert.deepEqual(later.errors(), []);
+  }
+  // Loaded after a refusal, and refused by the compiler for what it holds.
+  await save('design/unit.js', "throw new Error('no unit today');\n");
+  await first.shows(/no unit today/);
+  await save('design/unit.js', "export const unit = ' px';\n");
+  await first.shows(/PMS_FORBIDDEN_VALUE/);
+  assert.deepEqual((await page()).errors().filter(isOld), []);
 });
 
 test('a module that the definition imports can come and go', async (t) => {

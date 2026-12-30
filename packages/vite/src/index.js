@@ -11,6 +11,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { Codes, PmsError, createProjectSession } from '@pandamstyle/compiler';
 import {
   createDefinitionLoader,
@@ -378,6 +379,8 @@ export function pandamstyle(options = {}) {
   const appliedSources = new Map();
   // The definition did not load: a file that it imports can be missing.
   let definitionRefused = false;
+  // Why the last edit of the definition is refused, for each page that opens.
+  let definitionFailure = null;
   // The bytes of the definition that extend.apply wrote.
   let appliedDefinition = null;
   // The fonts and images that the definition names, missing ones too.
@@ -407,6 +410,29 @@ export function pandamstyle(options = {}) {
     const clientHot = server?.environments?.client?.hot;
     if (clientHot == null) return;
     clientHot.send(event, data);
+  }
+
+  // The accepted output stays, so nothing else tells a page of the refusal. Vite
+  // gives the error of a save to the pages that are open, and of no deletion.
+  function showRefusal(
+    error,
+    client = config.command === 'serve'
+      ? server?.environments?.client?.hot
+      : null,
+  ) {
+    // A module that throws is named by the stack alone.
+    const calls = String(error?.stack ?? '').match(/^\s*at .*$/gm) ?? [];
+    client?.send({
+      type: 'error',
+      err: {
+        message: stripVTControlCharacters(String(error?.message ?? error)),
+        stack: stripVTControlCharacters(calls.join('\n')),
+        id: error?.id,
+        frame: stripVTControlCharacters(error?.frame ?? ''),
+        plugin: 'pandamstyle',
+        loc: error?.loc,
+      },
+    });
   }
 
   function emitReload() {
@@ -693,6 +719,7 @@ export function pandamstyle(options = {}) {
         : { definition: transaction.definition }),
     });
     revisionTaken(accepted.revision);
+    if (transaction.definition !== undefined) definitionFailure = null;
     eventsTaken([
       ...(transaction.changed ?? []),
       ...(transaction.added ?? []),
@@ -1096,9 +1123,26 @@ export function pandamstyle(options = {}) {
     }, 300);
   }
 
-  async function applyDefinitionChange(load = loadCurrentDefinition) {
+  // The caller holds the queue.
+  async function applyDefinitionChange(
+    load = loadCurrentDefinition,
+    changed = [],
+  ) {
     definitionTaken();
-    return applyDesignSystemChange({ definition: await load() });
+    let definition;
+    try {
+      definition = await load();
+      const outcome = await applyDesignSystemChange({ definition, changed });
+      // A page that opens now asks for modules, and each one says it.
+      if (!outcome.ok) showRefusal(diagnosticsError(outcome.result));
+      return outcome;
+    } catch (error) {
+      if (definition === undefined && changed.length > 0)
+        await applyDesignSystemChange({ changed });
+      definitionFailure = error;
+      showRefusal(error);
+      throw error;
+    }
   }
 
   // A save of the definition, or of a module that it imports. Such a module can
@@ -1116,15 +1160,7 @@ export function pandamstyle(options = {}) {
         eventsTaken([DEFINITION_EVENT]);
         return;
       }
-      definitionTaken();
-      let definition;
-      try {
-        definition = await loadCurrentDefinition();
-      } catch (error) {
-        if (changed.length > 0) await applyDesignSystemChange({ changed });
-        throw error;
-      }
-      await applyDesignSystemChange({ definition, changed });
+      await applyDefinitionChange(loadCurrentDefinition, changed);
     });
   }
 
@@ -2475,6 +2511,12 @@ export function pandamstyle(options = {}) {
       const record = owner;
       server = devServer;
       followWatcher(record, devServer.watcher);
+      devServer.environments.client.hot.on(
+        'vite:client:connect',
+        (_, client) => {
+          if (definitionFailure != null) showRefusal(definitionFailure, client);
+        },
+      );
       const middleware = (request, response, next) => {
         if (!['GET', 'HEAD'].includes(request.method)) return next();
         const requestUrl = new URL(

@@ -29,6 +29,12 @@ with the text before and after.
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads
   the definition no longer waits for ever.
+- Next, Rsbuild and `vite build --watch` follow an edit of each module that the definition loads
+  (#564): imported directly or not, JSON, or outside of the project. They kept the old design
+  system until a restart. A deleted module is refused until it returns. The accepted output stays
+  during a refusal, and the page of each development server names the file, also a page that opens
+  later. In development the definition is evaluated in a worker, so it shares no `globalThis` with
+  the configuration. Modules of a package installed in `node_modules` still need a restart.
 - A `designSystemFile` that leaves `outDir`, by `..`, an absolute path or a link, is refused with
   `PMS_INVALID_CONFIG` (#561). It could overwrite the module of another project. Rsbuild took the
   last part of the path, without a word: a name in a directory of `outDir` now keeps its directory.
