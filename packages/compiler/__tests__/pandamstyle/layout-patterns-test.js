@@ -487,6 +487,30 @@ const filesOf = (dir) =>
     .sort()
     .map((name) => [name, fs.readFileSync(path.join(dir, name), 'utf8')]);
 
+test('a token in place of a default stays one plain value', async () => {
+  const { registry } = build(definitionOf(['divider']));
+  const thickness = token('borderWidths.thick');
+  expect(
+    c.createPatternIR('divider', { thickness }, { registry, refKind: 'author' })
+      .declarations.borderWidth,
+  ).toBe(thickness);
+  // A session copies the definition, and refuses what is no plain data.
+  const session = openPage([
+    "export const line = patterns.divider({ thickness: token('borderWidths.thick') });\n",
+  ]).openPublicSession({
+    definition: {
+      ...definitionOf(['divider']),
+      recipes: { rule: { base: c.patternStyles('divider', { thickness }) } },
+    },
+  });
+  try {
+    const { revision } = await session.initialize();
+    expect((await session.validate(revision)).diagnostics).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
 test('an edit of the list is a cold build, and a used pattern cannot leave it', async () => {
   const line =
     "export const line = patterns.divider({ orientation: 'vertical' });\n";

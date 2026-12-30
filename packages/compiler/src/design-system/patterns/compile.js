@@ -426,8 +426,10 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
 
   const withDefault = (value, fallback) => {
     if (value == null) return fallback;
+    // A token reference is an object too, and one value: never a map.
     if (
       isRecord(value) &&
+      tokenPathOf(value, 'author') == null &&
       !Object.hasOwn(value, 'base') &&
       !Object.hasOwn(value, 'default')
     ) {
