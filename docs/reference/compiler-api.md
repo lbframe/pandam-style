@@ -12,8 +12,8 @@ The current package manifests define these public entry points:
 | --- | --- |
 | `@pandamstyle/core` | `ABI_VERSION`, `assertAbi`, `props`, `defineRecipeSelector`, `defineResponsiveRecipeSelector`, `PmsSelectionError`; public runtime types from `src/types.ts`. |
 | `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, diagnostic protocol constants. |
-| `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
-| `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
+| `@pandamstyle/compiler/config` | `defineConfig`, `definePackage`, `token`, `patternStyles`, and their types. |
+| `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types; `createDefinitionLoader` and `watchPackages`, for a host whose definition names [packages](packages.md). |
 | `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `declareApplicationChecks`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
 | `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
@@ -1027,7 +1027,9 @@ entries change, `vocabulary.status` is `same`.
 **A definition is read, not run.** The worker accepts a module that is plain
 data: `import { token } from '@pandamstyle/compiler/config'`, top-level `const`,
 and one default export. Values are literals, templates, objects, arrays, spreads
-of them, `token('...')` and the names of earlier constants. Anything else is
+of them, `token('...')` and the names of earlier constants. An
+`import name from '...'` can only give an entry of `packages`: the server has loaded
+it, and an edit cannot add one. Anything else is
 refused with `definition-not-static`, also when it was there before. The value
 of the current file must equal the definition that the server has loaded, or the
 check is refused with `definition-differs`. The hosts load a definition again

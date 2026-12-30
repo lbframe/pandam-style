@@ -27,6 +27,7 @@ const {
   APPROVED,
   PACKAGES,
   directory,
+  evaluate,
   openPackages,
   packageAt,
   place,
@@ -1555,6 +1556,68 @@ describe('a revision', () => {
     expect(project.read(`assets/${name}`)).toBe('wOF2 other');
     expect(comparePublished(project).findings).toEqual([]);
   });
+});
+
+test('the examples of the reference are accepted as they are written', () => {
+  const text = fs.readFileSync(
+    path.resolve(__dirname, '../../../../docs/reference/packages.md'),
+    'utf8',
+  );
+  const [brandText, plain, overridden, ...others] = [
+    ...text.matchAll(/^```js package\n([^]*?)^```$/gm),
+  ].map(([, body]) => body);
+  expect(others).toEqual([]);
+  const root = directory();
+  const write = (name, body) => {
+    const file = path.join(root, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+    return file;
+  };
+  const install = (name, body) => {
+    const at = `app/node_modules/@acme/${name}`;
+    write(`${at}/package.json`, `{"name":"@acme/${name}","version":"1.0.0"}`);
+    write(`${at}/index.js`, body);
+  };
+  install('brand', brandText);
+  write('app/node_modules/@acme/brand/files/logo.svg', '<svg/>');
+  install(
+    'ui',
+    `import { definePackage } from '@pandamstyle/compiler/config';
+export default definePackage({
+  format: 1,
+  url: import.meta.url,
+  tokens: { colors: { accent: { value: '#111111' } } },
+});
+`,
+  );
+  const page = write(
+    'app/src/page.js',
+    `import { create, props, recipes, token } from '../generated/design.pandamstyle';
+const s = create({ a: {
+  backgroundColor: { base: null, wide: token('colors.brand.accent') },
+  backgroundImage: ['$resource', 'brand.logo'],
+} });
+export const a = props(recipes['brand.button'](), s.a);
+`,
+  );
+  for (const [body, color, width] of [
+    [plain, '#0055ff', '60rem'],
+    [overridden, '#cc0000', '64rem'],
+  ]) {
+    compiler.buildProject({
+      rootDir: path.join(root, 'app'),
+      roots: [path.dirname(page)],
+      outDir: path.join(root, 'app/generated'),
+      definition: evaluate(write('app/design.js', body)).default,
+    });
+    const css = fs.readFileSync(
+      path.join(root, 'app/generated/styles.css'),
+      'utf8',
+    );
+    expect(css).toContain(color);
+    expect(css).toContain(width);
+  }
 });
 
 test('an agent finds what a package gives by its full name, and nothing private', async () => {

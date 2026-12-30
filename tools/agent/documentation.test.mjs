@@ -226,6 +226,12 @@ const WRONG = {
     to: '```jsx fragment:page\nimport { create,',
     refusal: /it is complete and has the mark of a fragment/,
   },
+  'an example with the mark of a package': {
+    file: CARD,
+    from: '```jsx\nimport { create,',
+    to: '```jsx package\nimport { create,',
+    refusal: /it is no package and names none/,
+  },
   'an example without a language': {
     file: CLI,
     from: '```sh',

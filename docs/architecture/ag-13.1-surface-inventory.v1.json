@@ -14,10 +14,10 @@
     "open": "The surface stays; `evidence` states what its removal waits for."
   },
   "counts": {
-    "total": 145,
-    "retain": 114,
+    "total": 146,
+    "retain": 115,
     "retainByClass": {
-      "agent": 96,
+      "agent": 97,
       "upstream-transitive": 6,
       "legal": 3,
       "contributor": 9
@@ -30,7 +30,7 @@
       "open": 0
     },
     "check": {
-      "archive": 84,
+      "archive": 85,
       "test": 46,
       "not-observable": 15
     }
@@ -342,11 +342,14 @@
       ],
       "@pandamstyle/compiler/config": [
         "defineConfig",
+        "definePackage",
         "patternStyles",
         "token"
       ],
       "@pandamstyle/compiler/host": [
-        "createHostBridge"
+        "createDefinitionLoader",
+        "createHostBridge",
+        "watchPackages"
       ],
       "@pandamstyle/compiler (bin lib/cli.mjs)": [
         "runCli"
@@ -1059,13 +1062,14 @@
       "id": "EXP-compiler-config",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/compiler/config`: `defineConfig`, `token`, `patternStyles`",
+      "surface": "`@pandamstyle/compiler/config`: `defineConfig`, `definePackage`, `token`, `patternStyles`",
       "location": "packages/compiler/src/api/config.js",
       "function": "Design-system definition helpers.",
       "workflow": "design-system extension, composition",
       "evidence": "corpus: subpath imported by 5 fixtures and 13 tasks; docs/reference/design-system.md",
       "ships": [
         "export @pandamstyle/compiler ./config defineConfig",
+        "export @pandamstyle/compiler ./config definePackage",
         "export @pandamstyle/compiler ./config token",
         "export @pandamstyle/compiler ./config patternStyles"
       ],
@@ -1077,13 +1081,15 @@
       "id": "EXP-compiler-host",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/compiler/host`: `createHostBridge`",
+      "surface": "`@pandamstyle/compiler/host`: `createHostBridge`, `createDefinitionLoader`, `watchPackages`",
       "location": "packages/compiler/src/api/host.js",
-      "function": "Narrow host view of a session (artifact reads, prepared publication).",
+      "function": "Narrow host view of a session (artifact reads, prepared publication), and the load and the watch of a definition that names packages.",
       "workflow": "host integration (all hosts)",
       "evidence": "imported by packages/vite/src/index.js:14, packages/rsbuild/src/index.js:14, packages/next/src/{state,coordinator}.js:13",
       "ships": [
-        "export @pandamstyle/compiler ./host createHostBridge"
+        "export @pandamstyle/compiler ./host createHostBridge",
+        "export @pandamstyle/compiler ./host createDefinitionLoader",
+        "export @pandamstyle/compiler ./host watchPackages"
       ],
       "check": {
         "by": "archive"
@@ -3090,7 +3096,7 @@
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format,layout-patterns,property-values,responsive-recipes}.md`",
+      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format,layout-patterns,packages,property-values,responsive-recipes}.md`",
       "location": "docs/reference/",
       "function": "API reference and format of the definition.",
       "workflow": "composition, repair, design-system extension",
@@ -3101,6 +3107,7 @@
         "file @pandamstyle/agent docs/reference/compiler-api.md",
         "file @pandamstyle/agent docs/reference/definition-format.md",
         "file @pandamstyle/agent docs/reference/layout-patterns.md",
+        "file @pandamstyle/agent docs/reference/packages.md",
         "file @pandamstyle/agent docs/reference/property-values.md",
         "file @pandamstyle/agent docs/reference/responsive-recipes.md"
       ],
@@ -3776,6 +3783,22 @@
       "ships": [
         "file @pandamstyle/compiler lib/candidate-compiler-load-worker.mjs",
         "file @pandamstyle/compiler lib/candidate-target-data-entry.mjs"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-compiler-definition-worker",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `lib/definition-worker.mjs`",
+      "location": "packages/compiler/rollup.config.mjs",
+      "function": "The worker that loads a definition again when one of its packages moved.",
+      "workflow": "development with a design-system package (all hosts)",
+      "evidence": "test: packages/vite/test/design-packages.test.mjs, packages/rsbuild/test/design-packages.test.mjs",
+      "ships": [
+        "file @pandamstyle/compiler lib/definition-worker.mjs"
       ],
       "check": {
         "by": "archive"

@@ -91,6 +91,41 @@ spec:
         path: docs/reference/layout-patterns.md
         section: bundles-recipes-and-patterns
         sha256: b8c5c4698190b93a28c2ffd006130855a8f738a1d072718590633eee6520fb0c
+    - id: reference-write-a-package
+      key: requirement.reference-write-a-package
+      value: implemented
+      source:
+        path: docs/reference/packages.md
+        section: write-a-package
+        sha256: 15de8dbd05bc12f8c693abacb7cbddb2027a9577a610eff96a0bd1fea5b91863
+    - id: reference-use-a-package
+      key: requirement.reference-use-a-package
+      value: implemented
+      source:
+        path: docs/reference/packages.md
+        section: use-a-package
+        sha256: c63ce7ab050180e31ceb6534f6f63cd27aa56e5eb579c6de5a8cea24205f9da1
+    - id: reference-package-overrides
+      key: requirement.reference-package-overrides
+      value: implemented
+      source:
+        path: docs/reference/packages.md
+        section: override-a-value
+        sha256: 81da36548bb72d4102c776d3e2a47127096473ec49082dfd39e1fb55e3f340ef
+    - id: reference-package-files
+      key: requirement.reference-package-files
+      value: implemented
+      source:
+        path: docs/reference/packages.md
+        section: files
+        sha256: 2862d14b6674d9821af5045e0f23bd6a81f427afef1e922c4f42dd9fe22dc750
+    - id: reference-package-versions
+      key: requirement.reference-package-versions
+      value: implemented
+      source:
+        path: docs/reference/packages.md
+        section: versions-and-edits
+        sha256: 064d2c651cc2e6c409d786239ec2c9e910a0cdced9e03d071a4a0ec5c7f0f38a
   context:
     docs:
       - packages/agent/README.md
