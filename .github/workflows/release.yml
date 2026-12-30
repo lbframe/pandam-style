@@ -1,0 +1,217 @@
+name: release
+run-name: release ${{ inputs.version }} from ${{ inputs.commit }}
+
+# Publishes one Alpha version on npm, by hand only, with npm trusted publishing:
+# GitHub proves the identity of this workflow to npm, so no npm token exists.
+#
+# Nothing is built here. The six archives are those that the `tests` run of the
+# release commit packed, installed and qualified on main. `verify` compares them
+# with the sums of that run and shows them; `publish` waits for the approval of
+# the `npm-release` environment, then takes the same bytes; `github-release`
+# adds the tag and the prerelease.
+#
+# Start it on main while the release commit is its tip: npm records the commit
+# of this run as the origin of the packages, so it must be the release commit.
+# The archives are kept seven days after the `tests` run. If only a part of that
+# run was run again, its last attempt may hold no archives: run all of it again.
+#
+# The release notes are docs/release/alpha<N>.md, by the number of the Alpha
+# only: change this rule before an Alpha of another base version.
+#
+# Settings outside this file, without which it does not protect anything. Make
+# the environment first: GitHub creates a missing one without any protection.
+#   - GitHub environment `npm-release`: required reviewers, no bypass by
+#     administrators, deployment from the branch `main` only. Without the branch
+#     rule, a changed copy of this file on another branch could publish.
+#   - npm, for each of the six packages: trusted publisher lbframe/pandam-style,
+#     workflow `release.yml`, environment `npm-release`, `npm publish` allowed.
+#     npm drops a publisher that is not used within two days, and accepts one
+#     only for a package that exists: publish a new package once by hand.
+#   - npm accepts GitHub-hosted runners only.
+#
+# If one upload fails, stop: do not run it again and do not unpublish. See
+# "Rollback and partial publication" in docs/release/alpha1.md. If only
+# `github-release` fails, the packages are published: create the tag and the
+# prerelease by hand. GitHub refuses them to this job when a workflow file
+# changed on main after the release commit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, for example 0.1.0-alpha.3
+        type: string
+        required: true
+      commit:
+        description: Full SHA of the release commit, the tip of main
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERSION: ${{ inputs.version }}
+  COMMIT: ${{ inputs.commit }}
+  # In dependency order.
+  PACKAGES: core compiler agent vite next rsbuild
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.run.outputs.run }}
+      artifact: ${{ steps.run.outputs.artifact }}
+      sums: ${{ steps.archives.outputs.sums }}
+    steps:
+      - name: Check the version and the commit
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]] ||
+            { echo "::error::not an Alpha version"; exit 1; }
+          [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] ||
+            { echo "::error::not a full commit SHA"; exit 1; }
+          [[ $GITHUB_REF == refs/heads/main && $GITHUB_SHA == "$COMMIT" ]] ||
+            { echo "::error::start this on main, when its tip is the release commit"; exit 1; }
+      - name: Find the green tests run of the commit
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A push to main only: never the run of a pull request.
+          run=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs" \
+            -f head_sha="$COMMIT" -f event=push -f branch=main |
+            jq -er --arg commit "$COMMIT" --arg repository "$GITHUB_REPOSITORY" '
+              .workflow_runs | sort_by(.id) | last
+              | select(.head_sha == $commit and .event == "push"
+                  and .head_branch == "main" and .conclusion == "success"
+                  and .head_repository.full_name == $repository)
+              | "\(.id) \(.run_attempt)"') ||
+            { echo "::error::no green tests run of this commit on main"; exit 1; }
+          echo "run=${run% *}" >> "$GITHUB_OUTPUT"
+          echo "artifact=verify-pms-evidence-packages-attempt-${run#* }" >> "$GITHUB_OUTPUT"
+      - name: Check that nothing of this version exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for package in $PACKAGES; do
+            versions=$(npm view "@pandamstyle/$package" versions --json \
+              --registry https://registry.npmjs.org/) ||
+              { echo "::error::$package is not on npm (publish it once by hand), or npm does not answer"; exit 1; }
+            jq -e --arg version "$VERSION" \
+              '[.] | flatten | length > 0 and index($version) == null' <<< "$versions" > /dev/null ||
+              { echo "::error::$package $VERSION is on npm already"; exit 1; }
+          done
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION") ||
+            { echo "::error::GitHub does not answer"; exit 1; }
+          jq -e --arg ref "refs/tags/v$VERSION" \
+            'type == "array" and all(.ref != $ref)' <<< "$tags" > /dev/null ||
+            { echo "::error::the tag v$VERSION exists"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/release/alpha${VERSION##*.}.md?ref=$COMMIT" > /dev/null ||
+            { echo "::error::no release notes docs/release/alpha${VERSION##*.}.md"; exit 1; }
+      - name: Download the archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ steps.run.outputs.run }}
+          ARTIFACT: ${{ steps.run.outputs.artifact }}
+        run:
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT" -D
+          evidence
+      - name: Check the archives
+        id: archives
+        working-directory: evidence/package-qualification
+        run: |
+          jq -e --arg commit "$COMMIT" \
+            '.testedCommit == $commit and .gate == "closed" and (.archives | length) == 6' \
+            removal-gate.json > /dev/null ||
+            { echo "::error::the qualification is not that of this commit"; exit 1; }
+          cd removal-gate-archives
+          for package in $PACKAGES; do
+            name="@pandamstyle/$package"
+            file="pandamstyle-$package-$VERSION.tgz"
+            jq -er --arg name "$name" --arg file "$file" '.archives[$name]
+              | select(.archive == "removal-gate-archives/" + $file)
+              | "\(.sha256)  \($file)"' ../removal-gate.json >> SUMS ||
+              { echo "::error::$name $VERSION was not qualified"; exit 1; }
+            # The version, the exact versions between the packages, and no
+            # script that would run on installation.
+            tar -xzOf "$file" package/package.json |
+              jq -e --arg name "$name" --arg version "$VERSION" '
+                .name == $name and .version == $version and .private != true
+                and ([.dependencies, .peerDependencies, .optionalDependencies]
+                  | map(. // {} | to_entries[] | select(.key | startswith("@pandamstyle/")))
+                  | all(.value == $version))
+                and (.scripts // {} | has("preinstall") or has("install")
+                  or has("postinstall") | not)' > /dev/null ||
+              { echo "::error::unexpected manifest in $file"; exit 1; }
+          done
+          sha256sum --strict -c SUMS
+          { echo 'sums<<SUMS'; cat SUMS; echo 'SUMS'; } >> "$GITHUB_OUTPUT"
+          {
+            echo "## $VERSION, commit $COMMIT"
+            echo 'To approve: these six archives go to npm with the tag `alpha`.'
+            echo '```'; cat SUMS; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The only job that npm trusts. It has no checkout and runs no code of the
+  # repository or of the archives: it uploads files whose sums it checks again.
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: npm-release
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      # Node 24.24.0 brings npm 11.21.3; trusted publishing needs npm 11.5.1.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Download the archives and check their sums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.verify.outputs.run }}
+          ARTIFACT: ${{ needs.verify.outputs.artifact }}
+          SUMS: ${{ needs.verify.outputs.sums }}
+        run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT" -D evidence
+          mv evidence/package-qualification/removal-gate-archives archives
+          cd archives
+          [[ $(wc -l <<< "$SUMS") == 6 ]]
+          sha256sum --strict -c - <<< "$SUMS"
+      - name: Publish
+        working-directory: archives
+        run: |
+          for package in $PACKAGES; do
+            npm publish "./pandamstyle-$package-$VERSION.tgz" --ignore-scripts \
+              --provenance --access public --tag alpha \
+              --registry https://registry.npmjs.org/
+          done
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number="${VERSION##*.}"
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --prerelease \
+            --target "$COMMIT" --title "PandamStyle Alpha $number" \
+            --notes "Release notes: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/release/alpha$number.md"
