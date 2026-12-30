@@ -74,6 +74,9 @@ const READ = [
   'fontFamily',
   'listStyleType',
   'cursor',
+  'backgroundImage',
+  'content',
+  'quotes',
 ];
 
 /** The computed values of every `[data-read]` element, and of `pseudo` on it. */
@@ -545,4 +548,106 @@ test('fonts, counters, pseudo-elements and the direction of the root reach the b
       [cursor, cursor],
       [cursor, cursor],
     ]);
+}, 120000);
+
+// #538: an address, a symbol, the value of an attribute and a text are strings.
+test('no string of a rule changes its selector, its order or its value', () => {
+  const ref = (name) => ['$resource', name];
+  const at = 'https://cdn.example.com/a?x=';
+  const system = compiler.buildDesignSystem({
+    ...definition,
+    conditions: {
+      wide: '@media (min-width: 100px)',
+      wider: '@media (min-width: 200px)',
+      marked: '[data-mark="::a"]',
+      before: '::before',
+    },
+    resourceOrigins: ['https://cdn.example.com'],
+    resources: Object.fromEntries(
+      ['{1}', '::before', '}z{', '{0::}'].map((mark, index) => [
+        `x${index}`,
+        { kind: 'asset', value: { url: at + mark } },
+      ]),
+    ),
+  });
+  const { compiled, injected } = system.create({
+    one: { backgroundImage: ref('x0') },
+    widths: {
+      backgroundImage: { base: ref('x2'), wide: ref('x1'), wider: ref('x3') },
+    },
+    marked: {
+      color: { default: token('colors.red'), marked: token('colors.green') },
+    },
+  });
+  const on = (name) => `<p class="${system.props(compiled[name]).className}"`;
+  const url = (mark) => `url("${at}${mark}")`;
+  const rules = { ...system.injected, ...injected };
+  for (const [name, mark] of [
+    ['one', '{1}'],
+    ['widths', '{0::}'],
+  ])
+    expect(
+      both(rules, `${on(name)} data-read>x</p>`, { field: 'backgroundImage' }),
+    ).toEqual([[url(mark)], [url(mark)]]);
+  expect(
+    both(rules, `${on('marked')} data-mark="::a" data-read>x</p>`),
+  ).toEqual([[GREEN], [GREEN]]);
+  // A text in `content`, in the rules that a lowering gives.
+  const texts = ['}::after{', '.a, .b:root', '@media{x', "it's {", '\\"{::'];
+  for (const text of texts) {
+    const string = `"${text}"`;
+    const rule = (ltr, priority) => ({ ltr, rtl: null, priority });
+    const own = {
+      xa: rule('.xa::before{content:"no"}', 8000),
+      xb: rule(
+        `@media (min-width: 100px){.xa.xa::before{content:${string}}}`,
+        8200,
+      ),
+    };
+    expect([
+      text,
+      both(own, '<p class="xa" data-read>x</p>', {
+        field: 'content',
+        pseudo: '::before',
+      }),
+    ]).toEqual([text, [[string], [string]]]);
+  }
+}, 120000);
+
+// #538: the same for the texts that a resource of an author holds.
+test('a text of quotes and of content keeps its value and its rank', () => {
+  const ref = (name) => ['$resource', name];
+  const texts = ['a::b', '.xabc, .xdef:root', '{', '}.x{', '@media{'];
+  const system = compiler.buildDesignSystem({
+    ...definition,
+    conditions: { wide: '@media (min-width: 100px)' },
+    resources: {
+      noQuotes: { kind: 'quotes', value: [['no', 'no']] },
+      noText: { kind: 'content', value: ['no'] },
+      ...Object.fromEntries(
+        texts.flatMap((text, index) => [
+          [`quotes${index}`, { kind: 'quotes', value: [[text, 'z']] }],
+          [`text${index}`, { kind: 'content', value: [text] }],
+        ]),
+      ),
+    },
+  });
+  for (const [index, text] of texts.entries()) {
+    const { compiled, injected } = system.create({
+      marks: { quotes: { base: ref('noQuotes'), wide: ref(`quotes${index}`) } },
+      words: { content: { base: ref('noText'), wide: ref(`text${index}`) } },
+    });
+    const rules = { ...system.injected, ...injected };
+    for (const [name, field, value] of [
+      ['marks', 'quotes', `"${text}" "z"`],
+      ['words', 'content', `"${text}"`],
+    ]) {
+      const { className } = system.props(compiled[name]);
+      const page = `<p class="${className}" data-read>x</p>`;
+      expect([text, both(rules, page, { field })]).toEqual([
+        text,
+        [[value], [value]],
+      ]);
+    }
+  }
 }, 120000);

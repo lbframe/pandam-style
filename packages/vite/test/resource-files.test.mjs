@@ -137,6 +137,17 @@ test('a development server serves the files of each revision', async (t) => {
   write('design/files/hero.png', png('three'));
   await until('three');
   assert.equal(published(), 2);
+  // A file is read, never written.
+  const [name] = fs.readdirSync(file('.pandamstyle/assets'));
+  for (const [method, isServed] of [
+    ['HEAD', true],
+    ['POST', false],
+    ['DELETE', false],
+  ]) {
+    const answer = await fetch(`${origin}${BASE}assets/${name}`, { method });
+    assert.equal(answer.status === 200, isServed, method);
+    await answer.arrayBuffer();
+  }
   // Only the names of a revision are served.
   const other = await fetch(`${origin}${BASE}assets/hero.png`);
   assert.doesNotMatch(other.headers.get('content-type') ?? '', /image/);

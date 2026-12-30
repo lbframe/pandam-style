@@ -13,6 +13,7 @@ import {
   MIME,
   typeOfBytes,
 } from '../../design-system/policy/url-domains';
+import { withoutStrings } from '../../engine/ordering/rule-text';
 import { count } from '../../observability/metrics';
 
 /**
@@ -186,11 +187,37 @@ export function createResourceFiles(
   });
 }
 
+const FACE = '@font-face{';
+
+/** The font faces of a stylesheet, and the text around them. */
+function facesOf(css) {
+  const marks = withoutStrings(css);
+  const places = { font: '', image: '' };
+  let from = 0;
+  for (let at; (at = marks.indexOf(FACE, from)) >= 0; ) {
+    const end = marks.indexOf('}', at) + 1;
+    places.image += css.slice(from, at);
+    places.font += css.slice(at, end);
+    from = end;
+  }
+  places.image += css.slice(from);
+  return places;
+}
+
 /** What the stylesheet `css` loads of the sources of the design system. */
 export function sheetLoads(designSystem, css) {
   const { sources = [], files } = designSystem;
   if (sources.length === 0) return null;
-  const used = sources.filter(({ text }) => css.includes(text));
+  // An address without a type can be a font and an image: its place says which.
+  const isShared = ({ text, family }) =>
+    sources.some((other) => other.text === text && other.family !== family);
+  let places = null;
+  const used = sources.filter((source) => {
+    if (!css.includes(source.text)) return false;
+    if (source.name !== null || !isShared(source)) return true;
+    places ??= facesOf(css);
+    return places[source.family].includes(source.text);
+  });
   if (used.length === 0) return null;
   const loads = {};
   for (const family of ['font', 'image']) {
