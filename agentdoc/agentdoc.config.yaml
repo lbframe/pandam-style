@@ -1076,7 +1076,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/transform.js
         sha256: ea7d11d8f69b806ad8d4823e75f8a49a3074365fc4df70fa347d6bb0fb9b0d23
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 98424a8eadea2c3ad804edc74d6a703ab86c1356a58596aae4329b3c648e7b8c
+        sha256: 426837a0bbb06ae3809e7ad4d1474386e0f1d5f7e3b9269179ee29fb7f8aab45
       - path: packages/compiler/src/design-system/recipes/validate.js
         sha256: e9e2fd9f12bde319dc2f28148db032f5fa5d001e033d936ba028a98440054b4e
       - path: packages/compiler/src/design-system/recipes/compile.js
@@ -2251,7 +2251,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 98424a8eadea2c3ad804edc74d6a703ab86c1356a58596aae4329b3c648e7b8c
+        sha256: 426837a0bbb06ae3809e7ad4d1474386e0f1d5f7e3b9269179ee29fb7f8aab45
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
         sha256: 74b0494779cf8df5200be35807e5fd54dd33b140901c41e7d9784f1f0122a119
       - path: packages/compiler/src/protocol/diagnostics-result.js
@@ -2284,9 +2284,9 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/repair-classes-test.js
         sha256: 2e29560361a038067b700141f668136f4ae5db84befd34f673ed623bb1344870
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js
-        sha256: e43d6997be58db4e843cff6a3f7225656a559924a739e57da9db84e6a0d74f94
+        sha256: 3c761581cd5a7aff7b511b121f85e2e2c25e264ac9a1c68e165e202d96390ed8
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 98424a8eadea2c3ad804edc74d6a703ab86c1356a58596aae4329b3c648e7b8c
+        sha256: 426837a0bbb06ae3809e7ad4d1474386e0f1d5f7e3b9269179ee29fb7f8aab45
       - path: packages/compiler/src/design-system/registry/diagnostics.js
         sha256: 4860385e823122283d9b1a5e73fdeec425e812ead061d3114cf407c957c6f9d4
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
@@ -3625,7 +3625,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/semantics/projections.js
         sha256: fbe4d9eac61e30064d82ffaf0f631571c5ccb4f06ce4c66628b977f27b30adf8
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 98424a8eadea2c3ad804edc74d6a703ab86c1356a58596aae4329b3c648e7b8c
+        sha256: 426837a0bbb06ae3809e7ad4d1474386e0f1d5f7e3b9269179ee29fb7f8aab45
       - path: packages/compiler/src/project/session/index.js
         sha256: 6a7f79e24ffa59375f120da8384d7525006d95c72034e2119184324431cd7849
       - path: packages/compiler/src/api/project.js

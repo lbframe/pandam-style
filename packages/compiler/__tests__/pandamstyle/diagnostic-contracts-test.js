@@ -15,6 +15,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const {
   compiler,
   definitionWith,
@@ -900,9 +901,30 @@ const long = (count) => ({
   usage: Array.from({ length: 8 }, () => 'u'.repeat(256)),
   restrictions: Array.from({ length: count }, () => 'r'.repeat(256)),
 });
+const packaged = (own) => (def) => {
+  const url = path.join(__dirname, 'design-packages/ui/index.js');
+  def.packages = {
+    lib: { format: 1, url: pathToFileURL(url).href, ...own },
+  };
+};
 
 // One refused definition per rule, as an edit of the accepted one.
 const DEFINITIONS = {
+  'PMS_INVALID_DEFINITION/definition.packages': packaged({ format: 2 }),
+  'PMS_UNKNOWN_CONDITION/definition.packages': (d) => {
+    d.conditions = { ...d.conditions, probe: ':hover' };
+    packaged({ conditions: { probe: ':focus' } })(d);
+  },
+  'PMS_UNKNOWN_TOKEN/definition.packages': (d) => {
+    d.tokens.spacing.probe = { ref: 'spacing.lib.missing' };
+    packaged({ tokens: { spacing: { sm: { value: '4px' } } } })(d);
+  },
+  'PMS_MISSING_RESOURCE/definition.packages': (d) => {
+    d.resources = {
+      probe: { kind: 'border', value: ['$resource', 'lib.missing'] },
+    };
+    packaged({})(d);
+  },
   'PMS_INVALID_RESOURCE/definition.resources': (d) => {
     d.resources = { probe: { kind: 'border', value: 42 } };
   },

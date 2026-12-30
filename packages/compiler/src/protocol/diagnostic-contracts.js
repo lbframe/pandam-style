@@ -886,6 +886,7 @@ const definitionRules = {
   PMS_MISSING_RESOURCE: [
     'definition.resources',
     'definition.recipes.css.registry.resources',
+    'definition.packages',
   ],
   PMS_RESOURCE_KIND: [
     'definition.resources',
@@ -899,6 +900,7 @@ const definitionRules = {
     'definition.themes.unknown-override',
     'definition.themes.reference',
     'definition.recipes.css.registry.tokens',
+    'definition.packages',
   ],
   PMS_DUPLICATE_TOKEN: ['definition.tokens.duplicate'],
   PMS_TOKEN_CYCLE: ['definition.tokens.cycle'],
@@ -933,6 +935,7 @@ const definitionRules = {
     'definition.recipes.css.conditions.intersection',
     ...CONDITION_SAFETY_RULES,
     ...CONDITION_SAFETY_RULES.map((rule) => `definition.recipes.css.${rule}`),
+    'definition.packages',
   ],
   PMS_INVALID_RECIPE: [
     'definition.recipes.shape',
@@ -971,7 +974,11 @@ const definitionRules = {
     'definition.recipes.css.supported-properties.custom-property',
     'definition.recipes.css.supported-properties.vendor-extension',
   ],
-  PMS_INVALID_DEFINITION: ['definition.system-id', 'definition.shape'],
+  PMS_INVALID_DEFINITION: [
+    'definition.system-id',
+    'definition.shape',
+    'definition.packages',
+  ],
   PMS_INVALID_PROPERTY_DOMAIN: [
     'property-domains.malformed',
     'property-domains.unknown-property',
