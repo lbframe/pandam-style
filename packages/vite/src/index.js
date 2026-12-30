@@ -591,6 +591,14 @@ export function pandamstyle(options = {}) {
       return definition;
     } finally {
       forgetModules();
+      // A page can have styles in a module that the definition no longer
+      // imports, so Vite asks for it again.
+      const ssr = server?.environments?.ssr;
+      for (const file of notCompiled)
+        if (!loadsForDefinition(ssr, file)) {
+          notCompiled.delete(file);
+          ssr.moduleGraph.onFileChange(file);
+        }
     }
   }
 
@@ -598,6 +606,7 @@ export function pandamstyle(options = {}) {
   // for each module that the definition imports. Such a module must not wait
   // for the queue, or both wait for ever. It holds no style: the definition
   // cannot import what is made from it. A page that shares it gets it as it is.
+  const notCompiled = new Set();
   const loadsForDefinition = (environment, file) =>
     environment?.name === 'ssr' && definitionFiles().has(file);
 
@@ -2345,7 +2354,10 @@ export function pandamstyle(options = {}) {
         );
       }
       if (!isSourceId(file)) return null;
-      if (loadsForDefinition(this.environment, file)) return null;
+      if (loadsForDefinition(this.environment, file)) {
+        notCompiled.add(file);
+        return null;
+      }
       const covered = rootPaths.some((entry) => within(entry, file));
       // Vitest loads a reporter before the server has started.
       if (testsOnly() && !owner?.startupOpen && !covered) return null;

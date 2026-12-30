@@ -26,6 +26,14 @@ const OPTIONS = {
   'the cache of Rspack': {
     tools: { rspack: { cache: { type: 'persistent' } } },
   },
+  'the new cache of Rspack': {
+    tools: {
+      rspack: {
+        cache: { type: 'filesystem' },
+        experiments: { newCache: true },
+      },
+    },
+  },
 };
 
 async function project(t, config) {
@@ -91,13 +99,16 @@ for (const [name, config] of Object.entries(OPTIONS)) {
   });
 }
 
-test('the cache in memory stays allowed', async (t) => {
-  const { root, instance } = await project(t, {
-    performance: { buildCache: false },
+for (const [name, config] of Object.entries({
+  'no cache of Rsbuild': { performance: { buildCache: false } },
+  'the cache in memory': { tools: { rspack: { cache: { type: 'memory' } } } },
+  'no cache at all': { tools: { rspack: { cache: false } } },
+}))
+  test(`${name} stays allowed`, async (t) => {
+    const { root, instance } = await project(t, config);
+    await (await instance.build()).close();
+    assert.match(
+      fs.readFileSync(path.join(root, '.pandamstyle/styles.css'), 'utf8'),
+      /16px/,
+    );
   });
-  await (await instance.build()).close();
-  assert.match(
-    fs.readFileSync(path.join(root, '.pandamstyle/styles.css'), 'utf8'),
-    /16px/,
-  );
-});
