@@ -316,8 +316,10 @@ function validateMetadata(inputs, positions, vocabulary) {
     }
     const recipe =
       kind === 'recipe' ? vocabulary.recipes.get(address.recipe) : null;
+    const declared =
+      kind === 'system' ? { patterns: vocabulary.patterns } : recipe;
     let before = issues.length;
-    const checked = validateEntityMeta(kind, snapshot.value, report, recipe);
+    const checked = validateEntityMeta(kind, snapshot.value, report, declared);
     if (checked == null) continue;
     const family = [
       {

@@ -177,8 +177,8 @@ equivalent predicate are refused.
 
 ## Layout patterns
 
-Pages call them as `patterns.*`. A recipe uses one through `patternStyles()`, which
-returns declarations that the compiler validates.
+Pages call them as `patterns.*`. A recipe uses one through `patternStyles()`, from
+`@pandamstyle/compiler/config`.
 
 | Pattern | Parameters |
 | --- | --- |
@@ -188,8 +188,7 @@ returns declarations that the compiler validates.
 | `center` | `inline`: static boolean, never a responsive map |
 
 `gap` and the paddings take a spacing token. Every parameter but `inline` can be a map
-of `base` and names of `conditions`. There, `default` is another name of `base`, and
-one map cannot have both.
+of `base` and names of `conditions`.
 
 ```js fragment:definition
 recipes: {
@@ -199,7 +198,8 @@ recipes: {
 },
 ```
 
-Import `patternStyles` from `@pandamstyle/compiler/config`.
+`patterns: ['divider']` adds one of seven others. See [layout patterns](layout-patterns.md),
+also to choose between a bundle, a recipe and a pattern.
 
 ## What a page gets
 

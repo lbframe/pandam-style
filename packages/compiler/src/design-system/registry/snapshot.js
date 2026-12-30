@@ -15,7 +15,7 @@
  */
 
 import { count } from '../../observability/metrics';
-import { PATTERN_CATALOG, PATTERN_IDS } from '../patterns/compile';
+import { patternCatalogOf } from '../patterns/compile';
 import { propertyDomainsOf, propertyManifestOf } from '../policy/domains';
 import { tokenValueRefusal } from '../policy/numeric-facts';
 import { semanticsManifestOf } from '../semantics/projections';
@@ -233,6 +233,7 @@ export function createCanonicalDesignSystemSnapshot({
     manifestSchemaVersion: MANIFEST_SCHEMA_VERSION,
   };
   const capabilities = { ...DESIGN_SYSTEM_CAPABILITIES };
+  const patterns = patternCatalogOf(registry);
   const publicResources = registry.resourceGraph?.public;
   const resourceVocabulary =
     publicResources != null && Object.keys(publicResources).length > 0
@@ -253,7 +254,7 @@ export function createCanonicalDesignSystemSnapshot({
     themes: themeIds.filter((name) => name !== 'base'),
     themeDetails,
     recipes: recipesCatalog,
-    patterns: PATTERN_CATALOG,
+    patterns,
     properties: propertyManifestOf(properties),
     ...resourceVocabulary,
   };
@@ -286,7 +287,7 @@ export function createCanonicalDesignSystemSnapshot({
     },
     themes: themeIds.filter((name) => name !== 'base'),
     conditions: publicConditions,
-    patterns: { ids: [...PATTERN_IDS], byPattern: PATTERN_CATALOG },
+    patterns: { ids: Object.keys(patterns), byPattern: patterns },
     properties: propertyDomains,
     ...resourceVocabulary,
   };
@@ -335,7 +336,7 @@ export function createCanonicalDesignSystemSnapshot({
         themeDetails,
         publicRecipeIds,
         recipes: recipesCatalog,
-        patterns: PATTERN_CATALOG,
+        patterns,
       },
       compiled: {
         varsByToken: { ...varsByToken },

@@ -50,7 +50,8 @@ function patternDomain(record, { repairDomain }) {
       return pattern == null ? undefined : Object.keys(pattern.parameters);
     case 'parameter-value':
       return pattern?.parameters[parameter]?.values;
-    case 'spacing-reference': {
+    case 'spacing-reference':
+    case 'token-reference': {
       const category = pattern?.parameters[parameter]?.category;
       return category == null
         ? undefined
@@ -89,6 +90,11 @@ const patternParameters = {
   },
   'spacing-reference': {
     kind: 'use-spacing-token',
+    list: 'token',
+    step: 'discover',
+  },
+  'token-reference': {
+    kind: 'use-token-of-category',
     list: 'token',
     step: 'discover',
   },

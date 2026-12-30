@@ -108,7 +108,10 @@ import {
   targetReportSection,
 } from '../../targets/project';
 import { createTargetAccumulator } from '../../targets/evaluate';
-import { PATTERN_CATALOG } from '../../design-system/patterns/compile';
+import {
+  PATTERN_CATALOG,
+  patternCatalogOf,
+} from '../../design-system/patterns/compile';
 import { tokenUseVerdicts } from '../../design-system/policy/numeric-facts';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints';
 import {
@@ -331,13 +334,16 @@ function digestOf(value) {
 // The pattern catalogue is a constant of the compiler: its text and its digest
 // are the same in every revision of every session.
 let patternUnits = null;
-function patternUnitsOf() {
-  patternUnits ??= Object.entries(PATTERN_CATALOG).map(
-    ([patternId, pattern]) => {
-      const json = stableJson(pattern);
-      return { patternId, json, digest: sha256(json) };
-    },
-  );
+const unitsOfCatalog = (catalog) =>
+  Object.entries(catalog).map(([patternId, pattern]) => {
+    const json = stableJson(pattern);
+    return { patternId, json, digest: sha256(json) };
+  });
+function patternUnitsOf(registry) {
+  const catalog = patternCatalogOf(registry);
+  // CE-10.2: a definition that names patterns has its own catalog.
+  if (catalog !== PATTERN_CATALOG) return unitsOfCatalog(catalog);
+  patternUnits ??= unitsOfCatalog(PATTERN_CATALOG);
   return patternUnits;
 }
 
@@ -805,7 +811,7 @@ export function createProjectSession(config, isolatedInputs) {
     }
 
     const systemJson = stableJson(systemId);
-    for (const { patternId, json, digest } of patternUnitsOf()) {
+    for (const { patternId, json, digest } of patternUnitsOf(registry)) {
       semanticUnits.set(`pattern:${patternId}`, digest);
       fileInputs.set(
         `pattern:${patternId}`,

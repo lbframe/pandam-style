@@ -16,7 +16,7 @@
  * string fails closed.
  */
 
-import { META_CAPS, PATTERN_ID_SET, plainJson } from './snapshot';
+import { META_CAPS, plainJson } from './snapshot';
 
 const COMMON = ['description', 'usage', 'restrictions', 'terms'];
 const DESCRIBED = [...COMMON, 'semanticRole', 'relations'];
@@ -195,7 +195,8 @@ export function kindOfAddress(address) {
  * extra)` receives every issue. Returns `{ own, children }`: `own` is the
  * entity's own fields; `children` are `{ kind, key, value, field }` entries
  * still to be validated as entities by the caller. `declared` gives, for a
- * recipe, `{ slots, axes: { [axis]: values } }`.
+ * recipe, `{ slots, axes: { [axis]: values } }`, and for the system,
+ * `{ patterns }`.
  */
 export function validateEntityMeta(kind, meta, report, declared = null) {
   if (!isPlain(meta)) {
@@ -236,7 +237,7 @@ function collectChildren(kind, key, value, report, declared, children) {
   keys.forEach((name, index) => {
     const at = [key, { index }];
     if (kind === 'system') {
-      if (!PATTERN_ID_SET.has(name)) {
+      if (declared?.patterns?.has(name) !== true) {
         report('metadata.unknown-child', at, {});
         return;
       }

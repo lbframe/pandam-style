@@ -16,7 +16,7 @@
  * PR 1 serves this through no operation (AG-03.2 does).
  */
 
-import { PATTERN_IDS } from '../patterns/compile';
+import { patternCatalogOf } from '../patterns/compile';
 import { addressKey } from './diagnostics';
 import { ownFields } from './build';
 import { isPlain, kindOfAddress, ownValue } from './schema';
@@ -33,7 +33,7 @@ export function snapshotVocabulary(snapshot) {
     themeNames: Object.keys(registry.themes),
     conditionNames: registry.conditionOrder,
     recipes: registry.recipes,
-    patternIds: PATTERN_IDS,
+    patternIds: Object.keys(patternCatalogOf(registry)),
     propertyKeys: Object.keys(registry.propertyDomains ?? {}),
   });
 }
@@ -79,7 +79,7 @@ export function semanticsViewOf(snapshot, { audience = 'consumer' } = {}) {
       'definition',
       ownValue(semantics.conditions, name),
     );
-  for (const patternId of PATTERN_IDS)
+  for (const patternId of Object.keys(patternCatalogOf(registry)))
     add(
       { pattern: patternId },
       'compiler',

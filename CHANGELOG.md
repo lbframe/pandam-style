@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Layout patterns
+
+- A definition can add seven patterns (#69): `patterns: ['container', 'queryContainer',
+  'divider', 'float', 'bleed', 'visuallyHidden', 'linkOverlay']`, or some of them. It must
+  approve what they write, and a refusal has the entries to add. A page that calls an
+  unknown pattern, such as `hstack`, is told what to write. The reference says when a
+  bundle, a recipe or a pattern is right. A project without the list keeps its output. A
+  field named `patterns` had no effect before.
+
 ### Typography
 
 - Fonts, lists, generated content and writing modes (#66): 42 properties exist once

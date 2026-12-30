@@ -255,6 +255,8 @@ export interface Definition {
   readonly resources?: Readonly<Record<string, ResourceDefinition>>;
   /** CE-09.1: a small reset under every class. Absent: no reset. */
   readonly reset?: 'base';
+  /** CE-10.2: the patterns that pages get beside the five of every project. */
+  readonly patterns?: readonly import('./config.js').OptionalPatternId[];
   /** CE-09.2: the exact `https:` origins that a resource can load from. */
   readonly resourceOrigins?: readonly string[];
   /** AG-03.1: the design system's own metadata (see `SystemMetadata`). */

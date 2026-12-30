@@ -29,6 +29,7 @@ import {
 } from '../../protocol/diagnostics';
 import { variableValueOf } from '../../design-system/tokens/conditional';
 import { tokenPathOf } from '../../design-system/tokens/ref';
+import { negatedToken } from '../../design-system/patterns/optional';
 import { compositeAliasOf } from '../../design-system/policy/descriptors';
 import {
   DECLARATION_SET_KEY,
@@ -753,6 +754,29 @@ function removeDeclaration(input) {
     : checkValue(input);
 }
 
+/**
+ * CE-10.2: a token with the other sign, which `patterns.bleed` writes. The
+ * property takes the token as usual, and the token is also a padding, the one
+ * that the element leaves: one length or percentage that is not negative.
+ */
+function checkNegated(input, value) {
+  const start = input.diagnostics.length;
+  const own = { ...input, value };
+  const lowered = checkValue(own);
+  if (input.diagnostics.length > start) return null;
+  const padding = 'paddingInlineStart';
+  checkValue({
+    ...own,
+    property: padding,
+    catalogRow: propertyRow(effectivePropertiesOf(null), padding),
+    onToken: null,
+  });
+  return input.diagnostics.length > start ||
+    tokenPathOf(value, input.refKind) == null
+    ? null
+    : `calc(-1 * ${lowered})`;
+}
+
 function checkDeclaration(input) {
   const {
     property,
@@ -780,6 +804,8 @@ function checkDeclaration(input) {
     if (message != null && domain != null) return refuseInMode(input, message);
   }
   if (value === null && input.removable) return removeDeclaration(input);
+  const negated = negatedToken(value, input.refKind);
+  if (negated != null) return checkNegated(input, negated);
   // The common scalar path stays on the existing validator.
   if (!Array.isArray(value) && value !== 'none') return checkValue(input);
   const row = propertyRow(effectivePropertiesOf(registry), property);

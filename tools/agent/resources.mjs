@@ -22,6 +22,7 @@ const REFERENCES = [
   'agent-cli',
   'compiler-api',
   'definition-format',
+  'layout-patterns',
   'property-values',
 ];
 

@@ -18,7 +18,6 @@
  * build.js are two folds of that one reading.
  */
 
-import { PATTERN_IDS } from '../patterns/compile';
 import { isTokenLeaf } from '../tokens/leaf';
 
 /**
@@ -235,9 +234,6 @@ function collectMetaInputsUnguarded(definition, onOccurrence) {
   }
   return { entities, positions, unreadable: false };
 }
-
-/** The pattern ids a system `meta.patterns` map may name. */
-export const PATTERN_ID_SET = new Set(PATTERN_IDS);
 
 class MetaIssue extends Error {
   constructor(detail) {

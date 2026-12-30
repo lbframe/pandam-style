@@ -24,6 +24,7 @@ import {
 } from '../../engine/lowering/styles';
 import {
   createPatternIR,
+  patternCatalogOf,
   patternDiagnostic,
 } from '../../design-system/patterns/compile';
 import { repairDomainOf } from '../../design-system/registry/snapshot';
@@ -787,24 +788,29 @@ function compilePattern(
     }
     if (Object.keys(declarations).length === 0) return null;
   }
-  const parameterFor = {
+  const parameterFor = ir.parameterOf ?? {
     alignItems: 'align',
     justifyContent: 'justify',
     gridTemplateColumns: 'columns',
   };
-  return compileNamespaces(
-    { pattern: declarations },
-    ctx,
-    ds,
-    source,
-    locate &&
-      ((_namespace, property, condition, child, atKey) =>
-        locate(
-          parameterFor[property] ?? property,
-          child ?? condition,
-          atKey ? 'condition-key' : null,
-        )),
-  );
+  const compile = (pattern) =>
+    compileNamespaces(
+      { pattern },
+      ctx,
+      ds,
+      source,
+      locate &&
+        ((_namespace, property, condition, child, atKey) =>
+          locate(
+            parameterFor[property] ?? property,
+            child ?? condition,
+            atKey ? 'condition-key' : null,
+          )),
+    );
+  // CE-10.2: a parameter that this call does not use is checked, not emitted.
+  if (ir.unused != null && Object.keys(ir.unused).length > 0)
+    compile(ir.unused);
+  return compile(declarations);
 }
 
 function patternParameterDiagnostics(
@@ -887,6 +893,7 @@ function transformPatternCall(callPath, ctx, ds) {
         patternId,
         source: fullLoc(ctx, callPath),
         phase: 'transform',
+        catalog: patternCatalogOf(ds.registry),
       }),
     );
     return;
@@ -1320,7 +1327,11 @@ export function transformUsage({ path, ctx, ds, programPath }) {
     reject(
       ctx,
       Codes.NON_STATIC_VALUE,
-      'A pattern name must be static. Choose stack, inline, center, grid or box.',
+      `A pattern name must be static. Choose ${Object.keys(
+        patternCatalogOf(ds.registry),
+      )
+        .join(', ')
+        .replace(/, (?=\w+$)/, ' or ')}.`,
       callee,
       'patterns.static-name',
       { problem: 'dynamic-name' },
