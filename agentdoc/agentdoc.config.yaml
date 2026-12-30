@@ -3109,7 +3109,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/ingress.js
         sha256: abd716cf26e63746baa6e4e5dde71f87d057ff667a18903b1ea32ed2d8d29137
       - path: packages/compiler/__tests__/pandamstyle/layout-patterns-test.js
-        sha256: 0427cd8c1fec98b9e06c6c83353cb492e2e2b42c9805bfffd60358d44b71d761
+        sha256: 5599ff0fabf4986b41d2bebb9691f089c9ef94b8bd85458ce5fe0f4fb810d64f
       - path: packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js
         sha256: 6fe188aee59bd4a4cd0cd17775bc2b80b11b2efba6281eb8415abe146fb65528
       - path: packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js

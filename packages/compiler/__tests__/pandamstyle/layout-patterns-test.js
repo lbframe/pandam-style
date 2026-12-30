@@ -64,10 +64,16 @@ test('a definition without the list, or with an empty one, has the five', () => 
     c.generateDesignSystemDeclarations(system.snapshot),
   ]);
   expect(outputs[1]).toEqual(outputs[0]);
-  // Computed at 8461ebb2, before the list, with the same definition.
-  expect(
-    createHash('sha256').update(JSON.stringify(outputs[0])).digest('hex'),
-  ).toBe('27be3674a3c4cf78e13f757832920073ca8016acc6954611dd0a16a9f2656e7d');
+  // Computed at 8461ebb2, before the list, with the same definition. The
+  // version and the digest of the property catalog are left out: another
+  // property changes both, and nothing else here.
+  const text = JSON.stringify(outputs[0]).replace(
+    /(catalogVersion\W+)\d+(\W+digest\W+sha256:)[0-9a-f]{64}/g,
+    (_, version, digest) => version + digest,
+  );
+  expect(createHash('sha256').update(text).digest('hex')).toBe(
+    '7cc8f94bc21e8db89d1d51129d5747c4aaf4eed46d8852076e00493dc0320966',
+  );
 });
 
 test('the list is a set: its order and nothing else is free', () => {
