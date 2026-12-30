@@ -2185,6 +2185,8 @@ process.stdout.write(JSON.stringify({ created, steps, loaded, control }));`;
       '../api/project.js',
       '../protocol/envelope.js',
       '../protocol/diagnostics.js',
+      // Loads a definition that names packages once more, and keeps nothing.
+      '../project/resources/definition.js',
       './binding.js',
       './bridge/runtime-dir.js',
       // The names of the hosts and of their configuration files.

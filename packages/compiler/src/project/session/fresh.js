@@ -778,6 +778,10 @@ function buildProjectInContext(config) {
           // CE-01.1, additive: the revision's target facts.
           targets: targetReportSection(targetEvaluation.facts),
           ...(loaded == null ? {} : { loads: loaded.loads }),
+          // CE-10.3: the packages of the definition, without a path.
+          ...(designSystem.registry.packages === undefined
+            ? {}
+            : { packages: designSystem.registry.packages }),
         };
 
         // A one-shot build has no agent waiting on a compact result, so it has

@@ -251,7 +251,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: audit-and-protocol-evolution
-        sha256: a393764d6a41f80d17a032a02f4c596ddcb9ab95b7c69f88f90bb43d2299f9b0
+        sha256: b417a89a344b3fbd1669e2c8423e10cf6cfce4c1daed90d31b06bce4acdc1b03
     - id: generated-design-system-abi-v1-generated-artifacts
       key: requirement.generated-design-system-abi-v1-generated-artifacts
       value: implemented
@@ -370,7 +370,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: d2adfa79cbe04d8a31535b3f15581a4876a5b3b3458db81ea694e576449de415
+        sha256: 4e8e3a0c16fd3ceac60de75a9e1b289a148717b57f395b0565ccf9af8d1ef102
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
@@ -398,7 +398,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 63f4e9fe1bbf114917aa6100cee772dd409681f662550006afbc49f40fde6559
+        sha256: b80c77d1b47e56344e9e7c346dc22700ccffe9a3865b2f4c5626e4b8d72702a7
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: 84a62dc98dde9ee05ead1c77530fcb56761986ef7d2b6dd250db2d8f45a0f46b
+        sha256: 7ab018d40db6225c6ebec28f5690c2d9a980e823116524d66a550ae09579045e
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented
@@ -426,7 +426,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: 968b38474e6ccf3380c47ac2a0477aaebbfbbd220383b797bc21803d9fe82802
+        sha256: f4525d6262636805c51e802bc62e15cb4284e0c52faf54909ac9a1aa5988b544
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented

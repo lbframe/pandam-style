@@ -15,6 +15,7 @@ import { props as coreProps } from '@pandamstyle/core';
 
 import { buildRegistry, NO_FILES } from './index';
 import { snapshotDefinition } from './ingress';
+import { composeDefinition, locateInPackages, packagesOf } from './packages';
 import { cut, privacyIn } from './refusals';
 import { compileResourceRules, refusedIn } from './resource-rules';
 import { createCanonicalDesignSystemSnapshot, deepFreeze } from './snapshot';
@@ -127,7 +128,26 @@ function resetRules(options) {
   return compileResourceRules(resetRegistry, {}, options, 'reset');
 }
 
-export function buildDesignSystem(definition, options = {}, context = {}) {
+/**
+ * CE-10.3: the packages that the definition names are composed first. Without
+ * one, `input` is the definition itself.
+ */
+export function buildDesignSystem(input, options = {}, context = {}) {
+  const definition = composeDefinition(input, context.files ?? NO_FILES);
+  if (definition === input) return buildComposed(input, options, context);
+  try {
+    // The metadata of the packages is not in the inputs of the session.
+    return buildComposed(definition, options, {
+      ...context,
+      inputs: undefined,
+    });
+  } catch (error) {
+    if (!(error instanceof PmsError)) throw error;
+    throw new PmsError(locateInPackages(definition, error.diagnostics));
+  }
+}
+
+function buildComposed(definition, options, context) {
   if (context.previous != null)
     return refreshDesignSystemMetadata(definition, options, context);
 
@@ -172,6 +192,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
       injected,
       compileResourceRules(registry, varsByToken, options, 'rules', {
         file: (context.files ?? NO_FILES).file,
+        placeOf: packagesOf(definition)?.placeOf,
         origins: definition.resourceOrigins ?? [],
         classNamePrefix: options.classNamePrefix,
         sources,
@@ -451,6 +472,7 @@ function refreshDesignSystemMetadata(
         recipes: snapshot.registry.recipes,
         patternIds: Object.keys(patternCatalogOf(snapshot.registry)),
         propertyKeys: Object.keys(snapshot.registry.propertyDomains),
+        packages: snapshot.registry.packages,
       }),
     inputs,
   );

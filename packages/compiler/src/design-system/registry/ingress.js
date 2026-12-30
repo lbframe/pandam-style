@@ -47,7 +47,21 @@ const NAMED = {
     'reset',
     'enhancements',
     'propertyDomains',
+    'packages',
+    'overrides',
+    'approvedResources',
     'meta',
+  ],
+  package: [
+    'format',
+    'url',
+    'needs',
+    'tokens',
+    'themes',
+    'conditions',
+    'markers',
+    'recipes',
+    'resources',
   ],
   leaf: ['value', 'ref', 'visibility', 'meta'],
   theme: ['extends', 'tokens', 'meta'],
@@ -78,8 +92,10 @@ const FROM_ROOT = {
   recipes: 'recipes',
   resources: 'resources',
   propertyDomains: 'domains',
+  packages: 'packages',
 };
 const COLLECTIONS = {
+  packages: 'package',
   categories: 'node',
   themes: 'theme',
   conditions: 'condition',
@@ -91,7 +107,8 @@ const COLLECTIONS = {
 function childContext(context, key, isLeaf) {
   // The tests are exclusive; a token node is the most frequent parent.
   if (context === 'node') return isLeaf ? 'opaque' : 'node';
-  if (context === 'root') return FROM_ROOT[key] ?? 'opaque';
+  if (context === 'root' || context === 'package')
+    return FROM_ROOT[key] ?? 'opaque';
   if (Object.hasOwn(COLLECTIONS, context)) return COLLECTIONS[context];
   if (context === 'theme' && key === 'tokens') return 'categories';
   if (context === 'domain' && key === 'range') return 'range';
@@ -138,7 +155,12 @@ class ShapeError extends Error {
   }
 }
 
-function shapeDiagnostic(reason, field, hint = '') {
+const SHAPE_HINTS = {
+  'module-namespace':
+    ' Import the default export of the package: import brand from "<package>".',
+};
+
+function shapeDiagnostic(reason, field, hint = SHAPE_HINTS[reason] ?? '') {
   return diagnostic({
     code: Codes.INVALID_DEFINITION,
     phase: 'design-system',
@@ -153,11 +175,11 @@ function shapeDiagnostic(reason, field, hint = '') {
  * Refuses a collection, or a token category, that is there and holds nothing.
  * The builders read them with `Object.keys()`, and an absent one has a default.
  */
-export function assertCollections(definition) {
+export function assertCollections(definition, packages = null) {
   for (const name of ['tokens', 'themes', 'conditions', 'recipes'])
     if (definition[name] === null)
       throw new PmsError([shapeDiagnostic('null-collection', [name])]);
-  assertMarkers(definition.markers);
+  assertMarkers(definition.markers, packages);
   assertPatterns(definition.patterns);
   // CE-09.1: a reset is one of a finite list, and an absent field is none.
   if (definition.reset !== undefined && !RESETS.includes(definition.reset))
@@ -179,13 +201,14 @@ export function assertCollections(definition) {
 }
 
 // CE-07.2: `markers` is a finite list of distinct names.
-function assertMarkers(markers) {
+function assertMarkers(markers, packages) {
   if (markers === undefined) return;
   if (!Array.isArray(markers))
     throw new PmsError([shapeDiagnostic('marker-list', ['markers'])]);
   const seen = new Set();
   markers.forEach((name, index) => {
-    if (!isMarkerName(name) || seen.has(name))
+    const own = packages?.localName(name) ?? name;
+    if (!isMarkerName(own) || seen.has(name))
       throw new PmsError([
         shapeDiagnostic(seen.has(name) ? 'marker-duplicate' : 'marker-name', [
           'markers',
@@ -241,6 +264,12 @@ export function isMetalessCopy(definition) {
     typeof definition === 'object' &&
     METALESS_COPIES.has(definition)
   );
+}
+
+/** `made` holds only what the copy `source` holds (CE-10.3): same marks. */
+export function adoptCopy(source, made) {
+  for (const marks of [INGRESS_COPIES, METALESS_COPIES])
+    if (marks.has(source)) marks.add(made);
 }
 
 const OBJECT_PROTOTYPE = Object.prototype;
@@ -398,9 +427,9 @@ export function snapshotDefinition(definition, refuse = null) {
       throw new PmsError([
         (refuse ?? shapeDiagnostic)(error.reason, error.field),
       ]);
-    // Styles that nest deeper than the stack have no place to name.
-    if (refuse != null && error instanceof RangeError)
-      throw new PmsError([refuse('depth', [])]);
+    // Data that nests deeper than the stack has no place to name.
+    if (error instanceof RangeError)
+      throw new PmsError([(refuse ?? shapeDiagnostic)('depth', [])]);
     throw error;
   }
   if (copy !== null && typeof copy === 'object') {
@@ -505,7 +534,13 @@ function segmentOf(context, keys, descriptors, i) {
 // The refusal of an object's own key, in the order symbol, accessor,
 // non-enumerable.
 function refuseKey(context, keys, descriptors, i) {
-  if (typeof keys[i] === 'symbol') throw new ShapeError('symbol-key');
+  if (typeof keys[i] === 'symbol')
+    throw new ShapeError(
+      // `import * as brand` gives the module, not what it exports.
+      context === 'package' && keys[i] === Symbol.toStringTag
+        ? 'module-namespace'
+        : 'symbol-key',
+    );
   throw new ShapeError(
     'value' in descriptors[i] ? 'non-enumerable' : 'accessor',
     [segmentOf(context, keys, descriptors, i)],

@@ -316,6 +316,12 @@ async function hostProblem(moduleOf, text) {
 }
 
 async function sourceProblem({ text, mark, base }, { moduleOf, compile }) {
+  // Two packages and their project: `design-packages-test.js` installs and builds
+  // each of these blocks.
+  if (mark === 'package')
+    return /\bdefinePackage\(|\bpackages: \{/.test(text)
+      ? null
+      : 'it is no package and names none';
   const [kind, value] = mark.split(':');
   if (kind === 'fragment') {
     if (!Object.hasOwn(COMPLETE, value)) return `unknown place ${value}`;

@@ -859,7 +859,7 @@ test('the public SDK sources have no computed import', () => {
   expect(source.approvedDynamicImports).toEqual([]);
 });
 
-test('the compiler source has one pinned computed import, the config loader of the standalone session.open, and no other', () => {
+test('the compiler source has two pinned computed imports, the config loader of the standalone session.open and the definition worker, and no other', () => {
   const findings = [];
   const source = inspectSourceTree(
     path.join(ROOT, 'packages/compiler/src'),
@@ -872,6 +872,11 @@ test('the compiler source has one pinned computed import, the config loader of t
       file: path.join('agent', 'standalone.js'),
       count: 1,
       reason: expect.stringContaining('standalone session.open'),
+    },
+    {
+      file: path.join('project', 'resources', 'definition-worker.js'),
+      count: 1,
+      reason: expect.stringContaining('its packages change'),
     },
   ]);
 });

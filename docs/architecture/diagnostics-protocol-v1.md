@@ -515,6 +515,10 @@ stops at the first level of `manifest.json`, whose objects are keyed by the
 public vocabulary. `incremental.*` describes the session that wrote the report,
 and `missing` holds strings.
 
+A definition that names packages adds `packages` to `build-report.json` and to
+`manifest.json`. Each entry has `prefix`, `name`, `version` and `digest`, which
+covers the private declarations of the package as `registryDigest` does.
+
 | File and object | Fields |
 | --- | --- |
 | `build-report.json` | `analysedFileCount`, `consumerRuleCount`, `contractVersion`, `coverageConsistency`, `coverageReport`, `coverageSummary`, `coveredFileCount`, `coveredRoots`, `cssBytes`, `designSystemRuleCount`, `documentKind`, `externalRequests`, `incremental`, `registryDigest`, `relayEdges`, `ruleCount`, `schemaVersion`, `systemId`, `targets` |

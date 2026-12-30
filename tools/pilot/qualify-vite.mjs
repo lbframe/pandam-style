@@ -134,6 +134,7 @@ async function runCommitFailureWithLoader() {
   const target = JSON.stringify(pathToFileURL(compilerHost).href);
   const bridgeSource = [
     `import { createHostBridge as createOriginal } from ${target};`,
+    `export * from ${target};`,
     'export function createHostBridge(project) {',
     '  const bridge = createOriginal(project);',
     "  return Object.freeze({ ...bridge, async commitPrepared() { throw new Error('PMS_INJECTED_COMMIT_FAILURE'); } });",
@@ -150,6 +151,7 @@ async function runPreparedMutationWithLoader() {
   const target = JSON.stringify(pathToFileURL(compilerHost).href);
   const bridgeSource = [
     `import { createHostBridge as createOriginal } from ${target};`,
+    `export * from ${target};`,
     "import fs from 'node:fs/promises';",
     "import path from 'node:path';",
     'export function createHostBridge(project) {',

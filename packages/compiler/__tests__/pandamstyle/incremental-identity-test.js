@@ -22,6 +22,7 @@ const path = require('node:path');
 const { openSession } = require('./incremental-observe.cjs');
 const {
   CONFIG,
+  EDITS,
   OPTIONS,
   copyOf,
   leavesOf,
@@ -169,9 +170,41 @@ for (const [name, values] of Object.entries(CONFIG))
     model.config[name] = values.at(-1);
   });
 
+/** The inputs of a package, in a project that has one: `lib`. */
+const LIB = 'libs/lib';
+const PACKAGE_INPUTS = {
+  'definition.packages': other('packages', 'lib', 'tokens', 'colors', 'a'),
+  'definition.overrides': other('overrides', 'tokens', 'spacing.lib.a'),
+  'definition.approvedResources': put((model) => {
+    model.definition.approvedResources.reverse();
+  }),
+  'module of a package, the same data': put((model) => {
+    model.notes[`${LIB}/index.js`] = '// A note.\n';
+  }),
+  'file of a package': put((model) => {
+    model.files[`${LIB}/images/one.png`] += 'x';
+  }),
+  'version of a package': put((model) => {
+    const file = `${LIB}/package.json`;
+    model.files[file] = model.files[file].replace('1.0.0', '1.0.1');
+  }),
+  'package.json of a package, the same version': put((model) => {
+    model.files[`${LIB}/package.json`] += '\n';
+  }),
+  'place of a package': put((model) => {
+    EDITS['package, linked or installed'](model, randomOf(1));
+  }),
+};
+Object.assign(INPUTS, PACKAGE_INPUTS);
+
 let work;
 const projects = {};
-const isOption = (name) => name.startsWith('engineOptions.');
+const projectOf = (name) =>
+  name.startsWith('engineOptions.')
+    ? 'options'
+    : Object.hasOwn(PACKAGE_INPUTS, name)
+      ? 'packages'
+      : 'definition';
 
 beforeAll(async () => {
   work = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-identity-'));
@@ -200,6 +233,30 @@ beforeAll(async () => {
         );
         return found == null ? [] : [found];
       });
+    },
+  });
+  // A page with a colour, a length, a file and a recipe of a package.
+  projects.packages = await openProject('packages', {
+    seed: 3,
+    work,
+    prepare(model) {
+      const { definition } = model;
+      definition.overrides.tokens['spacing.lib.a'] = { value: '3px' };
+      const image = Object.keys(definition.packages.lib.resources).find(
+        (name) =>
+          definition.packages.lib.resources[name].value?.file?.endsWith(
+            'one.png',
+          ),
+      );
+      const page = model.modules['src/a.js'];
+      page.calls = poolOf('packages')
+        .calls.filter(({ id }) => id === 'lib.button')
+        .slice(0, 1);
+      page.styles = [
+        { color: { $token: 'colors.lib.a' } },
+        { paddingTop: { $token: 'spacing.lib.a' } },
+        { backgroundImage: ['$resource', `lib.${image}`] },
+      ];
     },
   });
   // A page that each resolution of the engine takes.
@@ -279,7 +336,7 @@ test('each input moves the identities of its row', async () => {
     expect(base).toMatchObject({ ok: true });
     base.compiled = 0;
     for (const name of Object.keys(INPUTS))
-      if (isOption(name) === (sort === 'options'))
+      if (projectOf(name) === sort)
         moved[name] = await movedBy(name, project, start, base);
   }
   if (process.env.PMS_IDENTITY_ROWS)

@@ -20,6 +20,7 @@ const isRecord = (value) =>
   value !== null &&
   typeof value === 'object' &&
   !Array.isArray(value) &&
+  !(value instanceof Imported) &&
   !isTokenRef(value);
 
 function define(target, key, value) {
@@ -29,6 +30,47 @@ function define(target, key, value) {
     configurable: true,
     writable: true,
   });
+}
+
+/** What a module imports by default: a package, of which nothing is read. */
+class Imported {
+  constructor(specifier) {
+    this.specifier = specifier;
+  }
+}
+
+/**
+ * Puts the packages of `definition` in the place of their imports. An import
+ * has no other place: its value is not in the text. The host runs each module
+ * that the text imports, so an import whose package has no place in the
+ * definition is refused as well.
+ */
+function placePackages(definition, packageOf, imports) {
+  const { packages } = definition;
+  const unplaced = new Set(imports);
+  if (isRecord(packages)) {
+    const placed = {};
+    for (const [prefix, value] of Object.entries(packages)) {
+      const isImport = value instanceof Imported;
+      define(
+        placed,
+        prefix,
+        isImport ? (packageOf(value.specifier, prefix) ?? refuse()) : value,
+      );
+      if (isImport) unplaced.delete(value);
+    }
+    define(definition, 'packages', placed);
+  }
+  if (unplaced.size > 0) refuse();
+  const seen = new Set();
+  const check = (value) => {
+    if (value instanceof Imported) refuse();
+    if (value === null || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    Object.values(value).forEach(check);
+  };
+  check(definition);
+  return definition;
 }
 
 function evaluate(node, names) {
@@ -117,8 +159,9 @@ function declare(statement, names) {
   }
 }
 
-function moduleValue({ body }) {
+function moduleValue({ body }, packageOf) {
   const names = { tokens: new Set(), values: new Map() };
+  const imports = [];
   let result;
   for (const statement of body) {
     if (statement.importKind === 'type' || statement.exportKind === 'type')
@@ -128,11 +171,15 @@ function moduleValue({ body }) {
       case 'TSInterfaceDeclaration':
         break;
       case 'ImportDeclaration':
-        if (
-          statement.source.value !== TOKEN_MODULE ||
-          statement.attributes?.length > 0
-        )
-          refuse();
+        if (statement.attributes?.length > 0) refuse();
+        if (statement.source.value !== TOKEN_MODULE) {
+          const [{ type, local } = {}, ...others] = statement.specifiers;
+          if (type !== 'ImportDefaultSpecifier' || others.length > 0) refuse();
+          const value = new Imported(statement.source.value);
+          imports.push(value);
+          names.values.set(local.name, value);
+          break;
+        }
         for (const {
           type,
           imported,
@@ -162,7 +209,9 @@ function moduleValue({ body }) {
         refuse();
     }
   }
-  return isRecord(result) ? result : refuse();
+  return isRecord(result)
+    ? placePackages(result, packageOf, imports)
+    : refuse();
 }
 
 /**
@@ -170,14 +219,15 @@ function moduleValue({ body }) {
  * a construct whose value is not plain in the text is refused, never guessed.
  * The caller compares the value of the current text with the definition that
  * the host loaded, which shows that both read the file in the same way.
+ * `packageOf(specifier, prefix)` gives the package that the text imports.
  */
-export function readDefinitionModule(source, file) {
+export function readDefinitionModule(source, file, packageOf = () => null) {
   try {
     const { program } = parse(source, {
       sourceType: 'module',
       plugins: TYPESCRIPT.has(path.extname(file)) ? ['typescript'] : [],
     });
-    return moduleValue(program);
+    return moduleValue(program, packageOf);
   } catch (error) {
     // The message of the parser can quote the text.
     if (error instanceof SyntaxError || error instanceof RangeError) refuse();

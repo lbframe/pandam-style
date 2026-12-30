@@ -10,7 +10,11 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createProjectSession, PmsError } from '@pandamstyle/compiler';
-import { createHostBridge } from '@pandamstyle/compiler/host';
+import {
+  createDefinitionLoader,
+  createHostBridge,
+  watchPackages,
+} from '@pandamstyle/compiler/host';
 import {
   atomicJSON,
   createTransportStore,
@@ -66,7 +70,7 @@ function errorDetails(error) {
   };
 }
 
-async function readDefinition(definitionPath, value) {
+async function readDefinition(definitionPath, value, loader) {
   if (definitionPath == null) return { definition: value, digest: null };
   const hash = fileDigest(definitionPath);
   if (hash == null)
@@ -86,6 +90,8 @@ async function readDefinition(definitionPath, value) {
     const imported = await import(url.href);
     definition = imported.default ?? imported;
     if (typeof definition === 'function') definition = await definition();
+    // CE-10.3: the packages of a definition, as they are now.
+    definition = await loader.fresh(definition);
   } catch (error) {
     throw transportError('PMS_INVALID_DEFINITION', error.message, {
       owner: 'coordinator-definition-input',
@@ -226,6 +232,16 @@ export async function createCoordinator(
     typeof options.definition === 'string'
       ? path.resolve(root, options.definition)
       : null;
+  const definitionLoader =
+    definitionPath == null ? null : createDefinitionLoader(definitionPath);
+  let packageFiles = [];
+  let packageWatcher = null;
+  async function followPackages() {
+    ({ packageFiles } = await host.resourceFiles());
+    if (command === 'build' || packageFiles.length === 0) return;
+    packageWatcher ??= watchPackages(schedule);
+    packageWatcher.follow(packageFiles);
+  }
   const retention = {
     maxSnapshots: 256,
     maxBytes: 128 * 1024 * 1024,
@@ -513,13 +529,17 @@ export async function createCoordinator(
   async function synchronizeDefinition() {
     if (definitionPath == null) return;
     const hash = fileDigest(definitionPath);
-    if (hash === definitionDigest) {
+    if (hash === definitionDigest && !definitionLoader.moved(packageFiles)) {
       if (definitionError != null) throw definitionError;
       return;
     }
     let loaded;
     try {
-      loaded = await readDefinition(definitionPath, options.definition);
+      loaded = await readDefinition(
+        definitionPath,
+        options.definition,
+        definitionLoader,
+      );
     } catch (error) {
       if (error.code === 'PMS_STALE_REVISION') throw error;
       const current = await project.current();
@@ -550,6 +570,7 @@ export async function createCoordinator(
     definitionDigest = loaded.digest;
     definitionError = null;
     revision = result.revision;
+    await followPackages();
     emit('revision-accepted', {
       inputOwner: 'definition-entry',
       definitionInput: { file: definitionPath, digest: definitionDigest },
@@ -734,7 +755,11 @@ export async function createCoordinator(
   }
   let host;
   try {
-    const loaded = await readDefinition(definitionPath, options.definition);
+    const loaded = await readDefinition(
+      definitionPath,
+      options.definition,
+      definitionLoader,
+    );
     definitionDigest = loaded.digest;
     project = createProjectSession({
       projectId: options.projectId,
@@ -826,6 +851,7 @@ export async function createCoordinator(
         schedule();
       });
     }
+    await followPackages();
     await status('pending');
     try {
       await enqueue(refresh);
@@ -838,6 +864,7 @@ export async function createCoordinator(
     for (const cleanup of [
       () => watcher?.close(),
       () => definitionWatcher?.close(),
+      () => packageWatcher?.close(),
       closeRefusalWatch,
       () => transport?.close(),
       () => project?.close(),
@@ -914,6 +941,7 @@ export async function createCoordinator(
         statusFile,
         currentFile,
         ...(definitionPath == null ? [] : [definitionPath]),
+        ...packageFiles,
         ...(record == null ? [] : [record.descriptor.descriptorFile]),
         // Public compiler snapshot membership supplies these paths. Register
         // external sources even when the requested artifact's own dependency
@@ -1307,6 +1335,7 @@ export async function createCoordinator(
         }
         await cleanup(() => watcher.close());
         await cleanup(() => definitionWatcher?.close());
+        await cleanup(() => packageWatcher?.close());
         await cleanup(closeRefusalWatch);
         await cleanup(() => tail);
         await cleanup(async () => {

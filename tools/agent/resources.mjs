@@ -23,6 +23,7 @@ const REFERENCES = [
   'compiler-api',
   'definition-format',
   'layout-patterns',
+  'packages',
   'property-values',
   'responsive-recipes',
 ];

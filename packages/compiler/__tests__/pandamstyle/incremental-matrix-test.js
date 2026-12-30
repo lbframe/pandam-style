@@ -37,6 +37,7 @@ const WIDE = process.env.PMS_INCREMENTAL_SEEDS != null;
 const SYSTEMS = [
   'resources',
   'patterns',
+  'packages',
   'approved',
   'private',
   'narrowed',
@@ -150,6 +151,28 @@ describe('faults that this matrix found', () => {
     };
     await project.edit(by('page'));
     expect((await project.edit(by('relay'))).verdict).toBe('accepted');
+    expect(project.faults).toEqual([]);
+  });
+
+  test('modules of a cycle that come back have their digests', async () => {
+    const project = await openIn('plain', { seed: 18 });
+    const way = { kind: 'relay', to: 'lib/x.js' };
+    await project.edit((model) => {
+      const { modules } = model;
+      const page = (to) => ({ ...copyOf(modules['src/a.js']), imports: [to] });
+      modules['lib/x.js'] = page('lib/y.js');
+      modules['lib/y.js'] = page('lib/x.js');
+      modules['lib/way.js'] = way;
+      modules['src/a.js'].imports = ['lib/way.js'];
+    });
+    const { verdict } = await project.edit((model) => {
+      delete model.modules['lib/way.js'];
+    }, 'verified-explicit');
+    expect(verdict).toBe('refused');
+    const { warm } = await project.edit((model) => {
+      model.modules['lib/way.js'] = way;
+    }, 'verified-explicit');
+    expect(warm.sources['lib/x.js'].sourceDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(project.faults).toEqual([]);
   });
 
@@ -310,7 +333,11 @@ describe('edits', () => {
           // An edit that finds no place finds one after a change.
           for (let tries = 0; tries < 9; tries++) {
             if ((await project.step([names[i]])) !== null) break;
-            await project.step(['member, change', 'import, add']);
+            await project.step(
+              tries % 2 === 0
+                ? ['package, add']
+                : ['member, change', 'import, add'],
+            );
             await project.back();
           }
           // A refused project hides the next edits.
