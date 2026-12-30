@@ -766,6 +766,150 @@ test('counts', ({ task }) => {
     }
   },
 
+  /**
+   * A definition that does not load (#560). Each test then fails with the cause
+   * and the file, and the correction, in any file, brings it back.
+   */
+  async 'broken-definition'() {
+    const app = project('broken-definition');
+    const scale = 'design/scale.js';
+    const system = 'design/system.js';
+    const gap = (value) => `export const gap = '${value}px';\n`;
+    const broken = async (vitest, file, text, cause, files) => {
+      const run = refused(
+        await vitest.after(`${file} with ${JSON.stringify(text)}`, () =>
+          app.write(file, text),
+        ),
+        files,
+        cause,
+      );
+      return run;
+    };
+    const right = async (vitest, file, text, value) => {
+      const run = passes(
+        await vitest.after(`${file} with a right text`, () =>
+          app.write(file, text),
+        ),
+      );
+      assert.equal(run.button.gap, `${value}px`);
+    };
+    const vitest = await app.watch();
+    try {
+      passes(await vitest.first());
+      // The module that the import names comes later.
+      await broken(
+        vitest,
+        scale,
+        "export { gap } from './late.js';\n",
+        /^PMS_INVALID_DEFINITION: [^]*late\.js[^]*design\/scale\.js/,
+      );
+      const test = 'src/label.test.tsx';
+      await broken(
+        vitest,
+        test,
+        `${FILES[test]}// Saved again.\n`,
+        /^PMS_INVALID_DEFINITION: [^]*late\.js/,
+        [test],
+      );
+      await right(vitest, 'design/late.js', gap(17), 17);
+      await right(vitest, scale, gap(18), 18);
+      const definition = FILES[system];
+      await broken(
+        vitest,
+        system,
+        definition.replace('./scale.js', './scales.js'),
+        /^PMS_INVALID_DEFINITION: [^]*scales\.js[^]*design\/system\.js/,
+      );
+      await right(vitest, system, definition, 18);
+      for (const [file, text] of [
+        [scale, gap(19)],
+        [system, definition],
+      ]) {
+        await broken(
+          vitest,
+          file,
+          `${text}}\n`,
+          new RegExp(`^PMS_INVALID_DEFINITION: [^]*${file}:\\d`),
+        );
+        await right(vitest, file, text, 19);
+        await broken(
+          vitest,
+          file,
+          `throw new Error('no value');\n${text}`,
+          new RegExp(`^PMS_INVALID_DEFINITION: [^]*no value \\(${file}:\\d`),
+        );
+        await right(vitest, file, text, 19);
+      }
+      // Node loads a package of the definition, and Vitest one of a test.
+      await right(
+        vitest,
+        system,
+        `import React from 'react';\nif (!React.version) throw new Error('no React');\n${definition}`,
+        19,
+      );
+      // The module of an import that only a run can name.
+      let value = 20;
+      for (const name of ['`./${name}.js`', 'file']) {
+        await right(
+          vitest,
+          system,
+          definition.replace(
+            "import { gap } from './scale.js';",
+            `const name = 'scale';
+const file = './' + name + '.js';
+const { gap } = await import(${name});
+// ${value}`,
+          ),
+          value - 1,
+        );
+        await right(vitest, scale, gap(value), value);
+        await broken(
+          vitest,
+          scale,
+          `throw new Error('no value');\n${gap(value)}`,
+          /no value \(design\/scale\.js:1/,
+        );
+        value += 1;
+        await right(vitest, scale, gap(value), value);
+        value += 1;
+      }
+    } finally {
+      await vitest.stop();
+    }
+    // A test run that starts says the same.
+    app.write(scale, "export { gap } from './none.js';\n");
+    await assert.rejects(app.once(), /none\.js/);
+  },
+
+  /** The generated module and a test share one runtime, prepared or not. */
+  async 'one-runtime'() {
+    const test = 'src/runtime.test.jsx';
+    const run = async (name, more) => {
+      const app = project(`one-runtime-${name}`, {
+        ...Object.fromEntries(BOTH.map((file) => [file, null])),
+        [test]: `import { PmsSelectionError } from '@pandamstyle/core';
+import { expect, test } from 'vitest';
+import { recipes } from '${DESIGN}';
+test('has one runtime', ({ task }) => {
+  const pick = (size) => recipes.button({ size });
+  expect(() => pick('huge')).toThrow(PmsSelectionError);
+  task.meta.seen = { runtime: true };
+});
+`,
+        'vite.config.js': config(more),
+      });
+      passes(await app.once(), [test]);
+    };
+    const prepared = (options) =>
+      `deps: { optimizer: { client: { enabled: true, ${options} }, ssr: { enabled: true, ${options} } } }`;
+    await Promise.all([
+      run('default', ''),
+      run('optimizer', prepared('')),
+      run('included', prepared("include: ['@pandamstyle/core']")),
+      run('inlined', "server: { deps: { inline: ['@pandamstyle/core'] } }"),
+    ]);
+  },
+
   /** The control: nothing above passes without the plugin. */
   async 'without-plugin'() {
     const app = project('without-plugin', {

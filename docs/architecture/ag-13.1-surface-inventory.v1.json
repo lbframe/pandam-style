@@ -934,13 +934,14 @@
       "id": "PKG-vite-rsbuild-src",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/vite` and `@pandamstyle/rsbuild` `src/index.js`, `types/index.d.ts`",
+      "surface": "`@pandamstyle/vite` and `@pandamstyle/rsbuild` `src/index.js`, `types/index.d.ts`; `@pandamstyle/vite` `src/definition-modules.js`",
       "location": "packages/{vite,rsbuild}/package.json `files`",
       "function": "Host plugins.",
       "workflow": "installation and composition on Vite and Rsbuild hosts",
       "evidence": "corpus: 26 Vite and 11 Rsbuild tasks (`environment.host`)",
       "ships": [
         "file @pandamstyle/vite src/index.js",
+        "file @pandamstyle/vite src/definition-modules.js",
         "file @pandamstyle/vite types/index.d.ts",
         "file @pandamstyle/rsbuild src/index.js",
         "file @pandamstyle/rsbuild types/index.d.ts"
