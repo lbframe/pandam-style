@@ -525,6 +525,25 @@ export function pandamstyle(options = {}) {
     );
   };
 
+  // Vite loads the definition again inside an operation of the queue, and asks
+  // for each module that the definition imports. Such a module must not wait
+  // for the queue, or both wait for ever. It holds no style: the definition
+  // cannot import what is made from it. A page that shares it gets it as it is.
+  function loadsForDefinition(environment, file) {
+    if (definitionPath == null || environment?.name !== 'ssr') return false;
+    const graph = server?.environments?.ssr?.moduleGraph;
+    const seen = new Set();
+    const pending = [...(graph?.getModulesByFile(definitionPath) ?? [])];
+    while (pending.length > 0) {
+      const module = pending.pop();
+      if (seen.has(module)) continue;
+      seen.add(module);
+      if (module.file === file) return true;
+      pending.push(...module.importedModules);
+    }
+    return false;
+  }
+
   async function processMutation(transaction) {
     const { revision: beforeRevision } = await currentState();
     sourcesTaken([
@@ -1991,6 +2010,7 @@ export function pandamstyle(options = {}) {
         );
       }
       if (!isSourceId(file)) return null;
+      if (loadsForDefinition(this.environment, file)) return null;
       await readyForRequest();
       const fileRelative = path.relative(root, file).split(path.sep).join('/');
       return enqueue(async () => {
