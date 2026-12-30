@@ -125,8 +125,8 @@ that a process imported, and no call removes one. So Rsbuild, Next and `vite bui
 load the definition in a worker, whose memory goes with it: once at the start, and once for
 each edit. A load takes 30 to 70 ms. The worker shares no `globalThis` with the configuration
 of the host. `rsbuild build --watch` knows that it watches only when it runs, so it has loaded
-the definition in its own process before. The development server of Vite uses its own module
-graph. A build of one run loads the definition as before.
+the definition in its own process before. The development server of Vite loads it in a Vite
+environment of its own. A build of one run loads the definition as before.
 
 While an edit is refused, the accepted output stays. The page shows the refusal, with the
 file at fault, until a save corrects it.
