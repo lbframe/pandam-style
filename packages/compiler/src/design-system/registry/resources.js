@@ -11,6 +11,7 @@ import {
   DECLARATION_SET_KEY,
   resourceKinds,
   resourceProperties,
+  selectableProperties,
   isResourceReference,
   isSystemKind,
 } from '../policy/composite-forms';
@@ -309,7 +310,7 @@ export function buildResourceGraph(input, registry) {
     if (node.visibility === 'public' && !isSystemKind(node.kind)) {
       graph.public[node.id] = {
         kind: node.kind,
-        properties: resourceProperties(
+        properties: selectableProperties(
           node.kind,
           node.body,
           registry.propertyDomains,

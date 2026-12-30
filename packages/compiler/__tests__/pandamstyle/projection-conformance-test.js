@@ -366,6 +366,57 @@ describe('what no type can stop (#536, note 3)', () => {
     ).toEqual({ one: { base: shared }, two: { base: shared } });
   });
 
+  // Each place of a definition that holds declarations, and the path to it.
+  const inRecipe = (recipe) => ({ recipes: { one: recipe } });
+  const inResource = (kind, value) => ({ one: { kind, value } });
+  test.each([
+    ['base', (css) => inRecipe({ base: css })],
+    ['a variant', (css) => inRecipe({ variants: { a: { b: css } } })],
+    ['a slot', (css) => inRecipe({ slots: ['root'], base: { root: css } })],
+    [
+      'a compound',
+      (css) =>
+        inRecipe({
+          variants: { a: { b: { opacity: 1 } } },
+          compoundVariants: [{ a: 'b', css }],
+        }),
+    ],
+    ['a set', (css) => ({ resources: inResource('declarations', css) })],
+    ['a frame', (css) => ({ resources: inResource('keyframes', { to: css }) })],
+    [
+      'a global rule',
+      (css) => ({
+        resources: inResource('global', { elements: ['b'], style: css }),
+      }),
+    ],
+  ])('%s of a definition refuses what is no style', (place, at) => {
+    const { definition } = systemOf('plain');
+    const value = compiler.token('spacing.md');
+    const refused = [
+      // A recipe can have `base: null`, which is no base.
+      ...(place === 'base' ? [] : [null]),
+      'text',
+      [1],
+      value,
+      { _hover: value },
+      { _hover: null },
+      { $use: 'x' },
+      { $use: null },
+    ].map((css) => {
+      try {
+        compiler.buildDesignSystem(
+          compiler.snapshotDefinition({ ...definition, ...at(css) }),
+        );
+        return 'accepted';
+      } catch (error) {
+        // An error without diagnostics is the defect.
+        return error.diagnostics?.map(({ rule }) => rule) ?? error.message;
+      }
+    });
+    for (const rules of refused)
+      expect(rules).toEqual([expect.stringMatching(/^definition\./)]);
+  });
+
   test('a page has one located diagnostic for each', () => {
     const project = openProject('valid');
     const file = path.join(project.project, 'src/hostile.ts');
@@ -429,6 +480,24 @@ describe('the repaired differences', () => {
       expect([key, accepted('plain', { [key]: null })]).toEqual([key, false]);
       expect([key, accepted('private', { [key]: null })]).toEqual([key, false]);
     }
+  });
+
+  test('that null has the refusal of the resource in a historical mode', () => {
+    const { definition } = systemOf('resources');
+    const older = compiler.buildDesignSystem(definition, {
+      styleResolution: 'application-order',
+    });
+    const verdictOf = (key, value) =>
+      compilerVerdict(older, { [key]: value })?.[0].rule ?? null;
+    for (const [name, { properties }] of Object.entries(
+      older.snapshot.tooling.manifest.resources,
+    ))
+      for (const key of properties)
+        if (key !== '$use')
+          expect([key, verdictOf(key, null)]).toEqual([
+            key,
+            verdictOf(key, ['$resource', name]),
+          ]);
   });
 
   test('a list shows the fields of its row alone (#536, note 2)', () => {

@@ -50,8 +50,8 @@ that is not opt-in.
 | `properties: []` for a kind that no style selects | The registration | "no private name, and no resource of the system" |
 | `external: true` for a kind that a host supplies | The registration | "the SDK names no kind that a definition cannot write" |
 
-`resourceProperties` says which properties a resource supplies. The compiler, the types and
-the manifest all ask it. A kind that shares a row with an entry of `propertyDomains` lists
+`resourceProperties` says which properties a resource supplies, and `selectableProperties`
+which of them the types and the manifest show. A kind that shares a row with an entry of `propertyDomains` lists
 the row in `approved`. On any other row an entry is the whole domain and shuts the kind out.
 
 ## A new composite

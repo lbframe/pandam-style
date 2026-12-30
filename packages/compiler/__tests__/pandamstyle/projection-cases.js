@@ -353,6 +353,7 @@ function casesOf(
     for (const category of next(own, others))
       put('foreign token', token(`${category}.a`));
     for (const value of next(FOREIGN, foreign)) put('foreign value', value);
+    put('removal', null);
     for (const name of supplied(key)) put('resource', ref(name));
     for (const name of next(names, others)) put('foreign resource', ref(name));
     composites(row, scalars, put);
@@ -370,6 +371,7 @@ function casesOf(
         add('resource', key, { [key]: ref(name) });
       add('private resource', key, { [key]: ref(`${HIDDEN}${kind}`) });
       add('missing resource', key, { [key]: ref('missing') });
+      add('removal', key, { [key]: null });
       add('foreign value', key, { [key]: next(FOREIGN, 1)[0] });
     }
   for (const kind of kinds()) {
@@ -516,7 +518,9 @@ function manifestReader({
     return values.includes(value) || (value === 0 && values.includes('0'));
   };
   const leaf = (key, value) => {
-    if (value === null || scalar(key, value)) return true;
+    // A declaration set is no declaration: `null` has nothing to remove.
+    if (value === null) return key !== '$use';
+    if (scalar(key, value)) return true;
     const form = byProperty[key]?.composite;
     if (form == null) return false;
     if (typeof value === 'string')

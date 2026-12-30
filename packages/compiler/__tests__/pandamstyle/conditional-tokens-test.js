@@ -944,6 +944,11 @@ test('manifest, types and documents name public facts only', () => {
 
 // ------------------------------------------------------------- compatibility ---
 
+const UNCHECKED_FIELDS = [
+  'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
+  'type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : never };',
+];
+
 test('definitions without a condition map give the bytes of the base commit', () => {
   // Computed by this test on dd154194, which it runs on unchanged. The version
   // and the digest of the property catalog change with every new row.
@@ -987,7 +992,13 @@ test('definitions without a condition map give the bytes of the base commit', ()
         ])
           .replace(vocabulary, '$1-$2-')
           // CE-07.3: a removal is a value of every property.
-          .replace(' | null;\\nexport type Pms', ';\\nexport type Pms'),
+          .replace(' | null;\\nexport type Pms', ';\\nexport type Pms')
+          // CE-12.1: the types check the fields of a record. No other line of
+          // the declarations changes.
+          .replace(
+            /type Fields<.*?type CheckedRule<.*?;\\n/,
+            () => `${UNCHECKED_FIELDS.join('\\n')}\\n`,
+          ),
       );
     }
   expect(hash.digest('hex')).toBe(

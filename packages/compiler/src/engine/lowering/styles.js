@@ -744,14 +744,17 @@ function removeDeclaration(input) {
   const { property, registry, allowPrivateTokens } = input;
   const row = propertyRow(effectivePropertiesOf(registry), property);
   if (row?.domain != null) return checkValue(input);
-  if (row?.form === 'rejected-composite' && row.composite != null)
-    return refusesComposite(input) ? null : REMOVED;
+  if (row?.composite != null) return refusesComposite(input) ? null : REMOVED;
   const suppliedBy = (node) =>
     (allowPrivateTokens || node.visibility === 'public') &&
     resourceSupports(node, property, registry.propertyDomains);
-  return Object.values(registry.resourceGraph?.nodes ?? {}).some(suppliedBy)
-    ? REMOVED
-    : checkValue(input);
+  const node = Object.values(registry.resourceGraph?.nodes ?? {}).find(
+    suppliedBy,
+  );
+  if (node == null) return checkValue(input);
+  return resourceKinds[node.kind].group && refusesComposite(input)
+    ? null
+    : REMOVED;
 }
 
 function checkDeclaration(input) {
