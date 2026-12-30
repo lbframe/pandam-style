@@ -6,7 +6,7 @@
 
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
-  the old one, such as a font token that goes from `Ab` to `BA`.
+  the old one, such as a font token that goes from `Ac` to `BB`.
 - `next build` on webpack keeps its cache between two runs. A page is now compiled again
   after an edit of a module that the definition imports. Before, it could keep classes that
   the new stylesheet does not have.
