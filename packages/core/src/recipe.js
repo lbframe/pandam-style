@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { selectRecipe, validateSelectorSpec } from './recipe-select.js';
+import { select, selectRecipe, validateSelectorSpec } from './recipe-select.js';
 
 function compact(value) {
   const result = {};
@@ -20,6 +20,10 @@ function frozenRecord(record) {
 }
 
 export function defineRecipeSelector(spec) {
+  return defineSelector(spec, select);
+}
+
+export function defineSelector(spec, selectStyles) {
   validateSelectorSpec(spec);
   const axisOrder = Object.freeze([...spec.axisOrder]);
   const variantMap = Object.freeze(
@@ -31,7 +35,7 @@ export function defineRecipeSelector(spec) {
     ),
   );
   const defaultVariants = frozenRecord(spec.defaultVariants);
-  const selector = (selection) => selectRecipe(spec, selection);
+  const selector = (selection) => selectRecipe(spec, selection, selectStyles);
 
   Object.defineProperties(selector, {
     recipeId: { value: spec.recipeId, enumerable: true },

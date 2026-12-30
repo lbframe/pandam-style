@@ -23,6 +23,7 @@ const REFERENCES = [
   'compiler-api',
   'definition-format',
   'property-values',
+  'responsive-recipes',
 ];
 
 /** Each file of this repository that the agent package ships as a copy. */

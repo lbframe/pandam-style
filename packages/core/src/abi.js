@@ -29,8 +29,13 @@ function malformedRef(reason, context = {}) {
   );
 }
 
-function validClassName(value) {
-  return typeof value === 'string' && value.length > 0 && !/\s/.test(value);
+/** With `isList`, one class or more, each one space after the other. */
+function validClassName(value, isList) {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    !(isList ? /^ | $|\s\s|[^\S ]/ : /\s/).test(value)
+  );
 }
 
 /** Runtime shape checking only; compiler binding provenance is separate. */
@@ -62,7 +67,9 @@ export function assertCompiledRef(value) {
   }
   for (let index = 0; index < value.entries.length; index++) {
     const entry = value.entries[index];
-    if (!Array.isArray(entry) || entry.length !== 2) {
+    // A responsive selection has a third item (see `StyleEntry`).
+    const isResponsive = entry?.length === 3 && [0, 1, 2].includes(entry[2]);
+    if (!Array.isArray(entry) || (entry.length !== 2 && !isResponsive)) {
       throw malformedRef('entry must be a two-item tuple', {
         index,
         kind: value.kind,
@@ -74,7 +81,7 @@ export function assertCompiledRef(value) {
         kind: value.kind,
       });
     }
-    if (entry[1] !== null && !validClassName(entry[1])) {
+    if (entry[1] !== null && !validClassName(entry[1], isResponsive)) {
       throw malformedRef('class name must be one class identifier or null', {
         index,
         kind: value.kind,

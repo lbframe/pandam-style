@@ -278,6 +278,7 @@ export function createCssState(config) {
       ltr,
       rtl,
       selectorGroups: styleObj.selectorGroups,
+      within: styleObj.within,
       textDigest: digestOfRuleText(ltr, rtl),
       owners: new Set(),
       hasLogicalFloat,

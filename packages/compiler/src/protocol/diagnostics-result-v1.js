@@ -224,15 +224,24 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
         candidatesTotal: domain.length,
       };
     } else if (diagnostic?.code === 'PMS_UNKNOWN_CONDITION') {
+      const { responsive } =
+        (context.recipeId != null &&
+          options.repairDomain({
+            kind: 'recipe',
+            recipeId: context.recipeId,
+          })) ||
+        {};
       const domain =
-        options.repairDomain({
-          kind:
-            context.markerName != null
-              ? 'marker'
-              : context.themeName == null
-                ? 'condition'
-                : 'theme',
-        }) ?? [];
+        responsive != null
+          ? ['base', ...responsive]
+          : (options.repairDomain({
+              kind:
+                context.markerName != null
+                  ? 'marker'
+                  : context.themeName == null
+                    ? 'condition'
+                    : 'theme',
+            }) ?? []);
       expected.domain = domain;
       if (context.admitted != null) context.admitted = domain;
     } else if (

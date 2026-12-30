@@ -8,11 +8,11 @@
 import { assertAbi, assertCompiledRef } from './abi.js';
 import { selectionError } from './selection-error.js';
 
-function isRecord(value) {
+export function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function invalidSpec(reason, context = {}) {
+export function invalidSpec(reason, context = {}) {
   throw selectionError(
     'PMS_UNVERIFIED_PROPS_SOURCE',
     `Recipe selector data is malformed: ${reason}.`,
@@ -196,7 +196,8 @@ function validateRecipeSpec(spec) {
   return spec;
 }
 
-export function selectRecipe(spec, selection) {
+/** `selectStyles` is `select`, or what adds the maps of conditions to it. */
+export function selectRecipe(spec, selection, selectStyles) {
   validateRecipeSpec(spec);
   const selected = selection ?? {};
   if (!isRecord(selected)) {
@@ -221,6 +222,11 @@ export function selectRecipe(spec, selection) {
     }
   }
 
+  return selectStyles(spec, selected);
+}
+
+/** The styles of one state: each axis has one value. */
+export function select(spec, selected) {
   const effective = Object.create(null);
   const styles = [spec.base];
   for (const axis of spec.axisOrder) {

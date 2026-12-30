@@ -136,20 +136,21 @@ A token's `value`, also in a theme, can be a
 
 ## Recipes, slots and compounds
 
-The system owns its recipes, declared under `recipes`, slot recipes too: there is no
+The system owns its recipes, slot recipes too, under `recipes`: there is no
 `slotRecipes`.
 
 | Field | Content |
 | --- | --- |
-| `base` | Shared style declarations |
-| `variants` | Finite axes, each with finite string-keyed branches |
-| `defaultVariants` | Optional string or boolean values of those axes |
-| `slots` | Optional ordered list of slot names, for a component with named parts |
+| `base` | Shared declarations |
+| `variants` | Finite axes of finite string-keyed branches |
+| `defaultVariants` | Optional string or boolean of an axis |
+| `slots` | Optional ordered slot names, the component's parts |
 | `compoundVariants` | Optional ordered list of predicates, each with its `css` |
+| `responsive` | Optional [conditions of a selection](responsive-recipes.md) |
 
 Slot names are unique and safe: `constructor`, `prototype` and `__proto__` are
 refused, as a slot and as an axis. With `slots`, `base`, each branch and each `css`
-map slot names to declarations. A slot that is left out has no style there.
+map slot names to declarations. A slot left out has no style there.
 
 ```js fragment:definition
 recipes: {
@@ -170,9 +171,9 @@ recipes: {
 },
 ```
 
-A compound applies when every axis that it names matches; an array holds
-alternatives. The order is `base`, the branches in the order of the axes, then the
-matching compounds in their order. A later declaration wins. Two compounds with an
+A compound applies when every axis it names matches; an array holds
+alternatives. The order is `base`, the branches in axis order, then the
+matching compounds in theirs. A later declaration wins. Two compounds with an
 equivalent predicate are refused.
 
 ## Layout patterns

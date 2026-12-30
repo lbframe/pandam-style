@@ -83,7 +83,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 1ea7d10502198ef19c739a7284a221441efe39de4e1a7bb42c5d25d4a2929e3f
+        sha256: 63f4e9fe1bbf114917aa6100cee772dd409681f662550006afbc49f40fde6559
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented

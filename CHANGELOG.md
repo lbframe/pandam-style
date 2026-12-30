@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Recipes
+
+- Responsive selections (#68). A recipe that names minimum widths in `responsive` takes a
+  map on each axis: `recipes.button({ size: { base: 'sm', md: 'lg' } })`. In each state the
+  element is exactly what the static selection gives, compounds and slots included. The
+  rules are compiled before the page runs, and the types accept only these names. A recipe
+  without `responsive` keeps its output.
+  [Responsive recipes](docs/reference/responsive-recipes.md) has the rules and limits.
+- A computed key of a recipe selection, `{ [axis]: 'sm' }`, is the constant that it names.
+  Before, the compiler read the name of the constant as the axis. A key without a constant is
+  refused at its place.
+
 ### Types and diagnostics
 
 - The types and the compiler give one verdict on a style (#74). An extra field in a record

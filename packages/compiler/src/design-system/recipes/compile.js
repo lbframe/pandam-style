@@ -13,9 +13,17 @@
  * precompiled branches and a bounded runtime selector.
  */
 
-import { defineRecipeSelector } from '@pandamstyle/core';
-import { toRecipeSpec } from '../../artifacts/javascript/refs';
+import {
+  defineRecipeSelector,
+  defineResponsiveRecipeSelector,
+} from '@pandamstyle/core';
+import { selectorNameOf, toRecipeSpec } from '../../artifacts/javascript/refs';
 import { validateRecipeDefinition } from './validate';
+
+const SELECTORS = { defineRecipeSelector, defineResponsiveRecipeSelector };
+
+/** The selector that the generated module makes from the same data. */
+export const selectorOf = (spec) => SELECTORS[selectorNameOf(spec)](spec);
 
 function compact(obj) {
   const out = {};
@@ -25,7 +33,9 @@ function compact(obj) {
   return out;
 }
 
-export function defineRecipe(config, compileStyleObject) {
+// `statesOf` gives the copies of the classes for the states of a responsive
+// recipe. Without it the selector has the static selections only.
+export function defineRecipe(config, compileStyleObject, statesOf) {
   const recipeId = config.recipeId ?? 'anonymous';
   const {
     base = {},
@@ -103,7 +113,16 @@ export function defineRecipe(config, compileStyleObject) {
         }),
   };
 
-  const selector = defineRecipeSelector(toRecipeSpec(spec, config.systemId));
+  if (config.responsive !== undefined && statesOf !== undefined) {
+    const { classes, exact } = statesOf(spec);
+    spec.responsive = {
+      conditions: [...config.responsive],
+      classes,
+      ...(exact.length === 0 ? {} : { exact }),
+    };
+  }
+
+  const selector = selectorOf(toRecipeSpec(spec, config.systemId));
 
   function cvaFn(props) {
     return selector(props);
