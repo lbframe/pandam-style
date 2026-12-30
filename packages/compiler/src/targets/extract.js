@@ -144,7 +144,8 @@ class Collector {
     this.dedupe = dedupe;
   }
   add(construct, context) {
-    const key = constructKey(construct);
+    // A use that its own `@supports` guards is apart from an unguarded one.
+    const key = `${context.alternative === true ? 'alternative:' : ''}${constructKey(construct)}`;
     if (this.dedupe && this.keys.has(key)) return;
     this.keys.add(key);
     this.items.push({ construct, context });
@@ -1365,6 +1366,16 @@ function declarationHead(tokens, s, e) {
   return { name, colon, valueEnd, important };
 }
 
+// CE-07.3: the value under an `@supports` that declares this very value. A
+// browser that lacks it takes the value before it.
+function testsOwnValue({ atRules = [] }, written) {
+  return atRules.some(({ name, prelude }) => {
+    if (name !== 'supports') return false;
+    const test = /^\(\s*[a-z-]+\s*:\s*([^]*)\)$/i.exec(prelude.trim());
+    return test != null && test[1].trim() === written.trim();
+  });
+}
+
 function analyseDeclarations(tokens, start, end, out, context, descriptorOf) {
   // Per block: the pseudo-elements its rule styles and its keyframes rule.
   const elements = pseudoElementsOf(context.selector);
@@ -1437,11 +1448,13 @@ function analyseDeclarations(tokens, start, end, out, context, descriptorOf) {
         }
       }
     }
+    const written = text(tokens, colon + 1, valueEnd);
     const declarationContext = {
       ...context,
       property: name,
-      value: text(tokens, colon + 1, valueEnd),
+      value: written,
       important,
+      ...(testsOwnValue(context, written) ? { alternative: true } : {}),
     };
     if (descriptorOf != null) {
       out.add(
@@ -2043,8 +2056,29 @@ function analyseContainerQuery(tokens, start, end, out, context) {
   }
 }
 
+/** The index after the spaces from `i`. */
+function afterSpaces(tokens, i, end) {
+  let next = i;
+  while (next < end && isWs(tokens[next])) next += 1;
+  return next;
+}
+
+/** Whether `(` at `open` starts a declaration, `(color: red)`. */
+function opensDeclaration(tokens, open, end) {
+  const name = afterSpaces(tokens, open + 1, end);
+  return (
+    type(tokens[name]) === 'ident-token' &&
+    type(tokens[afterSpaces(tokens, name + 1, end)]) === 'colon-token'
+  );
+}
+
 function analyseSupports(tokens, start, end, out, context) {
   for (let i = start; i < end; i += 1) {
+    // A declaration is tested, not used: its functions are values.
+    if (type(tokens[i]) === '(-token' && opensDeclaration(tokens, i, end)) {
+      i = matching(tokens, i);
+      continue;
+    }
     if (type(tokens[i]) !== 'function-token') continue;
     const name = String(value(tokens[i])).toLowerCase();
     out.add({ kind: 'supports-function', name }, context);

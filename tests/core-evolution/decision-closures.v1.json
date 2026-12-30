@@ -287,6 +287,22 @@
         "node tools/pilot/run-rsbuild-qualification.js <out>",
         "node tools/pms/qualify-next.mjs <out>"
       ]
+    },
+    {
+      "id": "CE-07.3-T1",
+      "status": "closed",
+      "closesIn": "CE-07.3",
+      "issue": 62,
+      "decision": "alternative-value is emitted for the ordered value of a token: each value after the first is a branch of the token under an @supports that declares the value itself. The use of a construct in such a branch is optional, reported as degraded with the fallback kind alternative-value, never as equivalent. The kind stays refused in enhancements: a policy names a feature and has no place for a value.",
+      "rationale": "CE-01.2-T2 asked for a fallback at declaration level, never through a custom property, because a custom property accepts any text: two declarations of one variable never fall back. A branch under @supports has no such trap and keeps the token as the one reference of pages, recipes, resources and themes.",
+      "evidence": [
+        "docs/research/ce-07.3-design-note.md",
+        "packages/compiler/src/design-system/tokens/fallback.js",
+        "packages/compiler/__tests__/pandamstyle/fallback-values-test.js"
+      ],
+      "commands": [
+        "npx jest --config jest.config.js packages/compiler/__tests__/pandamstyle/fallback-values-test.js"
+      ]
     }
   ],
   "orchestratorDecisions": [
@@ -403,10 +419,8 @@
       "issue": 45,
       "currentBehavior": "the fallback kind is in the schema and refused with PMS_INVALID_ENHANCEMENT_POLICY (context.deferredTo CE-01.2)",
       "resolution": {
-        "status": "re-deferred",
-        "to": "CE-07.3",
-        "issue": 62,
-        "by": "CE-01.2-T2"
+        "status": "closed",
+        "by": "CE-07.3-T1"
       }
     },
     {
@@ -464,6 +478,11 @@
       "task": "CE-01.2",
       "issue": 45,
       "record": "closes D-BP-07, D-BP-09 and D-BP-10 (the CE-01.1 text is kept under supersedes), adds CE-01.2-T1..T3, orchestratorDecisions CE-01.2-Q1..Q8 and the resolution of each CE-01.1 deferral"
+    },
+    {
+      "task": "CE-07.3",
+      "issue": 62,
+      "record": "adds CE-07.3-T1, which closes the emission of alternative-value that CE-01.2-T2 re-deferred"
     }
   ]
 }

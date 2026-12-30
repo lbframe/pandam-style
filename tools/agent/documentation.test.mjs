@@ -365,7 +365,7 @@ export const page = props(styles.box);\n`,
     ...section
       .slice(
         section.indexOf('Common pseudo-classes'),
-        section.indexOf('So `:active` wins'),
+        section.indexOf('So `disabled`'),
       )
       .matchAll(/`(:[a-z-]+)`/g),
   ].map(([, name]) => name);
@@ -392,6 +392,19 @@ export const page = props(styles.box);\n`,
     ['@media (min-width: 30rem)', '@media (min-width: 768px)'],
     ['@media (min-width: 768px)', '@media (prefers-contrast: more)'],
     ['@media (min-width: 48rem)', '@media (prefers-contrast: more)'],
+    ['@media (200px <= width <= 768px)', '@media (480px <= width <= 600px)'],
+    ['@media not (max-width: 480px)', '@media not (max-width: 768px)'],
+    ['@media (min-width: 30rem), print', '@media (min-width: 48rem), print'],
+    ['@media (min-width: 30cm)', '@media (min-width: 9cm)'],
+    ['@media (min-height: 48rem)', '@media (orientation: portrait)'],
+    ['@media (prefers-contrast: more)', '@media (forced-colors: active)'],
+    ['@media (forced-colors: active)', '@media print'],
+    ['[data-a]', '[data-b]'],
+    [':hover:not(:disabled)', ':active:not(:disabled)'],
+    [':focus:has(:disabled)', ':is(:hover, :active)'],
+    ['@container (min-width: 20rem)', '@container (min-width: 40rem)'],
+    ['@container (min-height: 40rem)', '@container (min-width: 20rem)'],
+    ['@supports (display: flex)', '@supports (display: grid)'],
   ])
     for (const [one, two] of [
       ['20px', '24px'],
@@ -401,24 +414,6 @@ export const page = props(styles.box);\n`,
         await order(widths, { [widths[0]]: one, [widths[1]]: two }),
         widths,
       );
-  // When one of these pairs gets an order, the page has to state it.
-  for (const pair of [
-    ['@media (200px <= width <= 768px)', '@media (480px <= width <= 600px)'],
-    ['@media not (max-width: 480px)', '@media not (max-width: 768px)'],
-    ['@media (min-width: 30rem), print', '@media (min-width: 48rem), print'],
-    ['@media (min-width: 9cm)', '@media (min-width: 30cm)'],
-    ['@media (prefers-contrast: more)', '@media (forced-colors: active)'],
-    ['[data-a]', '[data-b]'],
-    ['@container (min-width: 20rem)', '@container (min-width: 40rem)'],
-    ['@supports (display: grid)', '@supports (display: flex)'],
-  ]) {
-    const [one, two] = pair;
-    assert.notDeepEqual(
-      await order(pair, { [one]: '20px', [two]: '24px' }),
-      await order(pair, { [one]: '24px', [two]: '20px' }),
-      `${one} and ${two} have an order`,
-    );
-  }
 });
 
 test('a definition reports its errors in the stages that the page states', async (t) => {

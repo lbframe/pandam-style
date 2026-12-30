@@ -712,7 +712,7 @@ export function generateEnforcedDeclarations(snapshot) {
     `type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | keyof CompositeValues${resource == null ? '' : ' | keyof ResourceValues | keyof ResourceForms'};`,
     'type CategoryTokenReference<Category extends string> = Category extends PublicTokenCategory ? CoreTokenRef<Category, TokenPathByCategory<Category>> : never;',
     "type ScalarValue<Property extends string> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never);",
-    `type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never)${resource == null ? '' : ' | (Property extends keyof ResourceValues ? ResourceValues[Property] : never) | (Property extends keyof ResourceForms ? ResourceForms[Property] : never)'};`,
+    `type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never)${resource == null ? '' : ' | (Property extends keyof ResourceValues ? ResourceValues[Property] : never) | (Property extends keyof ResourceForms ? ResourceForms[Property] : never)'} | null;`,
     `export type PmsConditionTree = Readonly<{ kind: 'all'; children: readonly Readonly<{ kind: 'selector' | 'media' | 'supports' | 'container'; css: string${markers === undefined ? '' : '; marker?: string'} }>[] }>;`,
     "type ConditionKey = PmsConditionName | 'base' | 'default';",
     'type ConditionBlock = `_${PmsConditionName}`;',

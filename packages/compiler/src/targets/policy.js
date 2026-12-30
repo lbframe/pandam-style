@@ -16,11 +16,9 @@
  *   degrade            the engine ignores the construct; the author accepts
  *                      the degraded result. Reported as degraded, never as
  *                      equivalent.
- *   alternative-value  part of the schema; its CSS emission (ordered
- *                      system-owned fallbacks) is re-deferred by CE-01.2 to
- *                      CE-07.3 (#62): declaration level only, never through a
- *                      custom property, reported as degraded. Refused until
- *                      then.
+ *   alternative-value  the kind of an ordered token value (CE-07.3): the use
+ *                      carries it, reported as degraded. Refused in a policy,
+ *                      which names a feature and has no place for a value.
  */
 
 import {
@@ -201,8 +199,8 @@ export function normalizeEnhancements(
     if (fallback.kind === 'alternative-value') {
       diagnostics.push(
         policyError(
-          `Fallback "alternative-value" for ${shown} is not emitted yet: its CSS emission is deferred to CE-07.3 (#62). Use "degrade" or keep the feature required.`,
-          { index, ...named, fallback, deferredTo: 'CE-07.3' },
+          `Fallback "alternative-value" for ${shown} needs no policy: write the alternatives as the ordered value of a token, value: ['<fallback>', '<preferred>']. Use "degrade" or keep the feature required.`,
+          { index, ...named, fallback },
         ),
       );
       return;

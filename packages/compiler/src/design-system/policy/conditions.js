@@ -21,26 +21,30 @@ const ELEMENTS = new Set(
     ' ',
   ),
 );
-const MEDIA_KEYWORDS = {
-  'any-hover': 'hover none',
-  'any-pointer': 'coarse fine none',
-  'color-gamut': 'srgb p3 rec2020',
+// From light to heavy, the features and the keywords of each one: this is also
+// the order of two media conditions of equal weight (CE-07.3,
+// engine/ordering/condition-order.js). First what the device is, then what its
+// user asks for.
+export const MEDIA_KEYWORDS = Object.freeze({
+  orientation: 'portrait landscape',
+  'any-hover': 'none hover',
+  hover: 'none hover',
+  'any-pointer': 'none coarse fine',
+  pointer: 'none coarse fine',
+  update: 'none slow fast',
+  scripting: 'none initial-only enabled',
   'display-mode':
-    'browser fullscreen minimal-ui picture-in-picture standalone window-controls-overlay',
-  'dynamic-range': 'high standard',
-  'forced-colors': 'active none',
-  hover: 'hover none',
-  'inverted-colors': 'inverted none',
-  orientation: 'landscape portrait',
-  pointer: 'coarse fine none',
-  'prefers-color-scheme': 'dark light',
-  'prefers-contrast': 'custom less more no-preference',
+    'browser minimal-ui standalone window-controls-overlay fullscreen picture-in-picture',
+  'color-gamut': 'srgb p3 rec2020',
+  'dynamic-range': 'standard high',
   'prefers-reduced-data': 'no-preference reduce',
-  'prefers-reduced-motion': 'no-preference reduce',
+  'prefers-color-scheme': 'light dark',
   'prefers-reduced-transparency': 'no-preference reduce',
-  scripting: 'enabled initial-only none',
-  update: 'fast none slow',
-};
+  'prefers-reduced-motion': 'no-preference reduce',
+  'prefers-contrast': 'no-preference custom less more',
+  'inverted-colors': 'none inverted',
+  'forced-colors': 'none active',
+});
 const DIMENSIONS =
   /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size|aspect-ratio|resolution|color|color-index|monochrome)$/;
 const LENGTH_UNITS = new Set(unitsOfType('length'));

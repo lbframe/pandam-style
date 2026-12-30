@@ -1140,7 +1140,9 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
         filter: 'filters',
       }[property];
       for (const value of probesOf(property)) {
-        let expected = ce022Outcome(ds.registry, property, value);
+        // CE-07.3: `null` removes a declaration of an admitted property.
+        let expected =
+          value === null ? null : ce022Outcome(ds.registry, property, value);
         if (addedCategory != null && expected?.[1] === 'structural-domain') {
           const tokenId = compiler.tokenPathOf(value, 'author');
           const entry = ds.registry.tokens[tokenId];

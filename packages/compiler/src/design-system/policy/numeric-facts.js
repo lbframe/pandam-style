@@ -27,7 +27,8 @@
  */
 
 import { tokenize } from '@csstools/css-tokenizer';
-import { descriptorOf } from './descriptors';
+import { descriptorKeys, descriptorOf } from './descriptors';
+import { CSS_WIDE_KEYWORDS } from './domains';
 import { numericConstraint } from './grammar';
 import {
   checkNumericLiteral,
@@ -219,6 +220,46 @@ function factsForCategory(record, text, category) {
   }
   factsByText.set(text, facts);
   return facts;
+}
+
+const testsByCategory = new Map();
+
+/**
+ * `(category, text) -> css property | null` for the members of a fallback list
+ * (CE-07.3): the first property of the catalog that takes the category and
+ * whose scalar takes this value, so an `@supports` that declares the value on
+ * it tests the value alone. The catalog decides, whatever a project approves.
+ */
+export function fallbackTestFinder(inspect) {
+  const record = {
+    inspect,
+    facts: new Map(),
+    typedFacts: new Map(),
+  };
+  return (category, text) => {
+    // A font stack is one value and already an ordered list.
+    if (category === 'fontFamilies') return null;
+    let rows = testsByCategory.get(category);
+    if (rows === undefined) {
+      rows = descriptorKeys()
+        .map(descriptorOf)
+        .filter(({ standard }) => standard?.tokens.includes(category));
+      testsByCategory.set(category, rows);
+    }
+    const words = text.trim().toLowerCase();
+    if (CSS_WIDE_KEYWORDS.includes(words) || words === 'revert-layer')
+      return null;
+    if (category === 'colors' && !isSingleColor(text)) return null;
+    const facts = factsForCategory(record, text, category);
+    return (
+      rows.find(
+        ({ scalar }) =>
+          scalar == null ||
+          facts == null ||
+          refusalOfFacts(scalar, { theme: null, facts }) == null,
+      )?.css ?? null
+    );
+  };
 }
 
 const NO_FACTS = Object.freeze([]);

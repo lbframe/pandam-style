@@ -62,7 +62,6 @@ const one = (ds, property, value) =>
 describe('the reason of a refused literal', () => {
   const ds = build();
   test.each([
-    ['width', null, 'null-value', undefined],
     ['width', undefined, 'null-value', undefined],
     ['width', 'inherit', 'css-wide-keyword', undefined],
     ['width', 'REVERT-LAYER', 'css-wide-keyword', undefined],

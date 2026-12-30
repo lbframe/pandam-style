@@ -395,6 +395,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/private-refusals-test.js',
         // The order of width conditions (#504).
         'packages/compiler/__tests__/pandamstyle/width-order-test.js',
+        // CE-07.3: fallback values, removals and the order of the cascade.
+        'packages/compiler/__tests__/pandamstyle/cascade-test.js',
+        'packages/compiler/__tests__/pandamstyle/fallback-values-test.js',
       ].sort(),
     );
   });

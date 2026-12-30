@@ -982,7 +982,10 @@ test('definitions without a condition map give the bytes of the base commit', ()
           compiled,
           injected,
           compiler.generateDesignSystemDeclarations(built.snapshot),
-        ]).replace(vocabulary, '$1-$2-'),
+        ])
+          .replace(vocabulary, '$1-$2-')
+          // CE-07.3: a removal is a value of every property.
+          .replace(' | null;\\nexport type Pms', ';\\nexport type Pms'),
       );
     }
   expect(hash.digest('hex')).toBe(

@@ -88,7 +88,7 @@ describe('enhancement policy validation (definition field `enhancements`)', () =
     }
   });
 
-  test('`alternative-value` is in the schema but its emission is deferred to CE-07.3 (#62)', () => {
+  test('`alternative-value` belongs to the ordered value of a token, not to a policy (CE-07.3)', () => {
     expect(targets.FALLBACK_KINDS).toEqual(['degrade', 'alternative-value']);
     const [d] = invalid([
       {
@@ -102,8 +102,9 @@ describe('enhancement policy validation (definition field `enhancements`)', () =
     ]);
     expect(d).toMatchObject({
       code: 'PMS_INVALID_ENHANCEMENT_POLICY',
-      context: { deferredTo: 'CE-07.3' },
+      message: expect.stringContaining('the ordered value of a token'),
     });
+    expect(d.context).not.toHaveProperty('deferredTo');
   });
 
   test('valid policies are normalized and sorted', () => {
