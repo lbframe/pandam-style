@@ -72,22 +72,24 @@ function rejected(code, extra = []) {
   ];
 }
 const token = (id) => `token(${id})`;
+// Intentional semantic change of CE-12.3 (#76): the stylesheet declares the
+// variables of the tokens that something reads, not of every token. Decision:
+// docs/CONSTRAINTS.md and docs/research/ce-12.3-design-note.md. The recipes of
+// `design.json` read three tokens, used or not, so those are in every project of
+// this oracle. A page that reads another one adds it. The lists are exact.
 const baselineTokens = [
   ['token(spacing.sm)', '8px'],
   ['token(spacing.md)', '16px'],
-  ['token(spacing.lg)', '24px'],
-  ['token(colors.ink)', '#112233'],
-  ['token(colors.paper)', '#ffffff'],
   ['token(colors.text)', '#112233'],
-  ['token(colors.surface)', '#ffffff'],
 ];
-const baseTheme = { themes: ['base', 'light'], declarations: baselineTokens };
+const baseThemeWith = (...declarations) => ({
+  themes: ['base', 'light'],
+  declarations: [...baselineTokens, ...declarations],
+});
+const baseTheme = baseThemeWith();
 const darkTheme = {
   themes: ['dark'],
-  declarations: [
-    ['token(colors.surface)', '#112233'],
-    ['token(colors.text)', '#ffffff'],
-  ],
+  declarations: [['token(colors.text)', '#ffffff']],
 };
 const recipeDefault = [
   rule('padding', token('spacing.md')),
@@ -117,6 +119,7 @@ module.exports = {
   rejected,
   token,
   baseTheme,
+  baseThemeWith,
   darkTheme,
   recipeDefault,
   recipeSmallLoud,
