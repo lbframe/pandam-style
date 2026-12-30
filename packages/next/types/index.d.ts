@@ -8,7 +8,7 @@ export interface PandamStyleNextEvent {
 
 type PandamStyleNextBaseOptions = Omit<
   ProjectConfig,
-  'rootDir' | 'definition' | 'definitionFile'
+  'rootDir' | 'definition' | 'definitionFile' | 'publication'
 > & {
   readonly definition: Definition | string;
   readonly roots: readonly string[];

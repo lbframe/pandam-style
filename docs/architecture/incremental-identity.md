@@ -112,7 +112,7 @@ cache at the start: `performance.buildCache`, or a `cache` in `tools.rspack` of 
 | A linked package: its `package.json`, and the modules that `url` reaches by relative imports inside the package | Yes |
 | An installed package: its `package.json` | Yes |
 | The modules of an installed package that keeps its version | No |
-| A module that the definition or a package imports, and that is none of the above | No |
+| A module that the definition or a package imports, and that is none of the above | No. Under Vitest, or with `server.hmr: false` in Vite: yes for a project module that the definition imports |
 | A `package.json` that was not there, or a second copy of a package installed nearer to the definition | No |
 
 After an edit that is not seen, start the server again. A build always reads each file. A

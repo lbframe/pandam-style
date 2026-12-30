@@ -1120,6 +1120,7 @@ const invalidRevisionReasons = {
     cause: established('compiler-capability'),
     step: 'report',
   },
+  'publication-disabled': correctRequest,
   'output-owned': {
     cause: established('authority'),
     step: 'request-capability',

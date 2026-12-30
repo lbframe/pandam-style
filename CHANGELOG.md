@@ -6,8 +6,36 @@ The sources are the candidate `0.1.0-alpha.3`, which is not published.
 [Changes between versions](docs/reference/version-changes.md) says who has to do something,
 with the text before and after.
 
+### Tests
+
+- Component tests with Vitest 4.1.11 on Vite 8.3.1 (#79). Vitest starts Vite without updates,
+  and `@pandamstyle/vite` then took no save: watch mode kept the old design system, and a
+  refusal stayed after its correction. Both now follow each save, and each new, renamed or
+  deleted file, in a workspace too. The compiled copies in the output directory are no longer
+  run as tests. A request after a start that failed names the cause, not a closed session. A
+  reporter or a `vcsProvider` can be a file of the project.
+  [Component tests](docs/reference/component-tests.md) has the configuration and the limits.
+- Component tests run beside a development server, and two projects of a workspace can share one
+  root (#560). A test run writes no output and reads none. Its module and stylesheet come from the
+  sources, with the fonts and images as `data:` addresses. So a run no longer leaves the types on
+  the disk: a CI that runs `tsc` builds first. An agent no longer attaches to a test run.
+- `createProjectSession` has `publication: 'none'`, for a session that takes no lease and writes
+  nothing (#560). [The API reference](docs/reference/compiler-api.md#compiler-project-service)
+  has its rules.
+
 ### Builds
 
+- `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
+  The page kept the old design system until a save of the definition itself. A save that empties
+  the file first no longer gives a refusal that stays, and a server that closes while it loads
+  the definition no longer waits for ever. An `import()` with a computed name is followed too.
+- With Vite, a definition that does not load (a missing file, wrong syntax, a `throw`) gives each
+  page and each test `PMS_INVALID_DEFINITION` with the cause and the file, until the correction
+  (#560). They kept the last design system, and only the log named the failure. An edit that
+  leaves the definition as it is no longer reloads the page.
+- A `designSystemFile` that leaves `outDir`, by `..`, an absolute path or a link, is refused with
+  `PMS_INVALID_CONFIG` (#561). It could overwrite the module of another project. Rsbuild took the
+  last part of the path, without a word: a name in a directory of `outDir` now keeps its directory.
 - `styles.css` declares only the variables of the tokens that something reads (#76): a rule,
   a recipe, used or not, or a `token()` in a page. An override in a theme alone does not keep
   a token. A large system with 300 tokens loses 13% of its compressed CSS. The classes, the

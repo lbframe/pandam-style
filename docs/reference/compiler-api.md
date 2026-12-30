@@ -242,8 +242,9 @@ rest with `denied-access: missing-grant`. The Next adapters accept none of them.
 When the development server of Vite fails to take a saved, added or removed file,
 or to publish it, `session.status` gives a [`hostFailure`](#host-failures) with
 the `reason` `refresh-failed`. The revision and its validity are then the ones of the last
-files taken. A definition that does not load is such a failure. An invalid page is
-not: read its diagnostics. Correct the cause and save the file again: the field is
+files taken. A definition that does not load is such a failure. Until one loads, each
+page has `PMS_INVALID_DEFINITION` with the cause and the file. An invalid page is
+not such a failure: read its diagnostics. Correct the cause and save the file again: the field is
 `null` after a refresh that leaves no file behind.
 
 The reason `resync-failed` follows an error of the watcher itself. Events may be
@@ -351,11 +352,21 @@ custom output.
 migration, install or benchmark CLI. Its public configuration accepts
 `rootDir`, `definition`, `roots` and optional output/engine settings. The
 paths of [fonts and images](property-values.md#files-addresses-and-host-variables) start from
-the directory of `definitionFile`, else from `rootDir`; each host adapter gives it. The
+the directory of `definitionFile`, else from `rootDir`; each host adapter gives it.
+`designSystemFile` is a path in `outDir`, relative to it: one that leaves it, also through a link,
+is refused with `PMS_INVALID_CONFIG`, reason `path-out-of-bounds`. The
 revision workflow includes initialization, changes, validation, compilation,
 generated artifacts, diagnostics, audit and lifecycle methods. Consult
 `node_modules/@pandamstyle/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
+
+`publication` is `output` (the default) or `none`, for the whole session. With `none`, the session
+takes no lease and writes nothing, so it works beside the owner of `outDir`. It never reads the
+published files. `readGeneratedArtifacts` and `readArtifact` give, from memory, the bytes that
+`output` gives for the same sources. `compile`, `preparePublication`, `commitPrepared` and
+`requestFullAudit` fail with `PMS_INVALID_REVISION`, reason `publication-disabled`, and
+`startOwnerBridge` refuses the session. The Vite plugin uses it for
+[component tests](component-tests.md#one-owner-for-one-output-directory).
 
 ### Task context
 

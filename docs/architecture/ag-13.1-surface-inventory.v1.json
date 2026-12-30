@@ -14,10 +14,10 @@
     "open": "The surface stays; `evidence` states what its removal waits for."
   },
   "counts": {
-    "total": 146,
-    "retain": 115,
+    "total": 147,
+    "retain": 116,
     "retainByClass": {
-      "agent": 97,
+      "agent": 98,
       "upstream-transitive": 6,
       "legal": 3,
       "contributor": 9
@@ -31,7 +31,7 @@
     },
     "check": {
       "archive": 85,
-      "test": 46,
+      "test": 47,
       "not-observable": 15
     }
   },
@@ -934,13 +934,14 @@
       "id": "PKG-vite-rsbuild-src",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/vite` and `@pandamstyle/rsbuild` `src/index.js`, `types/index.d.ts`",
+      "surface": "`@pandamstyle/vite` and `@pandamstyle/rsbuild` `src/index.js`, `types/index.d.ts`; `@pandamstyle/vite` `src/definition-modules.js`",
       "location": "packages/{vite,rsbuild}/package.json `files`",
       "function": "Host plugins.",
       "workflow": "installation and composition on Vite and Rsbuild hosts",
       "evidence": "corpus: 26 Vite and 11 Rsbuild tasks (`environment.host`)",
       "ships": [
         "file @pandamstyle/vite src/index.js",
+        "file @pandamstyle/vite src/definition-modules.js",
         "file @pandamstyle/vite types/index.d.ts",
         "file @pandamstyle/rsbuild src/index.js",
         "file @pandamstyle/rsbuild types/index.d.ts"
@@ -1865,6 +1866,25 @@
           {
             "file": "packages/compiler/__tests__/pandamstyle/sdk-errors-test.js",
             "text": "{ auditPolicy: 'zz' }"
+          }
+        ]
+      }
+    },
+    {
+      "id": "OPT-publication",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`ProjectConfig.publication: \"output\" | \"none\"`",
+      "location": "packages/compiler/types/index.d.ts:25; api/project.js",
+      "function": "A session that takes no lease and writes nothing.",
+      "workflow": "component tests beside a development server",
+      "evidence": "#560; session-without-publication-test.js. No host has the option",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/session-without-publication-test.js",
+            "text": "holds no lease"
           }
         ]
       }
@@ -3096,7 +3116,7 @@
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format,layout-patterns,packages,property-values,responsive-recipes,version-changes}.md`",
+      "surface": "`docs/reference/{README,agent-cli,compiler-api,component-tests,definition-format,layout-patterns,packages,property-values,responsive-recipes,version-changes}.md`",
       "location": "docs/reference/",
       "function": "API reference and format of the definition.",
       "workflow": "composition, repair, design-system extension",
@@ -3105,6 +3125,7 @@
         "file @pandamstyle/agent docs/reference/README.md",
         "file @pandamstyle/agent docs/reference/agent-cli.md",
         "file @pandamstyle/agent docs/reference/compiler-api.md",
+        "file @pandamstyle/agent docs/reference/component-tests.md",
         "file @pandamstyle/agent docs/reference/definition-format.md",
         "file @pandamstyle/agent docs/reference/layout-patterns.md",
         "file @pandamstyle/agent docs/reference/packages.md",

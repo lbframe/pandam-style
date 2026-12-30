@@ -23,7 +23,11 @@ export interface PandamStyleRsbuildEvent {
 
 export type PandamStyleRsbuildOptions = Omit<
   ProjectConfig,
-  'rootDir' | 'definition' | 'definitionFile' | 'acceptedSnapshotRetention'
+  | 'rootDir'
+  | 'definition'
+  | 'definitionFile'
+  | 'publication'
+  | 'acceptedSnapshotRetention'
 > & {
   /** Definition value or an ESM module path relative to Rsbuild rootPath. */
   readonly definition: Definition | string;

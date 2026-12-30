@@ -423,7 +423,7 @@ collect_artifacts() (
   for pages in "$PMS_PILOT_DIR"/pages-report/*.json; do
     if [ -f "$pages" ]; then cp "$pages" "$ARTIFACT_DIR/vite-$(basename "$pages")"; fi
   done
-  for proof in package-proof.json external-install-proof.json; do
+  for proof in package-proof.json external-install-proof.json vitest-report.json; do
     if [ -f "$PMS_PILOT_DIR/$proof" ]; then
       cp "$PMS_PILOT_DIR/$proof" "$ARTIFACT_DIR/$proof"
     fi

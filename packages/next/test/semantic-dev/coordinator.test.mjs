@@ -1321,6 +1321,12 @@ test('mode/backend restrictions are explicit and no unsupported source path acqu
       item.owner({ outDir: 'semantic/generated' }),
       (error) => error.code === 'PMS_UNSUPPORTED_FEATURE',
     );
+    await assert.rejects(
+      item.owner({ designSystemFile: '../semantic/design.js' }),
+      (error) =>
+        error.diagnostics[0].context.field === 'designSystemFile' &&
+        error.diagnostics[0].context.reason === 'path-out-of-bounds',
+    );
   } finally {
     item.cleanup();
   }

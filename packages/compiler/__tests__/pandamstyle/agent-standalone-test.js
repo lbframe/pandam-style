@@ -1430,6 +1430,11 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     );
     write(
       project,
+      'module-outside.config.mjs',
+      `export default ${JSON.stringify({ ...base, designSystemFile: '../elsewhere/design.js' })};\n`,
+    );
+    write(
+      project,
       'long-id.config.mjs',
       `export default ${JSON.stringify({ ...base, projectId: 'p'.repeat(1025) })};\n`,
     );
@@ -1558,6 +1563,19 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
           rule: 'sdk.configuration',
           reason: 'path-out-of-bounds',
           field: 'roots',
+        },
+      ],
+      [
+        'module-outside.config.mjs',
+        'constraint-violation',
+        'config-invalid',
+        'config',
+        'Error',
+        {
+          code: 'PMS_INVALID_CONFIG',
+          rule: 'sdk.configuration',
+          reason: 'path-out-of-bounds',
+          field: 'designSystemFile',
         },
       ],
       [

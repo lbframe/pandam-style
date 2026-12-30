@@ -27,7 +27,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: qualified-hosts
-        sha256: 99fa82d3a47fa3bd3493755c95621966e71e2bf67e3abf69fdb01ab93f4f1cb7
+        sha256: ceaebf215d6a534cb6825f1b6f38a7d2b001e6845bee738008ba34c3c7edcdcf
     - id: agent-install-allowed-actions
       key: requirement.agent-install-allowed-actions
       value: implemented
@@ -111,7 +111,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: 13a1f28a999e57725ee01c573b768881c7726a5b6ce0bcfa95e7212a1c61badb
+        sha256: faf3920984b61b42add41778219961e0b118c98ddce34e3226d208ea329dc209
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented

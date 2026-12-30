@@ -9,6 +9,7 @@ Load only the page needed for the current task. Workflow rules live in the
 | How do I write the definition: tokens, property domains, conditions, themes, recipes, slots, compound variants, `patternStyles()`? | [Definition format](definition-format.md) |
 | Which layout patterns can a definition add, what replaces a pattern of another library, and when is a bundle, a recipe or a pattern right? | [Layout patterns](layout-patterns.md) |
 | How does a selection of a recipe change with the width? | [Responsive recipes](responsive-recipes.md) |
+| How do I test a component with Vitest, and what does a test prove? | [Component tests](component-tests.md) |
 | How do projects share tokens, recipes and files in a package, and what does a refusal of a package ask for? | [Design-system packages](packages.md) |
 | Which property values and composite forms does the definition approve? | [Property values](property-values.md) |
 | What changes for a project of an earlier version of PandamStyle? | [Changes between versions](version-changes.md) |

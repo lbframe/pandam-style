@@ -87,6 +87,7 @@ export const INVALID_REVISION_OUTCOMES = Object.freeze({
   'not-initialized': 'invalid-input',
   'already-initialized': 'invalid-input',
   'not-validated': 'invalid-input',
+  'publication-disabled': 'invalid-input',
   'revision-invalid': 'constraint-violation',
   'no-publishable-candidate': 'constraint-violation',
   'outside-root-retention': 'constraint-violation',

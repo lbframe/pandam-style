@@ -15,7 +15,14 @@ export interface ProjectConfig {
   readonly definition: Definition;
   readonly roots: readonly string[];
   readonly outDir?: string;
+  /** The generated module: a path in `outDir`, relative to it. */
   readonly designSystemFile?: string;
+  /**
+   * `none`: the session takes no lease and writes nothing. It gives each
+   * artifact from memory, beside the session that owns `outDir`, and refuses
+   * the calls that publish. Default: `output`.
+   */
+  readonly publication?: 'output' | 'none';
   /**
    * The module of the definition (CE-09.2): the files that it names are relative
    * to its directory. Absent: to `rootDir`.
