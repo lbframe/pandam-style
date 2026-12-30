@@ -223,9 +223,62 @@ digest.
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `alpha1-valid-fixture`             | The Alpha 1 compiler's valid fixture: 9 modules, conformance design system, read from Git at `415e055`                                                                                                                                                                                                                                                   | full and incremental compile, memory, outputs, runtime selection, incremental and canonical consistency |
 | `alpha1-pilot-vite`                | The Alpha 1 Vite React pilot at `415e055`                                                                                                                                                                                                                                                                                                                | Production `vite build` through the epoch's `@pandamstyle/vite`: time, memory, CSS and JS bytes         |
-| `ce-corpus`                        | All 562 CE-00.2 corpus declarations that the Alpha 1 policy classifies as expressible, derived by [`derive-ce-corpus.mjs`](../../tools/baselines/derive-ce-corpus.mjs) into [`workloads/ce-corpus.v1.json`](workloads/ce-corpus.v1.json). The Alpha 1 compiler accepts all 562; contexts are flattened, so this is a cost workload, not a fidelity claim | as for the fixture                                                                                      |
+| `ce-corpus`                        | The 562 CE-00.2 corpus declarations that the Alpha 1 policy classifies as expressible, less three from [version 2](#version-2-of-ce-corpus) on, derived by [`derive-ce-corpus.mjs`](../../tools/baselines/derive-ce-corpus.mjs). The Alpha 1 compiler accepts both versions; contexts are flattened, so this is a cost workload, not a fidelity claim    | as for the fixture                                                                                      |
 | `synthetic-c1000-t200-r20-s307`    | Seeded generator v1: 1,000 components, 200 tokens, 20 recipes, two themes, five conditions, patterns, static and dynamic recipe selection                                                                                                                                                                                                                | as for the fixture                                                                                      |
 | `synthetic-c10000-t1000-r100-s307` | The same generator at the scale of the Alpha 1 reference label. It is not byte-identical to the unpublished historical corpus, so the [Alpha 1 reference dataset](../alpha1-reference.json) is not comparable                                                                                                                                            | full and incremental compile, memory, outputs, consistency                                              |
+
+### Version 2 of `ce-corpus`
+
+[`workloads/ce-corpus.v2.json`](workloads/ce-corpus.v2.json) is
+[version 1](workloads/ce-corpus.v1.json) less three declarations, each listed
+in its `excluded` record with the reason:
+
+| Declaration                                    | Excluded                 |
+| ---------------------------------------------- | ------------------------ |
+| `CE-CORPUS-APP-SHELL-01:reference#072`          | `animationName: 'pulse'` |
+| `CE-CORPUS-FORMS-01:reference#103`              | `animationName: 'spin'`  |
+| `CE-CORPUS-INTERACTION-STATES-01:reference#046` | `animationName: 'spin'`  |
+
+- **Why:** no `@keyframes` rule of these names was ever emitted, so the classes
+  named an animation that does not exist. #63 refuses such a name, and a
+  compiler with #63 cannot build version 1. Alpha 1 cannot declare keyframes, so
+  the declarations cannot be repaired for every epoch.
+- **Unchanged:** the 110 tokens and their names, the order of the declarations,
+  the ten stylesheets, the namespaces and the edits. Every other workload and
+  the plans of [`workloads.v2.json`](workloads.v2.json) are those of
+  [`workloads.v1.json`](workloads.v1.json).
+- Version 1 and its results stay committed, unchanged. Results of the two
+  versions are never pooled.
+- `tools/targets` and `tools/policy` compile version 2. The harness and the gate
+  still measure version 1, the workload of the budgets in force.
+
+Both versions, compiled by Alpha 1 and by `main` at `2afb2ee7`:
+
+| Output                    | Alpha 1, v1 | Alpha 1, v2 | `main`, v1 | `main`, v2 |
+| ------------------------- | ----------- | ----------- | ---------- | ---------- |
+| Project bytes (12 files)  | 54,842      | 54,635      | 54,842     | 54,635     |
+| Declarations in the input | 562         | 559         | 562        | 559        |
+| CSS bytes                 | 14,612      | 14,497      | 14,631     | 14,516     |
+| CSS bytes, gzip           | 3,731       | 3,705       | 3,743      | 3,716      |
+| Emitted style rules       | 206         | 204         | 206        | 204        |
+| Emitted declarations      | 315         | 313         | 316        | 314        |
+| Rules before sharing      | 428         | 425         | 428        | 425        |
+| Design module bytes       | 17,777      | 17,777      | 18,792     | 18,792     |
+| Type declaration bytes    | 35,400      | 35,400      | 26,954     | 26,954     |
+| Compiled module bytes     | 25,687      | 25,618      | 25,684     | 25,615     |
+| Recorded `props()` calls  | 88          | 88          | 88         | 88         |
+
+Cost with the compiler of `main`, 16 interleaved pairs of fresh processes on a
+shared, loaded host (1-minute load average 19 to 24). It shows that the versions
+are comparable; it is not a baseline and no budget uses it.
+
+| Metric                             | v1 median | v2 median | Median of v2/v1 | Range of v2/v1 |
+| ---------------------------------- | --------- | --------- | --------------- | -------------- |
+| Full compile, elapsed              | 332.9 ms  | 310.2 ms  | 0.978           | 0.785 to 1.583 |
+| Full compile, CPU time             | 820.2 ms  | 809.8 ms  | 0.965           | 0.899 to 1.318 |
+| Full compile, peak RSS             | 130.2 MB  | 129.3 MB  | 0.993           | 0.984 to 1.013 |
+| `incremental.local-style` (total)  | 17.8 ms   | 17.4 ms   | 0.995           | 0.440 to 1.687 |
+| `incremental.token-value` (total)  | 8.0 ms    | 8.7 ms    | 1.059           | 0.707 to 1.224 |
 
 Each sample runs in a fresh Node 22.22.0 process
 ([`sample.mjs`](../../tools/baselines/sample.mjs)), on a fresh copy of the
@@ -574,6 +627,10 @@ unchanged: the gate verifies the chain from version 4 back to version 1.
     version 1 host. That statement was wrong: the measurement host is bimodal
     too, and the version 2 baseline only happened to sample the low mode.
     Version 3 judges both cells on the minimum.
+- **Carried limits:** with `thresholdRule.limits: 'predecessor'`, a policy keeps
+  every limit of the version that it supersedes, byte for byte. Only the baseline
+  values that the control must reproduce are derived from the new runs. It is
+  for a version that changes a workload and no limit.
 - **Deterministic outputs:** absolute limits on the frozen `alpha1` values.
   - 5% for CSS bytes, rule and declaration counts and host bundle bytes.
   - 10% for generated modules.
@@ -604,8 +661,8 @@ and anything that cannot be validated fails closed.
   back to version 1:
 
   - unchanged since first committed;
-  - its `budget-policy.vN.json`, the manifest, the workloads record and every
-    baseline evidence file are committed with matching digests;
+  - its `budget-policy.vN.json`, the manifest, the workloads record that it
+    names and every baseline evidence file are committed with matching digests;
   - it re-derives byte for byte from them;
   - it is a valid successor of its predecessor.
 
@@ -690,8 +747,8 @@ It reuses the existing commands:
 | Check                  | What it proves                                                                                                                                        |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `manifest`             | `archive.mjs verify --committed` passes                                                                                                               |
-| `workloads`            | `workloads.mjs digest` reports every frozen workload as `frozen`                                                                                      |
-| `ce-corpus derivation` | `workloads/ce-corpus.v1.json` equals the candidates of the pinned accounting and policy less its recorded exclusions, with matching inputs and totals |
+| `workloads`            | every workload of every `workloads.vN.json` has its frozen digest, and the harness measures the record that the budgets in force are bound to         |
+| `ce-corpus derivation` | each `ce-corpus.vN.json` is the pinned candidates less its exclusions; version 2 excludes what version 1 does and its keyframes rule, nothing else    |
 | `budgets`              | every `budgets.vN.json` re-freezes byte for byte from its policy and baseline runs with the current derivation                                        |
 | `frozen`               | every file here except this README that is published in the base is byte-identical at `HEAD` and in the working tree                                  |
 
@@ -713,7 +770,8 @@ It reuses the existing commands:
 base, and requires the clone's validator to fail that class. The classes are:
 
 - a manifest digest and the source tree;
-- a frozen workload, also with its digest re-bound;
+- a frozen workload, also with its digest re-bound, and with one more
+  declaration excluded;
 - a synthetic workload seed;
 - result samples, a summary and a gate report;
 - a budget limit;
@@ -733,6 +791,7 @@ Two checks stay local-only, because they need the archived store:
 
 - the store digests: `archive.mjs verify --store <copy> --replay`;
 - the CE-00.2 corpus exclusions, which only the Alpha 1 compiler decides:
-  `derive-ce-corpus.mjs --closure <store>/closure`, then `git diff`.
+  `derive-ce-corpus.mjs --closure <store>/closure`, also with `--version 1`,
+  then `git diff`.
 
 The measurements themselves cannot be re-observed.

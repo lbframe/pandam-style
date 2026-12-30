@@ -33,6 +33,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { loadWorkloads, materialize } from '../baselines/workloads.mjs';
+import { WORKLOADS } from '../targets/corpus-features.mjs';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
@@ -174,7 +175,8 @@ async function main() {
     path.join(REPO, 'out-pandamstyle', 'ce022-value-safety-scan-'),
   );
   try {
-    for (const workload of loadWorkloads().workloads) {
+    for (const workload of loadWorkloads(path.join(REPO, WORKLOADS))
+      .workloads) {
       const project = path.join(scratch, workload.id);
       materialize(workload, project);
       const definition = (

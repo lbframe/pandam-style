@@ -15,7 +15,7 @@ import { props as coreProps } from '@pandamstyle/core';
 
 import { buildRegistry } from './index';
 import { cut, privacyIn } from './refusals';
-import { compileResourceRules, refusedIn } from './resource-rules';
+import { compileResources, refusedIn } from './resource-rules';
 import { createCanonicalDesignSystemSnapshot, deepFreeze } from './snapshot';
 import {
   compileTokens,
@@ -144,12 +144,8 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   if (variableKeys.length > 0) throw new PmsError(variableKeys);
 
   const injected = { ...tokenStyles };
-  if (registry.resourceGraph != null) {
-    Object.assign(
-      injected,
-      compileResourceRules(registry, varsByToken, options),
-    );
-  }
+  if (registry.resourceGraph != null)
+    compileResources(registry, varsByToken, options);
   const recipeInjected = {};
 
   const recipeReference = definitionReferences(

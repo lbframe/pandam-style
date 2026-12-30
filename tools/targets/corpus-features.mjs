@@ -38,6 +38,9 @@ export const WACANDO_SETS = [
   'tests/core-evolution/corpus/calibration/w-mockup-1559.declarations.v1.json',
   'tests/core-evolution/corpus/calibration/w-util-343.declarations.v1.json',
 ].map((file) => path.join(REPO, file));
+// The current record of the frozen workloads. Every tool that compiles them
+// reads this one: version 1 names keyframes that do not exist (#63).
+export const WORKLOADS = 'benchmarks/core-evolution/workloads.v2.json';
 export const EMITTED_WORKLOADS = [
   'alpha1-valid-fixture',
   'ce-corpus',
@@ -101,14 +104,15 @@ function readJson(file) {
 
 /** Materializes and compiles a frozen workload; returns its emitted CSS. */
 export async function emittedCss(workloadId) {
-  const { findWorkload, materialize } = await import(
+  const { findWorkload, loadWorkloads, materialize } = await import(
     pathToFileURL(path.join(REPO, 'tools/baselines/workloads.mjs')).href
   );
   const dir = fs.mkdtempSync(
     path.join(os.tmpdir(), `pms-targets-${workloadId}-`),
   );
   try {
-    materialize(findWorkload(workloadId), dir);
+    const record = loadWorkloads(path.join(REPO, WORKLOADS));
+    materialize(findWorkload(workloadId, record), dir);
     fs.symlinkSync(
       path.join(REPO, 'node_modules'),
       path.join(dir, 'node_modules'),

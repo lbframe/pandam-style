@@ -7,7 +7,11 @@
 
 // Derives the frozen CE-00.2 corpus workload record:
 //
-//   node tools/baselines/derive-ce-corpus.mjs --closure <alpha1 closure dir>
+//   node tools/baselines/derive-ce-corpus.mjs --closure <alpha1 closure dir> \
+//     [--version <n>]
+//
+// Version 2, the default, is version 1 less the animation names of keyframes
+// that do not exist (`undefinedKeyframes`). Version 1 stays derivable.
 //
 // Input: the CE-00.2 accounting record and the Alpha 1 property policy, both
 // read as Git objects at pinned commits, so later corpus or compiler changes
@@ -28,7 +32,8 @@ import { ALPHA1_POLICY, camel } from '../coverage/classify.mjs';
 import { buildFiles, OUT_DIR, DESIGN_MODULE } from './workloads.mjs';
 import { isMain } from '../pms/is-main.mjs';
 
-export const RECORD = 'workloads/ce-corpus.v1.json';
+export const recordPath = (version) => `workloads/ce-corpus.v${version}.json`;
+export const VERSIONS = [1, 2];
 export const CORPUS_COMMIT = '20ce741b8cdd1616560af7cd8be1420024414409';
 export const POLICY_COMMIT = '415e05539fcb5d36a78226112b5cf488b200b1aa';
 export const ACCOUNTING = 'tests/core-evolution/corpus/accounting.v1.json';
@@ -109,6 +114,33 @@ export function prune(derivation) {
   return { ...derivation, tokens };
 }
 
+// The exclusions of version 2: every animation name, since the project
+// declares no keyframes and Alpha 1 has no way to declare them. `none` names
+// no animation and would stay.
+export function undefinedKeyframes(derivation) {
+  return derivation.stylesheets
+    .flatMap((sheet) => sheet.declarations)
+    .filter((d) => d.property === 'animationName' && d.literal !== 'none')
+    .map((d) => ({
+      id: d.id,
+      stage: 'keyframes',
+      code: null,
+      reason: `animationName '${d.literal}' names an animation that does not exist: no @keyframes rule of this name is emitted, and Alpha 1 cannot declare one.`,
+    }));
+}
+
+// The derivation less the declarations with these ids.
+export function without(derivation, ids) {
+  const out = new Set(ids);
+  return prune({
+    ...derivation,
+    stylesheets: derivation.stylesheets.map((sheet) => ({
+      ...sheet,
+      declarations: sheet.declarations.filter((d) => !out.has(d.id)),
+    })),
+  });
+}
+
 async function compileOnce(closure, derivation) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ce003-derive-'));
   const recordFile = path.join(BENCH, 'workloads/.derive-candidate.json');
@@ -175,12 +207,21 @@ function declarationOf(diagnostic, files, dir) {
 
 async function main() {
   const index = process.argv.indexOf('--closure');
-  if (index < 0) throw new Error('usage: derive-ce-corpus.mjs --closure <dir>');
+  const at = process.argv.indexOf('--version');
+  const version = at < 0 ? VERSIONS.at(-1) : Number(process.argv[at + 1]);
+  if (index < 0 || !VERSIONS.includes(version))
+    throw new Error(
+      `usage: derive-ce-corpus.mjs --closure <dir> [--version ${VERSIONS.join('|')}]`,
+    );
   const closure = path.resolve(process.argv[index + 1]);
   const policy = await loadPolicy();
   const accountingBytes = gitBlob(CORPUS_COMMIT, ACCOUNTING);
   let derivation = prune(candidates(JSON.parse(accountingBytes), policy));
-  const excluded = [];
+  const excluded = version === 1 ? [] : undefinedKeyframes(derivation);
+  derivation = without(
+    derivation,
+    excluded.map((e) => e.id),
+  );
   for (let round = 0; ; round++) {
     if (round > 20) throw new Error('exclusion did not converge');
     const result = await compileOnce(closure, derivation);
@@ -231,6 +272,7 @@ async function main() {
   );
   const record = {
     schemaVersion: 1,
+    ...(version === 1 ? {} : { version }),
     kind: 'pandamstyle-ce003-ce-corpus-workload',
     generatedBy:
       'node tools/baselines/derive-ce-corpus.mjs --closure <alpha1 closure>',
@@ -250,6 +292,11 @@ async function main() {
       'Selector and at-rule contexts are flattened into the base style: compile-cost workload, not fidelity.',
       'A namespace closes when a property repeats, preserving declaration order.',
       'Declarations rejected by the Alpha 1 compiler are excluded with their diagnostic code.',
+      ...(version === 1
+        ? []
+        : [
+            'Declarations that name keyframes are excluded with a reason: the project declares none, so the animation does not exist.',
+          ]),
     ],
     totals: {
       candidates: included + excluded.length,
@@ -264,7 +311,7 @@ async function main() {
     tokens: derivation.tokens,
     stylesheets: derivation.stylesheets,
   };
-  writeJson(path.join(BENCH, RECORD), record);
+  writeJson(path.join(BENCH, recordPath(version)), record);
   console.log(JSON.stringify(record.totals));
 }
 

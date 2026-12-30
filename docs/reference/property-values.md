@@ -622,6 +622,15 @@ theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
 Each gradient has two to sixteen colors, and each structured layer list has
 one to sixteen layers. Keyframes use static declarations and unique offsets.
 
+`animationName` takes only a `keyframes` resource, declared as `pulse` is
+[below](#resources-and-property-domains). There is no built-in animation, and a
+written name such as `'spin'` is refused, also when another stylesheet defines it.
+The stylesheet has an `@keyframes` rule only when a style that names it is
+published. Its name comes from the emitted frames: two equal animations are one
+rule, and an edit of a frame gives another name. A frame refuses `!important`, a
+condition and an `animationName`. By default a longhand wins over its shorthand in
+a frame, as in a style.
+
 An undeclared, incompatible or cyclic reference stops compilation. A public
 resource cannot reference a private resource or select a private token.
 Recipes can use private resources for their compiled styles. The generated
@@ -651,7 +660,8 @@ A `propertyDomains` entry is the whole domain of its property. An entry for
 `animationName`, `boxShadow`, `textShadow`, `filter` or `gridTemplateColumns` admits
 no resource there, and an entry has no way to name one. An entry for
 `animationName` that approves `'none'` thus refuses every `keyframes` resource, also
-inside an `animation` resource.
+inside an `animation` resource. It can approve `'none'` and the CSS-wide keywords,
+and no name of an animation.
 
 To stop an animation under a condition, add no entry. Select an `animation` resource
 and use `'none'`, which that property takes by default:

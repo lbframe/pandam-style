@@ -5,7 +5,7 @@
   "generatedBy": "node tools/coverage/cli.mjs effective",
   "compiler": {
     "catalogVersion": 6,
-    "catalogDigest": "sha256:26b3cf67d28c06db03b54691e7188015c1b000e18ff136951e311c479241650e"
+    "catalogDigest": "sha256:cf29638f7d4c11cead0f55c77bd6db7a8edac359cea38b33123386ed71817e74"
   },
   "inputs": [
     {

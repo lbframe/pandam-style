@@ -765,7 +765,12 @@ add(
 // derived from the unmutated rules and bound to the mutated policy's digest:
 // the gate's own re-derivation must then judge the mutated policy. With
 // `deriveMutated`, the budgets are derived from the mutated policy itself.
-function honestNext(dir, mutate, { deriveMutated = false } = {}) {
+// `measured` edits the new evidence, `tamper` the budgets before the commit.
+function honestNext(
+  dir,
+  mutate,
+  { deriveMutated = false, measured, tamper } = {},
+) {
   const policyFile = policyPath(NEXT);
   const policy = {
     ...readJson(path.join(dir, POLICY)),
@@ -784,6 +789,7 @@ function honestNext(dir, mutate, { deriveMutated = false } = {}) {
   for (const [n, file] of evidenceOf(VERSION).entries()) {
     const raw = readJson(path.join(dir, file));
     raw.label = `alpha1-v${NEXT}-${n + 1}`;
+    measured?.(raw);
     const target = `${R}/alpha1-v${NEXT}-${n + 1}/raw.json`;
     const text = `${JSON.stringify(raw, null, 2)}\n`;
     writeIn(dir, target, text);
@@ -802,8 +808,12 @@ function honestNext(dir, mutate, { deriveMutated = false } = {}) {
     },
     raws,
     refs,
-    { manifestSha256: sha256(manifest) },
+    {
+      manifestSha256: sha256(manifest),
+      previous: readJson(path.join(dir, BUDGETS)),
+    },
   );
+  tamper?.(budgets);
   writeIn(dir, budgetsPath(NEXT), `${JSON.stringify(budgets, null, 2)}\n`);
   commit(dir, `honest v${NEXT}`);
 }
@@ -1377,13 +1387,77 @@ add(
   'fail',
   () => {
     const dir = clone('floor-raised');
-    honestNext(dir, addFloors(floorOf(absoluteMemoryBudget, 1.15)), {
-      deriveMutated: true,
-    });
+    // A floor sets a limit only when the limits are derived, not carried.
+    const raised = addFloors(floorOf(absoluteMemoryBudget, 1.15));
+    honestNext(
+      dir,
+      (policy) => {
+        delete policy.thresholdRule.limits;
+        return raised(policy);
+      },
+      { deriveMutated: true },
+    );
     return expectProblem(
       gateIn(dir),
       'loosened without a justified relaxation',
     );
+  },
+);
+
+// Carried limits (thresholdRule.limits = 'predecessor'): a workload whose
+// output changed gets a new baseline value and keeps every limit as it was.
+const carry = (policy) => {
+  policy.thresholdRule.limits = 'predecessor';
+  return policy;
+};
+const smallerCss = (raw) =>
+  each(
+    [raw],
+    (s) =>
+      s.workload === 'ce-corpus' &&
+      s.result.output != null &&
+      (s.result.output.css.bytes -= 100),
+  );
+add(
+  'carried-limits',
+  `committed v${NEXT} with a smaller ce-corpus keeps every limit`,
+  'pass',
+  () => {
+    const dir = clone('carried');
+    honestNext(dir, carry, { deriveMutated: true, measured: smallerCss });
+    const raws = fresh();
+    raws.forEach(smallerCss);
+    const report = gateIn(dir, raws);
+    const limits = (b) => b.map((x) => [x.workload, x.metric, x.limit]);
+    const next = readJson(path.join(dir, budgetsPath(NEXT))).budgets;
+    return JSON.stringify(limits(next)) ===
+      JSON.stringify(limits(committedBudgets.budgets))
+      ? report
+      : { ...report, verdict: 'a carried limit changed' };
+  },
+);
+add(
+  'carried-limits',
+  `committed v${NEXT} with a smaller ce-corpus refuses a run of the old one`,
+  'fail',
+  () => {
+    const dir = clone('carried-old-run');
+    honestNext(dir, carry, { deriveMutated: true, measured: smallerCss });
+    return expectProblem(gateIn(dir), 'did not reproduce its frozen value');
+  },
+);
+add(
+  'carried-limits',
+  `committed v${NEXT} that raises a carried limit is refused`,
+  'fail',
+  () => {
+    const dir = clone('carried-raised');
+    honestNext(dir, carry, {
+      deriveMutated: true,
+      tamper: (b) =>
+        (b.budgets.find((x) => x.metric === 'css.bytes').limit.maxValue += 1),
+    });
+    return expectProblem(gateIn(dir), 'does not re-derive');
   },
 );
 add(

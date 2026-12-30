@@ -398,6 +398,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         // CE-07.3: fallback values, removals and the order of the cascade.
         'packages/compiler/__tests__/pandamstyle/cascade-test.js',
         'packages/compiler/__tests__/pandamstyle/fallback-values-test.js',
+        // CE-08.1 keyframes.
+        'packages/compiler/__tests__/pandamstyle/keyframes-test.js',
       ].sort(),
     );
   });
