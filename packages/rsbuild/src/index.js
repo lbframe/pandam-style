@@ -339,9 +339,14 @@ export function pandamstyle(options = {}) {
         );
       }
       let definitionBytes = null;
-      // CE-10.3: the packages of the definition, and the files that make them.
+      // The files that make the definition: its modules (#564), and the ones of
+      // its packages (CE-10.3).
       const definitionLoader =
         definitionFile === null ? null : createDefinitionLoader(definitionFile);
+      // One build has the modules as they are. Node keeps them for the next ones.
+      let followsEdits = api.context.action === 'dev';
+      // Why no revision has the definition as it is on the disk.
+      let definitionRefusal = null;
       let packageFiles = [];
       let packageWatcher = null;
       const packagesMoved = () =>
@@ -371,7 +376,21 @@ export function pandamstyle(options = {}) {
         definitionBytes = bytes;
         return definitionLoader.fresh(value);
       }
-      const definition = await loadDefinition();
+      // The definition when it is not the one of the last load.
+      async function movedDefinition() {
+        if (definitionFile === null) return undefined;
+        if (followsEdits) return definitionLoader.update(packageFiles);
+        const bytes = await fsp.readFile(definitionFile, 'utf8');
+        return bytes !== definitionBytes || packagesMoved()
+          ? loadDefinition(bytes)
+          : undefined;
+      }
+      // An interrupted replacement is put back before the first load.
+      if (followsEdits && definitionFile !== null) await readDefinition();
+      const definition =
+        followsEdits && definitionFile !== null
+          ? await movedDefinition()
+          : await loadDefinition();
       if (!definition || typeof definition !== 'object') {
         throw fail(
           Codes.UNSUPPORTED_FEATURE,
@@ -457,6 +476,12 @@ export function pandamstyle(options = {}) {
         watchResourceFiles?.();
         packageWatcher?.follow(packageFiles);
       };
+      // Rspack watches them, missing ones too, but not in `node_modules`. A
+      // refused load has its own list: one of them has the correction.
+      const definitionParts = () => [
+        ...(definitionLoader?.files() ?? []),
+        ...packageFiles,
+      ];
       const emit = (kind, detail = {}) => {
         try {
           input.onEvent?.(Object.freeze({ kind, revision, ...detail }));
@@ -523,7 +548,8 @@ export function pandamstyle(options = {}) {
               reason: 'host-compilation',
               causeCode: publicCode(error),
             };
-          throw error;
+          // The session did not take what changed since the refusal.
+          throw definitionRefusal ?? error;
         });
       const relative = (file) =>
         path.relative(root, file).split(path.sep).join('/');
@@ -564,7 +590,8 @@ export function pandamstyle(options = {}) {
       // The class of a resource follows the bytes of its file, as its URL does.
       const addDefinitionDependencies = (context) => {
         if (definitionFile) context.addDependency(definitionFile);
-        for (const file of resourcePaths) context.addDependency(file);
+        for (const file of [...resourcePaths, ...definitionParts()])
+          context.addDependency(file);
       };
 
       async function abort() {
@@ -729,23 +756,20 @@ export function pandamstyle(options = {}) {
             );
         } else bridgeWarning({ started: false, reason: result.reason });
       }
-      async function commit() {
+      async function commit(watches) {
         assertOpen();
         if (commitPromise) return commitPromise;
         state = 'committing';
         commitPromise = (async () => {
           try {
-            if (definitionFile) {
-              const bytes = await fsp.readFile(definitionFile, 'utf8');
+            followsEdits ||= watches;
+            const currentDefinition = await movedDefinition();
+            assertOpen();
+            if (currentDefinition !== undefined) {
+              await project.close();
               assertOpen();
-              if (bytes !== definitionBytes) {
-                const currentDefinition = await loadDefinition(bytes);
-                assertOpen();
-                await project.close();
-                assertOpen();
-                project = createSession(currentDefinition);
-                host = createHostBridge(project);
-              }
+              project = createSession(currentDefinition);
+              host = createHostBridge(project);
             }
             revision = (await project.initialize()).revision;
             assertOpen();
@@ -795,14 +819,16 @@ export function pandamstyle(options = {}) {
               if (covered(normalized)) removed.add(normalized);
             }
           }
-          let nextDefinition;
-          if (
-            definitionFile &&
-            ((await fsp.readFile(definitionFile, 'utf8')) !== definitionBytes ||
-              packagesMoved())
-          ) {
-            nextDefinition = await loadDefinition();
-          }
+          const refuseDefinition = (error) => {
+            definitionRefusal = error;
+            // The correction takes the files that changed until then.
+            for (const file of [...changed, ...removed]) pendingFiles.add(file);
+            pendingDiscovery ||= discover;
+            throw error;
+          };
+          const nextDefinition =
+            await movedDefinition().catch(refuseDefinition);
+          definitionRefusal = null;
           const added = [];
           const actualChanged = [];
           for (const file of changed) {
@@ -838,18 +864,25 @@ export function pandamstyle(options = {}) {
             !round
           ) {
             await abort();
-            accepted = await project.applyChanges({
-              baseRevision: current.revision,
-              mode: round && !discover ? 'verified-explicit' : 'full-discovery',
-              forceFullDiscovery: !round || discover,
-              changed: actualChanged,
-              added,
-              removed: [...removed].map(relative),
-              renamed: [],
-              ...(nextDefinition === undefined
-                ? {}
-                : { definition: nextDefinition }),
-            });
+            accepted = await project
+              .applyChanges({
+                baseRevision: current.revision,
+                mode:
+                  round && !discover ? 'verified-explicit' : 'full-discovery',
+                forceFullDiscovery: !round || discover,
+                changed: actualChanged,
+                added,
+                removed: [...removed].map(relative),
+                renamed: [],
+                ...(nextDefinition === undefined
+                  ? {}
+                  : { definition: nextDefinition }),
+              })
+              .catch((error) => {
+                if (nextDefinition === undefined) throw error;
+                definitionLoader?.refused(error);
+                return refuseDefinition(error);
+              });
             revision = accepted.revision;
             await followResourceFiles();
             for (const file of removed) {
@@ -925,9 +958,11 @@ export function pandamstyle(options = {}) {
           }
         }
         if (
-          definitionFile &&
-          (await fsp.readFile(definitionFile, 'utf8')) !==
-            target.definitionBytes
+          definitionRefusal !== null ||
+          (definitionFile &&
+            !followsEdits &&
+            (await fsp.readFile(definitionFile, 'utf8')) !==
+              target.definitionBytes)
         ) {
           throw fail(
             Codes.STALE_REVISION,
@@ -937,7 +972,7 @@ export function pandamstyle(options = {}) {
         if ((await host.resourceFiles()).changed || packagesMoved())
           throw fail(
             Codes.STALE_REVISION,
-            'A font, an image or a package of the design system changed during compilation.',
+            'A module, a font, an image or a package of the design system changed during compilation.',
           );
       }
 
@@ -1144,8 +1179,8 @@ export function pandamstyle(options = {}) {
         config.plugins ??= [];
         config.plugins.push(virtual, {
           apply(compiler) {
-            compiler.hooks.beforeRun.tapPromise(NAME, commit);
-            compiler.hooks.watchRun.tapPromise(NAME, commit);
+            compiler.hooks.beforeRun.tapPromise(NAME, () => commit(false));
+            compiler.hooks.watchRun.tapPromise(NAME, () => commit(true));
             compiler.hooks.thisCompilation.tap(NAME, (compilation) => {
               awaited = true;
               compilationRounds.set(compilation, round);
@@ -1172,8 +1207,11 @@ export function pandamstyle(options = {}) {
                 addSourceRootDependency(compilation, sourceRoot);
               if (definitionFile)
                 compilation.fileDependencies.add(definitionFile);
-              for (const file of [...resourcePaths, ...packageFiles])
+              for (const file of [...resourcePaths, ...definitionParts()])
                 compilation.fileDependencies.add(file);
+              // The page shows it, over the last version that was accepted.
+              if (definitionRefusal !== null)
+                compilation.errors.push(definitionRefusal);
               const set = round?.set ?? lastSet;
               if (set) {
                 // The transform below gives the bytes: a virtual module is text.
@@ -1258,7 +1296,7 @@ export function pandamstyle(options = {}) {
               !owned &&
               file !== definitionFile &&
               !resourcePaths.includes(file) &&
-              !packageFiles.includes(file) &&
+              !definitionParts().includes(file) &&
               !pendingDiscovery
             )
               return;
@@ -1405,8 +1443,10 @@ export function pandamstyle(options = {}) {
             // Each compilation of a round tells its own cause.
             round.refusal = null;
           } catch (error) {
-            compilationRefused('refresh-failed', publicCode(error));
-            throw error;
+            const causeCode = publicCode(error);
+            compilationRefused('refresh-failed', causeCode);
+            if (error !== definitionRefusal || round === null) throw error;
+            round.refusal = { reason: 'refresh-failed', causeCode };
           }
         },
       });

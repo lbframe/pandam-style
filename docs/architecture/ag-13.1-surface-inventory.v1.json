@@ -3816,11 +3816,13 @@
       "class": "agent",
       "surface": "`@pandamstyle/compiler` `lib/definition-worker.mjs`",
       "location": "packages/compiler/rollup.config.mjs",
-      "function": "The worker that loads a definition again when one of its packages moved.",
-      "workflow": "development with a design-system package (all hosts)",
-      "evidence": "test: packages/vite/test/design-packages.test.mjs, packages/rsbuild/test/design-packages.test.mjs",
+      "function": "The worker that loads the definition of a development server or a watch build, and tells which files it is made of. It writes nothing of its own: two empty writes wait for what the definition prints.",
+      "workflow": "development with a definition file (all hosts); a build with a design-system package",
+      "evidence": "test: packages/vite/test/definition-loader.test.mjs, definition-modules.test.mjs of each host, design-packages.test.mjs of Vite and Rsbuild",
       "ships": [
-        "file @pandamstyle/compiler lib/definition-worker.mjs"
+        "file @pandamstyle/compiler lib/definition-worker.mjs",
+        "output @pandamstyle/compiler lib/definition-worker.mjs process.stdout 1",
+        "output @pandamstyle/compiler lib/definition-worker.mjs process.stderr 1"
       ],
       "check": {
         "by": "archive"

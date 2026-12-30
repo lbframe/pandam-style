@@ -316,6 +316,12 @@ test('a page shows why the definition does not load, and comes back', async (t) 
       assert.match(body, /PMS_INVALID_DEFINITION/);
       assert.ok(body.includes(cause), body);
     }
+    // It would be refused, and one that a server renders has no way back.
+    await delay(100);
+    assert.ok(
+      messages.every(({ type }) => type !== 'full-reload'),
+      'the open page loads again for a refusal',
+    );
     messages.length = 0;
     await save(name, FILES[name]);
     await message(

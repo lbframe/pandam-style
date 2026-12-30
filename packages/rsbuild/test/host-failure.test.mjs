@@ -145,26 +145,22 @@ test(
   async (t) => {
     const rounds = { begun: 0, refused: 0 };
     let file;
+    let errors;
     const text = `export default ${JSON.stringify(definition)};\n`;
     const h = await start(
       t,
       {
         options: { definition: 'definition.mjs' },
-        wrap: (api) => ({
-          onBeforeDevCompile: ({ order, handler }) =>
-            api.onBeforeDevCompile({
-              order,
-              handler: async (...args) => {
-                const round = (rounds.begun += 1);
-                try {
-                  return await handler(...args);
-                } catch (error) {
-                  rounds.refused = round;
-                  throw error;
-                }
-              },
-            }),
-        }),
+        setup: (api) => {
+          api.onBeforeDevCompile(() => {
+            rounds.begun += 1;
+          });
+          api.onAfterDevCompile(({ stats }) => {
+            if (!stats.hasErrors()) return;
+            rounds.refused = rounds.begun;
+            errors = stats.toJson({ all: false, errors: true }).errors;
+          });
+        },
       },
       async (fixture) => {
         file = path.join(fixture.root, 'definition.mjs');
@@ -183,6 +179,9 @@ test(
     const { begun } = rounds;
     await waitFor(() => rounds.refused > begun, 'a refusal after the page');
     assert.equal((await h.status()).hostFailure?.reason, 'refresh-failed');
+    // The page of the browser shows them. Each one names the file at fault.
+    for (const { message } of errors)
+      assert.match(message, /Unexpected .*\/definition\.mjs:1\)/);
     writeFileSync(file, `${text}// corrected\n`);
     await repaired(h, h.first);
   },

@@ -33,6 +33,12 @@ with the text before and after.
   page and each test `PMS_INVALID_DEFINITION` with the cause and the file, until the correction
   (#560). They kept the last design system, and only the log named the failure. An edit that
   leaves the definition as it is no longer reloads the page.
+- Next, Rsbuild and `vite build --watch` follow an edit of each module that the definition loads
+  (#564): imported directly or not, JSON, or outside of the project. They kept the old design
+  system until a restart. A deleted module is refused until it returns. The accepted output stays
+  during a refusal, and the page of each development server names the file. In development Next
+  and Rsbuild evaluate the definition in a worker, so it shares no `globalThis` with the
+  configuration. Modules of a package installed in `node_modules` still need a restart.
 - A `designSystemFile` that leaves `outDir`, by `..`, an absolute path or a link, is refused with
   `PMS_INVALID_CONFIG` (#561). It could overwrite the module of another project. Rsbuild took the
   last part of the path, without a word: a name in a directory of `outDir` now keeps its directory.

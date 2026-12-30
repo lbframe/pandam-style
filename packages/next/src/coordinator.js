@@ -70,10 +70,12 @@ function errorDetails(error) {
   };
 }
 
-async function readDefinition(definitionPath, value, loader) {
+// A development server evaluates it in a worker, which leaves nothing behind.
+// One build has the modules as they are, and Node keeps them for the next ones.
+async function readDefinition(definitionPath, value, loader, packageFiles) {
   if (definitionPath == null) return { definition: value, digest: null };
   const hash = fileDigest(definitionPath);
-  if (hash == null)
+  if (hash == null && packageFiles == null)
     throw transportError(
       'PMS_INVALID_DEFINITION',
       'Definition entry is missing.',
@@ -83,29 +85,41 @@ async function readDefinition(definitionPath, value, loader) {
         digest: hash,
       },
     );
-  const url = pathToFileURL(definitionPath);
-  url.searchParams.set('pandamstyle', hash);
   let definition;
   try {
-    const imported = await import(url.href);
-    definition = imported.default ?? imported;
-    if (typeof definition === 'function') definition = await definition();
-    // CE-10.3: the packages of a definition, as they are now.
-    definition = await loader.fresh(definition);
+    if (packageFiles != null) definition = await loader.update(packageFiles);
+    else {
+      const url = pathToFileURL(definitionPath);
+      url.searchParams.set('pandamstyle', hash);
+      const imported = await import(url.href);
+      definition = imported.default ?? imported;
+      if (typeof definition === 'function') definition = await definition();
+      // CE-10.3: the packages of a definition, as they are now.
+      definition = await loader.fresh(definition);
+    }
   } catch (error) {
-    throw transportError('PMS_INVALID_DEFINITION', error.message, {
-      owner: 'coordinator-definition-input',
-      file: definitionPath,
-      digest: hash,
-    });
+    throw refusedDefinition(error, definitionPath, hash);
   }
-  if (fileDigest(definitionPath) !== hash)
+  // The loader of a server finds such an edit itself.
+  if (packageFiles == null && fileDigest(definitionPath) !== hash)
     throw transportError(
       'PMS_STALE_REVISION',
       'Definition entry changed while it was being loaded.',
       { file: definitionPath },
     );
   return { definition, digest: hash };
+}
+
+function refusedDefinition(error, definitionPath, hash) {
+  const details = {
+    owner: 'coordinator-definition-input',
+    // The module at fault, when the loader knows it.
+    file: error.file ?? definitionPath,
+    digest: hash,
+  };
+  return error instanceof PmsError
+    ? Object.assign(error, { details })
+    : transportError('PMS_INVALID_DEFINITION', error.message, details);
 }
 
 /** One session and publication queue, with no host semantic graph or compiler. */
@@ -236,12 +250,16 @@ export async function createCoordinator(
     definitionPath == null ? null : createDefinitionLoader(definitionPath);
   let packageFiles = [];
   let packageWatcher = null;
-  async function followPackages() {
+  async function followDefinition() {
     ({ packageFiles } = await host.resourceFiles());
-    if (command === 'build' || packageFiles.length === 0) return;
+    if (command === 'build' || definitionPath == null) return;
     packageWatcher ??= watchPackages(schedule);
-    packageWatcher.follow(packageFiles);
+    // A refused load has its own list: one of them has the correction.
+    packageWatcher.follow([...definitionLoader.files(), ...packageFiles]);
   }
+  const definitionMoved = (hash) =>
+    (command === 'build' && hash !== definitionDigest) ||
+    definitionLoader.moved(packageFiles);
   const retention = {
     maxSnapshots: 256,
     maxBytes: 128 * 1024 * 1024,
@@ -529,19 +547,36 @@ export async function createCoordinator(
   async function synchronizeDefinition() {
     if (definitionPath == null) return;
     const hash = fileDigest(definitionPath);
-    if (hash === definitionDigest && !definitionLoader.moved(packageFiles)) {
+    if (!definitionMoved(hash)) {
       if (definitionError != null) throw definitionError;
       return;
     }
-    let loaded;
     try {
-      loaded = await readDefinition(
+      const { definition } = await readDefinition(
         definitionPath,
         options.definition,
         definitionLoader,
+        command === 'build' ? null : packageFiles,
       );
+      const current = await project.current();
+      try {
+        const result = await project.applyChanges({
+          ...mutation(current.revision),
+          definition,
+        });
+        revision = result.revision;
+      } catch (error) {
+        definitionLoader.refused(error);
+        throw ['PMS_STALE_REVISION', 'PMS_SUPERSEDED_REVISION'].includes(
+          error.diagnostics?.[0]?.code,
+        )
+          ? error
+          : refusedDefinition(error, definitionPath, hash);
+      }
     } catch (error) {
-      if (error.code === 'PMS_STALE_REVISION') throw error;
+      const code = error.code ?? error.diagnostics?.[0]?.code;
+      if (['PMS_STALE_REVISION', 'PMS_SUPERSEDED_REVISION'].includes(code))
+        throw error;
       const current = await project.current();
       const observed = await project.applyChanges({
         ...mutation(current.revision),
@@ -554,6 +589,7 @@ export async function createCoordinator(
       definitionError = error;
       servingFailure = hostFailure('refresh-failed', error);
       invalidRevision = null;
+      await followDefinition();
       emit('revision-accepted', { inputOwner: 'coordinator-definition-input' });
       emit('definition-input-error', {
         error: errorDetails(error),
@@ -562,15 +598,9 @@ export async function createCoordinator(
       await status('definition-error', error);
       throw error;
     }
-    const current = await project.current();
-    const result = await project.applyChanges({
-      ...mutation(current.revision),
-      definition: loaded.definition,
-    });
-    definitionDigest = loaded.digest;
+    definitionDigest = hash;
     definitionError = null;
-    revision = result.revision;
-    await followPackages();
+    await followDefinition();
     emit('revision-accepted', {
       inputOwner: 'definition-entry',
       definitionInput: { file: definitionPath, digest: definitionDigest },
@@ -759,6 +789,7 @@ export async function createCoordinator(
       definitionPath,
       options.definition,
       definitionLoader,
+      command === 'build' ? null : packageFiles,
     );
     definitionDigest = loaded.digest;
     project = createProjectSession({
@@ -851,7 +882,7 @@ export async function createCoordinator(
         schedule();
       });
     }
-    await followPackages();
+    await followDefinition();
     await status('pending');
     try {
       await enqueue(refresh);
