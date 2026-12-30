@@ -102,7 +102,7 @@ A host that keeps compiled pages between two runs needs one file that changes wi
 For Next this is the generated module, which holds the `registryDigest`. The definition
 file alone is not enough, because it imports packages and other modules. The
 plugin for Rsbuild does not see a page that Rspack keeps on the disk, so it refuses that
-cache at the start: `performance.buildCache`, or a persistent `cache` in `tools.rspack`.
+cache at the start: `performance.buildCache`, or a `cache` in `tools.rspack` of another type than `memory`.
 
 ## What a development server follows
 

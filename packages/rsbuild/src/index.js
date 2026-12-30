@@ -1216,11 +1216,18 @@ export function pandamstyle(options = {}) {
         }
         // A page that the bundler keeps on the disk does not pass here again, so
         // nothing says which design system its classes come from.
-        if (bundlerConfigs.some(({ cache }) => cache?.type === 'persistent')) {
+        if (
+          bundlerConfigs.some(
+            ({ cache }) =>
+              cache != null &&
+              typeof cache !== 'boolean' &&
+              cache.type !== 'memory',
+          )
+        ) {
           await close();
           throw fail(
             Codes.UNSUPPORTED_FEATURE,
-            'A build cache on the disk is unsupported: a page that it keeps can have the classes of an earlier design system. Remove performance.buildCache, and the persistent cache option of Rspack in tools.rspack.',
+            'A build cache on the disk is unsupported: a page that it keeps can have the classes of an earlier design system. Remove performance.buildCache, and each cache option of Rspack in tools.rspack that is not the memory cache.',
             { option: 'performance.buildCache' },
           );
         }

@@ -121,7 +121,7 @@ with the text before and after.
   adapter keeps both out of that step, for the CSS of the application too, and refuses
   `experimental.lightningCssFeatures.include` with one of them.
 - Rsbuild refuses a build cache on the disk at the start, `performance.buildCache` or a
-  persistent `cache` of Rspack (#552). The second build failed, and a development server
+  `cache` of Rspack that is not the memory cache (#552). The second build failed, and a development server
   could serve pages with the classes of an earlier design system.
 - Rsbuild with a web and a node environment: a development server publishes again after a
   round that a newer one replaced (#78). It refused each later edit with
@@ -132,7 +132,8 @@ with the text before and after.
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
 - A development server no longer stops after a save of a definition that imports a module of
-  the project (#78).
+  the project (#78). A module with styles that the definition no longer imports is compiled
+  at once for a page that uses it.
 - The development server serves the stylesheet and its files for `GET` and `HEAD` only (#538).
 
 ### Cascade

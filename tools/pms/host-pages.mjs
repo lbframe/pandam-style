@@ -29,6 +29,8 @@ const INK = { light: 'rgb(17, 34, 51)', dark: 'rgb(221, 238, 255)' };
 const DYNAMIC = 'dynamic chunk of the page';
 // The rule of `Extra.jsx`, which an edit deletes.
 const DELETED = '71px';
+// The rule of `Orphan.jsx`, which nothing imports.
+const ORPHAN = '73px';
 const UNREAD = '#010203';
 
 /** What `design/values.js` holds: a module that only the definition imports. */
@@ -89,7 +91,7 @@ export default {
       paired: { value: 'light-dark(#aabbcc, #332211)' },
       unread: { value: '${UNREAD}' },
     },
-    spacing: { gap: { value: gap }, turned: { value: '24px' }, dynamic: { value: '23px' }, extra: { value: '${DELETED}' }, lazy: { value: '29px' } },
+    spacing: { gap: { value: gap }, turned: { value: '24px' }, dynamic: { value: '23px' }, extra: { value: '${DELETED}' }, orphan: { value: '${ORPHAN}' }, lazy: { value: '29px' } },
   },
   themes: { night: { tokens: { colors: { ink: { value: '#ffeedd' } } } } },
   recipes: {
@@ -113,6 +115,9 @@ export default {
     'src/Extra.jsx': `import { create, props, token } from ${from};
 const styles = create({ extra: { paddingLeft: token('spacing.extra') } });
 export default function Extra() { return <p id="extra" {...props(styles.extra)}>extra</p>; }
+`,
+    'src/Orphan.jsx': `import { create, token } from ${from};
+export const styles = create({ orphan: { paddingRight: token('spacing.orphan') } });
 `,
     'src/Client.jsx': `'use client';
 import { useState } from 'react';
@@ -151,13 +156,10 @@ export default function Hydrated() {
   };
 }
 
-/** The edit of a page: another text, and nothing of `Extra.jsx`. */
-const editPage = (host) =>
-  host.write(
-    'src/Page.jsx',
-    pageSource(host.design, { text: 'second text', extra: false }),
-  );
-const deleteExtra = (host) => fs.rmSync(path.join(host.root, 'src/Extra.jsx'));
+/** The edit of a page: another text, and with or without `Extra.jsx`. */
+const editPage = (host, text, extra = false) =>
+  host.write('src/Page.jsx', pageSource(host.design, { text, extra }));
+const remove = (host, file) => fs.rmSync(path.join(host.root, file));
 
 /** An answer that no later try changes. */
 class Stop extends Error {}
@@ -641,6 +643,13 @@ const faults = ({ registryDigest, staleCss }) => [
     },
   ],
   [
+    // React writes the page again, so the styles are right in the end.
+    'a text that the browser does not render',
+    'console',
+    (kind, text) =>
+      kind === 'html' ? text.replace('>theme<', '>another<') : text,
+  ],
+  [
     'a digest changed',
     'identity',
     (kind, text) =>
@@ -727,31 +736,49 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       const { page } = live;
       try {
         await waitHydrated(live);
+        const shows = (text) =>
+          until(
+            async () => (await page.evaluate(READ)).text === text,
+            `the open page with the ${text}`,
+          );
+        // The edit alone: a deletion could load the page again for it.
+        editPage(host, 'second text', true);
+        await shows('second text');
+        row('development', 'edit', started, []);
+        started = performance.now();
         // At the same moment, as a refactoring saves them.
-        editPage(host);
-        deleteExtra(host);
-        await until(
-          async () => (await page.evaluate(READ)).text === 'second text',
-          'the edited page',
-        );
+        editPage(host, 'third text');
+        remove(host, 'src/Extra.jsx');
+        await shows('third text');
         await until(
           () => !canonical().css.includes(DELETED),
           'the stylesheet without the deleted module',
+        );
+        row('development', 'edit and deletion at once', started, []);
+        started = performance.now();
+        // The deletion alone: the compiler finds one that an edit goes with.
+        assert.ok(canonical().css.includes(ORPHAN));
+        remove(host, 'src/Orphan.jsx');
+        await until(
+          () => !canonical().css.includes(ORPHAN),
+          'the stylesheet without the module that nothing imports',
         );
       } finally {
         await page.close();
       }
       const pages = await inspect(
-        'development, edited',
+        'development, deleted module',
         server.origin,
         VALUES.first,
       );
       for (const { css, html } of pages)
         assert.ok(
-          !css.includes(DELETED) && !html.includes('first text'),
+          !css.includes(DELETED) &&
+            !css.includes(ORPHAN) &&
+            !/(first|second) text/.test(html),
           'the page keeps a deleted rule or text',
         );
-      row('development', 'edit, and a deleted module', started, pages);
+      row('development', 'deletion', started, pages);
     } finally {
       await server.stop();
     }
@@ -772,41 +799,57 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
     } finally {
       await server.stop();
     }
-    // The second build keeps the cache of the first one. A module that only the
-    // definition imports changes the values and the class of a condition.
-    started = performance.now();
-    host.write('design/values.js', values(VALUES.second));
-    editPage(host);
-    deleteExtra(host);
-    const cache = host.cache?.() ?? null;
-    await host.build();
-    server = await host.start();
-    try {
-      const after = await inspect(
-        'production, second build',
+    // The next builds keep the cache of the first one. The second one changes a
+    // module that only the definition imports, and no source: a source makes the
+    // host compile each page again, and a page that is kept would not be seen.
+    // Its values and the class of a condition change.
+    const names = (css) =>
+      new Set([...css.matchAll(/\.(x[\w-]+)/g)].map(([, name]) => name));
+    const rebuild = async (name) => {
+      const cache = host.cache?.() ?? null;
+      assert.notDeepEqual(cache, [], 'the host keeps no cache');
+      server = null;
+      await host.build();
+      server = await host.start();
+      const pages = await inspect(
+        `production, ${name}`,
         server.origin,
         VALUES.second,
       );
-      const names = (css) =>
-        new Set([...css.matchAll(/\.(x[\w-]+)/g)].map(([, name]) => name));
-      const now = names(after[0].css);
-      const old = [...names(before[0].css)].filter((name) => !now.has(name));
+      const now = names(pages[0].css);
+      const old = [...names(before[0].css)].filter((one) => !now.has(one));
       assert.ok(old.length > 0, 'the edit removes no class');
-      for (const { css, html, scripts } of after) {
-        assert.ok(
-          !css.includes(DELETED) && !css.includes(VALUES.first.gap),
-          'an old value stays',
-        );
-        assert.ok(!html.includes('first text'), 'an old text stays');
+      for (const { css, html, scripts } of pages) {
+        assert.ok(!css.includes(VALUES.first.gap), 'an old value stays');
         const all = [html, ...scripts.map(({ body }) => body)].join('\n');
         assert.deepEqual(
-          old.filter((name) => new RegExp(`\\b${name}\\b`).test(all)),
+          old.filter((one) => new RegExp(`\\b${one}\\b`).test(all)),
           [],
           'an old class stays',
         );
       }
-      row('production', 'second build after an edit', started, after);
+      row('production', name, started, pages);
       report.modes.at(-1).cache = cache;
+      return pages;
+    };
+    started = performance.now();
+    host.write('design/values.js', values(VALUES.second));
+    try {
+      await rebuild('second build, the definition alone');
+    } finally {
+      await server?.stop();
+    }
+    started = performance.now();
+    editPage(host, 'second text');
+    remove(host, 'src/Extra.jsx');
+    try {
+      for (const { css, html } of await rebuild(
+        'third build, an edit and a deletion',
+      ))
+        assert.ok(
+          !css.includes(DELETED) && !html.includes('first text'),
+          'an old rule or text stays',
+        );
       started = performance.now();
       const { registryDigest } = JSON.parse(canonical().artifacts);
       const seen = [];
@@ -835,7 +878,7 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       row('production', 'each fault is seen', started, []);
       report.modes.at(-1).faults = seen;
     } finally {
-      await server.stop();
+      await server?.stop();
     }
     if (host.startStatic) {
       started = performance.now();

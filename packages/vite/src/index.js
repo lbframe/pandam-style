@@ -514,21 +514,31 @@ export function pandamstyle(options = {}) {
 
   // Vite keeps the modules that the definition imports from outside
   // `node_modules`, and has not always seen the write yet.
-  const loadCurrentDefinition = () => {
-    const graph = server?.environments?.ssr?.moduleGraph;
+  const loadCurrentDefinition = async () => {
+    const environment = server?.environments?.ssr;
+    const graph = environment?.moduleGraph;
     for (const file of packageFiles) graph?.onFileChange(file);
-    return loadDefinition(
+    const definition = await loadDefinition(
       userOptions.definition,
       root,
       definitionLoader,
       server,
     );
+    // Vite keeps what it got. A page can have styles in a module that the
+    // definition no longer imports, so Vite asks for it again.
+    for (const file of notCompiled)
+      if (!loadsForDefinition(environment, file)) {
+        notCompiled.delete(file);
+        graph.onFileChange(file);
+      }
+    return definition;
   };
 
   // Vite loads the definition again inside an operation of the queue, and asks
   // for each module that the definition imports. Such a module must not wait
   // for the queue, or both wait for ever. It holds no style: the definition
   // cannot import what is made from it. A page that shares it gets it as it is.
+  const notCompiled = new Set();
   function loadsForDefinition(environment, file) {
     if (definitionPath == null || environment?.name !== 'ssr') return false;
     const graph = server?.environments?.ssr?.moduleGraph;
@@ -2010,7 +2020,10 @@ export function pandamstyle(options = {}) {
         );
       }
       if (!isSourceId(file)) return null;
-      if (loadsForDefinition(this.environment, file)) return null;
+      if (loadsForDefinition(this.environment, file)) {
+        notCompiled.add(file);
+        return null;
+      }
       await readyForRequest();
       const fileRelative = path.relative(root, file).split(path.sep).join('/');
       return enqueue(async () => {
