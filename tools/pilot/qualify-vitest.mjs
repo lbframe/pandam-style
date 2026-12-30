@@ -431,6 +431,106 @@ test('has the files of the definition', ({ task }) => {
     }
   },
 
+  /**
+   * A stylesheet that a test read before is not kept: a component that comes,
+   * gets another name or goes, and saves that empty the file first.
+   */
+  async 'new-files'() {
+    const app = project('new-files');
+    const vitest = await app.watch();
+    const test = FILES['src/label.test.tsx'].replaceAll('Label', 'Other');
+    const other = (style) =>
+      FILES['src/Label.tsx']
+        .replaceAll('Label', 'Other')
+        .replace('marginTop', style);
+    const rule = (run, file) => run.seen(file).rule;
+    try {
+      passes(await vitest.first());
+      const added = passes(
+        await vitest.after('a new component and its test', () => {
+          app.write('src/Other.tsx', other('marginBottom'));
+          app.write('src/other.test.tsx', test);
+        }),
+        ['src/other.test.tsx'],
+      );
+      assert.match(rule(added, 'src/other.test.tsx'), /margin-bottom/);
+      const renamed = passes(
+        await vitest.after('another name of both', () => {
+          for (const [from, to] of [
+            ['Other.tsx', 'One.tsx'],
+            ['other.test.tsx', 'one.test.tsx'],
+          ])
+            fs.renameSync(
+              path.join(app.root, 'src', from),
+              path.join(app.root, 'src', to),
+            );
+          app.write('src/one.test.tsx', test.replace('./Other', './One'));
+        }),
+        ['src/one.test.tsx'],
+      );
+      assert.equal(
+        rule(renamed, 'src/one.test.tsx'),
+        rule(added, 'src/other.test.tsx'),
+      );
+      for (const [name, text, expected] of [
+        ['src/One.tsx', other('paddingTop'), /padding-top/],
+        ['src/One.tsx', other('marginBottom'), /margin-bottom/],
+      ]) {
+        const run = passes(
+          await vitest.after('a save that empties the file first', () => {
+            const handle = fs.openSync(path.join(app.root, name), 'w');
+            setTimeout(() => {
+              fs.writeSync(handle, text);
+              fs.closeSync(handle);
+            }, 4);
+          }),
+          ['src/one.test.tsx'],
+        );
+        assert.match(rule(run, 'src/one.test.tsx'), expected);
+      }
+    } finally {
+      await vitest.stop();
+    }
+  },
+
+  /**
+   * Files that Vitest loads before its server has started, and an output whose
+   * last directory has the name of one with tests.
+   */
+  async 'own-files'() {
+    const nested = (text) =>
+      text.replaceAll('../.pandamstyle/', '../../generated/ui/');
+    const app = project('own-files', {
+      ...Object.fromEntries(
+        Object.keys(FILES)
+          .filter((file) => file.startsWith('src/'))
+          .map((file) => [file, null]),
+      ),
+      'src/ui/Label.tsx': nested(FILES['src/Label.tsx']),
+      'src/ui/label.test.tsx': nested(FILES['src/label.test.tsx']),
+      'test/setup.js': FILES['test/setup.js'].replace(
+        '.pandamstyle',
+        'generated/ui',
+      ),
+      'src/reporter.js': `import fs from 'node:fs';
+export default class { onTestRunEnd() { fs.writeFileSync('reported', ''); } }
+`,
+      'vcs.js': 'export default { findChangedFiles: async () => [] };\n',
+      'vite.config.js': config(
+        "experimental: { vcsProvider: './vcs.js' }",
+      ).replace(
+        "roots: ['./src']",
+        "roots: ['./src'], outDir: './generated/ui'",
+      ),
+    });
+    const run = passes(await app.once('--reporter=./src/reporter.js'), [
+      'src/ui/label.test.tsx',
+    ]);
+    assert.match(run.seen('src/ui/label.test.tsx').rule, /margin-top/);
+    assert.ok(fs.existsSync(path.join(app.root, 'reported')));
+    assert.ok(!fs.existsSync(path.join(app.root, 'generated')));
+  },
+
   /** A start that is refused: Vitest does not know yet what a test imports. */
   async 'refused-start'() {
     const app = project('refused-start', {
@@ -629,6 +729,21 @@ test('counts', ({ task }) => {
       );
       assert.equal(definition.button.gap, '21px');
       await agrees(definition, 'the edit of the definition');
+      const imported = passes(
+        await vitest.after(
+          'an edit of the definition and of its module',
+          () => {
+            app.replace(
+              'design/system.js',
+              "md: open('21px')",
+              'md: open(gap)',
+            );
+            app.write('design/scale.js', "export const gap = '22px';\n");
+          },
+        ),
+      );
+      assert.equal(imported.button.gap, '22px');
+      await agrees(imported, 'the edit of the module of the definition');
       refused(
         await vitest.after('a refused component', () =>
           app.replace('src/Label.tsx', "token('spacing.sm')", "'12px'"),

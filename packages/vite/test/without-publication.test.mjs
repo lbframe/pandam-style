@@ -12,6 +12,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,7 +84,7 @@ function project(t) {
   const customLogger = Object.assign(createLogger('silent'), {
     warn: (text) => warnings.push(text),
   });
-  const start = async (tests, options) => {
+  const start = async (tests, options, plugins = []) => {
     const server = await createServer({
       configFile: false,
       root,
@@ -95,6 +96,7 @@ function project(t) {
           roots: ['src'],
           ...options,
         }),
+        ...plugins,
       ],
       optimizeDeps: { noDiscovery: true },
       server: {
@@ -208,7 +210,12 @@ test('only Vitest starts such a run', async (t) => {
   await owner.page();
   assert.ok(fs.existsSync(path.join(root, CSS)));
   const second = await start(false, { agent: false });
-  await assert.rejects(second.page(), /Another active Project Service session/);
+  // Each request has the cause, and not only the first one.
+  for (const request of ['page', 'digest', 'page'])
+    await assert.rejects(
+      second[request](),
+      /Another active Project Service session/,
+    );
 });
 
 test('the generated module cannot leave the output directory', async (t) => {
@@ -222,4 +229,65 @@ test('the generated module cannot leave the output directory', async (t) => {
         });
         return true;
       });
+});
+
+test('a test has the font and the image that were saved last', async (t) => {
+  const { root, write, start } = project(t);
+  const run = await start(true);
+  // The watcher of a test run is the one of Vitest.
+  const plugin = run.server.config.plugins.find(
+    ({ name }) => name === 'pandamstyle',
+  );
+  const saves = Object.assign(new EventEmitter(), { add() {}, unwatch() {} });
+  plugin.configureVitest({
+    project: { config: { exclude: [], root } },
+    vitest: { vite: { watcher: saves } },
+  });
+  const css = () => run.load(`/${CSS}?inline`);
+  await css();
+  const font = Buffer.from('wOF2 another font');
+  write('design/mono.woff2', '');
+  saves.emit('change', path.join(root, 'design/mono.woff2'));
+  setTimeout(() => write('design/mono.woff2', font), 4);
+  assert.ok((await css()).includes(font.toString('base64')));
+  // Vitest runs a test again when a file below what it imports changes.
+  const { moduleGraph } = run.server.environments.ssr;
+  const importers = [
+    ...(moduleGraph.getModulesByFile(path.join(root, 'design/mono.woff2')) ??
+      []),
+  ].flatMap((module) => [...module.importers].map(({ file }) => file));
+  assert.ok(importers.includes(path.join(root, CSS)), String(importers));
+});
+
+test('Vitest loads its own files before the server has started', async (t) => {
+  const { write, start } = project(t);
+  const text = 'export default class Reporter {}\n';
+  write('reporter.js', text);
+  write('src/reporter.js', text);
+  const seen = [];
+  const files = ['/reporter.js', '/src/reporter.js'];
+  const early = (tests) =>
+    start(tests, {}, [
+      {
+        name: 'as-vitest-does',
+        async configureServer(server) {
+          // A start that fails gives its caller no server to close.
+          if (!tests) t.after(() => server.close());
+          for (const file of files)
+            seen.push((await server.ssrLoadModule(file)).default.name);
+        },
+      },
+    ]);
+  const run = await early(true);
+  assert.deepEqual(seen, ['Reporter', 'Reporter']);
+  assert.match(await run.page(), /\S/);
+  await run.server.close();
+  // A refused source fails the tests, and not the start of Vitest.
+  write('src/a.js', page("'12px'"));
+  write('src/reporter.js', '');
+  files.pop();
+  const refused = await early(true);
+  await assert.rejects(refused.page(), /PMS_FORBIDDEN_VALUE/);
+  // A development server still opens nothing before it has started.
+  await assert.rejects(early(false), { code: 'PMS_UNSUPPORTED_FEATURE' });
 });

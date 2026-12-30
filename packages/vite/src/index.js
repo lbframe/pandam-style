@@ -150,6 +150,16 @@ function fileStamp(file) {
     : null;
 }
 
+// A program that saves a file empties it first, and the watcher drops the event
+// of a write that follows at once. So a read after an event waits for the text,
+// as long as Vite waits for the one of a page.
+async function written(file) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    if (fs.statSync(file, { throwIfNoEntry: false })?.size !== 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 function firstDiagnosticCode(error) {
   return Array.isArray(error?.diagnostics)
     ? error.diagnostics.find((item) => typeof item?.code === 'string')?.code
@@ -230,7 +240,10 @@ async function readDefinition(file, paths) {
   }
 }
 
-async function loadDefinition(option, root, loader, server = null) {
+// When Node loaded each definition first in this process.
+const nodeLoads = new Map();
+
+async function importDefinition(option, root, server = null) {
   if (option != null && typeof option === 'object') return option;
   if (typeof option !== 'string' || option === '') {
     throw unsupportedConfig(
@@ -256,11 +269,19 @@ async function loadDefinition(option, root, loader, server = null) {
       { file },
     );
   }
+  return definition;
+}
+
+async function freshDefinition(definition, loader, server = null) {
+  if (loader == null) return definition;
   try {
     return await loader.fresh(definition);
   } catch (error) {
     // Vite's own loader can read a definition that Node alone cannot.
-    if (error instanceof PmsError || typeof ssrRunner?.import !== 'function')
+    if (
+      error instanceof PmsError ||
+      typeof server?.environments?.ssr?.runner?.import !== 'function'
+    )
       throw error;
     return definition;
   }
@@ -353,6 +374,8 @@ export function pandamstyle(options = {}) {
   // The files that repair.apply wrote, each with the owner's comparison.
   // So are the files that a full discovery took while the watcher still scanned.
   const appliedSources = new Map();
+  // The definition did not load: a file that it imports can be missing.
+  let definitionRefused = false;
   // The bytes of the definition that extend.apply wrote.
   let appliedDefinition = null;
   // The fonts and images that the definition names, missing ones too.
@@ -415,6 +438,14 @@ export function pandamstyle(options = {}) {
         cssArtifactCache.delete(oldestIdentity);
       }
     }
+  }
+
+  // Each way to another revision comes here. With `server.hmr: false` nothing
+  // tells a page of it, so what Vite holds of the one before goes.
+  function revisionTaken(target) {
+    revision = target;
+    generatedArtifacts = null;
+    if (followsSaves()) invalidateOutput();
   }
 
   async function currentState() {
@@ -529,18 +560,39 @@ export function pandamstyle(options = {}) {
 
   const packagesMoved = () => definitionLoader?.moved(packageFiles) === true;
 
-  // Vite keeps the modules that the definition imports from outside
-  // `node_modules`, and has not always seen the write yet.
-  const loadCurrentDefinition = () => {
-    const graph = server?.environments?.ssr?.moduleGraph;
-    for (const file of packageFiles) graph?.onFileChange(file);
-    return loadDefinition(
-      userOptions.definition,
-      root,
-      definitionLoader,
-      server,
-    );
-  };
+  // The loader of a server that closes gives no answer, and the close waits for
+  // the queue.
+  const importFromServer = (record) =>
+    Promise.race([
+      importDefinition(userOptions.definition, root, server),
+      record.closing.promise.then(() => {
+        throw sessionClosed();
+      }),
+    ]);
+
+  // Vite keeps the modules that the definition imports, and has not always seen
+  // the write yet. After the load it would tell a page that shares one of them
+  // that its own copy is current.
+  async function loadCurrentDefinition() {
+    const forgetModules = () => {
+      const graph = server?.environments?.ssr?.moduleGraph;
+      for (const file of [...definitionFiles(), ...packageFiles])
+        graph?.onFileChange(file);
+    };
+    forgetModules();
+    definitionRefused = true;
+    try {
+      const definition = await freshDefinition(
+        await importFromServer(owner),
+        definitionLoader,
+        server,
+      );
+      definitionRefused = false;
+      return definition;
+    } finally {
+      forgetModules();
+    }
+  }
 
   // Vite loads the definition again inside an operation of the queue, and asks
   // for each module that the definition imports. Such a module must not wait
@@ -560,6 +612,25 @@ export function pandamstyle(options = {}) {
       for (const imported of module.importedModules) modules.add(imported);
     }
     return files;
+  }
+
+  // Vite knows what a module imports once it has been asked for the module. This
+  // runs none of them.
+  async function askForDefinitionFiles() {
+    const ssr = server?.environments?.ssr;
+    if (definitionPath == null || typeof ssr?.transformRequest !== 'function')
+      return;
+    const asked = new Set();
+    const ask = async (module) => {
+      if (asked.has(module)) return;
+      asked.add(module);
+      await ssr.transformRequest(module.url).catch(() => {});
+      await Promise.all([...module.importedModules].map(ask));
+    };
+    await ssr.transformRequest(definitionPath).catch(() => {});
+    await Promise.all(
+      [...(ssr.moduleGraph.getModulesByFile(definitionPath) ?? [])].map(ask),
+    );
   }
 
   async function processMutation(transaction) {
@@ -584,8 +655,7 @@ export function pandamstyle(options = {}) {
         ? {}
         : { definition: transaction.definition }),
     });
-    revision = accepted.revision;
-    generatedArtifacts = null;
+    revisionTaken(accepted.revision);
     eventsTaken([
       ...(transaction.changed ?? []),
       ...(transaction.added ?? []),
@@ -651,13 +721,11 @@ export function pandamstyle(options = {}) {
     return false;
   }
 
-  // The definition is loaded again, as after a save. Vite has not seen the write
-  // yet, so its own copy of the module goes first. The bytes are read before the
-  // load: a save that comes in between keeps its watcher event.
+  // The definition is loaded again, as after a save. The bytes are read before
+  // the load: a save that comes in between keeps its watcher event.
   async function editedDefinition() {
     definitionTaken();
     appliedDefinition = await fsp.readFile(definitionPath);
-    server?.environments?.ssr?.moduleGraph.onFileChange(definitionPath);
     return loadCurrentDefinition();
   }
 
@@ -775,8 +843,7 @@ export function pandamstyle(options = {}) {
       ...(edited ? { definition: await loadCurrentDefinition() } : {}),
     });
     if (edited) owner.definitionBytes = bytes;
-    revision = accepted.revision;
-    generatedArtifacts = null;
+    revisionTaken(accepted.revision);
   }
 
   async function sourceArtifact(code, file, fileRelative) {
@@ -825,8 +892,7 @@ export function pandamstyle(options = {}) {
         renamed: [],
         sourceOverlays: [{ file: fileRelative, source: code }],
       });
-      revision = mutation.revision;
-      generatedArtifacts = null;
+      revisionTaken(mutation.revision);
       if (
         stamp != null &&
         sha256(await fsp.readFile(file, 'utf8').catch(() => '')) ===
@@ -864,6 +930,7 @@ export function pandamstyle(options = {}) {
     pendingRemoved = new Set();
     eventsReceived([...added, ...removed]);
     const outcome = await enqueue(async () => {
+      for (const file of added) await written(path.resolve(root, file));
       for (const file of [...added]) {
         if (await alreadyApplied(file)) {
           added.splice(added.indexOf(file), 1);
@@ -974,6 +1041,7 @@ export function pandamstyle(options = {}) {
     ) {
       return;
     }
+    if (followsSaves()) invalidateOutput();
     const relative = path.relative(root, file).split(path.sep).join('/');
     if (kind === 'add') {
       pendingRemoved.delete(relative);
@@ -994,6 +1062,46 @@ export function pandamstyle(options = {}) {
   async function applyDefinitionChange(load = loadCurrentDefinition) {
     definitionTaken();
     return applyDesignSystemChange({ definition: await load() });
+  }
+
+  // A save of the definition, or of a module that it imports. Such a module can
+  // be a source too: one revision then takes both.
+  async function handleDefinitionUpdate(file) {
+    const changed =
+      file !== definitionPath && isProjectSource(file) && fs.existsSync(file)
+        ? [sourceName(file)]
+        : [];
+    eventsReceived([DEFINITION_EVENT, ...changed]);
+    await written(file);
+    await settlePendingFilesystemChanges();
+    await enqueue(async () => {
+      if (file === definitionPath && (await definitionAlreadyApplied())) {
+        eventsTaken([DEFINITION_EVENT]);
+        return;
+      }
+      definitionTaken();
+      let definition;
+      try {
+        definition = await loadCurrentDefinition();
+      } catch (error) {
+        if (changed.length > 0) await applyDesignSystemChange({ changed });
+        throw error;
+      }
+      await applyDesignSystemChange({ definition, changed });
+    });
+  }
+
+  // Vite tells its plugins of no file that comes or goes. Such a file changes
+  // the definition when that one imports it, or when it could not load.
+  function followDefinitionFile(record, inputPath) {
+    const file = canonicalFile(path.resolve(inputPath));
+    if (
+      record !== owner ||
+      isCompilerOutput(file) ||
+      !(definitionRefused || definitionFiles().has(file))
+    )
+      return;
+    followUpdate(record, () => handleDefinitionUpdate(file));
   }
 
   async function applyDesignSystemChange(change) {
@@ -1024,14 +1132,15 @@ export function pandamstyle(options = {}) {
       !resourceFiles.includes(canonicalFile(file))
     )
       return;
-    void afterCommit(record, () => {
+    followUpdate(record, async () => {
       eventsReceived([RESOURCE_EVENT]);
-      return enqueue(async () => {
+      await written(file);
+      await enqueue(async () => {
         if ((await owner.host.resourceFiles()).changed)
           await applyDesignSystemChange({});
         else eventsTaken([RESOURCE_EVENT]);
       });
-    }).catch((error) => refreshFailed(record, 'refresh-failed', error));
+    });
   }
 
   function queuePackageEvent(record) {
@@ -1058,7 +1167,7 @@ export function pandamstyle(options = {}) {
       renamed: [],
       forceFullDiscovery: true,
     });
-    revision = accepted.revision;
+    revisionTaken(accepted.revision);
     await followResourceFiles();
     const result = await record.session.validate(accepted.revision);
     // Every file was read again, whatever the verdict on them. Only a
@@ -1117,7 +1226,7 @@ export function pandamstyle(options = {}) {
     return {
       files,
       directories,
-      definition: definitionPath == null ? null : fileStamp(definitionPath),
+      definition: definitionStamp(),
     };
   }
 
@@ -1146,9 +1255,21 @@ export function pandamstyle(options = {}) {
     }
   }
 
+  const definitionChangedSince = (time, except = null) =>
+    [...definitionFiles()].some(
+      (file) =>
+        file !== except &&
+        fs.statSync(file, { throwIfNoEntry: false })?.ctimeMs > time,
+    );
+
+  const definitionStamp = () =>
+    [...definitionFiles()]
+      .sort()
+      .map((file) => `${file} ${fileStamp(file)}`)
+      .join('\n');
+
   function definitionTaken() {
-    if (owner.firstScan != null && definitionPath != null)
-      owner.firstScan.definition = fileStamp(definitionPath);
+    if (owner.firstScan != null) owner.firstScan.definition = definitionStamp();
   }
 
   // A late event of a change that the session has already is then dropped.
@@ -1250,7 +1371,7 @@ export function pandamstyle(options = {}) {
 
   // The watcher names a path from the root as Vite spells it.
   const watcherPath = (file) =>
-    file === definitionPath
+    file === definitionPath || !within(root, file)
       ? file
       : path.resolve(config.root, path.relative(root, file));
 
@@ -1278,7 +1399,7 @@ export function pandamstyle(options = {}) {
   const scannedPaths = ({ files, directories }) => [
     ...directories,
     ...files.keys(),
-    ...(definitionPath == null ? [] : [definitionPath]),
+    ...definitionFiles(),
   ];
 
   // Asks the watcher, not the disk, until its scan has ended. Then compares
@@ -1341,6 +1462,12 @@ export function pandamstyle(options = {}) {
       }
     }
     return [...modules];
+  }
+
+  /** The generated module and the stylesheet, with what a page or a test read. */
+  function invalidateOutput() {
+    invalidateGeneratedDesignSystem();
+    invalidateFiles([...transformedArtifacts.keys(), publishedCss()]);
   }
 
   function invalidateGeneratedDesignSystem() {
@@ -1470,6 +1597,18 @@ export function pandamstyle(options = {}) {
     );
   }
 
+  // Node loaded the definition before there was a server, and it keeps each
+  // module that the definition imports as long as the process lives. So one that
+  // changed since comes from the loader of the server.
+  async function definitionAtStart(record, bytes) {
+    await askForDefinitionFiles();
+    if (definitionChangedSince(nodeLoads.get(definitionPath), definitionPath))
+      return importFromServer(record);
+    return bytes.equals(record.definitionBytes)
+      ? null
+      : importDefinition(userOptions.definition, root);
+  }
+
   async function release(record) {
     record.state = 'closing';
     clearTimeout(record.scanTimer);
@@ -1530,6 +1669,7 @@ export function pandamstyle(options = {}) {
     if (record == null) return;
     if (record.closePromise != null) return record.closePromise;
     record.closeRequested = true;
+    record.closing.resolve();
     record.closePromise = (async () => {
       if (record.state === 'committing') await record.commit.catch(() => {});
       if (record.state !== 'closed') await release(record);
@@ -1549,19 +1689,21 @@ export function pandamstyle(options = {}) {
       let waiting = [];
       try {
         // Without a watcher of Vite's own kind there is no scan to follow.
-        if (config.command === 'serve' && server.watcher._closers != null) {
-          const scan = sourcesOnDisk();
-          waiting = scannedPaths(scan);
-          if (!waiting.every(isWatched)) record.firstScan = scan;
-        }
+        const started = Date.now();
+        const scan =
+          config.command === 'serve' && server?.watcher._closers != null
+            ? sourcesOnDisk()
+            : null;
         if (definitionPath != null) {
           const bytes = await fsp.readFile(definitionPath);
           checkClose();
-          if (!bytes.equals(record.definitionBytes)) {
-            const definition = await loadDefinition(
-              userOptions.definition,
-              root,
+          const loaded = await definitionAtStart(record, bytes);
+          checkClose();
+          if (loaded != null) {
+            const definition = await freshDefinition(
+              loaded,
               definitionLoader,
+              server,
             );
             checkClose();
             await record.session.close();
@@ -1570,6 +1712,16 @@ export function pandamstyle(options = {}) {
             record.definitionBytes = bytes;
             record.host = createHostBridge(record.session);
           }
+        }
+        if (scan != null) {
+          // Vite knows by now which modules the definition is made of. An edit
+          // during the load can be in none of them.
+          scan.definition = definitionChangedSince(started)
+            ? null
+            : definitionStamp();
+          waiting = scannedPaths(scan);
+          if (scan.definition === null || !waiting.every(isWatched))
+            record.firstScan = scan;
         }
         revision = (await record.session.initialize()).revision;
         checkClose();
@@ -1627,7 +1779,8 @@ export function pandamstyle(options = {}) {
     const record = owner;
     if (record == null) throw startFailure ?? sessionClosed();
     if (record.closeRequested) throw sessionClosed();
-    if (config.command === 'serve' && !record.startupOpen) {
+    // A test run holds nothing that a start that fails could leave behind.
+    if (config.command === 'serve' && !record.startupOpen && !testsOnly()) {
       const error = adapterError(
         Codes.UNSUPPORTED_FEATURE,
         'The PandamStyle Vite server is still starting.',
@@ -1710,18 +1863,27 @@ export function pandamstyle(options = {}) {
 
   function followSave(record, inputPath) {
     const file = canonicalFile(path.resolve(inputPath));
-    const forDefinition = definitionFiles().has(file);
-    if (record !== owner || !(forDefinition || isProjectSource(file))) return;
+    if (
+      record !== owner ||
+      !(definitionFiles().has(file) || isProjectSource(file))
+    )
+      return;
     server.environments.ssr.moduleGraph.onFileChange(file);
-    invalidateGeneratedDesignSystem();
-    invalidateFiles([...transformedArtifacts.keys(), publishedCss()]);
-    const read = () => fsp.readFile(file, 'utf8');
-    const update = afterCommit(record, async () => {
-      if (file !== definitionPath)
-        await handleUpdate({ file, modules: [], read });
-      if (forDefinition) await handleUpdate({ file: definitionPath });
-    }).catch((error) => refreshFailed(record, 'refresh-failed', error));
-    followedSaves = followedSaves.then(() => update);
+    const read = async () => {
+      await written(file);
+      return fsp.readFile(file, 'utf8');
+    };
+    followUpdate(record, () => handleUpdate({ file, modules: [], read }));
+  }
+
+  // What an event of the watcher starts. A request that comes after the event
+  // waits for it in a test run.
+  function followUpdate(record, update) {
+    if (followsSaves()) invalidateOutput();
+    const done = afterCommit(record, update).catch((error) =>
+      refreshFailed(record, 'refresh-failed', error),
+    );
+    followedSaves = followedSaves.then(() => done);
   }
 
   const publishedCss = () => path.join(compilerOutDir, 'styles.css');
@@ -1756,8 +1918,17 @@ export function pandamstyle(options = {}) {
   // it. Node loaded the definition first, so Vite does not know its imports.
   async function filesToFollow() {
     if (!followsSaves() || definitionPath == null) return [];
-    await server.environments.ssr.runner.import(definitionPath).catch(() => {});
-    return definitionFiles();
+    await askForDefinitionFiles();
+    return [...definitionFiles(), ...resourceFiles];
+  }
+
+  // A refused start follows its files too: one of them has the correction.
+  async function readyAndFollowed(context) {
+    try {
+      await readyForRequest();
+    } finally {
+      for (const file of await filesToFollow()) context.addWatchFile(file);
+    }
   }
 
   function followWatcher(record, watcher) {
@@ -1767,10 +1938,12 @@ export function pandamstyle(options = {}) {
     const onAdd = (file) => {
       onResource(file);
       queueFilesystemEvent('add', file);
+      followDefinitionFile(record, file);
     };
     const onUnlink = (file) => {
       onResource(file);
       queueFilesystemEvent('unlink', file);
+      followDefinitionFile(record, file);
     };
     const onChange = (file) => {
       onResource(file);
@@ -1802,12 +1975,8 @@ export function pandamstyle(options = {}) {
 
   async function handleUpdate(ctx) {
     const file = canonicalFile(path.resolve(ctx.file));
-    if (definitionPath != null && file === definitionPath) {
-      eventsReceived([DEFINITION_EVENT]);
-      await enqueue(async () => {
-        if (await definitionAlreadyApplied()) eventsTaken([DEFINITION_EVENT]);
-        else await applyDefinitionChange();
-      });
+    if (definitionFiles().has(file)) {
+      await handleDefinitionUpdate(file);
       return [];
     }
     if (!isProjectSource(file)) return undefined;
@@ -2011,8 +2180,13 @@ export function pandamstyle(options = {}) {
             );
       definitionLoader =
         definitionPath == null ? null : createDefinitionLoader(definitionPath);
+      if (!nodeLoads.has(definitionPath))
+        nodeLoads.set(definitionPath, Date.now());
       const session = newSession(
-        await loadDefinition(userOptions.definition, root, definitionLoader),
+        await freshDefinition(
+          await importDefinition(userOptions.definition, root),
+          definitionLoader,
+        ),
       );
       owner = {
         session,
@@ -2023,6 +2197,7 @@ export function pandamstyle(options = {}) {
         commit: null,
         bridge: null,
         closeRequested: false,
+        closing: Promise.withResolvers(),
         closePromise: null,
         closeWatcher: null,
         openEvents: new Set(),
@@ -2116,14 +2291,24 @@ export function pandamstyle(options = {}) {
         if (/[?&]url\b/.test(id)) return null;
         await savesFollowed();
         if (testsOnly()) {
-          await readyForRequest();
+          await readyAndFollowed(this);
           return testedCss(id);
         }
       }
-      if (id !== RESOLVED_DESIGN_ID) return null;
+      if (id !== RESOLVED_DESIGN_ID) {
+        // Vite reads the file after this, so no save is on its way then.
+        const clean = followsSaves() ? cleanId(id) : null;
+        if (clean == null) return null;
+        const file = canonicalFile(path.resolve(clean));
+        if (
+          isProjectSource(file) &&
+          !loadsForDefinition(this.environment, file)
+        )
+          await savesFollowed();
+        return null;
+      }
       await savesFollowed();
-      for (const followed of await filesToFollow()) this.addWatchFile(followed);
-      await readyForRequest();
+      await readyAndFollowed(this);
       const current = await currentState();
       const set = await readGeneratedArtifacts(current.revision);
       const designModule = findGeneratedFile(set, 'design-module');
@@ -2161,6 +2346,9 @@ export function pandamstyle(options = {}) {
       }
       if (!isSourceId(file)) return null;
       if (loadsForDefinition(this.environment, file)) return null;
+      const covered = rootPaths.some((entry) => within(entry, file));
+      // Vitest loads a reporter before the server has started.
+      if (testsOnly() && !owner?.startupOpen && !covered) return null;
       await savesFollowed();
       await readyForRequest();
       const followed = await filesToFollow();
@@ -2176,7 +2364,7 @@ export function pandamstyle(options = {}) {
           );
         } catch (error) {
           if (
-            !rootPaths.some((sourceRoot) => within(sourceRoot, file)) &&
+            !covered &&
             error?.diagnostics?.some((item) => item.context?.covered === false)
           )
             return null;
@@ -2306,7 +2494,12 @@ export function pandamstyle(options = {}) {
     // one of Vitest itself sees the saves. The output has a compiled copy of
     // each source, so of each test too, and Vitest looks into that directory.
     configureVitest({ project, vitest }) {
-      project.config.exclude.push(`**/${path.basename(compilerOutDir)}/**`);
+      const { dir, exclude, root: projectRoot } = project.config;
+      const output = path
+        .relative(dir || projectRoot, watcherPath(compilerOutDir))
+        .split(path.sep)
+        .join('/');
+      exclude.push(`${output.replace(/[$^*+?()[\]{}!|@]/g, '\\$&')}/**`);
       const { watcher } = vitest.vite;
       if (owner != null && watcher !== server?.watcher)
         followWatcher(owner, watcher);
