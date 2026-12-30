@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: cf49db2958518aaa73c42dad304734e38ac70781a38ccb6f0db4ab35f4c61e85
+        sha256: 9e271f70d26b89d782f097a979a737ec2300b95fc3420b544d5a829cdfc47cbd
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented

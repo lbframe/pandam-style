@@ -1,8 +1,10 @@
-# PandamStyle Alpha 2 release notes (draft)
+# PandamStyle Alpha 2 release notes
 
-**Status:** draft for review. The package manifests say `0.1.0-alpha.2`, and nothing
-of it is published on npm. The maintainer decides the publication and the dist-tag
-([#459](https://github.com/lbframe/pandam-style/issues/459)).
+**Version:** `0.1.0-alpha.2`, published on 2026-12-30 from commit `67e209cf`
+([#459](https://github.com/lbframe/pandam-style/issues/459))
+
+**npm dist-tag:** `alpha`. `latest` stays on `0.1.0-alpha.1`, except for
+`@pandamstyle/agent`: this is its first version, so both tags name it.
 
 This version is an intermediate one. With Alpha 1, an author could not write the
 sizes, grids and states of common pages. This version covers a stated part of that
@@ -150,7 +152,8 @@ still follow the declared value. Nest the conditions, as
 ### Open issues that a project can meet
 
 Each one was read, and was open, on 2026-12-28. The parts with a star are taken from
-the issue. The others were seen again with the compiler of this draft.
+the issue. The others were seen again with the compiler of this version. #518 was found on
+2026-12-30, with the packages from npm.
 
 | Issue | What a project sees |
 | --- | --- |
@@ -163,6 +166,7 @@ the issue. The others were seen again with the compiler of this draft.
 | #489 | Two border records on one element do not follow the order of writing. |
 | #493 | With declared targets, `paintOrder`, the `fill-box` and `stroke-box` clips, a repeating radial gradient with a `center`, and the `grab` cursor on Android WebView are refused as unknown. The types accept some shapes and dash lists that the compiler refuses. * |
 | #506 | See the fault above. |
+| #518 | Next.js with webpack: the pages have no stylesheet, without a message, when no root covers the `app` directory that holds the root layout. Alpha 1 has the same rule. Next writes the generated module as `design.js`, not `design.pandamstyle.js`. The guide packed in this version says neither: follow [the one on main](../agent-install.md#allowed-actions). |
 
 #481 is an unstable test of this repository. A project does not meet it.
 
@@ -256,12 +260,17 @@ These were compared, and no refusal and no other output was found:
 Not compared: the runtime in a page, the development servers, source maps, and Next
 builds.
 
-## Before a publication
+## Publication
 
-The [Alpha 1 procedure](alpha1.md#final-publication-procedure) and its rollback rules
-apply, with `0.1.0-alpha.2` and with
-`@pandamstyle/agent` as a sixth package. Its dependency on the compiler puts it after
-`@pandamstyle/compiler`. Still open for this version, from #459:
+The six packages on npm are the archives that the `tests` run of the release commit
+packed, installed and qualified, byte for byte. `perf-gate.yml` ran on the
+same tree before its merge: no budget is exceeded, and six cells have no statistical
+verdict.
 
-- The performance and size budgets, with `perf-gate.yml` on the release commit.
-- The review of this text, and the approval of the maintainer.
+After the publication, one page was built for production with the packages from npm,
+in a new project for each host: Vite, Rsbuild, and Next.js with webpack and with
+Turbopack in the `strict` mode. The styles reach the output of each one, under the
+condition of #518 for webpack.
+
+If a fault needs a new version, the
+[rollback rules of Alpha 1](alpha1.md#rollback-and-partial-publication) apply.
