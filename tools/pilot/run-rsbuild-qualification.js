@@ -14,6 +14,7 @@ const os = require('node:os');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { qualifyBrowser } = require('../pms/browser');
+const { runHostPages } = require('./run-host-pages');
 
 const repo = path.resolve(__dirname, '../..');
 // Before any install: an unexpected CI browser fails here.
@@ -222,6 +223,12 @@ try {
   assert.equal(stableReport.complete, true);
   captureRuntimeArtifacts('node24');
   report.stableNodeMatrix = [report.node, stableReport.node];
+  // CE-13.1: the pages that every announced host serves.
+  const pages = path.join(output, 'pages');
+  report.hostPages = runHostPages('rsbuild', consumer, pages, [
+    process.execPath,
+    node24,
+  ]);
   report.startNodeMatrix.push(stableReport.node);
   report.node24Qualification = {
     required: true,
@@ -272,6 +279,9 @@ try {
     assert.equal(betaReport.node, 'v26.10.0');
     assert.equal(betaReport.complete, true);
     captureRuntimeArtifacts('node26');
+    report.hostPages.push(
+      ...runHostPages('rsbuild', consumer, pages, [node26]),
+    );
     report.experimentalCompatibility.pass = true;
     report.experimentalCompatibility.report = 'node26/report.json';
   } catch (error) {

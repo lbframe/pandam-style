@@ -16,6 +16,35 @@ const loader = fileURLToPath(
 );
 const observers = new Map();
 
+/**
+ * Turbopack rewrites a stylesheet for the browsers of the application. Two of
+ * its rewrites change what a page shows: `:dir(rtl)` becomes a list of
+ * languages, and `light-dark()` becomes two variables that only a `color-scheme`
+ * in the same file declares. The compiler checks its own targets, so both stay
+ * as it wrote them.
+ */
+const KEPT_CSS_FEATURES = ['dir-selector', 'light-dark'];
+/** With the names of the groups that hold them. */
+const REWRITES = [...KEPT_CSS_FEATURES, 'selectors', 'colors'];
+
+export function keepCssFeatures(config) {
+  const features = config.experimental?.lightningCssFeatures;
+  if (features?.include?.some((name) => REWRITES.includes(name)))
+    throw unsupported(
+      'Turbopack cannot rewrite `:dir()` or `light-dark()`: the styles of the page would change. Remove these names from experimental.lightningCssFeatures.include.',
+      { option: 'experimental.lightningCssFeatures.include' },
+    );
+  return {
+    ...config.experimental,
+    lightningCssFeatures: {
+      ...features,
+      exclude: [
+        ...new Set([...(features?.exclude ?? []), ...KEPT_CSS_FEATURES]),
+      ],
+    },
+  };
+}
+
 /** The Turbopack configuration, or a refusal that the command can read. */
 export async function configureTurbopack(options, config, phase) {
   const command =
@@ -76,6 +105,7 @@ export async function configureTurbopack(options, config, phase) {
       'The qualified Turbopack root must equal the supervised consumer directory.',
       { option: 'turbopack.root' },
     );
+  const experimental = keepCssFeatures(config);
   const { onEvent, ...plainOptions } = options;
   const description = await transport.request(credentialFile, 'register', {
     root,
@@ -156,5 +186,9 @@ export async function configureTurbopack(options, config, phase) {
   );
   // Preserve each resource extension. `as: '*.js'` changes client reference
   // names for JSX in the measured Next target.
-  return { ...config, turbopack: { ...config.turbopack, root, rules } };
+  return {
+    ...config,
+    experimental,
+    turbopack: { ...config.turbopack, root, rules },
+  };
 }

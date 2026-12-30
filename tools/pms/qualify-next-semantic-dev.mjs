@@ -5960,6 +5960,25 @@ export async function main(arguments_ = process.argv.slice(2)) {
           error: { message: error.message, stack: error.stack },
         };
       }
+      // CE-13.1: the pages that every announced host serves.
+      const pages = path.join(run.output, 'pages');
+      const qualified = await run.run(
+        process.execPath,
+        [
+          path.join(repo, 'tools/pms/qualify-next-pages.mjs'),
+          consumerRoot,
+          'turbopack',
+          pages,
+          runtime,
+        ],
+        'host-pages',
+        // The browser is judged as in this process, not as in CI.
+        { environment: { CI: process.env.CI } },
+      );
+      assert.equal(qualified.code, 0, qualified.text);
+      laneReport.hostPages = await readJSON(
+        path.join(pages, 'host-pages.json'),
+      );
     } catch (error) {
       laneReport.error = { message: error.message, stack: error.stack };
     } finally {

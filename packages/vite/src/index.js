@@ -29,6 +29,7 @@ const CSS_ROUTE = '__pandamstyle.css';
 const CSS_ASSET_FILE = 'pandamstyle/styles.css';
 const CLIENT_ID = 'virtual:pandamstyle/client';
 const RESOLVED_CLIENT_ID = '\0pandamstyle:client';
+const RUNTIME = '@pandamstyle/core';
 const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
@@ -514,16 +515,45 @@ export function pandamstyle(options = {}) {
 
   // Vite keeps the modules that the definition imports from outside
   // `node_modules`, and has not always seen the write yet.
-  const loadCurrentDefinition = () => {
-    const graph = server?.environments?.ssr?.moduleGraph;
+  const loadCurrentDefinition = async () => {
+    const environment = server?.environments?.ssr;
+    const graph = environment?.moduleGraph;
     for (const file of packageFiles) graph?.onFileChange(file);
-    return loadDefinition(
+    const definition = await loadDefinition(
       userOptions.definition,
       root,
       definitionLoader,
       server,
     );
+    // Vite keeps what it got. A page can have styles in a module that the
+    // definition no longer imports, so Vite asks for it again.
+    for (const file of notCompiled)
+      if (!loadsForDefinition(environment, file)) {
+        notCompiled.delete(file);
+        graph.onFileChange(file);
+      }
+    return definition;
   };
+
+  // Vite loads the definition again inside an operation of the queue, and asks
+  // for each module that the definition imports. Such a module must not wait
+  // for the queue, or both wait for ever. It holds no style: the definition
+  // cannot import what is made from it. A page that shares it gets it as it is.
+  const notCompiled = new Set();
+  function loadsForDefinition(environment, file) {
+    if (definitionPath == null || environment?.name !== 'ssr') return false;
+    const graph = server?.environments?.ssr?.moduleGraph;
+    const seen = new Set();
+    const pending = [...(graph?.getModulesByFile(definitionPath) ?? [])];
+    while (pending.length > 0) {
+      const module = pending.pop();
+      if (seen.has(module)) continue;
+      seen.add(module);
+      if (module.file === file) return true;
+      pending.push(...module.importedModules);
+    }
+    return false;
+  }
 
   async function processMutation(transaction) {
     const { revision: beforeRevision } = await currentState();
@@ -1722,6 +1752,15 @@ export function pandamstyle(options = {}) {
       },
     },
 
+    // Vite would meet the runtime at the first page only, because the module
+    // that imports it is generated. It would then prepare it, and could load
+    // that page again. The browser can read the runtime as it is.
+    config(userConfig) {
+      return userConfig.optimizeDeps?.include?.includes(RUNTIME)
+        ? undefined
+        : { optimizeDeps: { exclude: [RUNTIME] } };
+    },
+
     async configResolved(resolvedConfig) {
       if (
         owner != null &&
@@ -1991,6 +2030,10 @@ export function pandamstyle(options = {}) {
         );
       }
       if (!isSourceId(file)) return null;
+      if (loadsForDefinition(this.environment, file)) {
+        notCompiled.add(file);
+        return null;
+      }
       await readyForRequest();
       const fileRelative = path.relative(root, file).split(path.sep).join('/');
       return enqueue(async () => {

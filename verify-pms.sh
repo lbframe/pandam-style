@@ -420,6 +420,9 @@ collect_artifacts() (
   if [ -d "$PMS_PILOT_DIR/app-node24/dist" ]; then
     cp -R "$PMS_PILOT_DIR/app-node24/dist" "$ARTIFACT_DIR/pilot-node24-dist"
   fi
+  for pages in "$PMS_PILOT_DIR"/pages-report/*.json; do
+    if [ -f "$pages" ]; then cp "$pages" "$ARTIFACT_DIR/vite-$(basename "$pages")"; fi
+  done
   for proof in package-proof.json external-install-proof.json; do
     if [ -f "$PMS_PILOT_DIR/$proof" ]; then
       cp "$PMS_PILOT_DIR/$proof" "$ARTIFACT_DIR/$proof"
@@ -511,6 +514,8 @@ assert.equal(report.failures.every(row => row.pass), true);
 assert.equal(report.bundleScan.pass, true);
 // CE-01.2 (AC3): the delivered CSS is declaration-equivalent to styles.css.
 assert.ok(['canonical', 'declaration-equivalent'].includes(report.cssIdentity?.status), JSON.stringify(report.cssIdentity));
+// CE-13.1: the pages of the host, on the two required versions of Node.
+assert.ok(report.hostPages.filter(row => row.pass).length >= 2);
 NODE
 )
 # The Next qualification: independent parts, then the checks that join them.

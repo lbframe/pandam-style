@@ -427,3 +427,47 @@ test('the plugin forwards `targets` to the Project Service (CE-01.1)', async (t)
     ['pandamstyle:ios-safari@1'],
   );
 });
+
+test('the first page does not make Vite prepare the runtime', async (t) => {
+  const root = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), 'pms-vite-runtime-')),
+  );
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  // Vite prepares an installed package, and never a linked one.
+  await fs.cp(
+    fileURLToPath(new URL('../../core', import.meta.url)),
+    path.join(root, 'node_modules/@pandamstyle/core'),
+    {
+      recursive: true,
+      filter: (file) => path.basename(file) !== 'node_modules',
+    },
+  );
+  await fs.mkdir(path.join(root, 'src'));
+  writeFileSync(path.join(root, 'index.html'), '<body></body>');
+  writeFileSync(path.join(root, 'src/a.js'), 'export const a = 1;\n');
+  const plugin = pandamstyle({
+    definition: { systemId: 'runtime@1' },
+    roots: ['src'],
+    agent: false,
+  });
+  const server = await createServer({
+    configFile: false,
+    root,
+    cacheDir: path.join(root, '.vite'),
+    logLevel: 'silent',
+    plugins: [plugin],
+    server: { host: '127.0.0.1', port: 0 },
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const { code } = await server.transformRequest(
+    '\0pandamstyle:generated-design-system',
+  );
+  assert.equal(
+    /from "([^"?]+)/.exec(code)[1],
+    '/node_modules/@pandamstyle/core/src/index.js',
+  );
+  // The choice of the project stays.
+  const include = ['@pandamstyle/core'];
+  assert.equal(plugin.config({ optimizeDeps: { include } }), undefined);
+});

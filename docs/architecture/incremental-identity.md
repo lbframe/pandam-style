@@ -9,6 +9,11 @@ After each accepted edit, a warm session publishes the bytes and the identities 
 process gives for the same files. After a refused edit, nothing on the disk changes, and
 the diagnostics are those of a new process.
 
+A host can declare an edit in one revision, and in a later one the deletion or the rename
+that was saved with it. When the edit takes away the import of a file that is gone, the
+first revision already leaves that file out. An importer that stays is refused by its name.
+A deletion that no declared edit touches is seen when it is declared.
+
 No output depends on the path of the checkout, the working directory, the order of the
 files or of the requests, the time, the time zone, the locale or the browserslist file of
 the host. A browserslist that cannot be read refuses the build.
@@ -87,6 +92,7 @@ stays beside the output. A second process on the same output is refused.
 | Vite | `pandamstyle/styles.css` | Every byte | Its SHA-256 is `artifacts.css.sha256` in `artifacts.json` |
 | Rsbuild | `static/css/<name>.<hash>.css` | The first line and the rules | The first line has the `registryDigest`. `pandamstyle/styles.css` beside it is the canonical file |
 | Next | `.next/static/css/<hash>.css` | The rules. Next minifies, and can drop the first line | Compare the rules with `.pandamstyle/styles.css`: `hostCssIdentity` in `tools/pms/host-css-identity.mjs` |
+| Next with Turbopack | `.next/static/chunks/<hash>.css` | The rules. The minifier writes a color or a list shorter | The same. The adapter keeps `:dir()` and `light-dark()` out of the rewrites of Turbopack |
 
 The CSS map leads each class to the `create()` call that wrote it, also for a rule of the
 target transformation. A rule of the definition has no place in a page. Vite writes the map
@@ -94,9 +100,9 @@ as `styles.css.map` without a link in the stylesheet, which would change its byt
 
 A host that keeps compiled pages between two runs needs one file that changes with them.
 For Next this is the generated module, which holds the `registryDigest`. The definition
-file alone is not enough, because it imports packages and other modules. Rsbuild with
-`performance.buildCache` refuses the second build with `PMS_COVERAGE_GAP`, because the plugin
-did not see the kept pages: leave that option off.
+file alone is not enough, because it imports packages and other modules. The
+plugin for Rsbuild does not see a page that Rspack keeps on the disk, so it refuses that
+cache at the start: `performance.buildCache`, or a `cache` in `tools.rspack` of another type than `memory`.
 
 ## What a development server follows
 
@@ -126,4 +132,5 @@ PMS_INCREMENTAL_SEEDS=1,2,3,4 PMS_INCREMENTAL_STEPS=100 \
   yarn jest --config jest.config.js incremental-matrix-test
 ```
 
-The name of the test has the seeds. One seed gives the same steps each time.
+A second run of random steps only moves files, and declares each step in two parts: the
+edits and the deletions, in both orders. The name of the test has the seeds. One seed gives the same steps each time.

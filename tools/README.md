@@ -7,6 +7,11 @@ The tools in this directory support PandamStyle development and qualification.
 - `tools/semantic-oracle/` runs the independently inventoried semantic cases.
 - `tools/pilot/` packs the owned packages and installs them into the Vite
   qualification app outside the workspace.
+- `tools/pms/host-pages.mjs` has one project and one set of checks for the pages of
+  each announced host: first page without JavaScript, hydration, identities, base
+  path, variables, edit, and a second build. `tools/pilot/qualify-host-pages.mjs`
+  runs it on Vite and Rsbuild, `tools/pms/qualify-next-pages.mjs` on Next. The
+  [host matrix](../docs/research/ce-13.1-host-matrix.md) says what each cell proves.
 - `tools/husky/` contains the local commit hooks.
 - `tools/eslint/` contains lint support used by the repository: the header and
   the rules that `.eslintrc.js` turns on. `yarn lint` finds them; a direct call

@@ -17,6 +17,10 @@ with the text before and after.
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
   the old one, such as a font token that goes from `Ac` to `BB`.
+- An edit can be saved together with the deletion of the file that it imported (#78). A
+  development server could publish the deleted rule once more, then refuse each edit with
+  "Covered file could not be read" until a restart. A module that still imports the file is
+  now named in the refusal.
 - `next build` on webpack keeps its cache between two runs. A page is now compiled again
   after an edit of a module that the definition imports. Before, it could keep classes that
   the new stylesheet does not have.
@@ -109,10 +113,30 @@ with the text before and after.
   condition or an address with `::` or `{` broke the rule. An SVG file can start with a doctype
   that has no internal subset. A `variable` cannot take a name that the compiler gives to tokens.
 
+### Hosts
+
+- Next with Turbopack: a `:dir(rtl)` condition and a `light-dark()` value work (#78).
+  Turbopack made a list of languages of the first and two undeclared variables of the
+  second, so a right-to-left page kept its left-to-right styles and the color was lost. The
+  adapter keeps both out of that step, for the CSS of the application too, and refuses
+  `experimental.lightningCssFeatures.include` with one of them.
+- Rsbuild refuses a build cache on the disk at the start, `performance.buildCache` or a
+  `cache` of Rspack that is not the memory cache (#552). The second build failed, and a development server
+  could serve pages with the classes of an earlier design system.
+- Rsbuild with a web and a node environment: a development server publishes again after a
+  round that a newer one replaced (#78). It refused each later edit with
+  `PMS_STALE_REVISION`.
+
 ### Vite
 
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
+- A development server no longer stops after a save of a definition that imports a module of
+  the project (#78). A module with styles that the definition no longer imports is compiled
+  at once for a page that uses it.
+- The first page of a development server no longer loads twice (#78). Vite met
+  `@pandamstyle/core` only then, prepared it, and could load the page again. The browser now
+  reads it as it is, unless `optimizeDeps.include` names it.
 - The development server serves the stylesheet and its files for `GET` and `HEAD` only (#538).
 
 ### Cascade
