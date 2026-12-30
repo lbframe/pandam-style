@@ -182,8 +182,12 @@
       "src/observability/metrics.js",
       "src/project/candidate/identity.js",
       "src/project/resources/definition.js",
+      "src/project/resources/digest.js",
       "src/protocol/diagnostics.js"
     ]
   },
-  "forbidden": ["src/agent/**", "src/protocol/envelope.js"]
+  "forbidden": [
+    "src/agent/**",
+    "src/protocol/envelope.js"
+  ]
 }
