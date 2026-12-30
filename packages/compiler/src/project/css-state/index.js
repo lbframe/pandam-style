@@ -77,18 +77,11 @@ import { count, perfNow } from '../../observability/metrics';
 /** The owner key reserved for the design system's own injected rules. */
 const DESIGN_SYSTEM_OWNER = '\u0000pandamstyle:design-system';
 
-function digestOfRuleText(ltr, rtl) {
-  // A cheap, stable identity for a rendered rule. Used to answer "did this
-  // owner's version of the rule differ?" without keeping the strings twice.
-  let h = 5381;
-  for (let i = 0; i < ltr.length; i++)
-    h = ((h << 5) + h + ltr.charCodeAt(i)) | 0;
-  if (rtl != null) {
-    for (let i = 0; i < rtl.length; i++)
-      h = ((h << 5) + h + rtl.charCodeAt(i)) | 0;
-  }
-  return `${h}:${ltr.length}:${rtl == null ? -1 : rtl.length}`;
-}
+/**
+ * Whether two rules have one text. The texts themselves are compared: a short
+ * digest of them once took a new value for the old one (CE-12.2).
+ */
+const sameText = (a, b) => a.ltr === b.ltr && a.rtl === b.rtl;
 
 /** Whether two compilations of one file contributed the same rules. */
 function sameRules(a, b) {
@@ -279,7 +272,6 @@ export function createCssState(config) {
       rtl,
       selectorGroups: styleObj.selectorGroups,
       within: styleObj.within,
-      textDigest: digestOfRuleText(ltr, rtl),
       owners: new Set(),
       hasLogicalFloat,
       isConstant: styleObj?.constKey != null && styleObj?.constVal != null,
@@ -317,21 +309,11 @@ export function createCssState(config) {
       // they do - and this compares the rendered text anyway, because "they do"
       // is a property of the backend that this layer should not take on trust.
       // A disagreement is a fallback, never a silent preference for one of them.
-      const substituted = substitute(styleObj, currentConsts);
-      const candidate = digestOfRuleText(
-        substituted.ltr,
-        substituted.rtl ?? null,
-      );
       if (
-        candidate !== record.textDigest ||
+        !sameText(textOfRule(styleObj), record) ||
         (priority ?? 0) !== record.priority
       ) {
-        identityViolation = {
-          className,
-          expected: record.textDigest,
-          actual: candidate,
-          priority: [record.priority, priority ?? 0],
-        };
+        identityViolation = { className };
         return;
       }
       if (!duringRebuild) revision.refcountChanged += 1;
@@ -405,12 +387,9 @@ export function createCssState(config) {
 
   let currentConsts = new Map();
 
-  const signatureOfRule = (styleObj, priority) => {
-    const substituted = substitute(styleObj, currentConsts);
-    return `${priority ?? 0}\u0000${digestOfRuleText(
-      substituted.ltr,
-      substituted.rtl ?? null,
-    )}`;
+  const textOfRule = (styleObj) => {
+    const { ltr, rtl = null } = substitute(styleObj, currentConsts);
+    return { ltr, rtl };
   };
 
   const updateDesignSystemOwner = (rules) => {
@@ -420,18 +399,26 @@ export function createCssState(config) {
       nextRules.set(className, {
         styleObj,
         priority,
-        signature: signatureOfRule(styleObj, priority),
+        text: textOfRule(styleObj),
       });
     }
-    const changed = [];
-    for (const [className, previous] of designSystemRuleKeys) {
-      if (nextRules.get(className)?.signature !== previous.signature)
-        changed.push(className);
-    }
+    const isKept = (className) => {
+      const [previous, next] = [designSystemRuleKeys, nextRules].map((rules) =>
+        rules.get(className),
+      );
+      return (
+        previous != null &&
+        next != null &&
+        (previous.priority ?? 0) === (next.priority ?? 0) &&
+        sameText(previous.text, next.text)
+      );
+    };
+    const changed = [...designSystemRuleKeys.keys()].filter(
+      (className) => !isKept(className),
+    );
     removeOwnerClasses(DESIGN_SYSTEM_OWNER, changed);
     for (const [className, next] of nextRules) {
-      if (designSystemRuleKeys.get(className)?.signature === next.signature)
-        continue;
+      if (isKept(className)) continue;
       addOwner(
         DESIGN_SYSTEM_OWNER,
         className,
@@ -501,7 +488,7 @@ export function createCssState(config) {
       if (styleObj?.constKey != null && styleObj?.constVal != null) continue;
       addOwner(DESIGN_SYSTEM_OWNER, className, styleObj, priority, true);
       designSystemRuleKeys.set(className, {
-        signature: signatureOfRule(styleObj, priority),
+        text: textOfRule(styleObj),
         styleObj,
         priority,
       });
