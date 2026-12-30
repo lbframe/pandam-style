@@ -242,8 +242,9 @@ rest with `denied-access: missing-grant`. The Next adapters accept none of them.
 When the development server of Vite fails to take a saved, added or removed file,
 or to publish it, `session.status` gives a [`hostFailure`](#host-failures) with
 the `reason` `refresh-failed`. The revision and its validity are then the ones of the last
-files taken. A definition that does not load is such a failure. An invalid page is
-not: read its diagnostics. Correct the cause and save the file again: the field is
+files taken. A definition that does not load is such a failure. Until one loads, each
+page has `PMS_INVALID_DEFINITION` with the cause and the file. An invalid page is
+not such a failure: read its diagnostics. Correct the cause and save the file again: the field is
 `null` after a refresh that leaves no file behind.
 
 The reason `resync-failed` follows an error of the watcher itself. Events may be

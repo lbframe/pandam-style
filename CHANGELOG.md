@@ -28,7 +28,11 @@ with the text before and after.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads
-  the definition no longer waits for ever.
+  the definition no longer waits for ever. An `import()` with a computed name is followed too.
+- With Vite, a definition that does not load (a missing file, wrong syntax, a `throw`) gives each
+  page and each test `PMS_INVALID_DEFINITION` with the cause and the file, until the correction
+  (#560). They kept the last design system, and only the log named the failure. An edit that
+  leaves the definition as it is no longer reloads the page.
 - A `designSystemFile` that leaves `outDir`, by `..`, an absolute path or a link, is refused with
   `PMS_INVALID_CONFIG` (#561). It could overwrite the module of another project. Rsbuild took the
   last part of the path, without a word: a name in a directory of `outDir` now keeps its directory.

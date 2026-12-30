@@ -62,9 +62,15 @@ Without `css: true` the import gives an empty stylesheet. The classes are the sa
 A test runs again after a save of its component, of the definition, or of a project module, a font
 or an image that the definition names. After a refused save it fails with the diagnostic until the correction.
 
+A definition that does not load (a missing file, wrong syntax, a `throw`) is such a save. Each test that
+runs fails with `PMS_INVALID_DEFINITION`, the cause and the file, never with the last values that worked.
+Correct the file, or add the missing one: the tests run again. The page of `vite dev` shows the same cause.
+
 - When the first run is already refused, Vitest does not know yet what the tests import. After the
   correction, press `r` or save the test.
 - A module of an installed package that the definition imports needs a new start.
+- A file that the definition reads itself, as with `readFileSync`, is not followed. Import it, or save
+  the definition too. An `import()` with a computed name is followed.
 
 ## One owner for one output directory
 
