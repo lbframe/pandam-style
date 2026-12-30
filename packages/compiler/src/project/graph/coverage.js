@@ -111,6 +111,16 @@
  * produces, and a stub that reported a different answer would break the oracle
  * for the case it exists to describe.
  *
+ * A FILE CAN BE GONE BEFORE ANYBODY SAYS SO
+ *
+ * An edit is often saved together with the deletion of the file it imported,
+ * and a host can report the two in two revisions. The graph then meets the
+ * absence through the edge that moved, and it takes all of the departure at
+ * once, as if it had been declared: the file leaves the lists of its roots
+ * (`departFromRoots`), the files behind it are asked about too, its other
+ * importers ask again so that the gap names them, and the session is told
+ * (`ctx.departed`). The declaration that comes later finds nothing left to do.
+ *
  * FALLBACKS, NAMED
  *
  *   roots              the declared roots changed. Coverage under different roots
@@ -171,6 +181,8 @@ function emptyDelta() {
     propagationAborted: false,
     /** An edge set changed, so the discovery order cannot be assumed. */
     edgeSetChanged: false,
+    /** The files that are not there any more, each with its last importers. */
+    departed: new Map(),
   };
 }
 
@@ -315,7 +327,13 @@ function rootOrderOf(graph, ctx, trustCache) {
   for (const root of ctx.roots) {
     const abs = ctx.resolve(root);
     const stat = ctx.statOrNull(abs);
-    if (stat == null) throw ctx.rootMissing(abs);
+    if (stat == null) {
+      // The nodes have this revision already, and the closure does not. What
+      // comes after the refusal cannot be a delta of the two.
+      graph.closure = null;
+      graph.rootFiles.clear();
+      throw ctx.rootMissing(abs);
+    }
     if (stat.isFile()) {
       order.push({ rootId: abs, files: [abs] });
       continue;
@@ -638,7 +656,13 @@ function pruneUncovered(graph, ctx, delta, touched) {
  * position and no membership, so nothing else in the gate would fire, and the
  * closure would be returned still reporting that leaf as a file that was read.
  */
-function stubRemovedNode(graph, node, seeds, delta) {
+function stubRemovedNode(graph, node, seeds, ctx, delta) {
+  // A file that is there and cannot be read is still a member of its roots.
+  if (!ctx.isRegularFile(node.file)) {
+    departFromRoots(graph, node, delta);
+    delta.departed.set(node.file, [...node.parents]);
+    seeds.add(node.file);
+  }
   for (const target of childrenOf(node)) {
     const targetNode = graph.nodes.get(target);
     if (targetNode == null) continue;
@@ -646,12 +670,33 @@ function stubRemovedNode(graph, node, seeds, delta) {
     seeds.add(targetNode.file);
   }
   node.edges = [];
-  node.rootIds.clear();
   node.unreadable = true;
   node.parseLocation = null;
   node.derived = true;
   node.importSources = [];
   delta.edgeSetChanged = true;
+}
+
+/**
+ * The file leaves the list of each root that has it.
+ *
+ * A declared removal had its directory read again, and this finds nothing. For
+ * any other one the list still has the file: it would hold it in the closure
+ * after the node is gone, and the removal that is declared later would find no
+ * node to take out of it.
+ */
+function departFromRoots(graph, node, delta) {
+  for (const rootId of node.rootIds) {
+    const files = graph.rootFiles.get(rootId);
+    if (files !== undefined) {
+      graph.rootFiles.set(
+        rootId,
+        files.filter((file) => file !== node.file),
+      );
+    }
+    delta.rootsLeft.push({ file: node.file, rootId });
+  }
+  node.rootIds.clear();
 }
 
 // ------------------------------------------------------------- materialising -
@@ -949,7 +994,7 @@ function rebuildGraph(graph, ctx, delta, configuredRoots) {
  */
 function examineRevision(graph, ctx, delta) {
   const examined = new Set();
-  const changes = [];
+  let changes = [];
   const seeds = new Set();
 
   const consider = (file) => {
@@ -978,9 +1023,20 @@ function examineRevision(graph, ctx, delta) {
   for (const file of ctx.removedFiles) consider(file);
   for (const file of ctx.repairedResolutions) consider(file);
 
-  if (changes.length === 0 && seeds.size === 0) return;
-  applyChanges(graph, changes, delta, seeds);
-  deriveUnseenSubtree(graph, seeds, ctx, delta);
+  const rootsMoved = delta.rootsEntered.length + delta.rootsLeft.length > 0;
+  if (changes.length === 0 && !rootsMoved) return;
+  do {
+    applyChanges(graph, changes, ctx, delta, seeds);
+    deriveUnseenSubtree(graph, seeds, ctx, delta);
+    // An importer that this revision did not name still has its edge to a file
+    // that is gone. It asks again: another file can answer, or the gap is its.
+    changes = [];
+    for (const [file, importers] of delta.departed) {
+      ctx.departed(file, importers);
+      for (const importer of importers) consider(importer);
+    }
+    delta.departed.clear();
+  } while (changes.length > 0);
   propagate(graph, seeds, delta);
   pruneUncovered(graph, ctx, delta, seeds);
   propagate(graph, seeds, delta);
@@ -1063,12 +1119,12 @@ function sameParseLocation(a, b) {
  * cascade started before the last of either was written would compute a support
  * from a graph that no longer exists.
  */
-function applyChanges(graph, changes, delta, seeds) {
+function applyChanges(graph, changes, ctx, delta, seeds) {
   for (const change of changes) {
     if (change.kind === 'removed') {
       const node = graph.nodes.get(change.file);
       if (node == null) continue;
-      stubRemovedNode(graph, node, seeds, delta);
+      stubRemovedNode(graph, node, seeds, ctx, delta);
       continue;
     }
     const previous = change.previousTargets;
@@ -1105,6 +1161,10 @@ function applyChanges(graph, changes, delta, seeds) {
  * through somebody else's edge before anything has ever looked at its own
  * imports, and asking then is a cached summary lookup plus a cached resolution -
  * no parse, no probe - rather than a traversal of the project.
+ *
+ * It is also where a file that is gone and that nobody declared is met: an edge
+ * to it moved. What it imported is asked about in turn, because a chain of files
+ * is often deleted at once.
  */
 function deriveUnseenSubtree(graph, seeds, ctx, delta) {
   const queue = [...seeds];
@@ -1116,7 +1176,8 @@ function deriveUnseenSubtree(graph, seeds, ctx, delta) {
     const node = graph.nodes.get(file);
     if (node == null) continue;
     if (ctx.gone(file)) {
-      if (!node.unreadable) stubRemovedNode(graph, node, seeds, delta);
+      queue.push(...childrenOf(node));
+      stubRemovedNode(graph, node, seeds, ctx, delta);
       continue;
     }
     if (node.derived) continue;

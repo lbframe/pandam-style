@@ -585,6 +585,9 @@ export function createProjectSession(config, isolatedInputs) {
     // see `coverage-graph.js` for the reachability and ordering models and for
     // the one place its correctness is argued.
     coverageGraph: createCoverageGraph(),
+    // The files that the graph found gone before a host declared it. They can
+    // come back without a word too, so a declared revision looks at them.
+    undeclaredRemovals: new Set(),
     // Spike 4, Phase D2. The design-system-view state, kept across revisions.
     //
     //   designSystemEpoch   diagnostic/publication generation counter. It is
@@ -1077,6 +1080,16 @@ export function createProjectSession(config, isolatedInputs) {
       return null;
     }
   }
+
+  /** Whether a walk of its directory lists the file: a link is not listed. */
+  function isRegularFile(file) {
+    try {
+      return fs.lstatSync(file).isFile();
+    } catch {
+      return false;
+    }
+  }
+
   // The published stylesheet, once a variant has published one incrementally:
   // the incremental state that derived it, the key of the configuration that
   // state is built on, its text, and the configuration it was published under.
@@ -1376,6 +1389,7 @@ export function createProjectSession(config, isolatedInputs) {
     if (paths == null) return null;
     const scope = affectedResolutionKeys([
       ...existenceChangedPaths(active.mutation),
+      ...active.returnedFiles,
       ...(names[0] === names[1] ? [] : names),
     ]);
     count('resolution_keys_scoped', scope.size);
@@ -2303,6 +2317,7 @@ export function createProjectSession(config, isolatedInputs) {
       roots: state.config.roots,
       resolve: (p) => path.resolve(p),
       statOrNull,
+      isRegularFile,
       walkFiles,
       rootOwning,
       rootDelta: active.rootDelta ?? null,
@@ -2341,6 +2356,22 @@ export function createProjectSession(config, isolatedInputs) {
         const entry = active.scan.get(file);
         if (entry !== undefined) return entry.readable !== true;
         return scanEntryFor(file).readable !== true;
+      },
+      /**
+       * The file is gone. The rest of the revision treats it as a declared
+       * removal, and its importers as files whose resolution moved.
+       */
+      departed: (file, importers) => {
+        if (!active.removedFiles.has(file)) {
+          active.removedFiles.add(file);
+          active.dirty.add(file);
+          active.invalid.add(file);
+          bump('files_removed');
+          state.undeclaredRemovals.add(file);
+        }
+        for (const importer of importers) {
+          active.repairedResolutions.add(importer);
+        }
       },
       bump,
       rootMissing: (abs) =>
@@ -2422,6 +2453,8 @@ export function createProjectSession(config, isolatedInputs) {
       fallbackReason: null,
       newFiles: new Set(),
       removedFiles: new Set(),
+      // Files of `undeclaredRemovals` that are there again.
+      returnedFiles: new Set(),
       counters: null,
       validated: false,
       ok: false,
@@ -2679,8 +2712,13 @@ export function createProjectSession(config, isolatedInputs) {
     // to be told that one had changed.
     if (trustDeclared) {
       const delta = { added: new Set(), removed: new Set() };
-      for (const raw of touchedPaths(declared)) {
-        const file = path.resolve(raw);
+      for (const file of state.undeclaredRemovals) {
+        if (statOrNull(file)?.isFile() !== true) continue;
+        if (scanEntryFor(file).readable) active.returnedFiles.add(file);
+      }
+      const touched = [...touchedPaths(declared)].map((p) => path.resolve(p));
+      for (const file of new Set([...touched, ...active.returnedFiles])) {
+        state.undeclaredRemovals.delete(file);
         const declaredRemoval =
           declared.removed.some((p) => path.resolve(p) === file) ||
           declared.renamed.some((r) => path.resolve(r.from) === file);
@@ -2724,6 +2762,15 @@ export function createProjectSession(config, isolatedInputs) {
         active.dirty.add(file);
         active.invalid.add(file);
       }
+      // An edit can bring a file into the closure before the file is declared.
+      // It is known then, and the list of its root does not have it yet.
+      for (const raw of [
+        ...declared.added,
+        ...declared.renamed.map(({ to }) => to),
+      ]) {
+        const file = path.resolve(raw);
+        if (!delta.removed.has(file)) delta.added.add(file);
+      }
       active.rootDelta = delta;
       active.dirtyInputMode = declared.mode;
       count('project_files_scanned', 0);
@@ -2752,6 +2799,7 @@ export function createProjectSession(config, isolatedInputs) {
     }
     active.dirtyInputMode = 'full-discovery';
     active.rootDelta = null;
+    state.undeclaredRemovals.clear();
 
     const rootFiles = new Set();
     for (const root of state.config.roots) {
@@ -6208,6 +6256,7 @@ export function createProjectSession(config, isolatedInputs) {
       state.designDeclarationsFile = null;
       state.generatedModulePath = null;
       state.coverageGraph = createCoverageGraph();
+      state.undeclaredRemovals.clear();
       state.published = null;
       state.lastPublication = null;
       state.config = {
