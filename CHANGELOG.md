@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Global rules
+
+- The definition can own the CSS that is not on a class (#65). A `global` resource puts a
+  style on `root` or on HTML elements, `reset: 'base'` adds a small reset, a `fontFace`
+  resource declares an installed font that a font token names, and a `counterStyle`
+  resource gives a value to `listStyleType`. Each class wins over them, with and without
+  `useCSSLayers`. Files and URLs of fonts are refused for now. A project that declares
+  none of them keeps its output.
+
 ### Cascade
 
 - Fallback values and order (#62): the `value` of a token can be a list, `['100vh', '100dvh']`. The

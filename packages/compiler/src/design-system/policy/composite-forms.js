@@ -7,6 +7,7 @@
 
 import { GRID_RESOURCE_KINDS } from './grid-domains.js';
 import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
+import { GLOBAL_RESOURCE_KINDS } from './global-domains.js';
 import {
   EFFECT_RESOURCE_KINDS,
   GRADIENT_FIELDS,
@@ -82,7 +83,13 @@ export const resourceKinds = Object.freeze({
   ...GRID_RESOURCE_KINDS,
   // CE-05.4: shapes and dash lists (policy/media-domains.js).
   ...MEDIA_RESOURCE_KINDS,
+  // CE-09.1: global rules, fonts and counters (policy/global-domains.js).
+  ...GLOBAL_RESOURCE_KINDS,
 });
+
+/** A kind that no style can select: only the definition knows its resources. */
+export const isSystemKind = (kind) =>
+  resourceKinds[kind].properties.length === 0;
 
 export function isResourceReference(value) {
   return Array.isArray(value) && value[0] === RESOURCE_MARKER;

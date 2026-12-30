@@ -38,6 +38,7 @@ function groupSelectors(
   className: string,
   base: string,
   pseudos: $ReadOnlyArray<string>,
+  isGlobal: boolean,
 ): Map<number, SelectorBucket> {
   const { branches } = selectorProduct(pseudos);
   if (branches == null) throw new Error('Unvalidated selector intersection');
@@ -52,8 +53,9 @@ function groupSelectors(
       group = { shared: new Map([['', []]]), vendor: [] };
       groups.set(priority, group);
     }
-    const selector =
-      base + (suffix.includes(':where(') ? '.' + className : '') + suffix;
+    const selector = isGlobal
+      ? base + (suffix === '' ? '' : `:where(${suffix})`)
+      : base + (suffix.includes(':where(') ? '.' + className : '') + suffix;
     if (element === '::thumb') {
       for (const variant of THUMB_VARIANTS)
         group.vendor.push(selector + variant);
@@ -111,7 +113,9 @@ export function generateDeclarationRule(
     .join(';');
 
   const wrappers = atRules.concat(constRules);
-  const base = ('.' + className).repeat(wrappers.length + 1);
+  // CE-09.1: a global rule has elements instead of a class.
+  const { subject } = options;
+  const base = subject ?? ('.' + className).repeat(wrappers.length + 1);
   const priority =
     getPriority(key) +
     atRules.map(getPriority).reduce((a, b) => a + b, 0) +
@@ -125,7 +129,7 @@ export function generateDeclarationRule(
       rtl: rtlDecls ? wrap(`${base}{${rtlDecls}}`) : null,
     };
   }
-  const groups = groupSelectors(className, base, pseudos);
+  const groups = groupSelectors(className, base, pseudos, subject != null);
   const rules: Array<InjectableStyle> = [];
   for (const [weight, { shared, vendor }] of groups) {
     const selectorGroups = [

@@ -41,6 +41,7 @@ import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-sys
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
 import { gridPropertyNames } from '../../packages/compiler/src/design-system/policy/grid-domains.js';
 import { interactionPropertyNames } from '../../packages/compiler/src/design-system/policy/interaction-domains.js';
+import { globalPropertyNames } from '../../packages/compiler/src/design-system/policy/global-domains.js';
 import { mediaPropertyNames } from '../../packages/compiler/src/design-system/policy/media-domains.js';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
@@ -141,6 +142,7 @@ export function includedProperties(bcdProperties = null) {
   for (const name of layoutPropertyNames()) add(name);
   for (const name of gridPropertyNames()) add(name);
   for (const name of mediaPropertyNames()) add(name);
+  for (const name of globalPropertyNames()) add(name);
   for (const name of Object.keys(
     readJson(ACCOUNTING).totals.registryEntriesExercised,
   )) {

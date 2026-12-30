@@ -39,6 +39,11 @@ const FALLBACK_MESSAGES = {
   'fallback-value':
     'No property of this category takes this fallback value, so the browser cannot be asked whether it knows it. A CSS-wide keyword and a font stack are refused too: every browser knows the first, and the second is already an ordered list.',
   'fallback-duplicate': 'A list of fallback values repeats a value.',
+  // CE-09.1: a list of families that names a `fontFace` resource.
+  'font-resource':
+    'A list of font families names a font that is not a `fontFace` of `resources`.',
+  'font-member':
+    'A list of font families holds 1 to 16 entries: names of families as text, and ["$resource", "<font>"].',
 };
 const BRANCH_MESSAGES = {
   unknown: 'A conditional token value uses an undeclared condition.',
@@ -55,6 +60,7 @@ const BRANCH_MESSAGES = {
  */
 export function tokenBranches({
   conditions,
+  fonts,
   conditionTable,
   tokenReference,
   themeReference,
@@ -75,7 +81,9 @@ export function tokenBranches({
     const site = {
       ...(isPublic && reason === 'unknown'
         ? { refused: refusedName('condition', last) }
-        : {}),
+        : isPublic && reason === 'font-resource'
+          ? { refused: fonts.refused }
+          : {}),
       field: 'tokens',
       entity: theme == null ? token : themeReference(theme),
       token,
@@ -145,6 +153,15 @@ export function tokenBranches({
       const declaration = declarations[tokenId];
       for (const arm of arms) {
         const { value, list, path } = arm;
+        if (list != null && fonts.isFontList(declaration.category, list)) {
+          arm.list = null;
+          arm.value = fonts.familiesOf(list, (reason, member) =>
+            refuse(theme, tokenId, path, reason, null, member),
+          );
+          const { unsafe } = inspect(arm.value, 'value');
+          if (unsafe != null) refuse(theme, tokenId, path, null, unsafe);
+          continue;
+        }
         if (list != null) {
           arm.target = listTarget(list, declaration.category, (...facts) =>
             refuse(theme, tokenId, path, ...facts),

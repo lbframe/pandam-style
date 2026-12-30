@@ -74,9 +74,9 @@ from a raw CSS value.
 
 ### Property domains
 
-A property accepts the token categories and literal choices in its effective domain.
+A property accepts the token categories and literals of its domain.
 See [property values](property-values.md) for domain overrides, composite forms
-and their reset rules, and for the schemas of
+and their resets, global rules and `reset`, and the schemas of
 [named `resources`](property-values.md#named-resource-selections).
 
 ### Enhancements

@@ -767,8 +767,9 @@ function checkDeclaration(input) {
     const node = resourceUse(input, value, property, []);
     if (node == null) return null;
     if (node.cssName != null) {
-      if (row?.origin !== 'default') return checkValue(input);
-      input.onKeyframes?.(node);
+      if (row != null && row.origin !== 'default') return checkValue(input);
+      // The rule of a counter style is one of the definition.
+      if (node.rule != null) input.onKeyframes?.(node);
       return node.cssName;
     }
     return checkDeclaration({

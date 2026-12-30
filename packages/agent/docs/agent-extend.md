@@ -62,7 +62,8 @@ request and digest:
 3. Send it with `extend.check`. Nothing is written. Read `verdict`,
    `diagnostics`, and `page`, which states each removed, changed and added entry
    of the public vocabulary with the sites that use it. A removal that breaks a
-   page has no `checkId`.
+   page has no `checkId`. The check can accept a global rule or a reset
+   that the edit adds beside the requested token, and `page` lists only the token.
 4. Send the `checkId` with `extend.apply`. Read `state`, `verdict` and
    `publication`, and follow `next`.
 

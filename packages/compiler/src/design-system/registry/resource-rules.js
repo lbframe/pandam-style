@@ -11,14 +11,22 @@ import {
   lowerKeyframes,
 } from '../../engine/lowering/styles';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
+import { globalLowering } from '../../engine/lowering/globals';
 import { Codes } from '../../protocol/diagnostics';
 import {
   resourceHint,
   resourceKinds,
   DECLARATION_SET_KEY,
 } from '../policy/composite-forms';
+import { readGlobalRule, subjectOf } from '../policy/global-domains';
+import {
+  atRuleOf,
+  globalConflicts,
+  refuseFault,
+  uniqueFamilies,
+} from './global-rules';
 import { privacyIn, refusedName, refusedValue } from './refusals';
-import { resourceDefinitionError } from './resources';
+import { resourceDefinitionError, usesPrivate } from './resources';
 
 const frameKey = /^(?:from|to|(?:100|[1-9]?\d)(?:\.\d{1,4})?%)$/;
 const record = (value) =>
@@ -41,30 +49,47 @@ export function refusedIn(registry, context) {
 }
 
 /**
- * Checks each resource, and gives each `keyframes` its name and its rule. The
- * rule is emitted with the styles that name it (`compileStyles`), so a
- * resource that nothing uses adds nothing to the stylesheet.
+ * The rules of the definition itself: global rules, fonts and counter styles.
+ * Each other resource is only checked. A `keyframes` gets its name and its rule
+ * here, and `compileStyles` emits the rule with the styles that name it, so an
+ * animation that nothing uses adds nothing to the stylesheet.
  */
-export function compileResources(registry, varsByToken, options) {
-  const { nodes, order } = registry.resourceGraph;
+export function compileResourceRules(
+  registry,
+  varsByToken,
+  options,
+  place = 'rules',
+) {
+  const { nodes, order, fonts = [] } = registry.resourceGraph;
+  const rules = {};
+  const claim = globalConflicts();
+  const claimFamily = uniqueFamilies();
   for (const id of order) {
     const node = nodes[id];
     const kind = resourceKinds[node.kind];
+    // Its graph target was already checked.
     if (node.body !== node.value) {
-      // Its graph target was already checked.
-      if (kind.frames) {
+      if (kind.frames || (kind.named != null && kind.atRule != null)) {
         const { cssName, rule } = nodes[node.value[1]];
         Object.assign(node, { cssName, rule });
       }
       continue;
     }
-    const validate = (namespaces, location = [], onNormalized) =>
+    if (kind.atRule != null) {
+      const { name, own, family } = atRuleOf(node, kind);
+      if (family != null) claimFamily(node, family);
+      if (name != null) node.cssName = name;
+      // A font that no token names would load nothing.
+      if (family == null || fonts.includes(id)) Object.assign(rules, own);
+      continue;
+    }
+    const validate = (namespaces, location = [], onNormalized, lower) =>
       compileStyles({
         registry,
         varsByToken,
         namespaces,
         role: 'system',
-        allowPrivateTokens: node.visibility === 'private',
+        allowPrivateTokens: usesPrivate(node),
         namedResource: true,
         resourceKind: kind.frames ? null : node.kind,
         // A frame has no earlier declaration to remove.
@@ -108,8 +133,22 @@ export function compileResources(registry, varsByToken, options) {
             path: [...location, ...path],
           }),
         onNormalized,
+        lower,
       });
-    if (kind.frames) {
+    if (kind.elements) {
+      const { fault, elements, style } = readGlobalRule(
+        node.body,
+        place === 'reset',
+      );
+      if (fault != null) refuseFault(node, fault);
+      const { injected } = validate(
+        { global: style },
+        ['style'],
+        ({ global }) => claim(node, elements, global),
+        globalLowering(subjectOf(elements), place),
+      );
+      Object.assign(rules, injected);
+    } else if (kind.frames) {
       if (!record(node.body) || Object.keys(node.body).length === 0) {
         resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
           refused: refusedValue(node.body),
@@ -183,4 +222,5 @@ export function compileResources(registry, varsByToken, options) {
       validate({ resource: style });
     }
   }
+  return rules;
 }

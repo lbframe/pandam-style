@@ -12,6 +12,7 @@
  */
 
 import { bounded, createConditionOrder } from './condition-order';
+import { GLOBAL_SUBJECT } from './state-order';
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
 import { count } from '../../observability/metrics';
@@ -660,7 +661,8 @@ function getWidthSortKey(rule: string): WidthSortKey | null {
       // under one @media repeats its class twice, before adding any state.
       const start = rule.indexOf('{') + 1;
       const selector = rule.slice(start, rule.indexOf('{', start));
-      const atomic = /(\.[\w-]+)\1(?![\w-])/.exec(selector);
+      const atomic =
+        GLOBAL_SUBJECT.exec(selector) ?? /(\.[\w-]+)\1(?![\w-])/.exec(selector);
       if (atomic != null && atomic[0] !== selector)
         return { ...key, nested: true };
     }

@@ -248,6 +248,8 @@ export interface Definition {
   readonly propertyDomains?: Readonly<Record<string, PropertyDomainDefinition>>;
   /** Named structured compiler values and declaration sets. */
   readonly resources?: Readonly<Record<string, ResourceDefinition>>;
+  /** CE-09.1: a small reset under every class. Absent: no reset. */
+  readonly reset?: 'base';
   /** AG-03.1: the design system's own metadata (see `SystemMetadata`). */
   readonly meta?: SystemMetadata;
   readonly [key: string]: unknown;
@@ -522,6 +524,71 @@ export type ResourceDefinition = Readonly<
           | ResourceReference
           | readonly [ShapeSize | number, ...(ShapeSize | number)[]]
           | readonly ['none'];
+      }
+    | { kind: 'global'; value: ResourceReference | GlobalRule }
+    | { kind: 'fontFace'; value: ResourceReference | FontFamily }
+    | { kind: 'counterStyle'; value: ResourceReference | CounterStyle }
+  )
+>;
+
+/** CE-09.1: a style on elements. Each class wins over it. */
+export type GlobalRule = Readonly<{
+  /** `root`, or names of HTML elements, never a selector. */
+  elements: readonly [string, ...string[]];
+  style: Readonly<Record<string, unknown>>;
+}>;
+
+/** One family. A token of `fontFamilies` names it in a list of families. */
+export type FontFamily = Readonly<{
+  family: string;
+  faces: readonly [FontFace, ...FontFace[]];
+}>;
+export type FontFace = Readonly<{
+  src: readonly [FontSource, ...FontSource[]];
+  /** One weight, or the first and the last one of a variable font. */
+  weight?: number | readonly [number, number];
+  style?: 'normal' | 'italic' | 'oblique';
+  display?: 'auto' | 'block' | 'swap' | 'fallback' | 'optional';
+  unicodeRange?: readonly [`U+${string}`, ...`U+${string}`[]];
+}>;
+/** An installed font. Files and URLs have no pipeline yet (CE-09.2). */
+export type FontSource = Readonly<{ local: string }>;
+
+type CounterEnd = number | 'infinite';
+/** `listStyleType` takes it as `['$resource', '<name>']`. */
+export type CounterStyle = Readonly<
+  {
+    prefix?: string;
+    suffix?: string;
+    negative?: string;
+    range?: readonly [
+      readonly [CounterEnd, CounterEnd],
+      ...(readonly [CounterEnd, CounterEnd])[],
+    ];
+    pad?: readonly [number, string];
+    fallback?:
+      | 'decimal'
+      | 'decimal-leading-zero'
+      | 'lower-alpha'
+      | 'upper-alpha'
+      | 'lower-roman'
+      | 'upper-roman'
+      | 'lower-greek'
+      | 'disc'
+      | 'circle'
+      | 'square';
+  } & (
+    | {
+        system: 'cyclic' | 'fixed' | 'numeric' | 'alphabetic' | 'symbolic';
+        symbols: readonly [string, ...string[]];
+      }
+    | {
+        system: 'additive';
+        /** `[weight, symbol]`, the weights going down. */
+        additiveSymbols: readonly [
+          readonly [number, string],
+          ...(readonly [number, string])[],
+        ];
       }
   )
 >;
