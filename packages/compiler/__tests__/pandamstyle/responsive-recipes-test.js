@@ -695,6 +695,99 @@ describe('a page', () => {
     expect([line, column]).toEqual([3, `  ${axis}`.indexOf(place) + 1]);
   });
 
+  test('a computed key is the constant that it names', () => {
+    const built = (constants, selection) => {
+      const validation = compile(
+        `${constants}\nexport const a = props(recipes.button(${selection}));`,
+      );
+      expect(validation.diagnostics).toEqual([]);
+      const file = fs
+        .readdirSync(project.outDir, { recursive: true })
+        .find((name) => name.endsWith('probe.js'));
+      const code = fs.readFileSync(path.join(project.outDir, file), 'utf8');
+      return code.slice(code.indexOf('export const a'));
+    };
+    for (const [constants, computed, literal] of [
+      // The name of each constant is also a key that the selection could have.
+      ["const md = 'base';", "{ size: { [md]: 'sm' } }", "{ size: 'sm' }"],
+      [
+        "const k = 'md';",
+        "{ size: { base: 'sm', [k]: 'md' } }",
+        "{ size: { base: 'sm', md: 'md' } }",
+      ],
+      [
+        "const variant = 'size';",
+        "{ [variant]: 'sm', variant: 'secondary' }",
+        "{ size: 'sm', variant: 'secondary' }",
+      ],
+      [
+        "const KEYS = { axis: 'size', at: 'md' };",
+        "{ [KEYS.axis]: { base: 'sm', [`${KEYS.at}`]: 'md' } }",
+        "{ size: { base: 'sm', md: 'md' } }",
+      ],
+      ['', "{ ['size']: { ['md']: 'sm' } }", "{ size: { md: 'sm' } }"],
+    ])
+      expect([computed, built(constants, computed)]).toEqual([
+        computed,
+        built('', literal),
+      ]);
+  });
+
+  test('a computed key that is no constant, or no condition, is refused there', () => {
+    const refusalOf = (line) => {
+      const { diagnostics } = compile(line);
+      expect(diagnostics).toHaveLength(1);
+      const [{ code, rule, context, location }] = diagnostics;
+      return [
+        code,
+        rule,
+        context.problem ?? context.condition ?? context.value,
+        line.slice(location.column - 1).split(/[\]:]/)[0],
+      ];
+    };
+    const call = (selection) => `props(recipes.button(${selection}))`;
+    const NOT_STATIC = ['PMS_NON_STATIC_VALUE', 'static-resolution'];
+    for (const [parameter, selection, key] of [
+      ['md', "{ size: { base: 'sm', [md]: 'md' } }", 'md'],
+      ['size', "{ [size]: 'sm' }", 'size'],
+      ['p', "{ variant: 'primary', [p.axis]: 'sm' }", 'p.axis'],
+    ])
+      expect(
+        refusalOf(`export const A = (${parameter}) => ${call(selection)};`),
+      ).toEqual([...NOT_STATIC, 'computed-key', key]);
+    const constant = (text) => `const md = '${text}'; export const a = `;
+    expect(
+      refusalOf(
+        constant('huge') + call("{ size: { base: 'sm', [md]: 'md' } }"),
+      ),
+    ).toEqual([
+      'PMS_UNKNOWN_CONDITION',
+      'recipe.responsive-map',
+      'huge',
+      '[md',
+    ]);
+    expect(
+      refusalOf(constant('base') + call("{ size: { [md]: 'xl' } }")),
+    ).toEqual([
+      'PMS_INVALID_VARIANT_VALUE',
+      'recipe.bounded-domain',
+      'xl',
+      '[md',
+    ]);
+  });
+
+  test('a computed key beside a value of the props stays for the guard', () => {
+    for (const selection of [
+      "{ [axis]: 'sm', variant }",
+      '{ size: { base: size, [axis]: size } }',
+    ])
+      expect(
+        compile(
+          `export const B = ({ axis, size, variant }) => props(recipes.button(${selection}));`,
+        ).diagnostics,
+      ).toEqual([]);
+  });
+
   test('a value of the props stays for the bounded guard', () => {
     const { ok } = compile(
       'export const B = ({ size }) => props(recipes.button({ size: { base: "sm", md: size } }));',

@@ -9,6 +9,10 @@
   element is exactly what the static selection gives, compounds and slots included. The
   rules are compiled before the page runs, and the types accept only these names. A recipe
   without `responsive` keeps its output.
+  [Responsive recipes](docs/reference/responsive-recipes.md) has the rules and limits.
+- A computed key of a recipe selection, `{ [axis]: 'sm' }`, is the constant that it names.
+  Before, the compiler read the name of the constant as the axis. A key without a constant is
+  refused at its place.
 
 ### Typography
 

@@ -136,21 +136,21 @@ A token's `value`, also in a theme, can be a
 
 ## Recipes, slots and compounds
 
-The system owns its recipes, declared under `recipes`, slot recipes too: there is no
+The system owns its recipes, slot recipes too, under `recipes`: there is no
 `slotRecipes`.
 
 | Field | Content |
 | --- | --- |
-| `base` | Shared style declarations |
-| `variants` | Finite axes, each with finite string-keyed branches |
-| `defaultVariants` | Optional string or boolean values of those axes |
-| `slots` | Optional ordered list of slot names, for a component with named parts |
+| `base` | Shared declarations |
+| `variants` | Finite axes of finite string-keyed branches |
+| `defaultVariants` | Optional string or boolean of an axis |
+| `slots` | Optional ordered slot names, the component's parts |
 | `compoundVariants` | Optional ordered list of predicates, each with its `css` |
-| `responsive` | Optional list of conditions that a selection can use |
+| `responsive` | Optional [conditions of a selection](responsive-recipes.md) |
 
 Slot names are unique and safe: `constructor`, `prototype` and `__proto__` are
 refused, as a slot and as an axis. With `slots`, `base`, each branch and each `css`
-map slot names to declarations. A slot that is left out has no style there.
+map slot names to declarations. A slot left out has no style there.
 
 ```js fragment:definition
 recipes: {
@@ -171,55 +171,10 @@ recipes: {
 },
 ```
 
-A compound applies when every axis that it names matches; an array holds
-alternatives. The order is `base`, the branches in the order of the axes, then the
-matching compounds in their order. A later declaration wins. Two compounds with an
+A compound applies when every axis it names matches; an array holds
+alternatives. The order is `base`, the branches in axis order, then the
+matching compounds in theirs. A later declaration wins. Two compounds with an
 equivalent predicate are refused.
-
-### Responsive selections
-
-A recipe that names conditions in `responsive` takes a map of them on any axis:
-
-```js fragment:definition
-recipes: {
-  action: {
-    responsive: ['wide'],
-    variants: { size: { sm: { opacity: 0.8 }, lg: { opacity: 1 } } },
-    defaultVariants: { size: 'sm' },
-  },
-},
-```
-
-A page writes `recipes.action({ size: { base: 'sm', wide: 'lg' } })`. At each width
-the element is what `recipes.action({ size: 'sm' })` or `({ size: 'lg' })` gives there,
-with the compounds that match in that state. A name left out keeps the value of the
-smaller widths. Without `base` (or `default`), the smallest widths have the default of
-the axis, or nothing of it.
-
-- Each name is one minimum width, of the viewport (`@media (min-width: 48rem)`) or of
-  one container for the whole recipe, in one unit. Their order in the list means nothing.
-- A recipe has at most 6 of them, and 1,000 rules for its states. Declarations that no
-  selection changes cost nothing there: keep them in `base`.
-- A later style in `props()` replaces a property in every state. An earlier one shows in
-  the states where the selection does not declare the property.
-
-Two things show only when the page runs. The build does not report them:
-
-- **`props()` can throw** `PMS_UNVERIFIED_PROPS_SOURCE`
-  (`runtime.props-partial-state`) when a page style comes before a selection that declares
-  one of its properties in some states only. This happens with
-  `props(styles.box, recipes.card({ size: { wide: 'lg' } }))` if `size` has no default:
-  below `wide` the recipe says nothing. The page style must stay there, and it cannot in
-  three cases: the property has forms that declare different names (such as `padding`,
-  `gap`, `borderColor`, `borderRadius` and `background`), a branch removes it with `null`,
-  or the earlier style is itself a selection by conditions. To avoid it, declare the
-  property in the `base` of the recipe, so that every state has it, or put the page style
-  after the recipe.
-- **An element outside of the container** that the conditions name can lose the properties
-  that change, even their value for the smallest widths: without a container, neither a
-  query nor its negation is true. The rest of the recipe stays. Render such a recipe only
-  inside an element with that `containerName` and a `containerType`, or name viewport
-  conditions.
 
 ## Layout patterns
 

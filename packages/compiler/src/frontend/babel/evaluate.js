@@ -1049,7 +1049,7 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
 }
 
 /** Reads a property key from an ObjectProperty path (handles computed keys). */
-function staticKeyName(propPath, ctx) {
+export function staticKeyName(propPath, ctx) {
   if (propPath.node == null) return { ok: false };
   if (!propPath.node.computed) {
     const k = propPath.node.key;

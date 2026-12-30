@@ -49,6 +49,7 @@ import {
   resolveDesignAccess,
   resolvePmsAccess,
   setOwnKey,
+  staticKeyName,
 } from './evaluate';
 import { isPrototypeName } from '../../design-system/policy/domains';
 import {
@@ -1030,14 +1031,20 @@ function selectionAlternatives(select, selection, error) {
   });
 }
 
+/** The name of a key in a selection, null for a computed key without a constant. */
+function selectionKey(prop, ctx) {
+  const { computed, key } = prop.node;
+  if (computed) return staticKeyName(prop, ctx).name ?? null;
+  return key.type === 'Identifier' ? key.name : String(key.value ?? '');
+}
+
 /** The entry of a map that a refusal is about, else the whole selection. */
-function selectionPlace(argPath, { axis, condition, value } = {}) {
+function selectionPlace(argPath, { axis, condition, value } = {}, ctx) {
   const entryOf = (path, matches) =>
     path?.isObjectExpression()
-      ? path.get('properties').find((entry) => {
-          const { key } = entry.node;
-          return matches(String(key?.name ?? key?.value), entry.node.value);
-        })
+      ? path
+          .get('properties')
+          .find((entry) => matches(selectionKey(entry, ctx), entry.node.value))
       : undefined;
   const map = entryOf(argPath, (name) => name === axis)?.get('value');
   if (!map?.isObjectExpression()) return argPath;
@@ -1094,9 +1101,22 @@ function transformRecipeCall(callPath, ctx, ds) {
     ctx.used = true;
     return;
   }
-  const staticSelection = tryStaticSelection(args[0], ctx);
+  const unresolved = [];
+  const staticSelection = tryStaticSelection(args[0], ctx, unresolved);
   if (staticSelection === null) {
     ctx.used = true;
+    return;
+  }
+  if (unresolved.length > 0) {
+    for (const key of unresolved)
+      reject(
+        ctx,
+        Codes.NON_STATIC_VALUE,
+        'A computed key of a recipe selection must be a constant.',
+        key,
+        'static-resolution',
+        { problem: 'computed-key', recipeId },
+      );
     return;
   }
 
@@ -1124,7 +1144,7 @@ function transformRecipeCall(callPath, ctx, ds) {
           code: err.code,
           phase: 'build-selection',
           message: err.message,
-          source: fullLoc(ctx, selectionPlace(args[0], err.context)),
+          source: fullLoc(ctx, selectionPlace(args[0], err.context, ctx)),
           rule: err.rule ?? 'recipe.bounded-domain',
           context: err.context ?? {},
           anchorPath: recipeAxisAnchor(callPath, err.context?.axis),
@@ -1142,8 +1162,11 @@ function transformRecipeCall(callPath, ctx, ds) {
   ctx.used = true;
 }
 
-/** Returns the selection object when statically resolvable, else null. */
-function tryStaticSelection(argPath, ctx) {
+/**
+ * Returns the selection object when statically resolvable, else null. A computed
+ * key without a constant goes to `unresolved`: the selection cannot be used then.
+ */
+function tryStaticSelection(argPath, ctx, unresolved) {
   if (argPath == null || argPath.node == null) return null;
   if (argPath.isIdentifier()) {
     // A selection coming from props is not resolvable here.
@@ -1156,28 +1179,25 @@ function tryStaticSelection(argPath, ctx) {
       bp.node.id.type === 'Identifier' &&
       binding.constantViolations.length === 0
     ) {
-      return tryStaticSelection(bp.get('init'), ctx);
+      return tryStaticSelection(bp.get('init'), ctx, unresolved);
     }
     return null;
   }
   if (argPath.isTSAsExpression() || argPath.isTSSatisfiesExpression?.()) {
-    return tryStaticSelection(argPath.get('expression'), ctx);
+    return tryStaticSelection(argPath.get('expression'), ctx, unresolved);
   }
   if (!argPath.isObjectExpression()) return null;
   const out = {};
   for (const prop of argPath.get('properties')) {
     if (!prop.isObjectProperty()) return null;
-    const keyNode = prop.node.key;
-    const name =
-      keyNode.type === 'Identifier'
-        ? keyNode.name
-        : String(keyNode.value ?? '');
+    const name = selectionKey(prop, ctx);
     if (name === '') return null;
+    if (name === null) unresolved.push(prop.get('key'));
     const valuePath = prop.get('value');
     if (valuePath.isIdentifier()) return null; // depends on props
     // A map of conditions: one value of the props leaves all of it to the guard.
     if (valuePath.isObjectExpression()) {
-      const map = tryStaticSelection(valuePath, ctx);
+      const map = tryStaticSelection(valuePath, ctx, unresolved);
       if (map === null) return null;
       setOwnKey(out, name, map);
       continue;
