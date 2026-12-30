@@ -402,6 +402,7 @@ export async function walkCascades({ reference, migrated, expandAll, visit }) {
             under: [...active, ...state.names.map((n) => `:${n}`)],
             want: a.winners(left, pseudo, active, element),
             got: b.winners(right, pseudo, active, element),
+            resolve: (value) => b.resolve(value, b.variables(element, active)),
           });
     }
   };

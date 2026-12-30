@@ -136,7 +136,12 @@ const approve = (entry) => ({
   from: '  propertyDomains: {\n',
   to: `  propertyDomains: {\n    ${entry},\n`,
 });
-const MARK = / {2}\/\/ `Mark` \(colors[\s\S]*?\n {2}\],\n/;
+// The definition without the policy of `Mark`, and with the ones of the pages.
+const NO_MARK = {
+  file: DEFINITION,
+  from: / {2}\/\/ `Mark` \(colors[\s\S]*?\n {2}\],\n/,
+  to: '  enhancements: pages.enhancements,\n',
+};
 
 /** Small edits that show a gap or a fault: the messages go in the record. */
 export const PROBES = [
@@ -205,7 +210,7 @@ export const shared = create({ band: { height: token('sizes.dot') } });
   },
   {
     id: 'system-color-without-a-policy',
-    edits: [...WEB_EDITS, WEB_TARGET, { file: DEFINITION, from: MARK, to: '' }],
+    edits: [...WEB_EDITS, WEB_TARGET, NO_MARK],
   },
   {
     // The policy names the token by its hash, so a new name loses it.
@@ -245,7 +250,7 @@ export const shared = create({ band: { height: token('sizes.dot') } });
         from: "      targets: { profiles: ['pandamstyle:electron@1'] },\n",
         to: '',
       },
-      { file: DEFINITION, from: MARK, to: '' },
+      NO_MARK,
     ],
   },
 ];

@@ -59,7 +59,7 @@ badges under CSP. It is a different, separate check, and nothing here uses it.
 | `classify.mjs`        | pinned Alpha 1 policy loader, Alpha 1 buckets, composite longhands, registry binding, flags |
 | `declaration-set.mjs` | builds and re-derives a publishable declaration set                                         |
 | `accounting.mjs`      | accounts for every declaration of the corpus reference stylesheets                          |
-| `effective.mjs`       | CE-15.0: compiles the sets with the built compiler, results, owners, conditions, record     |
+| `effective.mjs`       | CE-15.0: compiles the sets with the built compiler, results, reasons, conditions, record    |
 | `expressions.mjs`     | the ways to write one declaration, from the compiler's descriptors                          |
 | `css-equality.mjs`    | expands and compares CSS, from the CSS specifications only                                  |
 | `cli.mjs`             | `extract`, `check`, `calibrate`, `corpus`, `account` and `effective` commands               |
@@ -115,16 +115,21 @@ the [summary](../../docs/architecture/core-evolution-effective-coverage.md) has
 the counts and the limits.
 
 Every distinct declaration is written in the ways that `expressions.mjs`
-proposes, from the descriptors of the built compiler. Two design systems hold
-all of them: one approves nothing, the other approves what a way asks for. The
-first way that compiles, and whose CSS equals the design, gives the result:
+proposes, from the descriptors of the built compiler. Three design systems hold
+all of them: one approves nothing, one approves what a way asks for, and one
+declares Electron for the properties that only Electron has (`only`). The
+descriptors of `@font-face` are one face of a fourth. The first way that compiles, and whose CSS equals the design, gives the result:
 
 - `default`, `token`, `approval`, `composite` (`form` is `record` or `tuple`),
   `resource` (`form` is the kind) or `rewrite` (`rule` names why it is the same
   CSS). A keyword that a property takes is an approval before it is a token.
-- `none` when no way does. `reason` and `owner` come from the `OWNERS` table: an
-  issue number, or `no-ticket`. A `none` that no entry names fails the command
-  and the test. `refusal` is the code that the compiler gives for the literal.
+- `none` when no way does. `reason`, `disposition` and `decision` come from the
+  `DISPOSITIONS` table: `invalid-input` is CSS that no browser applies, and
+  `refused` names the recorded decision. A `none` that no entry names is a
+  `compiler-gap`, which fails the command and the test. So does an expression of
+  something that the table refuses. `refusal` is the code that the compiler gives
+  for the literal, and `withoutImportance` the result of an `!important` value
+  without it.
 
 `var()` is replaced by the value that the same set declares. `targets` names a
 feature that the default browser targets lack: a warning, since the measure
@@ -134,6 +139,11 @@ declares no target. The rules of `rewrite`:
   The compiler has no property for the style and the thickness, so both keep
   their initial value.
 - `prefixed-form-written-by-compiler`: `-webkit-user-select` as `userSelect`.
+- `inherited-font-as-longhands`: `font: inherit` as each longhand that a style
+  can write. The three that the compiler does not know stay initial.
+- `empty-clip-as-clip-path`: `clip: rect(0,0,0,0)` as `clip-path: inset(50%)`, for
+  a box out of flow. This is the same rendering, not the same CSS: `accounting.mjs`
+  of the [migration](../../docs/research/ce-14.1-migration.md) proves it.
 
 When a change of the compiler makes the record stale, run the command, read the
 difference, and update the summary.

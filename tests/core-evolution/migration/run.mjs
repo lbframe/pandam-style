@@ -42,7 +42,7 @@ import {
   differentPixels,
   forcedColorsBoundary,
 } from './compare.mjs';
-import { REWRITES } from './accounting-rules.mjs';
+import { REWRITES, TARGET_ONLY } from './accounting-rules.mjs';
 import { recordInputs } from './inputs.mjs';
 import {
   CASCADE_PROBES,
@@ -287,6 +287,7 @@ async function checkPage(context) {
   const { browser, fixture, spec, app, variants, vocabularies, profile } =
     context;
   const { quiet, loaded } = context;
+  const profileRef = profile === 'web' ? WEB_TARGET.to : WEB_TARGET.from;
   const files = served(app, spec.page);
   const words = vocabularies.get(fixture.id);
   const reference = referenceOf(fixture);
@@ -314,8 +315,18 @@ async function checkPage(context) {
         r.value === row.reference &&
         r.missing.includes(row.property),
     );
+  // The corpus wants the web build to refuse what only Electron has. The
+  // browser writes `-webkit-app-region` without its prefix.
+  const isOtherTarget = (row) =>
+    row.migrated == null &&
+    [row.property, `-webkit-${row.property}`].some(
+      (name) => (TARGET_ONLY[name] ?? profileRef) !== profileRef,
+    );
   const rewritten = cascade.different.filter(isRewrite);
-  const different = cascade.different.filter((row) => !isRewrite(row));
+  const otherTarget = cascade.different.filter(isOtherTarget);
+  const different = cascade.different.filter(
+    (row) => !isRewrite(row) && !isOtherTarget(row),
+  );
 
   const byId = new Map(fixture.assertions.map((a) => [a.id, a]));
   const evaluate = async (a) => {
@@ -452,6 +463,7 @@ async function checkPage(context) {
       elements: cascade.elements,
       different,
       rewritten,
+      otherTarget,
       extra: cascade.extra,
     },
     states: compared,
@@ -484,6 +496,7 @@ function summary({ page, profile, assertions, states, cascade }) {
       .length,
     declarationsDifferent: cascade.different.length,
     declarationsRewritten: cascade.rewritten.length,
+    declarationsOfAnotherTarget: cascade.otherTarget.length,
   };
 }
 

@@ -36,6 +36,7 @@ const CODE = [
   'accounting.mjs',
   'build.mjs',
   'compare.mjs',
+  'pages.mjs',
 ];
 
 function filesOf(name) {

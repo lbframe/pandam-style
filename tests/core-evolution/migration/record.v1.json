@@ -2,7 +2,7 @@
  "schemaVersion": 1,
  "kind": "core-evolution-migration",
  "task": "CE-15.0",
- "packagesTree": "5758c34ddbf51632a2fb21c509982c6f6833b772",
+ "packagesTree": "3d3becc41477bb6e6250a5ea946065c74df0d8d5",
  "engine": {
   "browser": "chromium",
   "version": "159.0.8154.58",
@@ -19,43 +19,52 @@
    "tests/core-evolution/corpus/fixtures/app-shell/reference.html": "8595956a713d1252cec74863a8dff1aaad7accd2fd163e90727174dbe0a4fe36",
    "tests/core-evolution/corpus/fixtures/forms/reference.css": "971753a50b3120ad67f5dca472f7b0e1c842838ac33248e541860d3dceeec9d3",
    "tests/core-evolution/corpus/fixtures/forms/reference.html": "da196ff885606c2252955a529eb846ef8e08a9b36086d45b0d44c11d33176e84",
-   "tests/core-evolution/migration/build.mjs": "bfe76feb429d8d494dfbda8f882967f56cd4b9d25b7b34276420f26298500ef1",
+   "tests/core-evolution/migration/accounting-rules.mjs": "b433201f40b13238ecd87acf82d3d288406cd7ae4330002a6610e61f1036fb36",
+   "tests/core-evolution/migration/build.mjs": "0cbc878e6d0101503acb4ad9cffb73ffa7ddf96e7a98e26c8bd53e19c2b82152",
    "tests/core-evolution/migration/check-record.mjs": "3e988769b0c058cc2c19085610f050fbf2ae1eaa278fe72f1e00bffa42e59154",
    "tests/core-evolution/migration/compare.mjs": "65b06b10af67b0a8ddad78de8fdcf13d43b5634bc1f8b42e7f932c5a4becfe0b",
-   "tests/core-evolution/migration/design.pandamstyle.config.js": "36fb1b4a7774c90ba4099ecc7bc838cdf98b8b4825326f7d3bebdcfd947a0693",
+   "tests/core-evolution/migration/design.pages.js": "1410f48663caeac2ed2e06c81383185d72c9acececf76db636a17299e81dac1f",
+   "tests/core-evolution/migration/design.pandamstyle.config.js": "c2e0265cc203f29164ef11056776c07260b64ef9583a9db3860b970794f84e87",
    "tests/core-evolution/migration/diagnostics.mjs": "3f67f34d90bd09ffb3dfb2cc27a492e9e7ec6d5fbbb6553fdd8f87a1b70d6e32",
-   "tests/core-evolution/migration/inputs.mjs": "4357612b3038d4d8ee9e758ed5ae63a1a3b4d36a9708595e9421c32319c34aab",
-   "tests/core-evolution/migration/package.json": "c01b8fec572a34a068f667f9c7020047f502af51ba12f8bcb237000a4f1c81f8",
-   "tests/core-evolution/migration/pages.mjs": "e0506f3294bb25414bcd9fb4630fbf9c3bed4122ed3851f4d504422cbaecf5cf",
+   "tests/core-evolution/migration/inputs.mjs": "aaeacaf4d5176e087a70a0f1d045ebc9b124e152de7467d31b0c74c4cb35325a",
+   "tests/core-evolution/migration/package.json": "44be83645891e11bbb70091b58272011e2be172bd6e9f9e54a1e9fb8a4faf12d",
+   "tests/core-evolution/migration/pages.mjs": "5c4ba43e928a8e3e2afbc977b9b0753cf03c5b3abb1d97cdaa7e7aa94b1e1afc",
    "tests/core-evolution/migration/prerender.mjs": "46f2ceb209936db160f8c6bae1c5527b51ef7b33154b4384a216d0390dbb5c98",
-   "tests/core-evolution/migration/public/gaps.css": "6225c6d9777fd424caa92fb1f76dcdea020675969406db19ba32e20392412dda",
-   "tests/core-evolution/migration/run.mjs": "048b4b8b3c5173dc3a79ede8de273817f6ca2f4a5716a4a543a2fa5eaefbc3b9",
-   "tests/core-evolution/migration/session.mjs": "ba57016f4f53ff9c5b267bbd3b77a4897c9e5c21aa16e6ac90d2f01e979a674c",
-   "tests/core-evolution/migration/src/AppShell.jsx": "68ce11398f9f9fdbb2fe8ea18728879c214d9ef8bd9b86cd570b92fbfa521aaa",
-   "tests/core-evolution/migration/src/Document.jsx": "56c7944c461e4b0c0174a1fdd4426abd28c7e85e34bc6e54bbc3ec9fb3297f7d",
+   "tests/core-evolution/migration/run.mjs": "1d64b2f2991bd079da65a05c148b4fad8a68d6cf4dd9f1a823c4e236fe86a98e",
+   "tests/core-evolution/migration/session.mjs": "dd1d5498a5eabf125fe2baf17d3c73c3d298f75d46485570a3df0895c00f65ab",
+   "tests/core-evolution/migration/src/AppShell.jsx": "6181664247435f0706db55ac45a01df0b74e1a1c206078158c5e71d2f0bf164d",
+   "tests/core-evolution/migration/src/ComponentLibrary.jsx": "b58d2cde6815e4d0f1661846ebaf0aa7b5274298d9640f80e9152c1084429e26",
+   "tests/core-evolution/migration/src/Content.jsx": "688403a0998536f00f40f2c096f17052e77c1d974348ba626eca392bfb294965",
+   "tests/core-evolution/migration/src/DataGrid.jsx": "cda909fa09b1617c093f682b5ab24ce0a6d3f5a0a3c268e7fc32d25a2a5e671a",
+   "tests/core-evolution/migration/src/Document.jsx": "78424fa3157189943bbe997e1508cd424f36c5ef6af28508e8ef609039ee5c2e",
    "tests/core-evolution/migration/src/Extras.jsx": "ea35dc8c94ce02c8e0bf8a742ad8a3215cd172806227202a8e1717bd991d3946",
-   "tests/core-evolution/migration/src/Forms.jsx": "a63c95c6a704a9481f0d5fc3a2e83fd793bc62a3675f0bc1f7eef15c3bb6cd30",
+   "tests/core-evolution/migration/src/Forms.jsx": "91c3ef7c52eeb10b3d27cea59a217ae8b92ff477baf8469f0fefbc01f9bdd698",
+   "tests/core-evolution/migration/src/InteractionStates.jsx": "07778270b7dd95d9083305ad924ce05ed3090b23370773770c517300a3c79aed",
+   "tests/core-evolution/migration/src/Notices.jsx": "65d6452e5a63f32de549479e515ae02c99f79bde2c7c4ef6bc1acfa5665b08c5",
+   "tests/core-evolution/migration/src/RtlVertical.jsx": "e1b132e0dd3e4edc0b3f0adb904101744ad4390f75ea42c901a5907124f0745a",
+   "tests/core-evolution/migration/src/Ssr.jsx": "57ef8a13658d4e13e17940ea641aa2ee8cc8a0a999cd52cb32bf221ccd81463f",
+   "tests/core-evolution/migration/src/SvgMedia.jsx": "c2e5a3ca2e76482e838711210bf54492d585b91a2f83379b83a686490168a6e3",
    "tests/core-evolution/migration/src/ds.js": "4a3272ace0f2a98812dd05d699ad7618044e6313093a986e9237adad36f8b99f",
-   "tests/core-evolution/migration/src/render.jsx": "7fb28acafc4f79e82db18129fbaf5de52850f911c9b105dccd1d548afbc528d4",
+   "tests/core-evolution/migration/src/render.jsx": "578444e51140af4095cad40b320cd3285f976e6e25a926ccf962f7c0cb1ea4b1",
    "tests/core-evolution/migration/vite.config.js": "9a29d2934eb66cd37c7a251ac0a735ca78dfe42667bc966811dc3edb08f2889a",
    "tests/core-evolution/reference-judge.mjs": "43b7e86716d18ebea815ebb7ff1799c2ec756cb362a72faed0f9a8a5f7c47392"
   }
  },
  "archives": {
   "@pandamstyle/compiler": {
-   "file": "pandamstyle-compiler-0.1.0-alpha.2.tgz",
-   "sha256": "bdb6b287275ab7de8bed1fcd6ab47bb5e2122ec725256695f39475b8d3cf55d2",
-   "integrity": "sha512-3HGlJEctTlrgBpuLWh1dZ4lWG6ZzG4aswZ7iEqiJNwGYQhB6w7LQyPtKfFeQJsvYz8VfVoCS2upgaEOAFokcqA=="
+   "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+   "sha256": "7b0249bf649e498ac23c4b794ab06f71164198eaeefcb803ab9a677cc9b41e60",
+   "integrity": "sha512-kRPCizdkuWTryCKesQPwO2OnhAgEWx61IPeFaz8Wx/ysaFT9oy8KzqV8aMXUVpTklXXy6vSNCz/9o4CA570r9A=="
   },
   "@pandamstyle/core": {
-   "file": "pandamstyle-core-0.1.0-alpha.2.tgz",
-   "sha256": "bb90e47991be40e7540a4b3c47b92c05b6bcbaab24948f348dcc3ed511b67bcf",
-   "integrity": "sha512-J0NXRVRafKFROhDapuGssyEcqZN2aC9F7mJmZ7398QkKpviPV67eQWmwgYNdKn71WD3HTYt90Sk9GhTxPt0ibQ=="
+   "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+   "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32",
+   "integrity": "sha512-Z5ajy3VZQ2bT8ktBoBBMNRHyYy6SlLlDZJp1ObJNJgu+DA7tjkP5AXGB+a4ZfjmmwOqCJOTYTdP+59MoS0rvkQ=="
   },
   "@pandamstyle/vite": {
-   "file": "pandamstyle-vite-0.1.0-alpha.2.tgz",
-   "sha256": "068f2200d8714673d1fdd7099c4a5e3c009415df2d7fe81cd2fa01bdeb1f9af4",
-   "integrity": "sha512-hKXW7GSKyyRxjtgYxhkfZzpPUApDiibu9xpKZE7OYdPnwQPfIbY8Q1Gy7g4PxZUMm36TpRdE4i+4WAepKFFMpA=="
+   "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+   "sha256": "f94bd075dd5363d5360220ca0c4b8994ff47a2630fe4bb88d52d5f84344e7d72",
+   "integrity": "sha512-aKzIA73xBuihRObZNe2IyZNspGBwIE3r0NYADj7BHxnyW3jK12crSjSacJhGc9ws0RL9A9VcQQ8sEe2CnROtWg=="
   }
  },
  "summary": {
@@ -63,98 +72,51 @@
    {
     "page": "app-shell",
     "profile": "desktop-renderer",
-    "assertions": {"total":26,"pass":24,"fail":2,"notEvaluated":0,"failing":["SHELL-V1","SHELL-C1"],"referenceNotPassing":[]},
+    "assertions": {"total":26,"pass":25,"fail":1,"notEvaluated":0,"failing":["SHELL-V1"],"referenceNotPassing":[]},
     "states": 52,
     "differentPixels": 0,
     "statesWithDifferentPixels": 0,
     "statesWithDifferentBoxes": 0,
-    "statesWithDifferentStyles": 4,
-    "declarationsDifferent": 4,
-    "declarationsDifferentWithGaps": 2
+    "statesWithDifferentStyles": 0,
+    "declarationsDifferent": 0,
+    "declarationsRewritten": 0,
+    "declarationsOfAnotherTarget": 0
    },
    {
     "page": "app-shell",
     "profile": "web",
-    "assertions": {"total":21,"pass":20,"fail":1,"notEvaluated":0,"failing":["SHELL-C1"],"referenceNotPassing":[]},
+    "assertions": {"total":21,"pass":21,"fail":0,"notEvaluated":0,"failing":[],"referenceNotPassing":[]},
     "states": 52,
     "differentPixels": 0,
     "statesWithDifferentPixels": 0,
     "statesWithDifferentBoxes": 0,
     "statesWithDifferentStyles": 52,
-    "declarationsDifferent": 6,
-    "declarationsDifferentWithGaps": 4
+    "declarationsDifferent": 0,
+    "declarationsRewritten": 0,
+    "declarationsOfAnotherTarget": 2
    },
    {
     "page": "forms",
     "profile": "web",
-    "assertions": {"total":38,"pass":35,"fail":3,"notEvaluated":0,"failing":["FORMS-V1","FORMS-C1","FORMS-C2"],"referenceNotPassing":[]},
+    "assertions": {"total":38,"pass":37,"fail":1,"notEvaluated":0,"failing":["FORMS-V1"],"referenceNotPassing":[]},
     "states": 46,
     "differentPixels": 0,
     "statesWithDifferentPixels": 0,
     "statesWithDifferentBoxes": 0,
     "statesWithDifferentStyles": 46,
-    "declarationsDifferent": 75,
-    "declarationsDifferentWithGaps": 0
+    "declarationsDifferent": 0,
+    "declarationsRewritten": 15,
+    "declarationsOfAnotherTarget": 0
    }
   ],
   "session": {"edits":19,"accepted":17,"refused":2,"different":0,"withoutEffect":1}
  },
- "gaps": [
-  {
-   "ticket": "#66",
-   "page": "app-shell",
-   "css": "list-style-type: none",
-   "probe": "list-style-type"
-  },
-  {
-   "ticket": "#66",
-   "page": "app-shell",
-   "css": "font-variant-numeric: tabular-nums",
-   "probe": "font-variant-numeric"
-  },
-  {
-   "ticket": "#66",
-   "page": "forms",
-   "css": "font: inherit, without its family, size, weight and line height",
-   "probe": "font-inherit"
-  }
- ],
  "probes": [
-  {
-   "id": "list-style-type",
-   "code": 1,
-   "messages": [
-    "PMS_INVALID_PROPERTY_DOMAIN: \"listStyleType\" is not a property the compiler describes."
-   ]
-  },
-  {
-   "id": "font-variant-numeric",
-   "code": 1,
-   "messages": [
-    "PMS_INVALID_PROPERTY_DOMAIN: \"fontVariantNumeric\" is not a property the compiler describes."
-   ]
-  },
   {
    "id": "font-inherit",
    "code": 1,
    "messages": [
     "PMS_INVALID_PROPERTY_DOMAIN: \"font\" is a refused composite form; declare its longhands."
-   ]
-  },
-  {
-   "id": "keyframes-and-none",
-   "code": 1,
-   "messages": [
-    "PMS_FORBIDDEN_VALUE: [\"$resource\",\"pulse\"] is not a value that animationName takes. (<app>/src/AppShell.jsx:107:13)",
-    "PMS_FORBIDDEN_VALUE: [\"$resource\",\"pulse\"] is not a value that animationName takes. (<app>/src/AppShell.jsx:117:26)",
-    "PMS_FORBIDDEN_VALUE: [\"$resource\",\"spin\"] is not a value that animationName takes. (<app>/src/Forms.jsx)"
-   ]
-  },
-  {
-   "id": "none-in-an-animation-record",
-   "code": 1,
-   "messages": [
-    "PMS_UNSUPPORTED_PROPERTY_FORM: Invalid animation composite: unknown component animationName. (<app>/src/AppShell.jsx:118:40)"
    ]
   },
   {
@@ -197,7 +159,10 @@
    "id": "system-color-without-a-policy",
    "code": 1,
    "messages": [
-    "PMS_TARGET_CAPABILITY_INCOMPATIBLE: value:token(colors.systemMark)/mark is incompatible on safari 18.2 (no-support), safari_ios 18.2 (no-support) in target profile pandamstyle:default@1, and no enhancement policy covers it."
+    "PMS_TARGET_CAPABILITY_INCOMPATIBLE: value:token(colors.systemMark)/mark is incompatible on safari 18.2 (no-support), safari_ios 18.2 (no-support) in target profile pandamstyle:default@1, and no enhancement policy covers it.",
+    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement combination:selector:::marker+property:font-weight is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.",
+    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:break-after/avoid is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.",
+    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:text-wrap/pretty is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."
    ]
   },
   {
@@ -224,17 +189,42 @@
    "id": "active-over-disabled",
    "code": 0,
    "different": [
-    {"element":"button[disabled]","property":"transform","reference":"none","migrated":"translateY(1px)","under":[":active",":hover"],"combinations":64}
+    {"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}
    ]
   },
   {
    "id": "contrast-over-forced-colors",
    "code": 0,
    "different": [
-    {"element":"input[input-email]","property":"border-top-color","reference":"mark","migrated":"rgb(168, 60, 55)","under":["(forced-colors: active)","(prefers-contrast: more)"],"combinations":48},
-    {"element":"input[input-email]","property":"border-right-color","reference":"mark","migrated":"rgb(168, 60, 55)","under":["(forced-colors: active)","(prefers-contrast: more)"],"combinations":48},
-    {"element":"input[input-email]","property":"border-bottom-color","reference":"mark","migrated":"rgb(168, 60, 55)","under":["(forced-colors: active)","(prefers-contrast: more)"],"combinations":48},
-    {"element":"input[input-email]","property":"border-left-color","reference":"mark","migrated":"rgb(168, 60, 55)","under":["(forced-colors: active)","(prefers-contrast: more)"],"combinations":48}
+    {"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
+    {"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}
    ]
   }
  ],
@@ -243,10 +233,10 @@
    "page": "app-shell",
    "profile": "desktop-renderer",
    "assertions": [
-    {"id":"SHELL-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for value:token(colors.systemMark)/mark has no effect: it is native on every announced profile."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.sidebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.sidebar\", at [0] of resource \"shell\"."},{"item":"tokens.sizes.rail","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.rail\", at [0] of resource \"shell-rail\"."},{"item":"tokens.sizes.titlebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.titlebar\", at [0] of resource \"shell-rows\"."},{"item":"tokens.sizes.icon-xs","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.icon-xs. (<app>/src/AppShell.jsx:81:18)"},{"item":"tokens.sizes.dot","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.dot. (<app>/src/AppShell.jsx:103:18)"},{"item":"tokens.sizes.toast","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.toast. (<app>/src/AppShell.jsx:164:21)"},{"item":"tokens.sizes.touch-target","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.touch-target\", at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"tokens.zIndices.sticky","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.sticky. (<app>/src/AppShell.jsx:131:19)"},{"item":"tokens.zIndices.toast","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.toast. (<app>/src/AppShell.jsx:160:19)"},{"item":"tokens.radii.round","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: radii.round. (<app>/src/AppShell.jsx:105:25)"},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.active","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.transform.active of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.currentPage","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"currentPage\". (<app>/src/AppShell.jsx:67:7)"},{"item":"conditions.narrow","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A conditional token value uses an undeclared condition. Refused: condition \"narrow\", at token \"colors.tint\"."},{"item":"conditions.coarsePointer","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"conditions.reducedMotion","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"reducedMotion\". (<app>/src/AppShell.jsx:118:7)"},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"resources.shell","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell\", at gridTemplateColumns. (<app>/src/AppShell.jsx:17:27)"},{"item":"resources.shell-rail","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-rail\", at gridTemplateColumns. (<app>/src/AppShell.jsx:18:29)"},{"item":"resources.shell-rows","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-rows\", at gridTemplateRows. (<app>/src/AppShell.jsx:20:37)"},{"item":"resources.pulse","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"pulse\", at animationName. (<app>/src/AppShell.jsx:113:40)"}]}]},
+    {"id":"SHELL-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for combination:selector:::marker+property:font-weight has no effect: it is native on every announced profile.","info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for value:break-after/avoid has no effect: it is native on every announced profile.","info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for value:text-wrap/pretty has no effect: it is native on every announced profile.","info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for value:token(colors.systemMark)/mark has no effect: it is native on every announced profile."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.sidebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.sidebar\", at [0] of resource \"shell\"."},{"item":"tokens.sizes.rail","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.rail\", at [0] of resource \"shell-rail\"."},{"item":"tokens.sizes.titlebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.titlebar\", at [0] of resource \"shell-rows\"."},{"item":"tokens.sizes.icon-xs","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.icon-xs. (<app>/src/AppShell.jsx:81:18)"},{"item":"tokens.sizes.dot","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.dot. (<app>/src/AppShell.jsx:104:18)"},{"item":"tokens.sizes.toast","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.toast. (<app>/src/AppShell.jsx:162:21)"},{"item":"tokens.sizes.touch-target","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.touch-target\", at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"tokens.zIndices.sticky","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.sticky. (<app>/src/AppShell.jsx:128:19)"},{"item":"tokens.zIndices.toast","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.toast. (<app>/src/AppShell.jsx:158:19)"},{"item":"tokens.radii.round","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: radii.round. (<app>/src/AppShell.jsx:106:25)"},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.active","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.transform.active of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.currentPage","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"currentPage\". (<app>/src/AppShell.jsx:67:7)"},{"item":"conditions.narrow","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A conditional token value uses an undeclared condition. Refused: condition \"narrow\", at token \"colors.tint\"."},{"item":"conditions.coarsePointer","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"conditions.reducedMotion","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"reducedMotion\". (<app>/src/AppShell.jsx:113:7)"},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"resources.shell","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell\", at gridTemplateColumns. (<app>/src/AppShell.jsx:17:27)"},{"item":"resources.shell-rail","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-rail\", at gridTemplateColumns. (<app>/src/AppShell.jsx:18:29)"},{"item":"resources.shell-rows","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-rows\", at gridTemplateRows. (<app>/src/AppShell.jsx:20:37)"},{"item":"resources.pulse","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"pulse\", at animationName. (<app>/src/AppShell.jsx:112:27)"}]}]},
     {"id":"SHELL-V2","oracle":"ORC-VOCAB","case":"boundary","status":"pass","results":[{"kind":"rejectedWithout","ok":true,"measured":{"code":1,"messages":["PMS_TARGET_CAPABILITY_INCOMPATIBLE: WebkitAppRegion (-webkit-app-region) is electron CSS: declare the targets as pandamstyle:electron@1 only, or remove its approval. pandamstyle:default@1 is not that profile."]}}]},
     {"id":"SHELL-V3","oracle":"ORC-VOCAB","case":"negative","status":"pass","results":[{"kind":"accepted","ok":false,"measured":{"item":"tokens.sizes.sidebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.sidebar\", at [0] of resource \"shell\"."}}]},
-    {"id":"SHELL-C1","oracle":"ORC-CSS","case":"positive","status":"fail","results":[{"kind":"declarationsEquivalent","ok":false,"measured":{"different":[{"element":"span[nav-count]","property":"font-variant-numeric","reference":"tabular-nums","migrated":null,"under":[],"combinations":96},{"element":"ol[feed]","property":"list-style-type","reference":"none","migrated":null,"under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-duration","reference":"2s","migrated":"0s","under":["(prefers-reduced-motion: reduce)"],"combinations":48},{"element":"span[presence-dot]","property":"animation-iteration-count","reference":"infinite","migrated":"1","under":["(prefers-reduced-motion: reduce)"],"combinations":48}]}}]},
+    {"id":"SHELL-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
     {"id":"SHELL-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":740}}]},
     {"id":"SHELL-L2","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":76,"height":660}}]},
     {"id":"SHELL-L3","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":660}}]},
@@ -273,9 +263,10 @@
    "cascade": {
     "conditions": ["(forced-colors: active)","(max-width: 900px)","(pointer: coarse)","(prefers-reduced-motion: reduce)",":active",":focus-visible",":hover"],
     "elements": 41,
-    "different": 4,
-    "differentWithGaps": [{"element":"span[presence-dot]","property":"animation-duration","reference":"2s","migrated":"0s","under":["(prefers-reduced-motion: reduce)"],"combinations":48},{"element":"span[presence-dot]","property":"animation-iteration-count","reference":"infinite","migrated":"1","under":["(prefers-reduced-motion: reduce)"],"combinations":48}],
-    "extra": [{"element":"span[presence-dot]","property":"animation-delay","reference":null,"migrated":"0s","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-timing-function","reference":null,"migrated":"ease","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-direction","reference":null,"migrated":"normal","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-fill-mode","reference":null,"migrated":"none","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-play-state","reference":null,"migrated":"running","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-timeline","reference":null,"migrated":"auto","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-range-start","reference":null,"migrated":"normal","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-range-end","reference":null,"migrated":"normal","under":[],"combinations":96}]
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": []
    },
    "states": [
     {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
@@ -285,11 +276,11 @@
     {"viewport":"wide","state":"touch","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"wide","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"wide","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":2,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"wide","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"wide","state":"keyboard-focus","target":"primary-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":2},
+    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"wide","state":"scrolled","target":"content","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"rest","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"pointer-hover","target":"nav-projects","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
@@ -298,11 +289,11 @@
     {"viewport":"narrow","state":"touch","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":2,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
+    {"viewport":"narrow","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"keyboard-focus","target":"primary-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"high-contrast","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"reduced-motion","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":2},
+    {"viewport":"narrow","state":"reduced-motion","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"narrow","state":"scrolled","target":"content","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-900","state":"rest","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-900","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
@@ -315,7 +306,7 @@
     {"viewport":"at-900","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-900","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-900","state":"high-contrast","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"reduced-motion","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":2},
+    {"viewport":"at-900","state":"reduced-motion","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-900","state":"scrolled","target":"content","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-901","state":"rest","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-901","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
@@ -328,19 +319,16 @@
     {"viewport":"at-901","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-901","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-901","state":"high-contrast","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"reduced-motion","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":2},
+    {"viewport":"at-901","state":"reduced-motion","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
     {"viewport":"at-901","state":"scrolled","target":"content","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0}
    ],
-   "styleDifferences": [
-    {"element":"span[presence-dot]","property":"animation-duration","reference":"2s","migrated":"0s","states":4},
-    {"element":"span[presence-dot]","property":"animation-iteration-count","reference":"infinite","migrated":"1","states":4}
-   ]
+   "styleDifferences": []
   },
   {
    "page": "app-shell",
    "profile": "web",
    "assertions": [
-    {"id":"SHELL-C1","oracle":"ORC-CSS","case":"positive","status":"fail","results":[{"kind":"declarationsEquivalent","ok":false,"measured":{"different":[{"element":"header[titlebar]","property":"app-region","reference":"drag","migrated":null,"under":[],"combinations":96},{"element":"button[titlebar-action]","property":"app-region","reference":"no-drag","migrated":null,"under":[],"combinations":96},{"element":"span[nav-count]","property":"font-variant-numeric","reference":"tabular-nums","migrated":null,"under":[],"combinations":96},{"element":"ol[feed]","property":"list-style-type","reference":"none","migrated":null,"under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-duration","reference":"2s","migrated":"0s","under":["(prefers-reduced-motion: reduce)"],"combinations":48},{"element":"span[presence-dot]","property":"animation-iteration-count","reference":"infinite","migrated":"1","under":["(prefers-reduced-motion: reduce)"],"combinations":48}]}}]},
+    {"id":"SHELL-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
     {"id":"SHELL-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":740}}]},
     {"id":"SHELL-L2","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":76,"height":660}}]},
     {"id":"SHELL-L3","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":660}}]},
@@ -365,9 +353,10 @@
    "cascade": {
     "conditions": ["(forced-colors: active)","(max-width: 900px)","(pointer: coarse)","(prefers-reduced-motion: reduce)",":active",":focus-visible",":hover"],
     "elements": 41,
-    "different": 6,
-    "differentWithGaps": [{"element":"header[titlebar]","property":"app-region","reference":"drag","migrated":null,"under":[],"combinations":96},{"element":"button[titlebar-action]","property":"app-region","reference":"no-drag","migrated":null,"under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-duration","reference":"2s","migrated":"0s","under":["(prefers-reduced-motion: reduce)"],"combinations":48},{"element":"span[presence-dot]","property":"animation-iteration-count","reference":"infinite","migrated":"1","under":["(prefers-reduced-motion: reduce)"],"combinations":48}],
-    "extra": [{"element":"span[presence-dot]","property":"animation-delay","reference":null,"migrated":"0s","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-timing-function","reference":null,"migrated":"ease","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-direction","reference":null,"migrated":"normal","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-fill-mode","reference":null,"migrated":"none","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-play-state","reference":null,"migrated":"running","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-timeline","reference":null,"migrated":"auto","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-range-start","reference":null,"migrated":"normal","under":[],"combinations":96},{"element":"span[presence-dot]","property":"animation-range-end","reference":null,"migrated":"normal","under":[],"combinations":96}]
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [{"element":"header[titlebar]","property":"app-region","reference":"drag","migrated":null,"under":[],"combinations":96},{"element":"button[titlebar-action]","property":"app-region","reference":"no-drag","migrated":null,"under":[],"combinations":96}],
+    "extra": []
    },
    "states": [
     {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
@@ -377,11 +366,11 @@
     {"viewport":"wide","state":"touch","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"wide","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"wide","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
+    {"viewport":"wide","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":3,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"wide","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"wide","state":"keyboard-focus","target":"primary-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":7},
+    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"wide","state":"scrolled","target":"content","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"narrow","state":"rest","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"narrow","state":"pointer-hover","target":"nav-projects","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
@@ -391,10 +380,10 @@
     {"viewport":"narrow","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"narrow","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"narrow","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":2,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-archive","pixels":0,"firstPixels":2,"renderings":2,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
+    {"viewport":"narrow","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"narrow","state":"keyboard-focus","target":"primary-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"narrow","state":"high-contrast","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"reduced-motion","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":7},
+    {"viewport":"narrow","state":"reduced-motion","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"narrow","state":"scrolled","target":"content","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-900","state":"rest","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-900","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
@@ -407,7 +396,7 @@
     {"viewport":"at-900","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-900","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-900","state":"high-contrast","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"reduced-motion","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":7},
+    {"viewport":"at-900","state":"reduced-motion","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-900","state":"scrolled","target":"content","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-901","state":"rest","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-901","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
@@ -417,10 +406,10 @@
     {"viewport":"at-901","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-901","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-901","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
+    {"viewport":"at-901","state":"keyboard-focus","target":"nav-archive","pixels":0,"firstPixels":2,"renderings":2,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-901","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-901","state":"high-contrast","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"reduced-motion","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":7},
+    {"viewport":"at-901","state":"reduced-motion","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
     {"viewport":"at-901","state":"scrolled","target":"content","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5}
    ],
    "styleDifferences": [
@@ -428,18 +417,16 @@
     {"element":"header[titlebar]","property":"window-drag","reference":"move","migrated":"none","states":52},
     {"element":"span[titlebar-name]","property":"app-region","reference":"drag","migrated":"none","states":52},
     {"element":"span[titlebar-name]","property":"window-drag","reference":"move","migrated":"none","states":52},
-    {"element":"button[titlebar-action]","property":"app-region","reference":"no-drag","migrated":"none","states":52},
-    {"element":"span[presence-dot]","property":"animation-duration","reference":"2s","migrated":"0s","states":4},
-    {"element":"span[presence-dot]","property":"animation-iteration-count","reference":"infinite","migrated":"1","states":4}
+    {"element":"button[titlebar-action]","property":"app-region","reference":"no-drag","migrated":"none","states":52}
    ]
   },
   {
    "page": "forms",
    "profile": "web",
    "assertions": [
-    {"id":"FORMS-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:token(colors.systemMark)/mark is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.control","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.control\", at base.minHeight.base of recipe \"button\"."},{"item":"tokens.sizes.touch-target","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.touch-target\", at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"tokens.sizes.checkbox","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.checkbox. (<app>/src/Forms.jsx:102:18)"},{"item":"tokens.sizes.form","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.form. (<app>/src/Forms.jsx:15:27)"},{"item":"tokens.opacities.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"opacities.disabled\", at base.opacity.disabled of recipe \"button\"."},{"item":"tokens.colors.danger","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: colors.danger. (<app>/src/Forms.jsx:36:16)"},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.active","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.transform.active of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.invalid","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"invalid\". (<app>/src/Forms.jsx:36:7)"},{"item":"conditions.readOnly","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"readOnly\". (<app>/src/Forms.jsx:54:7)"},{"item":"conditions.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors.disabled of recipe \"button\"."},{"item":"conditions.placeholder","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"placeholder\". (<app>/src/Forms.jsx:61:5)"},{"item":"conditions.fileButton","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"fileButton\". (<app>/src/Forms.jsx:82:5)"},{"item":"conditions.coarsePointer","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"conditions.reducedMotion","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"reducedMotion\". (<app>/src/AppShell.jsx:116:7)"},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"conditions.moreContrast","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"moreContrast\". (<app>/src/Forms.jsx:37:7)"},{"item":"resources.spin","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"spin\", at animationName. (<app>/src/Forms.jsx:116:34)"}]}]},
-    {"id":"FORMS-C1","oracle":"ORC-CSS","case":"positive","status":"fail","results":[{"kind":"declarationsEquivalent","ok":false,"measured":{"different":[{"element":"input[input-name]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}]}}]},
-    {"id":"FORMS-C2","oracle":"ORC-CSS","case":"boundary","status":"fail","results":[{"kind":"declarationsEquivalent","ok":false,"measured":{"different":[{"element":"input[input-name]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-style","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-ligatures","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-caps","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-numeric","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-east-asian","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-alternates","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-position","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-stretch","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-optical-sizing","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-kerning","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-feature-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variation-settings","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}]}}]},
+    {"id":"FORMS-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement combination:selector:::marker+property:font-weight is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:token(colors.systemMark)/mark is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:break-after/avoid is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:text-wrap/pretty is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.control","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.control\", at base.minHeight.base of recipe \"button\"."},{"item":"tokens.sizes.touch-target","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.touch-target\", at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"tokens.sizes.checkbox","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.checkbox. (<app>/src/Forms.jsx:115:18)"},{"item":"tokens.sizes.form","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.form. (<app>/src/Forms.jsx:15:27)"},{"item":"tokens.opacities.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"opacities.disabled\", at base.opacity.disabled of recipe \"button\"."},{"item":"tokens.colors.danger","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"colors.danger\", at variants.tone.danger.borderColor of recipe \"libraryButton\"."},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.active","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.transform.active of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.invalid","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"invalid\". (<app>/src/Forms.jsx:36:7)"},{"item":"conditions.readOnly","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"readOnly\". (<app>/src/Forms.jsx:67:7)"},{"item":"conditions.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors.disabled of recipe \"button\"."},{"item":"conditions.placeholder","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"placeholder\". (<app>/src/Forms.jsx:74:5)"},{"item":"conditions.fileButton","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"fileButton\". (<app>/src/Forms.jsx:95:5)"},{"item":"conditions.coarsePointer","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"conditions.reducedMotion","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"reducedMotion\". (<app>/src/AppShell.jsx:111:7)"},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"conditions.moreContrast","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"moreContrast\". (<app>/src/Forms.jsx:37:7)"},{"item":"resources.spin","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"spin\", at animationName. (<app>/src/Forms.jsx:129:34)"}]}]},
+    {"id":"FORMS-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
+    {"id":"FORMS-C2","oracle":"ORC-CSS","case":"boundary","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
     {"id":"FORMS-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"minBox","ok":true,"measured":{"width":409.71875,"height":40}}]},
     {"id":"FORMS-L2","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"minBox","ok":true,"measured":{"width":409.71875,"height":48}}]},
     {"id":"FORMS-L3","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":16,"height":16}}]},
@@ -479,8 +466,9 @@
    "cascade": {
     "conditions": ["(forced-colors: active)","(max-width: 900px)","(pointer: coarse)","(prefers-contrast: more)","(prefers-reduced-motion: reduce)",":active",":focus-visible",":hover"],
     "elements": 31,
-    "different": 75,
-    "differentWithGaps": [],
+    "different": [],
+    "rewritten": [{"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}],
+    "otherTarget": [],
     "extra": [{"element":"form[form]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"form[form]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-name]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-name]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-email]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-email]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-code]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-code]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-notes]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-notes]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-file]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-file]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"fieldset[fieldset-disabled]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"fieldset[fieldset-disabled]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192}]
    },
    "states": [
@@ -499,7 +487,7 @@
     {"viewport":"wide","state":"keyboard-focus","target":"input-notes","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
     {"viewport":"wide","state":"keyboard-focus","target":"input-file","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
     {"viewport":"wide","state":"keyboard-focus","target":"input-check","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"submit","pixels":0,"firstPixels":2,"renderings":3,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
+    {"viewport":"wide","state":"keyboard-focus","target":"submit","pixels":0,"firstPixels":2,"renderings":2,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
     {"viewport":"wide","state":"keyboard-focus","target":"busy","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
     {"viewport":"wide","state":"error","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
     {"viewport":"wide","state":"loading","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
@@ -556,53 +544,53 @@
   },
   "summary": {"edits":19,"accepted":17,"refused":2,"different":0,"withoutEffect":1},
   "rows": [
-   {"edit":"none: the start of the session","changed":15,"different":[]},
-   {"edit":"token value","changed":6,"compared":15,"different":[]},
-   {"edit":"theme value","changed":8,"compared":15,"different":[]},
+   {"edit":"none: the start of the session","changed":24,"different":[]},
+   {"edit":"token value","changed":6,"compared":24,"different":[]},
+   {"edit":"theme value","changed":8,"compared":24,"different":[]},
    {
     "edit": "branch of a conditional token",
     "changed": 6,
-    "compared": 15,
+    "compared": 24,
     "different": []
    },
-   {"edit":"track list","changed":8,"compared":15,"different":[]},
-   {"edit":"shadow","changed":8,"compared":15,"different":[]},
-   {"edit":"gradient","changed":8,"compared":15,"different":[]},
-   {"edit":"approval added, and used","changed":8,"compared":15,"different":[]},
+   {"edit":"track list","changed":8,"compared":24,"different":[]},
+   {"edit":"shadow","changed":8,"compared":24,"different":[]},
+   {"edit":"gradient","changed":8,"compared":24,"different":[]},
+   {"edit":"approval added, and used","changed":8,"compared":24,"different":[]},
    {
     "edit": "approval removed, with its use",
     "changed": 8,
-    "compared": 15,
+    "compared": 24,
     "different": []
    },
    {
     "edit": "approval removed while a page uses it",
     "refused": true,
     "code": {"session":"PMS_UNSUPPORTED_PROPERTY","clean":"PMS_UNSUPPORTED_PROPERTY"},
-    "message": "PMS_UNSUPPORTED_PROPERTY: Property not covered by the profile: resize. (<app>/src/Forms.jsx:74:13)",
+    "message": "PMS_UNSUPPORTED_PROPERTY: Property not covered by the profile: resize. (<app>/src/Forms.jsx:87:13)",
     "different": []
    },
-   {"edit":"the approval restored","changed":0,"compared":15,"different":[]},
-   {"edit":"style of a page","changed":5,"compared":15,"different":[]},
-   {"edit":"recipe","changed":6,"compared":15,"different":[]},
-   {"edit":"pattern parameter","changed":2,"compared":15,"different":[]},
+   {"edit":"the approval restored","changed":0,"compared":24,"different":[]},
+   {"edit":"style of a page","changed":5,"compared":24,"different":[]},
+   {"edit":"recipe","changed":6,"compared":24,"different":[]},
+   {"edit":"pattern parameter","changed":2,"compared":24,"different":[]},
    {
     "edit": "resource renamed, with its use",
-    "changed": 8,
-    "compared": 15,
+    "changed": 6,
+    "compared": 24,
     "different": []
    },
-   {"edit":"condition","changed":8,"compared":15,"different":[]},
+   {"edit":"condition","changed":8,"compared":24,"different":[]},
    {
     "edit": "unknown token in a page",
     "refused": true,
     "code": {"session":"PMS_UNKNOWN_TOKEN","clean":"PMS_UNKNOWN_TOKEN"},
-    "message": "PMS_UNKNOWN_TOKEN: Unknown token: sizes.notice. (<app>/src/AppShell.jsx:164:21)",
+    "message": "PMS_UNKNOWN_TOKEN: Unknown token: sizes.notice. (<app>/src/AppShell.jsx:162:21)",
     "different": []
    },
-   {"edit":"the refused edit corrected","changed":5,"compared":15,"different":[]},
-   {"edit":"file added, and used","changed":3,"compared":16,"different":[]},
-   {"edit":"file removed, with its use","changed":3,"compared":15,"different":[]}
+   {"edit":"the refused edit corrected","changed":5,"compared":24,"different":[]},
+   {"edit":"file added, and used","changed":3,"compared":25,"different":[]},
+   {"edit":"file removed, with its use","changed":3,"compared":24,"different":[]}
   ]
  }
 }

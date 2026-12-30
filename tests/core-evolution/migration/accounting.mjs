@@ -110,11 +110,22 @@ async function openPage(browser, csp, directory, file, css, base, shot) {
   }
 }
 
-// The selector without the classes of the compiler that only add weight.
-const shown = ({ media, selector }, { property, raw }) =>
-  `${media.map((m) => `@media ${m} `).join('')}${selector
+// A generated name is a hash: `.x` stands for the class of the declaration and
+// `var(--x)` for a token, with its value beside it.
+const nameless = (text) =>
+  text
     .replaceAll(':not(#\\#)', '')
-    .replace(/(\.[\w-]+)\1+/g, '$1')} { ${property}: ${raw} }`;
+    .replace(/(\.[\w-]+)\1+/g, '$1')
+    .replace(
+      /\.(x|pms-)[0-9a-z]+/g,
+      (_, start) => `.${start[0] === 'x' ? 'x' : 'pms'}`,
+    )
+    .replace(/var\(--x[0-9a-z]+\)/g, 'var(--x)')
+    .replace(/pms-kf-[0-9a-f]+/g, 'pms-kf');
+const written = (property, raw, resolve) =>
+  `${property}: ${nameless(raw)}${raw.includes('var(--') ? ` /* ${resolve(raw)} */` : ''}`;
+const shown = ({ media, selector }, { property, raw }, resolve) =>
+  `${media.map((m) => `@media ${m} `).join('')}${nameless(selector)} { ${written(property, raw, resolve)} }`;
 
 /** The rows of one document: `declaration index -> what the page gives`. */
 async function accountPage({
@@ -172,7 +183,7 @@ async function accountPage({
     return rows.get(declaration.index);
   };
   const extra = new Map();
-  const carry = (entry, element, { rule, declaration }) => {
+  const carry = (entry, element, { rule, declaration }, resolve) => {
     const { classes } = migrated.matched.elements[element];
     const [className] = [...rule.selector.matchAll(/\.([\w-]+)/g)]
       .map((m) => m[1])
@@ -181,13 +192,15 @@ async function accountPage({
     const text = [...rule.media, rule.selector].join(' ');
     const found = index.find(className, classes, declaration.property, text);
     if (found == null)
-      throw new Error(`${name}: no source line of ${shown(rule, declaration)}`);
+      throw new Error(
+        `${name}: no source line of ${shown(rule, declaration, resolve)}`,
+      );
     entry.at.add(found.at);
-    entry.css.add(shown(rule, declaration));
+    entry.css.add(shown(rule, declaration, resolve));
     if (declaration.raw.includes('var(--')) entry.token = true;
     return found;
   };
-  const keyframes = (want, got, resource) => {
+  const keyframes = (want, got, resource, resolve) => {
     const [from, to] = [
       reference.sheet.frames.get(want),
       migrated.sheet.frames.get(got),
@@ -201,7 +214,7 @@ async function accountPage({
       entry.wins = true;
       entry.at.add(index.frame(resource, declaration.property, key));
       entry.css.add(
-        `@keyframes ${got} { ${key} { ${other.property}: ${other.raw} } }`,
+        `@keyframes pms-kf { ${key} { ${written(other.property, other.raw, resolve)} } }`,
       );
       if (other.raw.includes('var(--')) entry.token = true;
     }
@@ -211,7 +224,7 @@ async function accountPage({
     reference: { sheet: reference.sheet, page: reference.matched },
     migrated: { sheet: migrated.sheet, page: migrated.matched },
     expandAll: (pairs) => reference.page.evaluate(expandInPage, pairs),
-    visit({ element, name: where, under, want, got }) {
+    visit({ element, name: where, under, want, got, resolve }) {
       seen.cells += 1;
       under.forEach((condition) => seen.conditions.add(condition));
       for (const [longhand, won] of want) {
@@ -223,13 +236,13 @@ async function accountPage({
           entry.seen ??= new Set();
           if (entry.seen.has(key)) continue;
           entry.seen.add(key);
-          const found = carry(entry, element, other);
+          const found = carry(entry, element, other, resolve);
           if (
             longhand === 'animation-name' &&
             found.resource != null &&
             won.resolved !== 'none'
           )
-            keyframes(won.resolved, other.resolved, found.resource);
+            keyframes(won.resolved, other.resolved, found.resource, resolve);
           continue;
         }
         const difference = {
@@ -279,7 +292,12 @@ async function accountPage({
                 ),
               ) === own
             )
-              carry(entry, element, { rule: b.rules[id], declaration: other });
+              carry(
+                entry,
+                element,
+                { rule: b.rules[id], declaration: other },
+                (value) => b.resolve(value, b.variables(element, new Set())),
+              );
       }
     });
   }
