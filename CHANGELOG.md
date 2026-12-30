@@ -162,6 +162,9 @@ with the text before and after.
 - A development server no longer stops after a save of a definition that imports a module of
   the project (#78). A module with styles that the definition no longer imports is compiled
   at once for a page that uses it.
+- The first page of a development server no longer loads twice (#78). Vite met
+  `@pandamstyle/core` only then, prepared it, and could load the page again. The browser now
+  reads it as it is, unless `optimizeDeps.include` names it.
 - The development server serves the stylesheet and its files for `GET` and `HEAD` only (#538).
 
 ### Cascade
