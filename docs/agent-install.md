@@ -145,8 +145,11 @@ The roots above are examples; include only directories that exist, and keep `./a
 for webpack with `0.1.0-alpha.2` and earlier. The adapter adds the stylesheet to each
 `layout.js`, `.jsx`, `.ts` or `.tsx` in `app` or `src/app`, and changes nothing else in
 a layout outside the roots. The build stops when a page uses PandamStyle styles and no
-such layout is above it, as in the Pages Router. The generated module of Next.js is `.pandamstyle/design.js`; the other
-hosts write `.pandamstyle/design.pandamstyle.js`, the name in the page examples.
+such layout is above it, as in the Pages Router.
+
+The generated module of Next.js is `.pandamstyle/design.js`; the other hosts write
+`.pandamstyle/design.pandamstyle.js`, the name in the page examples.
+
 Start and
 build with the explicit `--webpack` flag. For Turbopack semantic development,
 select `backend: 'turbopack'` and `publicationMode: 'semantic-dev'`, then invoke
