@@ -1,0 +1,185 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+/**
+ * PandamStyle - the resources of CE-09.1 in one definition: the located
+ * refusals around `policy/global-domains.js`, the fonts that a token names, and
+ * what two resources cannot both say.
+ */
+
+import { createHash } from 'node:crypto';
+import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
+import { Codes } from '../../protocol/diagnostics';
+import { isResourceReference } from '../policy/composite-forms';
+import { fontFamilyOf } from '../policy/global-domains';
+import { refusedName, refusedValue } from './refusals';
+import { resourceDefinitionError } from './resources';
+
+export function refuseFault(node, { path, reason, value, hint }) {
+  resourceDefinitionError(Codes.INVALID_RESOURCE, node, path, {
+    reason,
+    hint,
+    refused: refusedValue(value),
+  });
+}
+
+/**
+ * The at-rules of a resource by key, `own`. `name` is the one that a style
+ * uses: a digest of the text that the stylesheet shows, so equal resources
+ * share a rule and the name says nothing of the resource.
+ */
+export function atRuleOf(node, kind) {
+  const { fault, blocks, family } = kind.atRule(node.body);
+  if (fault != null) refuseFault(node, fault);
+  const digest = (text) =>
+    createHash('sha256').update(text).digest('hex').slice(0, 20);
+  const rule = (ltr) => ({ ltr, rtl: null, priority: 0 });
+  if (kind.named != null) {
+    const [text] = blocks;
+    const name = `pms-cs-${digest(text)}`;
+    return { name, own: { [name]: rule(`@${kind.named} ${name}{${text}}`) } };
+  }
+  return {
+    family,
+    own: Object.fromEntries(
+      blocks.map((text) => [`pms-ff-${digest(text)}`, rule(text)]),
+    ),
+  };
+}
+
+const ownerOf = (node) =>
+  node.visibility === 'private' ? 'a private resource' : `"${node.id}"`;
+
+/** A browser joins the faces of one family, wherever they come from. */
+export function uniqueFamilies() {
+  const owners = new Map();
+  return (node, family) => {
+    const key = family.toLowerCase();
+    const owner = owners.get(key);
+    if (owner != null)
+      resourceDefinitionError(Codes.INVALID_RESOURCE, node, ['family'], {
+        reason: 'family-duplicate',
+        refused: refusedValue(family),
+        hint: `The family belongs to ${ownerOf(owner)}: put its faces in one resource.`,
+      });
+    owners.set(key, node);
+  };
+}
+
+/** `[condition, property]` of each declaration of a normalized style. */
+function declarationsOf(style, conditions = []) {
+  return Object.entries(style).flatMap(([key, value]) =>
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    !(value instanceof CompositeValue)
+      ? declarationsOf(value, [...conditions, key])
+      : value === null
+        ? []
+        : [[conditions.join('\n'), key]],
+  );
+}
+
+/**
+ * Refuses a second value for one property of one element under one condition.
+ * No order of a definition says which one would win.
+ */
+export function globalConflicts() {
+  const owners = new Map();
+  return (node, elements, style) => {
+    for (const [condition, property] of declarationsOf(style)) {
+      const place = `${condition}\n${property}`;
+      if (!owners.has(place)) owners.set(place, new Map());
+      const byElement = owners.get(place);
+      for (const element of elements) {
+        const owner = byElement.get(element);
+        if (owner != null)
+          resourceDefinitionError(
+            Codes.INVALID_RESOURCE,
+            node,
+            ['style', property],
+            {
+              reason: 'global-conflict',
+              property,
+              refused: refusedValue(element),
+              hint: `This element already has ${property} under the same condition from ${ownerOf(owner)}. Leave it in one of them.`,
+            },
+          );
+        byElement.set(element, node);
+      }
+    }
+  };
+}
+
+const MAX_FAMILIES = 16;
+
+/**
+ * The fonts of a definition, as its tokens name them. The resources themselves
+ * are checked later, with the others: here only the family is read.
+ */
+export function fontFinder(resources, isPrivate) {
+  const used = new Set();
+  const finder = { used, isFontList, familiesOf, refused: undefined };
+
+  function isFontList(category, list) {
+    return (
+      category === 'fontFamilies' &&
+      (isResourceReference(list) || list.some(isResourceReference))
+    );
+  }
+
+  const fontAt = (name) =>
+    typeof name === 'string' &&
+    resources != null &&
+    Object.hasOwn(resources, name) &&
+    resources[name]?.kind === 'fontFace'
+      ? resources[name]
+      : null;
+
+  function familyOf(reference) {
+    if (reference.length !== 2) return null;
+    const seen = new Set();
+    let name = reference[1];
+    for (let font = fontAt(name); font != null; font = fontAt(name)) {
+      if (seen.has(name)) return null;
+      seen.add(name);
+      if (!isResourceReference(font.value)) {
+        used.add(name);
+        // The resource is refused with its own place when this has a fault.
+        return fontFamilyOf(font.value).family ?? 'serif';
+      }
+      name = font.value[1];
+    }
+    return null;
+  }
+
+  function familiesOf(list, refuse) {
+    const members = isResourceReference(list) ? [list] : Array.from(list);
+    if (members.length > MAX_FAMILIES) refuse('font-member', null);
+    return members
+      .map((member, index) => {
+        if (typeof member === 'string' && member.trim() !== '')
+          return member.trim();
+        if (!isResourceReference(member)) {
+          refuse('font-member', index);
+          return '';
+        }
+        const family = familyOf(member);
+        if (family == null) {
+          finder.refused =
+            typeof member[1] === 'string'
+              ? refusedName('resource', member[1], isPrivate(member[1]))
+              : refusedValue(member);
+          refuse('font-resource', index);
+        }
+        return family ?? '';
+      })
+      .join(', ');
+  }
+
+  return finder;
+}

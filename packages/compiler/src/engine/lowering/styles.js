@@ -760,7 +760,7 @@ function checkDeclaration(input) {
     const node = resourceUse(input, value, property, []);
     if (node == null) return null;
     if (node.cssName != null) {
-      if (row?.origin === 'default') return node.cssName;
+      if (row == null || row.origin === 'default') return node.cssName;
       return checkValue(input);
     }
     return checkDeclaration({

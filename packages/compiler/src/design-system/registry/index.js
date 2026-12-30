@@ -58,6 +58,7 @@ import {
 } from './refusals';
 import { tokenBranches } from './token-branches';
 import { assertCollections } from './ingress';
+import { fontFinder } from './global-rules';
 import { buildResourceGraph } from './resources';
 import { digestTypedData } from '../semantics/fingerprints';
 
@@ -332,8 +333,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   // Resolved before the tokens only when one of them uses a condition.
   let conditionTable = null;
 
+  // CE-09.1: the fonts that a token or a theme names.
+  const fonts = fontFinder(definition.resources, privacy.resource);
   const branches = tokenBranches({
     conditions,
+    fonts,
     conditionTable: () => (conditionTable ??= resolveConditions()),
     tokenReference,
     themeReference,
@@ -956,6 +960,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     // the registry digest it always had.
     ...(enhancements.length === 0 ? {} : { enhancements }),
     ...(markers.length === 0 ? {} : { markers }),
+    ...(definition.reset === undefined ? {} : { reset: definition.reset }),
     // Likewise: a definition without property domains keeps its digest.
     ...(Object.keys(propertyDomains).length === 0 ? {} : { propertyDomains }),
   };
@@ -995,6 +1000,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     conditions: conds,
     conditionOrder,
     markers: [...markers],
+    ...(definition.reset === undefined ? {} : { reset: definition.reset }),
     recipes: recs,
     enhancements,
     propertyDomains,
@@ -1009,6 +1015,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     const graph = buildResourceGraph(definition.resources, registry);
     if (graph != null) {
       registry.resourceGraph = graph;
+      if (fonts.used.size > 0) graph.fonts = [...fonts.used].sort();
       registry.registryDigest = registryDigest([
         registry.registryDigest,
         digestTypedData(definition.resources),

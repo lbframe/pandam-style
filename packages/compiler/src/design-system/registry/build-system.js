@@ -30,6 +30,7 @@ import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { DECLARATION_SET_KEY } from '../policy/composite-forms';
 import { effectivePropertiesOf } from '../policy/domains';
+import { RESET_DEFINITION } from '../policy/global-domains';
 import { definitionWidthWarning } from '../policy/width-units';
 import { QUALIFIED_PLATFORM_PROFILES } from '../policy/interaction-domains';
 import { reuseNumericFacts } from '../policy/numeric-facts';
@@ -112,6 +113,13 @@ function refusePlatformRows(registry, targets) {
   if (errors.length > 0) throw new PmsError(errors);
 }
 
+let resetRegistry = null;
+/** The reset, compiled as the global rules of a definition of its own. */
+function resetRules(options) {
+  resetRegistry ??= buildRegistry(RESET_DEFINITION);
+  return compileResourceRules(resetRegistry, {}, options, 'reset');
+}
+
 export function buildDesignSystem(definition, options = {}, context = {}) {
   if (context.previous != null)
     return refreshDesignSystemMetadata(definition, options, context);
@@ -144,6 +152,8 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   if (variableKeys.length > 0) throw new PmsError(variableKeys);
 
   const injected = { ...tokenStyles };
+  if (registry.reset !== undefined)
+    Object.assign(injected, resetRules(options));
   if (registry.resourceGraph != null) {
     Object.assign(
       injected,

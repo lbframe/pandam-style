@@ -52,6 +52,7 @@ export type EngineOptions = $ReadOnly<{
     | 'application-order'
     | 'property-specificity'
     | 'legacy-expand-shorthands',
+  subject?: string,
   useCSSLayers?: boolean,
   __pmsCount?: ?(name: string) => void,
   __pmsPerfPhase?: <T>(name: string, work: () => T) => T,

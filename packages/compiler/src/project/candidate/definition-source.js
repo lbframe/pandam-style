@@ -15,6 +15,7 @@ const definitionFields = new Set([
   'patterns',
   'propertyDomains',
   'recipes',
+  'resources',
   'themes',
   'tokens',
 ]);

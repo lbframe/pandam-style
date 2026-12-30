@@ -25,6 +25,7 @@
  */
 
 import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
+import { RESETS } from '../policy/global-domains';
 import { isMarkerName } from '../policy/markers';
 
 const TOKEN_REF = Symbol.for('pandamstyle.tokenRef');
@@ -40,6 +41,7 @@ const NAMED = {
     'markers',
     'recipes',
     'resources',
+    'reset',
     'enhancements',
     'propertyDomains',
     'meta',
@@ -152,6 +154,9 @@ export function assertCollections(definition) {
     if (definition[name] === null)
       throw new PmsError([shapeDiagnostic('null-collection', [name])]);
   assertMarkers(definition.markers);
+  // CE-09.1: a reset is one of a finite list, and an absent field is none.
+  if (definition.reset !== undefined && !RESETS.includes(definition.reset))
+    throw new PmsError([shapeDiagnostic('reset-name', ['reset'])]);
   Object.values(definition.tokens ?? {}).forEach((category, index) => {
     if (category == null)
       throw new PmsError([

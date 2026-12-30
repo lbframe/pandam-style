@@ -13,6 +13,7 @@ import {
   resourceKinds,
   resourceProperties,
   isResourceReference,
+  isSystemKind,
 } from '../policy/composite-forms';
 import { digestTypedData } from '../semantics/fingerprints';
 import { tokenPathOf } from '../tokens/ref';
@@ -71,7 +72,11 @@ export function resourceLookup(
     return { code: Codes.INVALID_RESOURCE };
   }
   const node = graph?.nodes[value[1]];
-  if (node == null || (role === 'consumer' && node.visibility === 'private')) {
+  if (
+    node == null ||
+    (role === 'consumer' &&
+      (node.visibility === 'private' || isSystemKind(node.kind)))
+  ) {
     return { code: Codes.MISSING_RESOURCE };
   }
   if (!allowPrivate && node.visibility === 'private') {
@@ -101,7 +106,7 @@ export function resourceDefinitionError(
   code,
   node,
   path,
-  { refused, property, ...facts } = {},
+  { refused, property, hint = null, ...facts } = {},
 ) {
   const known = node == null || !hiddenNodes.has(node);
   const shown = known ? shownPath(path) : hiddenPath(node.value, path);
@@ -111,11 +116,16 @@ export function resourceDefinitionError(
       phase: 'registry',
       source: 'design-system',
       rule: 'definition.resources',
-      message: namedMessage(resourceMessage(code), {
-        refused: known ? refused : undefined,
-        path: node == null ? ['resources'] : shown,
-        owner: node == null ? null : refusedName('resource', node.id, !known),
-      }),
+      message: namedMessage(
+        known && hint != null
+          ? `${resourceMessage(code)} ${hint}`
+          : resourceMessage(code),
+        {
+          refused: known ? refused : undefined,
+          path: node == null ? ['resources'] : shown,
+          owner: node == null ? null : refusedName('resource', node.id, !known),
+        },
+      ),
       context: {
         field: 'resources',
         resource: node == null ? null : publicAddress(node),
@@ -154,6 +164,10 @@ function declarationFault(id, declaration) {
     ? null
     : { reason: 'field', refused: refusedValue(unknown) };
 }
+
+/** A resource that no consumer can select may use what is private. */
+export const usesPrivate = ({ kind, visibility }) =>
+  visibility === 'private' || isSystemKind(kind);
 
 export function buildResourceGraph(input, registry) {
   if (input === undefined) return null;
@@ -210,7 +224,7 @@ export function buildResourceGraph(input, registry) {
     if (node.digest !== undefined) return;
     pending.add(node.id);
     stack.push(node);
-    const allowPrivate = node.visibility === 'private';
+    const allowPrivate = usesPrivate(node);
     const seen = new Set();
     function walk(value, path) {
       const tokenId = tokenPathOf(value, 'author');
@@ -294,7 +308,7 @@ export function buildResourceGraph(input, registry) {
       ),
     });
     graph.order.push(node.id);
-    if (node.visibility === 'public') {
+    if (node.visibility === 'public' && !isSystemKind(node.kind)) {
       graph.public[node.id] = {
         kind: node.kind,
         properties: resourceProperties(

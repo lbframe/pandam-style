@@ -261,6 +261,8 @@ const valuePolicyReasons = new Set([
   'fallback-member',
   'fallback-value',
   'fallback-duplicate',
+  'font-resource',
+  'font-member',
 ]);
 
 // The author gets the place and the rule. A message could name what the

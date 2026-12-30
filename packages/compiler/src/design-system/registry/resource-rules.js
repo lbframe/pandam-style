@@ -7,10 +7,18 @@
 
 import { compileStyles, lowerKeyframes } from '../../engine/lowering/styles';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
+import { globalLowering } from '../../engine/lowering/globals';
 import { Codes } from '../../protocol/diagnostics';
 import { resourceKinds, DECLARATION_SET_KEY } from '../policy/composite-forms';
+import { readGlobalRule, subjectOf } from '../policy/global-domains';
+import {
+  atRuleOf,
+  globalConflicts,
+  refuseFault,
+  uniqueFamilies,
+} from './global-rules';
 import { privacyIn, refusedName, refusedValue } from './refusals';
-import { resourceDefinitionError } from './resources';
+import { resourceDefinitionError, usesPrivate } from './resources';
 
 const frameKey = /^(?:from|to|(?:100|[1-9]?\d)(?:\.\d{1,4})?%)$/;
 const record = (value) =>
@@ -32,20 +40,40 @@ export function refusedIn(registry, context) {
     : undefined;
 }
 
-export function compileResourceRules(registry, varsByToken, options) {
-  const { nodes, order } = registry.resourceGraph;
+export function compileResourceRules(
+  registry,
+  varsByToken,
+  options,
+  place = 'rules',
+) {
+  const { nodes, order, fonts = [] } = registry.resourceGraph;
   const rules = {};
+  const claim = globalConflicts();
+  const claimFamily = uniqueFamilies();
   for (const id of order) {
     const node = nodes[id];
     const kind = resourceKinds[node.kind];
-    if (node.body !== node.value) continue; // Its graph target was already checked.
-    const validate = (namespaces, location = [], onNormalized) =>
+    // Its graph target was already checked.
+    if (node.body !== node.value) {
+      if (kind.named != null && kind.atRule != null)
+        node.cssName = nodes[node.value[1]].cssName;
+      continue;
+    }
+    if (kind.atRule != null) {
+      const { name, own, family } = atRuleOf(node, kind);
+      if (family != null) claimFamily(node, family);
+      if (name != null) node.cssName = name;
+      // A font that no token names would load nothing.
+      if (family == null || fonts.includes(id)) Object.assign(rules, own);
+      continue;
+    }
+    const validate = (namespaces, location = [], onNormalized, lower) =>
       compileStyles({
         registry,
         varsByToken,
         namespaces,
         role: 'system',
-        allowPrivateTokens: node.visibility === 'private',
+        allowPrivateTokens: usesPrivate(node),
         namedResource: true,
         resourceKind: kind.frames ? null : node.kind,
         // A frame has no earlier declaration to remove.
@@ -86,8 +114,22 @@ export function compileResourceRules(registry, varsByToken, options) {
             path: [...location, ...path],
           }),
         onNormalized,
+        lower,
       });
-    if (kind.frames) {
+    if (kind.elements) {
+      const { fault, elements, style } = readGlobalRule(
+        node.body,
+        place === 'reset',
+      );
+      if (fault != null) refuseFault(node, fault);
+      const { injected } = validate(
+        { global: style },
+        ['style'],
+        ({ global }) => claim(node, elements, global),
+        globalLowering(subjectOf(elements), place),
+      );
+      Object.assign(rules, injected);
+    } else if (kind.frames) {
       if (!record(node.body) || Object.keys(node.body).length === 0) {
         resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
           refused: refusedValue(node.body),
