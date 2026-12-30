@@ -523,6 +523,8 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
         process.execPath,
         ['tools/pms/qualify-next-pages.mjs', app, 'webpack', pages, runtime],
         `host-pages-${name}`,
+        // The browser is judged as above, not as in CI.
+        { CI: process.env.CI },
       );
       assert.equal(qualified.code, 0, qualified.text);
       report.hostPages.push({

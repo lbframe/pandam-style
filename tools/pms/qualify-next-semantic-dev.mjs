@@ -5972,6 +5972,8 @@ export async function main(arguments_ = process.argv.slice(2)) {
           runtime,
         ],
         'host-pages',
+        // The browser is judged as in this process, not as in CI.
+        { environment: { CI: process.env.CI } },
       );
       assert.equal(qualified.code, 0, qualified.text);
       laneReport.hostPages = await readJSON(

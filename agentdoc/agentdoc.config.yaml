@@ -720,11 +720,11 @@ reviewedOverrides:
       - path: tools/pms/step-contracts.js
         sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
       - path: tools/pms/qualify-next.mjs
-        sha256: 28646c3075f558ce6a35c25314058234fbb6da44e27ce411760632dcffce959f
+        sha256: fa868c49fc0ded0aeeb27a9e852a327b19626a22fd14ff4e957660ef60c3da1d
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: bd3e871a8b2c1cfcf4bb73f0691b905c32409d2a74684b6a118c322316fe0f1e
+        sha256: c72f256a2a2f2c75a5e320bf31708a968e1f07809d2728b8081c03224c230b02
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs

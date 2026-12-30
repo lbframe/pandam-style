@@ -146,7 +146,7 @@ if (mode !== step + '-missing') fs.writeFileSync(path.join(output, 'report.json'
   write('yarn.lock', '# fixture lockfile\n');
   write(
     'tools/pilot/run-rsbuild-qualification.js',
-    "const fs = require('fs'); const path = require('path'); const root = path.resolve(__dirname, '../..'); const mode = fs.readFileSync(path.join(root, 'mode'), 'utf8'); if (mode !== 'rsbuild-missing') { fs.mkdirSync(process.argv[2], { recursive: true }); fs.writeFileSync(path.join(process.argv[2], 'report.json'), JSON.stringify({ complete: mode !== 'rsbuild-incomplete', start: { dev: { pass: true }, production: { pass: true } }, isolation: { pass: true }, failures: [{ pass: true }], bundleScan: { pass: true }, cssIdentity: { status: 'declaration-equivalent' } })); }",
+    "const fs = require('fs'); const path = require('path'); const root = path.resolve(__dirname, '../..'); const mode = fs.readFileSync(path.join(root, 'mode'), 'utf8'); if (mode !== 'rsbuild-missing') { fs.mkdirSync(process.argv[2], { recursive: true }); fs.writeFileSync(path.join(process.argv[2], 'report.json'), JSON.stringify({ complete: mode !== 'rsbuild-incomplete', start: { dev: { pass: true }, production: { pass: true } }, isolation: { pass: true }, failures: [{ pass: true }], bundleScan: { pass: true }, cssIdentity: { status: 'declaration-equivalent' }, hostPages: [{ pass: true }, { pass: mode !== 'rsbuild-pages' }] })); }",
   );
   write(
     'tools/semantic-oracle/run.js',
@@ -502,7 +502,7 @@ test('the real verifier rejects package qualification that omits Rsbuild', () =>
   expect(summary.failedSteps).toContain('package-qualification');
 });
 
-test.each(['rsbuild-missing', 'rsbuild-incomplete'])(
+test.each(['rsbuild-missing', 'rsbuild-incomplete', 'rsbuild-pages'])(
   'Rsbuild qualification cannot be green with %s evidence',
   (mode) => {
     const { status, summary } = run(mode);
