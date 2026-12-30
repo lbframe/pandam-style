@@ -14,9 +14,19 @@ with the text before and after.
   compiled copies in the output directory are no longer run as tests. A request after a start
   that failed names the cause, not a closed session.
   [Component tests](docs/reference/component-tests.md) has the configuration and the limits.
+- Component tests run beside a development server, and two projects of a workspace can share one
+  root (#560). A test run writes no output and reads none. Its module and stylesheet come from the
+  sources, with the fonts and images as `data:` addresses. So a run no longer leaves the types on
+  the disk: a CI that runs `tsc` builds first. An agent no longer attaches to a test run.
+- `createProjectSession` has `publication: 'none'`, for a session that takes no lease and writes
+  nothing (#560). [The API reference](docs/reference/compiler-api.md#compiler-project-service)
+  has its rules.
 
 ### Builds
 
+- A `designSystemFile` that leaves `outDir`, by `..`, an absolute path or a link, is refused with
+  `PMS_INVALID_CONFIG` (#561). It could overwrite the module of another project. Rsbuild took the
+  last part of the path, without a word: a name in a directory of `outDir` now keeps its directory.
 - `styles.css` declares only the variables of the tokens that something reads (#76): a rule,
   a recipe, used or not, or a `token()` in a page. An override in a theme alone does not keep
   a token. A large system with 300 tokens loses 13% of its compressed CSS. The classes, the

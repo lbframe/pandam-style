@@ -351,11 +351,21 @@ custom output.
 migration, install or benchmark CLI. Its public configuration accepts
 `rootDir`, `definition`, `roots` and optional output/engine settings. The
 paths of [fonts and images](property-values.md#files-addresses-and-host-variables) start from
-the directory of `definitionFile`, else from `rootDir`; each host adapter gives it. The
+the directory of `definitionFile`, else from `rootDir`; each host adapter gives it.
+`designSystemFile` is a path in `outDir`, relative to it: one that leaves it, also through a link,
+is refused with `PMS_INVALID_CONFIG`, reason `path-out-of-bounds`. The
 revision workflow includes initialization, changes, validation, compilation,
 generated artifacts, diagnostics, audit and lifecycle methods. Consult
 `node_modules/@pandamstyle/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
+
+`publication` is `output` (the default) or `none`, for the whole session. With `none`, the session
+takes no lease and writes nothing, so it works beside the owner of `outDir`. It never reads the
+published files. `readGeneratedArtifacts` and `readArtifact` give, from memory, the bytes that
+`output` gives for the same sources. `compile`, `preparePublication`, `commitPrepared` and
+`requestFullAudit` fail with `PMS_INVALID_REVISION`, reason `publication-disabled`, and
+`startOwnerBridge` refuses the session. The Vite plugin uses it for
+[component tests](component-tests.md#one-owner-for-one-output-directory).
 
 ### Task context
 

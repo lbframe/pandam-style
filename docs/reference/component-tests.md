@@ -64,8 +64,11 @@ the definition imports. After a refused save it fails with the diagnostic until 
 
 ## One owner for one output directory
 
-- A development server owns `outDir`. A test run beside it fails with `PMS_INVALID_REVISION`,
-  "Another process holds this output directory lease". Stop the server, then run the tests.
-- Two projects of a workspace each need their own Vite root and output, as two packages have.
-  Two on one root fail with "Another active Project Service session owns this output directory". Use
-  one project there, and `// @vitest-environment node` in the files that need another environment.
+- A development server or a build owns `outDir`. A test run writes nothing there and reads nothing
+  from it: its module and its stylesheet come from the sources. So tests run, in watch mode too,
+  beside a development server or a build, and in two projects of a workspace on one root.
+- The types for `tsc` and the editor are in `outDir`, from the last build or the development server.
+  A CI that only runs the tests needs no build. One that runs `tsc` builds first.
+- The fonts and images in the `styles.css` of a test are `data:` addresses.
+  `styles.css?raw` has the published text.
+- An agent attaches to the development server, never to a test run.

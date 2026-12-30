@@ -118,7 +118,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: 13a1f28a999e57725ee01c573b768881c7726a5b6ce0bcfa95e7212a1c61badb
+        sha256: faf3920984b61b42add41778219961e0b118c98ddce34e3226d208ea329dc209
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented
@@ -146,7 +146,7 @@ spec:
       source:
         path: docs/reference/component-tests.md
         section: one-owner-for-one-output-directory
-        sha256: d5864ee7b6c1d562d1abc626a0fb2db7ab552ff691e4bb36260fcfbe6e3fdbad
+        sha256: b1ad6098d1264a59f1710fa71192f23093396c9a3a51ecda354440984209091b
   context:
     docs:
       - docs/agent-install.md
