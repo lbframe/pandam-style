@@ -62,6 +62,8 @@ async function electronBrowser(directory, playwright) {
     executablePath: load('electron'),
     args: ['main.cjs'],
     cwd: root,
+    // Its warnings speak of the policy of the page, as a refusal does.
+    env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: 'true' },
     chromiumSandbox: true,
   });
   const { sandboxed, ...versions } = await app.evaluate(({ app: own }) => ({
@@ -77,9 +79,9 @@ async function electronBrowser(directory, playwright) {
     await app.evaluate(async ({ app: main, BrowserWindow }) => {
       await main.whenReady();
       const own = new BrowserWindow({
-        show: false,
         width: 1280,
         height: 720,
+        useContentSize: true,
         // A session of its own: nothing comes from the cache of another page.
         webPreferences: { partition: `pms-${Date.now()}-${Math.random()}` },
       });

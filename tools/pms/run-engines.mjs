@@ -13,6 +13,8 @@
 // The repository is built, and install-engines.sh has filled the directory.
 // `work` gets the archives and the consumers, `output` a report and a log of
 // each part. Two parts run at a time, and each one runs when another fails.
+// `PMS_ENGINE_NAMES` limits the other engines: 'firefox webkit', for example,
+// where Electron cannot run.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -38,7 +40,8 @@ async function main() {
   assert.ok(process.env.PMS_ENGINES, 'PMS_ENGINES names the engines');
   fs.mkdirSync(output, { recursive: true });
   // The first one is the browser of the qualification itself.
-  const [, ...others] = Object.keys(ENGINES);
+  const [own, ...all] = Object.keys(ENGINES);
+  const others = process.env.PMS_ENGINE_NAMES?.split(' ') ?? all;
   const env = {
     ...process.env,
     PMS_CHROMIUM: qualifyBrowser().executable,
@@ -151,7 +154,7 @@ async function main() {
     packed &&
     (await Promise.all(Object.keys(CONSUMERS).map(install))).every(Boolean);
   const parts = [
-    ...Object.keys(ENGINES).map(
+    ...[own, ...others].map(
       (name) => () =>
         run(`cases-${name}`, process.execPath, [
           'tools/pms/qualify-engines.mjs',
