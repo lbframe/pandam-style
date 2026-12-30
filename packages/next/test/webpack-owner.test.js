@@ -475,12 +475,13 @@ export default function Page() { return <Box />; }
       project.write(file, text);
     }
   };
-  const start = async (mode, roots) => {
+  const start = async (mode, roots, env = {}) => {
     const host = await launch(project, mode, {
       env: {
         PMS_FIXTURE_AGENT: 'false',
         PMS_FIXTURE_LAYOUTS: '1',
         PMS_FIXTURE_ROOTS: roots,
+        ...env,
       },
     });
     hosts.push(host);
@@ -674,8 +675,13 @@ export default function handler(request, response) { response.json(Box.name); }
     );
 
     test('a build names the pages in a warning, also from the cache of webpack', async () => {
+      // Next puts this key in the version of the cache of webpack. In a container
+      // it does not keep the key that it makes, so each build has a new cache.
+      const key = Buffer.alloc(32, 1).toString('base64');
       const build = async () => {
-        const host = await start('build', './ui');
+        const host = await start('build', './ui', {
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: key,
+        });
         expect((await host.exited).code).toBe(0);
         expect(host.events().some(({ type }) => type === 'committed')).toBe(
           true,
@@ -688,7 +694,7 @@ export default function handler(request, response) { response.json(Box.name); }
       const cached = await build();
       expect(compiled(cached)).toEqual([]);
       expect(cached.output()).toContain(warning(pages));
-      // The repair that the warning gives, with the file of the first build.
+      // No warning when the project imports the published file itself.
       write({
         'pages/_app.jsx': `
 import '../.pandamstyle/styles.css';
