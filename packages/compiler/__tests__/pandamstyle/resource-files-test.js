@@ -620,6 +620,64 @@ describe('revisions', () => {
     expect(project.assets()).toEqual([]);
   });
 
+  test('generated content and the image of a list load their file as any style', () => {
+    const resources = {
+      hero: asset({ file: 'files/a.png' }),
+      label: {
+        kind: 'content',
+        value: [{ image: ref('hero') }, ' new'],
+      },
+      plain: { kind: 'content', value: ['new'] },
+    };
+    const project = open(resources, {
+      files: { 'files/a.png': png() },
+      use: "content: ['$resource', 'label']",
+      more: {
+        propertyDomains: { listStyleImage: { values: ['none'] } },
+      },
+    });
+    const [one, two] = [nameOf(png(), 'png'), nameOf(png('two'), 'png')];
+    const loads = { image: { self: true, origins: [] } };
+    expect(step(project, 'content').ok).toBe(true);
+    expect(project.css()).toContain(`content:url("./${one}") " new"`);
+    expect(project.assets()).toEqual([one]);
+    expect(project.report().loads).toEqual(loads);
+
+    project.write('files/a.png', png('two'));
+    expect(step(project, 'edited').ok).toBe(true);
+    expect(project.css()).toContain(`content:url("./${two}")`);
+    expect(project.assets()).toEqual([two]);
+
+    project.styles("listStyleImage: ['$resource', 'hero']");
+    expect(step(project, 'list', { changed: [project.page] }).ok).toBe(true);
+    expect(project.css()).toContain(`list-style-image:url("./${two}")`);
+    expect(project.report().loads).toEqual(loads);
+
+    project.styles("listStyleImage: 'none', content: ['$resource', 'plain']");
+    expect(step(project, 'none', { changed: [project.page] }).ok).toBe(true);
+    expect(project.assets()).toEqual([]);
+    expect(project.report().loads).toBeUndefined();
+
+    project.styles("content: ['$resource', 'label']");
+    expect(step(project, 'again', { changed: [project.page] }).ok).toBe(true);
+    const { hero, ...others } = resources;
+    const gone = step(project, 'removed', {
+      definition: project.define(others),
+    });
+    expect(refusalOf(gone).code).toBe('PMS_MISSING_RESOURCE');
+    // A public text cannot carry a private image out.
+    const hidden = step(project, 'private', {
+      definition: project.define({
+        ...resources,
+        hero: { ...hero, visibility: 'private' },
+      }),
+    });
+    expect(refusalOf(hidden).code).toBe('PMS_PRIVATE_RESOURCE');
+    expect(
+      step(project, 'back', { definition: project.define(resources) }).ok,
+    ).toBe(true);
+  });
+
   test('two resources with one file share one output', () => {
     const project = open(
       {

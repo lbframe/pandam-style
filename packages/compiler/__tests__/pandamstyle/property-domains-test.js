@@ -478,10 +478,10 @@ describe('an override disables every branch it does not restate', () => {
     // approved integers only), `gridAutoFlow` (the placement rows take approved
     // lines only), the 11 text rows, the 7 border, outline
     // and table rows of CE-05.1, the 7 interaction rows, the 14 media and
-    // SVG rows that list values, the 8 effect rows and the 11 motion and
-    // transform rows that list values.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(255);
-    expect(cases.length).toBeGreaterThan(255);
+    // SVG rows that list values, the 8 effect rows, the 11 motion and transform
+    // rows that list values and the 40 typography rows that list keywords.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(295);
+    expect(cases.length).toBeGreaterThan(295);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

@@ -236,26 +236,53 @@ const REWRITES = {
       ...styleOf('userSelect', form),
       rule: 'prefixed-form-written-by-compiler',
     })),
-  // Nothing in PandamStyle sets the style or the thickness of a line, so both
-  // keep the initial value that the shorthand gives them.
-  'text-decoration': (c, value) =>
+  // The longhands state what the shorthand leaves initial (CE-06.2).
+  'text-decoration': (c, value) => {
+    const [line, style = 'solid', ...rest] = splitValue(value);
+    return rest.length > 0
+      ? []
+      : [
+          longhands({
+            textDecorationLine: line,
+            textDecorationStyle: style,
+            textDecorationColor: 'currentColor',
+            textDecorationThickness: 'auto',
+          }),
+        ];
+  },
+  'list-style': (c, value) =>
     splitValue(value).length > 1
       ? []
       : [
-          {
-            style: {
-              textDecorationLine: value,
-              textDecorationColor: 'currentColor',
-            },
-            approve: { textDecorationColor: { values: ['currentColor'] } },
-            rule: 'shorthand-as-longhands',
-          },
+          longhands({
+            listStyleType: value,
+            listStylePosition: 'outside',
+            listStyleImage: 'none',
+          }),
         ],
 };
 
+function longhands(style) {
+  return {
+    style,
+    approve: Object.fromEntries(
+      Object.entries(style).map(([key, own]) => [key, { values: [own] }]),
+    ),
+    rule: 'shorthand-as-longhands',
+  };
+}
+
+/** One CSS string without an escape as the value of a `content` resource. */
+function contentList(value) {
+  const text = /^(["'])([^"'\\]*)\1$/.exec(value);
+  if (text == null) throw new Error(`unread content ${value}`);
+  return [text[2]];
+}
+
 const RESOURCES = {
-  'grid-template-columns': 'tracks',
-  'grid-template-rows': 'tracks',
+  'grid-template-columns': ['tracks', trackList],
+  'grid-template-rows': ['tracks', trackList],
+  content: ['content', contentList],
 };
 
 /**
@@ -299,19 +326,17 @@ export function candidatesOf(compiler, property, raw, use) {
       ),
     );
   if (Object.hasOwn(RESOURCES, property))
-    add(() => [
-      {
-        result: 'resource',
-        form: RESOURCES[property],
-        style: {
-          [key]: [
-            '$resource',
-            use.resource(RESOURCES[property], trackList(value)),
-          ],
+    add(() => {
+      const [kind, read] = RESOURCES[property];
+      return [
+        {
+          result: 'resource',
+          form: kind,
+          style: { [key]: ['$resource', use.resource(kind, read(value))] },
+          approve: {},
         },
-        approve: {},
-      },
-    ]);
+      ];
+    });
   if (Object.hasOwn(REWRITES, property))
     add(() =>
       REWRITES[property](compiler, value, use).map((candidate) => ({

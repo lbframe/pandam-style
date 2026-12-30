@@ -22,6 +22,7 @@ import { ignoredInFrames } from '../policy/motion-domains';
 import { readGlobalRule, subjectOf } from '../policy/global-domains';
 import {
   atRuleOf,
+  counterNameOf,
   globalConflicts,
   refuseFault,
   uniqueFamilies,
@@ -72,10 +73,16 @@ export function compileResourceRules(
     const kind = resourceKinds[node.kind];
     // Its graph target was already checked.
     if (node.body !== node.value) {
-      if (kind.frames || kind.image || (kind.named != null && kind.atRule)) {
-        const { cssName, rule } = nodes[node.value[1]];
-        Object.assign(node, { cssName, rule });
-      }
+      // An alias has what its resource gives to a style.
+      const { cssName, rule, declares } = nodes[node.value[1]];
+      if (cssName != null) Object.assign(node, { cssName, rule, declares });
+      continue;
+    }
+    if (kind.declares != null) {
+      const cssName = counterNameOf(registry.systemId, node);
+      const { fault, declares } = kind.declares(node.body, cssName);
+      if (fault != null) refuseFault(node, fault);
+      Object.assign(node, { cssName, declares });
       continue;
     }
     if (kind.atRule != null) {

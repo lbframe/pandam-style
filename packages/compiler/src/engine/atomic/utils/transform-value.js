@@ -71,7 +71,10 @@ export default function transformValue(
       (node) => node.type !== 'space' && node.type !== 'div',
     );
     const isQuotedContentList =
-      contentNodes.some((node) => node.type === 'string' && !node.unclosed) &&
+      (contentNodes.length > 1 ||
+        contentNodes.some(
+          (node) => node.type === 'string' && !node.unclosed,
+        )) &&
       contentNodes.every((node) => {
         if (node.type === 'string' || node.type === 'function') {
           return !node.unclosed;

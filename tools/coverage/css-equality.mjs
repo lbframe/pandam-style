@@ -40,6 +40,9 @@ function print(nodes, finish) {
       }
       if (node.type === 'space') return ' ';
       if (node.type === 'div') return node.value;
+      // Both quotes write one string, where the other one is not in it.
+      if (finish && node.type === 'string' && !/["'\\]/.test(node.value))
+        return `"${node.value}"`;
       if (node.type === 'function')
         return `${finish ? node.value.toLowerCase() : node.value}(${print(node.nodes, finish)})`;
       return valueParser.stringify(node);
@@ -124,6 +127,9 @@ const INITIAL = {
   'text-decoration-style': 'solid',
   'text-decoration-color': 'currentcolor',
   'text-decoration-thickness': 'auto',
+  'list-style-type': 'disc',
+  'list-style-position': 'outside',
+  'list-style-image': 'none',
 };
 const initialOf = (longhand) =>
   INITIAL[longhand] ??
@@ -317,6 +323,15 @@ const SHORTHANDS = {
     return ['property', 'duration', 'delay', 'timing-function', 'behavior'].map(
       (part) => [`transition-${part}`, parts[part]],
     );
+  },
+  'list-style': (value) => {
+    if (splitValue(value).length > 1)
+      throw new Error(`unread list-style: ${value}`);
+    return [
+      ['list-style-type', value],
+      ['list-style-position'],
+      ['list-style-image'],
+    ];
   },
   'text-decoration': (value) => {
     const parts = {};

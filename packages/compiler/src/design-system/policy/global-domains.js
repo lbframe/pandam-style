@@ -41,7 +41,7 @@ const refuse = (path, reason, value, hint) => {
   throw new Fault(path, reason, value, hint);
 };
 /** A checked reading: what `read` gives, or the `fault` that it refuses with. */
-const checked = (read) => (value, tools) => {
+export const checked = (read) => (value, tools) => {
   try {
     return read(value, tools);
   } catch (fault) {
@@ -50,7 +50,7 @@ const checked = (read) => (value, tools) => {
   }
 };
 
-function recordOf(value, path, known, required) {
+export function recordOf(value, path, known, required) {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
     refuse(path, 'expected-record', value);
   const other = Object.keys(value).find((key) => !known.includes(key));
@@ -74,7 +74,7 @@ function wordOf(value, path, words) {
   return value;
 }
 
-function integerOf(value, path, min, max) {
+export function integerOf(value, path, min, max) {
   if (!Number.isInteger(value) || value < min || value > max)
     refuse(path, 'integer', value, `It takes an integer of ${min} to ${max}.`);
   return value;
@@ -200,7 +200,28 @@ function sourceOf(value, path, tools) {
   return text;
 }
 
-const WEIGHT = [1, 1000];
+/** One integer of 1 to 1,000, or the first and the last one. */
+const rangeOf =
+  (css, reason, unit = '') =>
+  (value, path) => {
+    const range = Array.isArray(value) ? Array.from(value) : [value, value];
+    if (range.length !== 2) refuse(path, reason, value);
+    range.forEach((end, index) =>
+      integerOf(
+        end,
+        Array.isArray(value) ? [...path, String(index)] : path,
+        1,
+        1000,
+      ),
+    );
+    if (range[0] > range[1]) refuse(path, reason, value);
+    const ends = range[0] === range[1] ? [range[0]] : range;
+    return {
+      css,
+      text: ends.map((end) => `${end}${unit}`).join(' '),
+      spans: [range],
+    };
+  };
 const LAST_CHARACTER = 0x10ffff;
 const UNICODE_RANGE =
   /^U\+(?:([0-9A-F]{1,6})(?:-([0-9A-F]{1,6}))?|([0-9A-F]{0,5})(\?{1,5}))$/i;
@@ -234,23 +255,10 @@ const FACE_FIELDS = {
       .map((source, index) => sourceOf(source, [...path, String(index)], tools))
       .join(','),
   }),
-  weight: (value, path) => {
-    const range = Array.isArray(value) ? Array.from(value) : [value, value];
-    if (range.length !== 2) refuse(path, 'weight-range', value);
-    range.forEach((weight, index) =>
-      integerOf(
-        weight,
-        Array.isArray(value) ? [...path, String(index)] : path,
-        ...WEIGHT,
-      ),
-    );
-    if (range[0] > range[1]) refuse(path, 'weight-range', value);
-    return {
-      css: 'font-weight',
-      text: range[0] === range[1] ? String(range[0]) : range.join(' '),
-      spans: [range],
-    };
-  },
+  weight: rangeOf('font-weight', 'weight-range'),
+  // CE-06.2: a percentage of the normal width. A browser chooses a width between
+  // the faces that declare one.
+  stretch: rangeOf('font-stretch', 'stretch-range', '%'),
   style: (value, path) => ({
     css: 'font-style',
     text: wordOf(value, path, ['normal', 'italic', 'oblique']),
@@ -279,6 +287,7 @@ const FACE_FIELDS = {
 const MAX_FACES = 64;
 const FACE_DEFAULTS = {
   weight: [[400, 400]],
+  stretch: [[100, 100]],
   unicodeRange: [[0, LAST_CHARACTER]],
 };
 
@@ -290,6 +299,7 @@ const meet = (a, b) =>
 const compete = (a, b) =>
   a.style === b.style &&
   meet(a.weight, b.weight) &&
+  meet(a.stretch, b.stretch) &&
   meet(a.unicodeRange, b.unicodeRange);
 
 function readFontFace(value, reader) {
@@ -500,14 +510,15 @@ export const GLOBAL_RESOURCE_KINDS = Object.freeze({
   // CE-09.2: an image by name, and a custom property of the host.
   asset: {
     properties: ['backgroundImage'],
-    approved: ['borderImageSource'],
+    approved: ['borderImageSource', 'listStyleImage'],
     image: checked(readAsset),
     files: ({ file }) => [file],
   },
   variable: { properties: [], atRule: hostVariableOf },
-  // Its row and its keywords belong to #66: here only a resource supplies it.
+  // The row and its keywords are in `typography-domains.js` (CE-06.2).
   counterStyle: {
     properties: ['listStyleType'],
+    approved: ['listStyleType'],
     atRule: checked(readCounterStyle),
     named: 'counter-style',
   },

@@ -409,6 +409,11 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/motion-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/motion-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/motion-render-test.js',
+        // CE-06.2 typography, lists, generated content and writing modes.
+        'packages/compiler/__tests__/pandamstyle/typography-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/typography-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/typography-incremental-test.js',
+        'packages/compiler/__tests__/pandamstyle/typography-render-test.js',
       ].sort(),
     );
   });
