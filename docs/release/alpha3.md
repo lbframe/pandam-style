@@ -4,6 +4,8 @@
 The project owner approves each publication in writing, for one version
 ([#459](https://github.com/lbframe/pandam-style/issues/459) has the last one). Until then
 no tag, GitHub release or dist-tag names this version.
+The install link of the [README](../../README.md#install-with-your-agent) names the published
+version: a publication changes it to its own tag.
 
 The [Alpha 2 notes](alpha2.md) stay valid for `0.1.0-alpha.2`.
 [Changes between versions](../reference/version-changes.md) is the guide for a project that

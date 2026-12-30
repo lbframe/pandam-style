@@ -15,8 +15,10 @@ Paste this into your coding agent:
 
 ```text
 Install PandamStyle in this project by following:
-https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md
+https://github.com/lbframe/pandam-style/blob/v0.1.0-alpha.2/docs/agent-install.md
 ```
+
+The link names the version that npm has. The guide of `main` is for the next one.
 
 ## What your agent can do
 
