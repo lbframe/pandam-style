@@ -188,6 +188,15 @@ async function until(predicate, label, limit = 20000) {
 // Runs in the page. Elements that a host adds beside the page are left out.
 const READ = () => {
   const rows = {};
+  // The properties that the stylesheet of the project sets, by element.
+  const set = {};
+  const rulesOf = (rules) =>
+    [...rules].flatMap((rule) =>
+      rule.selectorText == null ? rulesOf(rule.cssRules ?? []) : [rule],
+    );
+  const rules = [...document.styleSheets]
+    .filter(({ href }) => href && new URL(href).origin === location.origin)
+    .flatMap((sheet) => rulesOf(sheet.cssRules));
   const skipped =
     /^(SCRIPT|STYLE|LINK|TEMPLATE|NOSCRIPT|HEAD|NEXTJS-PORTAL|NEXT-ROUTE-ANNOUNCER)$/;
   const visit = (element, at) => {
@@ -195,6 +204,9 @@ const READ = () => {
     rows[at] = Object.fromEntries(
       [...style].map((name) => [name, style.getPropertyValue(name)]),
     );
+    set[at] = rules
+      .filter(({ selectorText }) => element.matches(selectorText))
+      .flatMap(({ style: own }) => [...own]);
     [...element.children]
       .filter((child) => !skipped.test(child.tagName))
       .forEach((child, index) =>
@@ -205,6 +217,7 @@ const READ = () => {
   const page = document.querySelector('#page');
   return {
     rows,
+    set,
     system: page?.dataset.system ?? null,
     hydrated: document.documentElement.dataset.hydrated ?? null,
     classes: [...document.querySelectorAll('[class]')].flatMap((node) => [
@@ -475,6 +488,8 @@ export async function inspectPage({
 
     problems.basePath = [...plain.answers, ...live.answers]
       .filter(({ url: file }) => file.startsWith(origin))
+      // Firefox tells of the socket of a development client, which has no file.
+      .filter(({ status }) => status !== 101)
       .filter(
         ({ url: file, status }) =>
           status >= 400 || !new URL(file).pathname.startsWith(BASE),
@@ -528,6 +543,22 @@ export async function inspectPage({
     await live.page.close();
   }
 }
+
+/**
+ * The computed values that the stylesheet sets, against those of the first
+ * engine. The rest is the matter of each engine: its fonts, and its controls.
+ */
+export const engineDifferences = (first, other) =>
+  Object.entries(first.rows).flatMap(([at, row]) =>
+    other.rows[at] == null
+      ? [`${at} is not in the page`]
+      : [...new Set(first.set[at])]
+          .filter((name) => row[name] !== other.rows[at][name])
+          .map(
+            (name) =>
+              `${at} ${name}: ${other.rows[at][name]}, expected ${row[name]}`,
+          ),
+  );
 
 const assertClean = (name, { route, problems }) => {
   const found = Object.entries(problems).filter(([, list]) => list.length > 0);
@@ -588,6 +619,7 @@ async function followLinks({ browser, origin, hostStyles }) {
     assert.deepEqual(
       answers
         .filter(({ url }) => url.startsWith(origin))
+        .filter(({ status }) => status !== 101)
         .filter(
           ({ url, status }) =>
             status >= 400 || !new URL(url).pathname.startsWith(BASE),
@@ -815,9 +847,16 @@ const faults = ({ registryDigest, staleCss }) => [
  * Qualifies the modes of one host. `host` has `name`, `root`, `design`,
  * `write(file, text)`, and for each mode that it announces: `dev()`, or
  * `build()` with `start()` and maybe `startStatic()`. The three starts give
- * `{ origin, stop }`. `browser` has `newPage` and `colorScheme`.
+ * `{ origin, stop }`. `browser` has `newPage` and `colorScheme`, and `engines`
+ * are others like it, with a `name` and a `version`: they get the first page,
+ * the links and the edit, and must compute the same values.
  */
-export async function qualifyHostPages({ host, browser, log = () => {} }) {
+export async function qualifyHostPages({
+  host,
+  browser,
+  engines = [],
+  log = () => {},
+}) {
   const report = { host: host.name, base: BASE, modes: [], pass: false };
   const canonical = () => ({
     css: fs.readFileSync(
@@ -863,6 +902,66 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
     });
     log(`${host.name} ${mode}: ${name}`);
   };
+  // The stylesheet without one declaration, as in an engine that does not know
+  // it. In production: a development client needs its socket, and the proxy has none.
+  const DROPPED = /(margin-inline-start):var\(/g;
+  const inEngines = async (mode, origin, pages) => {
+    if (engines.length === 0) return;
+    const started = performance.now();
+    const compare = async (engine, from) => {
+      const results = [];
+      for (const [at, route] of ['/', '/lazy'].entries()) {
+        const page = await inspectPage({
+          browser: engine,
+          origin: from,
+          route,
+          expected: VALUES.first,
+          canonical,
+          hostStyles: hostStyles[mode],
+        });
+        page.problems.engine = engineDifferences(pages[at].served, page.served);
+        results.push(page);
+      }
+      return results;
+    };
+    const seen = await Promise.all(
+      engines.map(async (engine) => {
+        const results = await compare(engine, origin);
+        for (const page of results)
+          assertClean(`${host.name} ${mode}, ${engine.name}`, page);
+        await followLinks({
+          browser: engine,
+          origin,
+          hostStyles: hostStyles[mode],
+        });
+        return {
+          engine: engine.name,
+          version: engine.version,
+          elements: results.map(({ elements }) => elements),
+          styles: countHostStyles(
+            hostStyles[mode],
+            results.flatMap(({ heard: list }) => list),
+          ),
+        };
+      }),
+    );
+    if (mode === 'production') {
+      const broken = await proxy(origin, (kind, text) =>
+        kind === 'css' ? text.replace(DROPPED, 'nonsense:var(') : text,
+      );
+      try {
+        const [{ problems }] = await compare(engines[0], broken.origin);
+        assert.ok(
+          problems.engine.length > 0,
+          'no engine shows a lost declaration',
+        );
+      } finally {
+        await broken.stop();
+      }
+    }
+    row(mode, 'the other engines', started, []);
+    report.modes.at(-1).engines = seen;
+  };
   const reset = () => {
     for (const [file, text] of Object.entries({
       ...projectFiles(host.design),
@@ -876,12 +975,9 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
     let started = performance.now();
     const server = await host.dev();
     try {
-      row(
-        'development',
-        'first page',
-        started,
-        await inspect('development', server.origin, VALUES.first),
-      );
+      const first = await inspect('development', server.origin, VALUES.first);
+      row('development', 'first page', started, first);
+      await inEngines('development', server.origin, first);
       started = performance.now();
       heard.development.push(
         ...(await followLinks({
@@ -896,6 +992,15 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       const { page } = live;
       try {
         await waitHydrated(live);
+        const others = await Promise.all(
+          engines.map(({ name, ...engine }) =>
+            open(engine, server.origin + BASE).then((other) => ({
+              ...other,
+              name,
+            })),
+          ),
+        );
+        await Promise.all(others.map(waitHydrated));
         const shows = (text) =>
           until(
             async () => (await page.evaluate(READ)).text === text,
@@ -904,6 +1009,24 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         // The edit alone: a deletion could load the page again for it.
         editPage(host, 'second text', true);
         await shows('second text');
+        for (const other of others) {
+          await until(async () => {
+            const { rows, text } = await other.page.evaluate(READ);
+            const { color, 'margin-left': margin } =
+              rowOf(rows, 'server') ?? {};
+            return (
+              text === 'second text' &&
+              color === INK.light &&
+              margin === VALUES.first.gap
+            );
+          }, `the edit in ${other.name}`);
+          assert.deepEqual(
+            await other.styles.problems(until, hostStyles.development),
+            [],
+            `the edit in ${other.name}`,
+          );
+          await other.page.close();
+        }
         row('development', 'edit', started, []);
         started = performance.now();
         await refuseAndCorrect({ host, live, origin: server.origin, shows });
@@ -970,6 +1093,7 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         })),
       );
       row('production', 'dynamic import and lazy route', started, []);
+      await inEngines('production', server.origin, before);
     } finally {
       await server.stop();
     }

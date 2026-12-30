@@ -20,9 +20,8 @@ const require = createRequire(import.meta.url);
 
 const kebab = (key) =>
   key
-    .replace(/^Webkit/, '-webkit-')
-    .replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
-    .replace(/^--/, '-');
+    .replace(/^Webkit/, '-webkit')
+    .replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 const COLORS = {
   color: '#0b5fff',
@@ -60,6 +59,45 @@ const EASINGS = {
   'cubic-bezier': 'cubic-bezier(0.2, 0, 0, 1.4)',
   steps: 'steps(3, jump-end)',
   linear: 'linear(0, 0.4 30%, 1)',
+};
+
+// One value of each property that has a grammar and no literal in the catalog.
+const SAMPLES = {
+  transitionDuration: '150ms',
+  transitionDelay: '0.2s',
+  animationDuration: '150ms',
+  animationDelay: '0.2s',
+  order: 2,
+  orphans: 3,
+  widows: 3,
+  gridRowStart: 2,
+  gridRowEnd: 'span 2',
+  gridColumnStart: 2,
+  gridColumnEnd: 'span 2',
+  gridRow: '2 / 4',
+  gridColumn: '1 / -1',
+  textIndent: '2em',
+  outlineOffset: '2px',
+  borderSpacing: '4px',
+  borderImageSlice: 30,
+  borderImageOutset: '2px',
+  objectPosition: '20% 30%',
+  shapeMargin: '4px',
+  shapeImageThreshold: 0.5,
+  fillOpacity: 0.5,
+  strokeOpacity: 0.5,
+  strokeWidth: '2px',
+  strokeDashoffset: '3px',
+  strokeMiterlimit: 6,
+  transformOrigin: '20% 30%',
+  perspectiveOrigin: '20% 30%',
+  tabSize: 4,
+  textEmphasisPosition: 'under right',
+  ...Object.fromEntries(
+    ' Top Right Bottom Left Block BlockStart BlockEnd Inline InlineStart InlineEnd'
+      .split(' ')
+      .map((side) => [`scrollMargin${side}`, '4px']),
+  ),
 };
 
 const SELECTORS = [
@@ -212,16 +250,16 @@ const resources = (token) => {
       ],
       `linear-gradient(to right, ${STOPS}) 0% 0% / 11px 40% no-repeat`,
     ),
-    one(
-      'mask',
-      'mask',
+    [
       'mask-composite',
+      'mask',
       [
         { image: { colors: stops }, composite: 'subtract' },
         { image: { colors: [back, ink] } },
       ],
-      `linear-gradient(${STOPS}) subtract, linear-gradient(${BACK}, ${INK})`,
-    ),
+      'mask',
+      `mask-image: linear-gradient(${STOPS}), linear-gradient(${BACK}, ${INK}); mask-composite: subtract, add`,
+    ],
     ...[
       ['blur', '1.5px'],
       ['brightness', 1.4],
@@ -350,6 +388,27 @@ const resources = (token) => {
   ];
 };
 
+// What `docs/reference/property-values.md` gives for one value.
+const DOCUMENTED = {
+  'text-overflow: ellipsis':
+    'overflow: hidden; white-space: nowrap; text-overflow: ellipsis',
+};
+// Safari has no other name for these, or had none.
+const PREFIXED = /^(user-select|backdrop-filter): /;
+const authored = (declaration) =>
+  DOCUMENTED[declaration] ??
+  (PREFIXED.test(declaration)
+    ? `-webkit-${declaration}; ${declaration}`
+    : declaration);
+
+/** What a definition cannot have, and no document claims. */
+export const REFUSED = [
+  ':modal',
+  '::details-content',
+  '@supports (color: light-dark(red, red))',
+  '@starting-style',
+];
+
 const BASE = {
   systemId: 'engines@1',
   tokens: {
@@ -365,16 +424,16 @@ const messageOf = (error) =>
     .slice(0, 160);
 
 /**
- * `{ cases, refused, notAdmitted, features }`. A case is `{ id, features, ours:
- * { classes, css }, plain }`, and `plain` is a function of a class name.
- * `refused` is what a definition cannot have, `notAdmitted` what the default
- * targets refuse, or do not know, by feature.
+ * `{ cases, refused, notAdmitted, resolution }`. A case is `{ id, admitted,
+ * features, className, css, plain }`, and `plain` is a function of a class name.
+ * `refused` is what a definition cannot have, `notAdmitted` what the targets
+ * refuse, or do not know, by feature.
  */
-export function engineCases() {
+export function engineCases(profile = 'pandamstyle:default@1') {
   const compiler = require('../../.pms-test-support/compiler-inspection.cjs');
   const { targets, token } = compiler;
   const { record: resolution } = targets.resolveTargets({
-    profiles: ['pandamstyle:default@1'],
+    profiles: [profile],
   });
   const cases = [];
   const refused = [];
@@ -383,25 +442,34 @@ export function engineCases() {
   // One system approves each literal value: a pattern needs several of them.
   const literals = compiler
     .descriptorKeys()
-    .map((key) => [key, compiler.descriptorOf(key)])
-    .filter(
-      ([, { status, standard }]) =>
-        status === 'standard' && standard?.values.length > 0,
-    );
-  const everyValue = compiler.buildDesignSystem({
-    ...BASE,
-    propertyDomains: Object.fromEntries(
-      literals.map(([key, { standard }]) => {
-        const tokens = standard.tokens.filter((name) =>
-          Object.hasOwn(BASE.tokens, name),
-        );
-        return [
-          key,
-          { values: [...standard.values], ...(tokens[0] && { tokens }) },
-        ];
-      }),
-    ),
-  });
+    .map((key) => {
+      const { standard, status } = compiler.descriptorOf(key);
+      const values = Object.hasOwn(SAMPLES, key)
+        ? [SAMPLES[key]]
+        : status === 'platform' && !profile.startsWith('pandamstyle:electron')
+          ? []
+          : (standard?.values ?? []);
+      return [key, { values, tokens: standard?.tokens ?? [] }];
+    })
+    .filter(([, { values }]) => values.length > 0);
+  const everyValue = compiler.buildDesignSystem(
+    {
+      ...BASE,
+      propertyDomains: Object.fromEntries(
+        literals.map(([key, own]) => {
+          const tokens = own.tokens.filter((name) =>
+            Object.hasOwn(BASE.tokens, name),
+          );
+          return [
+            key,
+            { values: [...own.values], ...(tokens[0] && { tokens }) },
+          ];
+        }),
+      ),
+    },
+    {},
+    { targets: resolution },
+  );
   const tokensOnly = everyValue.renderCss();
 
   const add = (id, definition, style, plain) => {
@@ -414,7 +482,7 @@ export function engineCases() {
       variables = definition === null ? tokensOnly : system.renderCss();
       sheet = system.create({ a: style });
     } catch (error) {
-      refused.push(`${id}: ${messageOf(error)}`);
+      refused.push({ id, message: messageOf(error) });
       return;
     }
     const css = compiler.processStylexRules(
@@ -441,7 +509,7 @@ export function engineCases() {
     for (const { feature, state } of missing) notAdmitted.set(feature, state);
     cases.push({
       id,
-      // Whether the default targets take it. The rest is compared too.
+      // Whether the targets take it. The rest is compared too.
       admitted: missing.length === 0,
       features: features.map(({ feature }) => feature),
       className: system.props(sheet.compiled.a).className ?? '',
@@ -451,13 +519,13 @@ export function engineCases() {
   };
 
   // Each literal value of the catalog of properties.
-  for (const [key, { standard }] of literals)
-    for (const value of standard.values)
+  for (const [key, own] of literals)
+    for (const value of own.values)
       add(
         `${kebab(key)}: ${value}`,
         null,
         { [key]: value },
-        (name) => `.${name} { ${kebab(key)}: ${value} }`,
+        (name) => `.${name} { ${authored(`${kebab(key)}: ${value}`)} }`,
       );
 
   // Each function and unit, as the value of a token.
@@ -505,7 +573,7 @@ export function engineCases() {
       `${kind}: ${name}`,
       { resources: { r: { kind, value } } },
       { [key]: ['$resource', 'r'] },
-      (own) => `.${own} { ${css} }`,
+      (own) => `.${own} { ${authored(css)} }`,
     );
 
   return { cases, refused, notAdmitted, resolution };

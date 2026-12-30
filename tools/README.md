@@ -12,6 +12,12 @@ The tools in this directory support PandamStyle development and qualification.
   path, variables, edit, and a second build. `tools/pilot/qualify-host-pages.mjs`
   runs it on Vite and Rsbuild, `tools/pms/qualify-next-pages.mjs` on Next. The
   [host matrix](../docs/research/ce-13.1-host-matrix.md) says what each cell proves.
+  `tools/pms/style-policy.mjs` is the strict policy that these pages are served with, and
+  the observer of what each page does with styles.
+- `tools/pms/run-engines.mjs` runs the shared pages, and one case for each value, unit,
+  condition and resource of the catalog (`engine-cases.mjs`, `qualify-engines.mjs`), in the
+  engines of `engines.mjs`: Chromium, Firefox, two WebKits and Electron. The workflow
+  `browsers` calls it; its [record](../docs/research/ce-13.4-browsers.md) has the commands.
 - `tools/pilot/qualify-vitest.mjs` runs component tests with Vitest on the packed
   packages: one-shot, watch, refused revisions, isolation, a workspace, and a
   development server on the same output.

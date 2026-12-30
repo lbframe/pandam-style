@@ -22,6 +22,7 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import browserTooling from './browser.js';
+import { otherEngines } from './engines.mjs';
 import { BASE, qualifyHostPages } from './host-pages.mjs';
 import nextBrowserProfile from './next-browser-profile.js';
 import { STYLE_POLICY } from './style-policy.mjs';
@@ -177,7 +178,9 @@ async function main() {
   const profile = await nextBrowserProfile.createNextBrowserProfile(output);
   const root = `${consumer}-pages-${mode}`;
   let chrome;
+  let others;
   try {
+    others = await otherEngines();
     chrome = await puppeteer.launch({
       executablePath: executable,
       headless: true,
@@ -219,6 +222,7 @@ async function main() {
         ...nextHost({ root, mode, node, output }),
       },
       browser,
+      engines: others.engines,
       log: (line) => console.log(line),
     });
     const report = {
@@ -230,6 +234,7 @@ async function main() {
       `${JSON.stringify(report, null, 2)}\n`,
     );
   } finally {
+    await others?.close();
     await chrome?.close();
     await profile.cleanup();
     if (process.env.PMS_KEEP_NEXT_QUALIFICATION_TMP !== '1')

@@ -12,6 +12,8 @@
 // write to `element.style`, with the script that did it. A write to
 // `element.style` is no violation: the policy lets scripts use it.
 
+import { createHash } from 'node:crypto';
+
 /** No nonce, no hash and no exception. It says nothing of scripts and fonts. */
 export const STYLE_POLICY =
   "style-src 'self'; style-src-attr 'none'; style-src-elem 'self'";
@@ -21,25 +23,37 @@ const CONTROL = 'pms-control';
 
 /* Runs in the page, alone: it can use nothing of this module. */
 const OBSERVE = () => {
+  // By its type: Firefox can give an element of another global object here.
+  const isElement = (node) => node?.nodeType === Node.ELEMENT_NODE;
   const nameOf = (node) => {
-    if (!(node instanceof Element)) return String(node?.nodeName ?? node);
+    if (!isElement(node)) return String(node?.nodeName ?? node);
     const root = node.getRootNode();
     const own = node.localName + (node.id ? `#${node.id}` : '');
-    return root instanceof ShadowRoot ? `${nameOf(root.host)} > ${own}` : own;
+    return root.host != null ? `${nameOf(root.host)} > ${own}` : own;
   };
-  // The frames of the scripts of the page, the nearest one first.
-  const caller = () =>
-    (new Error().stack ?? '')
-      .split('\n')
+  // The frames of the scripts of the page, the nearest one first. WebKit names
+  // no file for a module that webpack evaluates.
+  const caller = () => {
+    const frames = (new Error().stack ?? '').split('\n');
+    const named = frames
       .filter((line) => /https?:|webpack-internal:/.test(line))
       .slice(0, 6)
-      .map((line) => line.trim().replace(/^at /, ''))
-      .join(' < ');
+      .map((line) => line.trim().replace(/^at /, ''));
+    return named.length > 0
+      ? named.join(' < ')
+      : `unnamed: ${frames.filter((line) => line.endsWith('@')).join(' < ')}`;
+  };
   // Kept by the tab, at once: a page that loads again has lost its own memory.
   const tell = (one) => {
     const next = Number(sessionStorage.getItem('pms-style') ?? 0);
     sessionStorage.setItem(`pms-style-${next}`, JSON.stringify(one));
     sessionStorage.setItem('pms-style', String(next + 1));
+  };
+  // A message of the console has the hash of the whole text.
+  const keepText = (text) => {
+    const name = `pms-text-${text.length}-${text.slice(0, 160)}`;
+    if (sessionStorage.getItem(name) == null)
+      sessionStorage.setItem(name, text);
   };
   const page = String(Math.random());
   // Each page of the project has this element, also when no script runs.
@@ -59,12 +73,12 @@ const OBSERVE = () => {
     'securitypolicyviolation',
     (event) => {
       const at = event.composedPath()[0];
-      const what =
-        at instanceof Element
-          ? at.localName === 'link'
-            ? at.href
-            : at.getAttribute('style') || at.textContent
-          : event.sample;
+      const what = isElement(at)
+        ? at.localName === 'link'
+          ? at.href
+          : at.getAttribute('style') || at.textContent
+        : event.sample;
+      keepText(what);
       add(
         `violation ${event.effectiveDirective}`,
         at,
@@ -76,7 +90,7 @@ const OBSERVE = () => {
   );
 
   const look = (node) => {
-    if (!(node instanceof Element)) return;
+    if (!isElement(node)) return;
     for (const one of [node, ...node.querySelectorAll('style, [style]')]) {
       if (one.localName === 'style')
         add('style element', one, one.textContent, '');
@@ -116,7 +130,7 @@ const OBSERVE = () => {
             const value = Reflect.get(target, name, target);
             if (typeof value !== 'function') return value;
             return (...values) => {
-              if (/^(set|remove)Property$/.test(name))
+              if (['setProperty', 'removeProperty'].includes(name))
                 add('style write', owner, `${name} ${values.join(' ')}`);
               return value.apply(target, values);
             };
@@ -171,10 +185,15 @@ const OBSERVE = () => {
   });
 };
 
+const CONTROL_TEXTS = {
+  element: `:root { --${CONTROL}: element }`,
+  attribute: `--${CONTROL}: attribute`,
+};
+
 /** Runs in the page: three styles that the policy refuses. */
-const CONTROLS = (name) => {
+const CONTROLS = ([name, texts]) => {
   const style = document.createElement('style');
-  style.textContent = `:root { --${name}: element }`;
+  style.textContent = texts.element;
   const attribute = document.createElement('i');
   attribute.id = name;
   const link = document.createElement('link');
@@ -182,14 +201,19 @@ const CONTROLS = (name) => {
   link.href = `https://${name}.invalid/${name}.css`;
   document.head.append(style, link);
   document.body.append(attribute);
-  attribute.setAttribute('style', `--${name}: attribute`);
+  attribute.setAttribute('style', texts.attribute);
 };
 
 /** Runs in the page: what the tab keeps of all its pages. */
-const KEPT = () =>
-  Array.from({ length: Number(sessionStorage.getItem('pms-style')) }, (_, at) =>
-    JSON.parse(sessionStorage.getItem(`pms-style-${at}`)),
-  );
+const KEPT = () => ({
+  list: Array.from(
+    { length: Number(sessionStorage.getItem('pms-style')) },
+    (_, at) => JSON.parse(sessionStorage.getItem(`pms-style-${at}`)),
+  ),
+  texts: Object.entries(sessionStorage)
+    .filter(([name]) => name.startsWith('pms-text-'))
+    .map(([, text]) => text),
+});
 
 /** Runs in the page: what it has now, and which control it applies. */
 const NOW = (name) => {
@@ -212,9 +236,18 @@ const isPolicyMessage = (text) =>
   /content[- ]security[- ]policy|refused to (apply|load) .*style/i.test(text);
 
 const CONTROL_RULES = [
-  ['style element', 'style-src-elem', /element/],
-  ['style attribute', 'style-src-attr', /attribute/],
-  ['stylesheet of another origin', 'style-src-elem', /\.invalid/],
+  ['style element', 'style-src-elem', ({ what }) => /element/.test(what)],
+  // Firefox empties an attribute that it refuses, so only the element tells.
+  [
+    'style attribute',
+    'style-src-attr',
+    ({ where }) => where === `i#${CONTROL}`,
+  ],
+  [
+    'stylesheet of another origin',
+    'style-src-elem',
+    ({ what }) => /\.invalid/.test(what),
+  ],
 ];
 const isControl = ({ where, what }) =>
   what.includes(CONTROL) || where.includes(CONTROL);
@@ -249,7 +282,8 @@ const NEXT = {
       who: `${NEXT_DEVTOOLS}: writes to its elements`,
       kind: /^style write$/,
       where: /./,
-      by: /next[/_]dist[/_]compiled[/_]next-devtools[/_]index/,
+      // `unnamed` with frames that end in `@` is WebKit. Chromium names the file.
+      by: /next[/_]dist[/_](compiled[/_]next-devtools[/_]index|client[/_]app-next-dev)|^unnamed: \S*@$/,
     },
     {
       who: `${NEXT_DEVTOOLS}: the attributes that these writes give`,
@@ -317,13 +351,29 @@ const line = ({ kind, where, what, by }) =>
 export async function observeStyles({ page, beforeScripts }) {
   const heard = [];
   const refusals = [];
+  const hashes = new Set();
   const read = async () => {
-    const kept = await page.evaluate(KEPT);
+    const { list: kept, texts } = await page.evaluate(KEPT);
+    for (const text of [...texts, ...Object.values(CONTROL_TEXTS)])
+      hashes.add(createHash('sha256').update(text).digest('base64'));
     const errorPages = new Set(kept.map(({ errorPage }) => errorPage));
     heard.length = 0;
     for (const one of kept)
       if (one.errorPage == null)
         heard.push({ ...one, errorPage: errorPages.has(one.page) });
+  };
+  // A page that is replaced at once can tell the console and lose the event. The
+  // same text is heard in another page, or it is a problem. WebKit gives no
+  // hash, so its messages are counted.
+  const refusedOnly = () => {
+    const hashOf = (text) => /'sha256-([^']+)'/.exec(text)?.[1];
+    const others = refusals.filter((text) => hashOf(text) == null);
+    return [
+      ...refusals.filter((text) => hashOf(text) && !hashes.has(hashOf(text))),
+      ...(others.length > heard.filter(isViolation).length
+        ? others.slice(-1)
+        : []),
+    ];
   };
   await beforeScripts(page, `(${OBSERVE})();`);
   return {
@@ -350,19 +400,19 @@ export async function observeStyles({ page, beforeScripts }) {
         await read();
         return [
           ...CONTROL_RULES.filter(
-            ([, directive, what]) =>
+            ([, directive, isOne]) =>
               !heard
                 .slice(from)
                 .some(
                   (one) =>
                     isControl(one) &&
                     one.kind === `violation ${directive}` &&
-                    what.test(one.what),
+                    isOne(one),
                 ),
           ).map(([name]) => `no event for a refused ${name}`),
-          ...(refusals.length > heard.filter(isViolation).length
-            ? [`a refusal in the console without an event: ${refusals.at(-1)}`]
-            : []),
+          ...refusedOnly().map(
+            (text) => `a refusal in the console without an event: ${text}`,
+          ),
         ];
       };
       // A host can still load the page again. Its next document is read then.
@@ -370,7 +420,7 @@ export async function observeStyles({ page, beforeScripts }) {
         now = await page.evaluate(NOW, CONTROL);
         await read();
         const from = heard.length;
-        await page.evaluate(CONTROLS, CONTROL);
+        await page.evaluate(CONTROLS, [CONTROL, CONTROL_TEXTS]);
         await until(
           async () => (await unheard(from)).length === 0,
           'the controls',

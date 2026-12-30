@@ -17,8 +17,19 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { engineCases } from './engine-cases.mjs';
-import { launchEngine } from './engines.mjs';
+import { REFUSED, engineCases } from './engine-cases.mjs';
+import { ENGINES, launchEngine } from './engines.mjs';
+
+// What an engine of the list lacks and the browser that has its name does not.
+// An entry that no case needs is a problem.
+const PORT = {
+  'webkit-floor': [
+    {
+      cases: /^overscroll-behavior: /,
+      why: 'the Linux build of WebKit 18.2 has it off; Safari has it from 16',
+    },
+  ],
+};
 
 const PSEUDO = /::([a-z-]+)$/;
 
@@ -37,7 +48,7 @@ const BANK = `
 <input class="b" required placeholder="empty"><input class="b" type="email" value="wrong"><input class="b" type="number" min="1" max="3" value="2"><input class="b" type="number" min="1" max="3" value="9">
 <input class="b" disabled><input class="b" readonly value="fixed"><input class="b" type="file"><button class="b">submit</button></form>
 <details class="b" open><summary>open</summary>text</details>
-<dialog class="b" id="dialog">dialog</dialog><div class="b" id="popover" popover>popover</div>
+<dialog class="b" id="dialog">dialog</dialog><div class="b" id="popover" popover="manual">popover</div>
 <div><span class="b">only</span></div>
 <input class="b" id="focused"><button class="b" id="pressed">pressed</button>`;
 
@@ -80,7 +91,14 @@ const COMPARE = ([cases, states]) => {
     if (rules.length !== blocks.length)
       return [`${blocks.length - rules.length} of ${blocks.length} rules`];
     return blocks.flatMap((names, at) =>
-      names.filter((name) => rules[at].style.getPropertyValue(name) === ''),
+      // One name of a pair is enough: `-webkit-` and the property itself.
+      names.filter((name) =>
+        [name, name.startsWith('-') ? name.slice(8) : `-webkit-${name}`].every(
+          (one) =>
+            !names.includes(one) ||
+            rules[at].style.getPropertyValue(one) === '',
+        ),
+      ),
     );
   };
   const sheets = ['ours', 'plain'].map(() => {
@@ -90,43 +108,59 @@ const COMPARE = ([cases, states]) => {
   });
   const targets = [...document.querySelectorAll('.t')];
   const bank = [...document.querySelectorAll('.b')];
-  return cases.map(({ className, css, plain, pseudo, selector, media }) => {
-    [css, plain].forEach((text, at) => {
-      sheets[at].textContent = text;
-    });
-    const found = {
-      dropped: dropped(sheets[0].sheet, css),
-      droppedPlain: dropped(sheets[1].sheet, plain),
-      // Neither the query nor its negation: the engine does not know it.
-      unknown:
-        media != null &&
-        !matchMedia(media).matches &&
-        !matchMedia(`not all and ${media}`).matches,
-      different: [],
-      compared: 0,
-      changed: false,
-    };
-    for (const element of selector ? bank : targets) {
-      const own = element.className;
-      const values = ['', className, 'plain-css'].map((name) => {
-        element.className = `${own} ${name}`;
-        return read(element, pseudo);
+  // Of an element without a class of a case: the same in each case.
+  const without = new Map();
+  const base = (element, pseudo) => {
+    const key = `${[...targets, ...bank].indexOf(element)} ${pseudo}`;
+    if (!without.has(key)) without.set(key, read(element, pseudo));
+    return without.get(key);
+  };
+  const found = cases.map(
+    ({ className, css, plain, pseudo, selector, media }) => {
+      [css, plain].forEach((text, at) => {
+        sheets[at].textContent = text;
       });
-      element.className = own;
-      const [none, ours, theirs] = values;
-      found.compared += theirs.length;
-      if (ours.length !== theirs.length)
-        found.different.push(`${ours.length} and ${theirs.length} values`);
-      theirs.forEach(([name, value], at) => {
-        if (value !== none[at]?.[1]) found.changed = true;
-        if (value !== ours[at]?.[1] && found.different.length < 4)
-          found.different.push(
-            `${element.localName}${element.id && `#${element.id}`} ${name}: ${ours[at]?.[1]}, plain ${value} (${states})`,
-          );
-      });
-    }
-    return found;
-  });
+      const result = {
+        dropped: dropped(sheets[0].sheet, css),
+        droppedPlain: dropped(sheets[1].sheet, plain),
+        // Neither the query nor its negation: the engine does not know it.
+        unknown:
+          media != null &&
+          !matchMedia(media).matches &&
+          !matchMedia(`not all and ${media}`).matches,
+        different: [],
+        compared: 0,
+        changed: false,
+      };
+      for (const element of selector ? bank : targets) {
+        const own = element.className;
+        const none = base(element, pseudo);
+        const [ours, theirs] = [className, 'plain-css'].map((name) => {
+          // Without a class between the two: in a popover, WebKit 18.2 gives no
+          // values of `::first-letter` when one rule for it replaces another.
+          element.className = own;
+          if (pseudo) void getComputedStyle(element, pseudo).color;
+          element.className = `${own} ${name}`;
+          return read(element, pseudo);
+        });
+        element.className = own;
+        result.compared += theirs.length;
+        if (ours.length !== theirs.length)
+          result.different.push(`${ours.length} and ${theirs.length} values`);
+        theirs.forEach(([name, value], at) => {
+          if (value !== none[at]?.[1]) result.changed = true;
+          if (value !== ours[at]?.[1] && result.different.length < 4)
+            result.different.push(
+              `${element.localName}${element.id && `#${element.id}`} ${name}: ${ours[at]?.[1]}, plain ${value} (${states})`,
+            );
+        });
+      }
+      return result;
+    },
+  );
+  // The next part has its own.
+  sheets.forEach((style) => style.remove());
+  return found;
 };
 
 async function compareCases(engine, cases) {
@@ -148,10 +182,11 @@ async function compareCases(engine, cases) {
     compared: 0,
     changed: false,
   }));
-  const page = await engine.newPage({ javaScript: true });
-  try {
-    await page.setContent(PAGE);
-    for (const scheme of ['light', 'dark']) {
+  // The two schemes have a page each, at the same time.
+  const inScheme = async (scheme) => {
+    const page = await engine.newPage({ javaScript: true });
+    try {
+      await page.setContent(PAGE);
       await engine.colorScheme(page, scheme);
       await page.evaluate(() => {
         document.querySelector('#mixed').indeterminate = true;
@@ -162,46 +197,105 @@ async function compareCases(engine, cases) {
       });
       await page.hover('#pressed');
       await page.mouse.down();
+      const all = [];
       // The page stays free between two parts.
       for (let from = 0; from < jobs.length; from += 150)
-        (
-          await page.evaluate(COMPARE, [jobs.slice(from, from + 150), scheme])
-        ).forEach((found, at) => {
-          const result = results[from + at];
-          for (const name of ['dropped', 'droppedPlain', 'unknown'])
-            result[name] = found[name];
-          result.different.push(...found.different);
-          result.compared += found.compared;
-          result.changed ||= found.changed;
-        });
-      await page.mouse.up();
+        all.push(
+          ...(await page.evaluate(COMPARE, [
+            jobs.slice(from, from + 150),
+            scheme,
+          ])),
+        );
+      return all;
+    } finally {
+      await page.close();
     }
-  } finally {
-    await page.close();
-  }
+  };
+  for (const all of await Promise.all(['light', 'dark'].map(inScheme)))
+    all.forEach((found, at) => {
+      const result = results[at];
+      for (const name of ['dropped', 'droppedPlain', 'unknown'])
+        result[name] = found[name];
+      result.different.push(...found.different);
+      result.compared += found.compared;
+      result.changed ||= found.changed;
+    });
   return results;
 }
 
-/** What is wrong in the results: by case, and what the catalog should know. */
-export function engineProblems(results) {
-  return results.flatMap(
-    ({ id, admitted, dropped, droppedPlain, unknown, different }) => [
-      ...different.map((one) => `${id}: ${one}`),
-      // The compiler writes a prefix beside the property, for another engine.
-      ...(admitted
-        ? [
-            ...dropped.filter((name) => !name.startsWith('-')),
-            ...droppedPlain,
-          ].map((name) => `${id}: the engine drops ${name}`)
-        : []),
-      ...(admitted && unknown ? [`${id}: the engine does not know it`] : []),
-    ],
+/** What is wrong in the results, without what `PORT` explains. */
+function engineProblems(results, port) {
+  const used = new Set();
+  const problems = results.flatMap(
+    ({ id, admitted, dropped, droppedPlain, unknown, different }) => {
+      const lost = [
+        ...new Set([...dropped, ...droppedPlain]),
+        ...(unknown ? ['the condition'] : []),
+      ];
+      const known = port.find(({ cases }) => cases.test(id));
+      if (known && lost.length > 0) used.add(known);
+      return [
+        ...different.map((one) => `${id}: ${one}`),
+        ...(admitted && !known
+          ? lost.map((name) => `${id}: the engine does not know ${name}`)
+          : []),
+      ];
+    },
   );
+  return [
+    ...problems,
+    ...port
+      .filter((entry) => !used.has(entry))
+      .map(({ cases }) => `no case needs the entry ${cases}`),
+  ];
 }
 
+// A case that is right, each time with another fault that must be seen.
+const FAULTS = {
+  'a value that is not the requested one': (one) => ({
+    ...one,
+    css: one.css.replace(/margin-top:[^;}]+/, 'margin-top:1px'),
+  }),
+  'a declaration that the engine drops': (one) => ({
+    ...one,
+    css: one.css.replace('margin-top', 'margin-nonsense'),
+  }),
+  'a declaration that the engine drops on both sides': (one) => ({
+    ...one,
+    css: one.css.replace('margin-top', 'margin-nonsense'),
+    plain: (name) => `.${name} { margin-nonsense: 2.5px }`,
+  }),
+  'a selector that the engine does not know': (one) => ({
+    ...one,
+    css: `${one.css} .${one.className}:nonsense { color: red }`,
+    plain: (name) => `${one.plain(name)} .${name}:nonsense { color: red }`,
+  }),
+  'a condition that the engine does not know': (one) => ({
+    ...one,
+    id: '@media (nonsense: none)',
+  }),
+};
+
 export async function qualifyEngine(engine) {
-  const { cases, refused, notAdmitted } = engineCases();
+  const { cases, refused, notAdmitted } = engineCases(
+    ENGINES[engine.name].profile,
+  );
   const results = await compareCases(engine, cases);
+  const port = PORT[engine.name] ?? [];
+  const problems = engineProblems(results, port);
+  const refusedNow = refused.map(({ id }) => id);
+  if (refusedNow.join() !== REFUSED.join())
+    problems.push(`the compiler refuses ${refusedNow.join(', ')}`);
+  const right = cases.find(({ id }) => id === 'spacing px');
+  const faults = Object.entries(FAULTS);
+  const broken = await compareCases(
+    engine,
+    faults.map(([, change]) => change(right)),
+  );
+  faults.forEach(([name], at) => {
+    if (engineProblems([broken[at]], []).length === 0)
+      problems.push(`no check sees ${name}`);
+  });
   const lacks = ({ droppedPlain, unknown }) =>
     unknown || droppedPlain.length > 0;
   return {
@@ -212,11 +306,13 @@ export async function qualifyEngine(engine) {
     admitted: cases.filter(({ admitted }) => admitted).length,
     changed: results.filter(({ changed }) => changed).length,
     values: results.reduce((sum, { compared }) => sum + compared, 0),
-    // Beyond the default targets: the catalog is right to refuse these here.
+    faults: faults.length,
+    // The default targets refuse these, or `PORT` has the reason.
     lacks: results.filter(lacks).map(({ id }) => id),
-    refusedByTheCompiler: refused,
+    port: port.map(({ cases: of, why }) => `${of.source} ${why}`),
+    refused,
     notAdmitted: Object.fromEntries(notAdmitted),
-    problems: engineProblems(results),
+    problems,
   };
 }
 
@@ -234,7 +330,7 @@ async function main() {
   report.ms = Math.round(performance.now() - started);
   fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);
   console.log(
-    `${name} ${report.version}: ${report.cases} cases, ${report.admitted} of the default targets, ` +
+    `${name} ${report.version}: ${report.cases} cases, ${report.admitted} that its targets take, ` +
       `${report.values} values, ${report.lacks.length} refused by the engine, ` +
       `${report.problems.length} problems, ${report.ms} ms`,
   );

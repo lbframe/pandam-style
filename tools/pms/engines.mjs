@@ -10,7 +10,7 @@
 // `host-pages.mjs` takes, and fails when the version is not the expected one.
 //
 // The packages and the browsers are in the directory that `PMS_ENGINES` names:
-// see `ENGINE_PACKAGES`, and `browsers` for what Playwright downloads.
+// `install-engines.sh` fills it. Chromium is the browser of `PMS_CHROMIUM`.
 // The WebKit of Playwright is not Safari, and proves nothing of Safari or iOS.
 
 import { createRequire } from 'node:module';
@@ -28,6 +28,8 @@ export const ENGINE_PACKAGES = {
 };
 
 export const ENGINES = {
+  // Its version is a matter of `browser.js`, as for each other harness.
+  chromium: { playwright: 'playwright', type: null, version: null },
   firefox: { playwright: 'playwright', type: 'firefox', version: '142.0.1' },
   webkit: { playwright: 'playwright', type: 'webkit', version: '26.0' },
   'webkit-floor': {
@@ -35,7 +37,14 @@ export const ENGINES = {
     type: 'webkit',
     version: '18.2',
   },
-  electron: { playwright: 'playwright', type: 'electron', version: '44.7.2' },
+  // Chromium 152 is what `pandamstyle:electron@1` resolves to.
+  electron: {
+    playwright: 'playwright',
+    type: 'electron',
+    version: '44.7.2',
+    chromium: '152',
+    profile: 'pandamstyle:electron@1',
+  },
 };
 
 // An Electron application that opens windows when it is asked, and stays without
@@ -51,31 +60,48 @@ async function electronBrowser(directory, playwright) {
   fs.writeFileSync(path.join(root, 'main.cjs'), ELECTRON_MAIN);
   const app = await playwright._electron.launch({
     executablePath: load('electron'),
-    args: [path.join(root, 'main.cjs')],
+    args: ['main.cjs'],
+    cwd: root,
+    chromiumSandbox: true,
   });
-  const versions = await app.evaluate(() => process.versions);
+  const { sandboxed, ...versions } = await app.evaluate(({ app: own }) => ({
+    ...process.versions,
+    sandboxed: !own.commandLine.hasSwitch('no-sandbox'),
+  }));
+  if (!sandboxed) {
+    await app.close();
+    throw new Error('Electron runs without its sandbox');
+  }
+  const newWindow = async ({ javaScriptEnabled }) => {
+    const opened = app.waitForEvent('window');
+    await app.evaluate(async ({ app: main, BrowserWindow }) => {
+      await main.whenReady();
+      const own = new BrowserWindow({
+        show: false,
+        width: 1280,
+        height: 720,
+        // A session of its own: nothing comes from the cache of another page.
+        webPreferences: { partition: `pms-${Date.now()}-${Math.random()}` },
+      });
+      return own.loadURL('about:blank');
+    });
+    const page = await opened;
+    if (!javaScriptEnabled) {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Emulation.setScriptExecutionDisabled', {
+        value: true,
+      });
+    }
+    return page;
+  };
+  // One at a time: an event of a window does not say who asked for it.
+  let last = Promise.resolve();
   return {
     version: versions.electron,
     chromium: versions.chrome,
-    async newPage({ javaScriptEnabled = true } = {}) {
-      const opened = app.waitForEvent('window');
-      await app.evaluate(({ BrowserWindow }) => {
-        const own = new BrowserWindow({
-          show: false,
-          width: 1280,
-          height: 720,
-          // A session of its own: nothing comes from the cache of another page.
-          webPreferences: { partition: `pms-${Date.now()}-${Math.random()}` },
-        });
-        return own.loadURL('about:blank');
-      });
-      const page = await opened;
-      if (!javaScriptEnabled) {
-        const session = await page.context().newCDPSession(page);
-        await session.send('Emulation.setScriptExecutionDisabled', {
-          value: true,
-        });
-      }
+    newPage(options) {
+      const page = last.then(() => newWindow(options));
+      last = page.catch(() => {});
       return page;
     },
     close: () => app.close(),
@@ -84,28 +110,42 @@ async function electronBrowser(directory, playwright) {
 
 /** Opens one engine: `{ name, version, newPage, colorScheme, ... }`. */
 export async function launchEngine(name, directory = process.env.PMS_ENGINES) {
-  const { playwright: alias, type, version } = ENGINES[name];
+  const { playwright: alias, type, version, chromium } = ENGINES[name];
   const load = createRequire(path.join(directory, 'package.json'));
+  // Playwright reads it when it loads.
+  process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(directory, 'browsers');
   const playwright = await import(pathToFileURL(load.resolve(alias)).href);
-  process.env.PLAYWRIGHT_BROWSERS_PATH ??= path.join(directory, 'browsers');
   let engine;
   if (type === 'electron')
     engine = await electronBrowser(directory, playwright.default);
   else {
-    const browser = await playwright.default[type].launch({ headless: true });
+    const own = type != null;
+    const launcher = own
+      ? playwright.default[type]
+      : playwright.default.chromium;
+    const browser = await launcher.launch({
+      headless: true,
+      executablePath: own ? undefined : process.env.PMS_CHROMIUM,
+      // Playwright reads it for Chromium only.
+      chromiumSandbox: true,
+    });
     engine = {
       version: browser.version(),
       newPage: (options) => browser.newPage(options),
       close: () => browser.close(),
     };
   }
-  if (engine.version !== version) {
+  if (version != null && engine.version !== version) {
     await engine.close();
     throw new Error(`${name} is ${engine.version}, expected ${version}`);
   }
+  if (chromium != null && !engine.chromium.startsWith(`${chromium}.`)) {
+    await engine.close();
+    throw new Error(`${name} has Chromium ${engine.chromium}, not ${chromium}`);
+  }
   return {
     name,
-    version,
+    version: engine.version,
     chromium: engine.chromium ?? null,
     newPage: ({ javaScript }) =>
       engine.newPage({ javaScriptEnabled: javaScript }),
@@ -113,4 +153,22 @@ export async function launchEngine(name, directory = process.env.PMS_ENGINES) {
     beforeScripts: (page, script) => page.addInitScript(script),
     close: engine.close,
   };
+}
+
+/** The engines of `PMS_ENGINE_NAMES`, or none: a qualifier needs no other one. */
+export async function otherEngines(names = process.env.PMS_ENGINE_NAMES ?? '') {
+  const opened = await Promise.allSettled(
+    names
+      .split(' ')
+      .filter(Boolean)
+      .map((name) => launchEngine(name)),
+  );
+  const engines = opened.flatMap(({ value }) => value ?? []);
+  const close = () => Promise.all(engines.map((engine) => engine.close()));
+  const failed = opened.find(({ status }) => status === 'rejected');
+  if (failed) {
+    await close();
+    throw failed.reason;
+  }
+  return { engines, close };
 }

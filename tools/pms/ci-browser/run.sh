@@ -15,6 +15,9 @@
 # AppArmor profile as well makes it abort again, because Ubuntu's restriction
 # on unprivileged user namespaces then applies to it.
 #
+# PMS_CI_IMAGE names another local image that has the browser too, such as the
+# one of Dockerfile.engines.
+#
 # Usage: run.sh <command> [argument...]
 set -euo pipefail
 
@@ -35,4 +38,4 @@ exec docker run --rm --init \
   --volume "$WORK:$WORK" \
   --workdir "$PWD" \
   "${ENVIRONMENT[@]}" \
-  pms-ci-browser "$@"
+  "${PMS_CI_IMAGE:-pms-ci-browser}" "$@"

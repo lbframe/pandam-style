@@ -1,0 +1,77 @@
+# CE-13.4 (#81): the output of the compiler and the pages of each host in other
+# engines. Not a required check yet: see docs/research/ce-13.4-browsers.md.
+name: browsers
+
+on:
+  push:
+    branches:
+      - 'main'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # As in tests.yml: the run of a draft does not cancel the other one.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  engines:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Draft PRs are verified locally; CI runs once they are ready for review.
+    # PRs from forks do not run these jobs (this repository is public).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
+      PMS_CI_IMAGE: pms-ci-engines
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.0'
+      - run: |
+          corepack enable && corepack prepare yarn@1.22.22 --activate
+          echo "YARN_CACHE_FOLDER=$RUNNER_TOOL_CACHE/yarn-cache" >> "$GITHUB_ENV"
+          echo "PMS_ENGINES=$RUNNER_TEMP/pms-engines" >> "$GITHUB_ENV"
+      # The same archive and key as the jobs of tests.yml, which save it.
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: pms-ci-browser-linux64-${{ hashFiles('tools/pms/ci-browser.json', 'tools/pms/ci-browser/chrome-linux64.zip.sha256') }}
+      - id: engines
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/pms-engines
+          key: pms-engines-linux64-${{ hashFiles('tools/pms/engines.mjs', 'tools/pms/install-engines.sh') }}
+      - name: engines
+        run: |
+          tools/pms/install-engines.sh "$PMS_ENGINES"
+          PMS_CI_IMAGE= tools/pms/ci-browser/build-image.sh "$RUNNER_TEMP/pms-ci-browser"
+          context=$(mktemp -d)
+          cp "$PMS_ENGINES/packages.txt" "$context"
+          docker buildx build --builder default --load --tag "$PMS_CI_IMAGE" \
+            --file tools/pms/ci-browser/Dockerfile.engines "$context"
+      - if: steps.engines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pms-engines
+          key: ${{ steps.engines.outputs.cache-primary-key }}
+      - run: yarn install --frozen-lockfile
+      - run: yarn build
+      # Electron has windows, so it needs an X server. Each engine keeps its sandbox.
+      - run: xvfb-run --auto-servernum node tools/pms/run-engines.mjs "$RUNNER_TEMP/engines" evidence/engines
+        shell: bash tools/pms/ci-browser/run.sh bash -e {0}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: engines-attempt-${{ github.run_attempt }}
+          path: evidence/engines/
+          if-no-files-found: error
+          retention-days: 7

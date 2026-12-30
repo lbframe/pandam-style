@@ -963,6 +963,8 @@ test('every tracked browser launch states its sandbox in options a parser can re
     'tools/pilot/qualify-rsbuild.mjs: playwright chromium.launch',
     'tools/pilot/rsbuild-start-boundary.mjs: playwright chromium.launch',
     'tools/pms/__tests__/next-browser-profile-test.js: test double launchWithNextBrowserProfile',
+    'tools/pms/engines.mjs: playwright playwright._electron.launch',
+    'tools/pms/engines.mjs: playwright launcher.launch',
     'tools/pms/qualify-next-pages.mjs: puppeteer puppeteer.launch',
     'tools/pms/qualify-next-semantic-dev.mjs: puppeteer launchWithNextBrowserProfile',
     'tools/pms/qualify-next.mjs: puppeteer puppeteer.launch',

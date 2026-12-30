@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { BASE, qualifyHostPages } from './host-pages.mjs';
+import { otherEngines } from './engines.mjs';
 import { STYLE_POLICY } from './style-policy.mjs';
 
 const consumer = path.dirname(fileURLToPath(import.meta.url));
@@ -326,17 +327,21 @@ async function main() {
     beforeScripts: (page, script) => page.addInitScript(script),
   };
   let report;
+  let others;
   try {
+    others = await otherEngines();
     fs.mkdirSync(root, { recursive: true });
     const host = await hosts[name](root);
     report = await qualifyHostPages({
       host: { name, root, design: DESIGN, write, ...host },
       browser,
+      engines: others.engines,
       log: (line) => console.log(line),
     });
     report.node = process.version;
     fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);
   } finally {
+    await others?.close();
     await chrome.close();
   }
 }
