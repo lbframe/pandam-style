@@ -57,8 +57,8 @@ edits and report the mismatch.
 ### A strict policy for styles
 
 PandamStyle needs no exception in a Content Security Policy. Its styles are files of the
-application, and its code writes no `<style>` element, no `style` attribute and no rule. Every host
-of the table works with this header, in development and in production:
+application, and its code writes no `<style>` element, no `style` attribute and no rule. The styles
+of PandamStyle work with this header on every host of the table, in development and in production:
 
 ```text
 style-src 'self'; style-src-attr 'none'; style-src-elem 'self'
@@ -67,9 +67,12 @@ style-src 'self'; style-src-attr 'none'; style-src-elem 'self'
 - Do not add `'unsafe-inline'`, a hash or a nonce for PandamStyle.
 - A definition with a font or an image of the project needs `font-src 'self'` or `img-src 'self'`,
   when the policy limits them. A resource with a `url` needs the origin of that address.
-- In development the console shows refusals that belong to the host. The page keeps its styles, and
-  an edit arrives. With Vite and Rsbuild it is the error overlay, which then has no style: read its
-  text, or the terminal. With Next.js it is the development tools and the error page.
+- **Vite in development, with a CSS file that the application itself imports:** Vite writes that file
+  in a `<style>` element, so the header refuses it and those styles are missing. Its production build
+  is right. For such an application, send the header in production only.
+- In development the console also shows refusals that belong to the host. PandamStyle keeps its styles,
+  and an edit arrives. With Vite and Rsbuild it is the error overlay, which then has no style: read
+  its text, or the terminal. With Next.js it is the development tools and the error page.
 - In production no host has a refusal. A `style` attribute that the application itself renders on the
   server is refused: move it to a variant.
 

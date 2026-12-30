@@ -25,8 +25,10 @@ with the text before and after.
 
 ### Browsers
 
-- Each host works with the header `style-src 'self'; style-src-attr 'none'; style-src-elem 'self'`,
-  in development too, without a nonce or an exception (#81).
+- The styles of PandamStyle work on each host with the header
+  `style-src 'self'; style-src-attr 'none'; style-src-elem 'self'`, in development too, without a
+  nonce or an exception (#81). In development, Vite writes a CSS file that the application itself
+  imports in a `<style>` element, which this header refuses.
   [Installation](docs/agent-install.md#a-strict-policy-for-styles) says which refusals of the console
   belong to the host.
 - The CSS of the compiler is now compared with plain CSS in Firefox, in Electron 44.7 and in the
