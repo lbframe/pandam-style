@@ -38,6 +38,8 @@ extend-ignore-re = [
   # The term of the French agentic plan that the proof matrix must match
   # (tools/pms/agent-conformance-requirements.mjs).
   "\\['measurement', 'mesure'\\]",
+  # The registered OpenType tag of the width axis of a font, quoted as a tag.
+  "[`']wdth[`']",
 ]
 
 [default.extend-identifiers]

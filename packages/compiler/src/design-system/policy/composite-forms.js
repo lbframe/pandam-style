@@ -9,6 +9,7 @@ import { GRID_RESOURCE_KINDS } from './grid-domains.js';
 import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
 import { MOTION_RESOURCE_KINDS } from './motion-domains.js';
 import { GLOBAL_RESOURCE_KINDS } from './global-domains.js';
+import { TYPOGRAPHY_RESOURCE_KINDS } from './typography-domains.js';
 import {
   EFFECT_RESOURCE_KINDS,
   GRADIENT_FIELDS,
@@ -86,6 +87,9 @@ export const resourceKinds = Object.freeze({
   ...MEDIA_RESOURCE_KINDS,
   // CE-09.1: global rules, fonts and counters (policy/global-domains.js).
   ...GLOBAL_RESOURCE_KINDS,
+  // CE-06.2: font settings, counters, quotes and generated content
+  // (policy/typography-domains.js).
+  ...TYPOGRAPHY_RESOURCE_KINDS,
 });
 
 /** A kind that no style can select: only the definition knows its resources. */

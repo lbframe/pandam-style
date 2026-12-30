@@ -44,6 +44,17 @@ function isCompilerVariable(name, prefix = defaultOptions.classNamePrefix) {
   return value >= 0 && value < HASH_LIMIT && value.toString(36) === hash;
 }
 
+const digest = (text) =>
+  createHash('sha256').update(text).digest('hex').slice(0, 20);
+
+/**
+ * The CSS name of a counter (CE-06.2). Two counters are never one, so the name
+ * comes from the place of the counter among those of the system, not from its
+ * value. The stylesheet shows neither its name nor a digest of it.
+ */
+export const counterNameOf = (systemId, { place }) =>
+  `pms-cn-${digest(JSON.stringify([systemId, place]))}`;
+
 /**
  * The at-rules of a resource by key, `own`. `name` is the one that a style
  * uses: a digest of the text that the stylesheet shows, so equal resources
@@ -62,8 +73,6 @@ export function atRuleOf(node, kind, tools) {
       value: variable,
       hint: 'The compiler can give this name to the variable of a token, which would then refer to itself. Take a name with another start, such as --font-brand.',
     });
-  const digest = (text) =>
-    createHash('sha256').update(text).digest('hex').slice(0, 20);
   const rule = (ltr) => ({ ltr, rtl: null, priority: 0 });
   if (kind.named != null) {
     const [text] = blocks;

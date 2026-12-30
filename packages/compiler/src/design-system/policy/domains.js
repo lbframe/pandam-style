@@ -45,6 +45,7 @@ import { readGridLines, unresolvedGridNames } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
 import { readPosition } from './media-domains';
 import { MOTION_READERS, READER_NOTES } from './motion-domains';
+import { TYPOGRAPHY_READERS } from './typography-domains';
 import { numericConstraint } from './grammar';
 import {
   CSS_ZERO,
@@ -326,6 +327,9 @@ function numericText(type, word) {
   return read?.ok === true ? String(read.canonical) : null;
 }
 const positionSize = (word) => numericText('<length-percentage>', word);
+// Grammar branch -> the reader of its approved literals. It returns `{ canonical }`
+// or `{ rule }`, a rule of `READER_NOTES` or of the grammar.
+const LITERAL_READERS = new Map([...MOTION_READERS, ...TYPOGRAPHY_READERS]);
 const readerTools = {
   numeric: numericText,
   isProperty: (key) => descriptorOf(key)?.status === 'standard',
@@ -476,9 +480,10 @@ function approvableValue(descriptor, value) {
       message: `${shown} is not an admitted value of ${property} (${descriptor.grammar}).`,
     };
   }
-  // CE-08.2: names of properties, an easing function, or two words.
-  const read = MOTION_READERS.get(
-    grammar.opaque.find((branch) => MOTION_READERS.has(branch)),
+  // CE-08.2 and CE-06.2: names of properties, an easing function, two words, or
+  // several keywords in the order of the grammar.
+  const read = LITERAL_READERS.get(
+    grammar.opaque.find((branch) => LITERAL_READERS.has(branch)),
   );
   if (read != null) {
     const { rule, canonical } = read(value, readerTools);

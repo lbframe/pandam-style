@@ -197,6 +197,7 @@ export function buildResourceGraph(input, registry, files) {
     public: Object.create(null),
     layerKinds: [],
   };
+  let places = 0;
   for (const [index, [id, declaration]] of rows.entries()) {
     const node = { id, index, visibility: declaration?.visibility ?? 'public' };
     if (isPrivate('resource', id)) hiddenNodes.add(node);
@@ -210,6 +211,8 @@ export function buildResourceGraph(input, registry, files) {
       });
     }
     nodes[id] = Object.assign(node, { kind, value, dependencies: [] });
+    // CE-06.2: the CSS name of a counter comes from its place.
+    if (resourceKinds[kind].declares != null) node.place = places++;
   }
 
   const stack = [];
@@ -305,6 +308,7 @@ export function buildResourceGraph(input, registry, files) {
       kind: node.kind,
       visibility: node.visibility,
       value: node.value,
+      ...(node.place === undefined ? {} : { place: node.place }),
       dependencies: node.dependencies.map(({ kind, id, tokenId }) =>
         kind === 'resource'
           ? nodes[id].digest

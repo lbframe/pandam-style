@@ -76,6 +76,7 @@ const READ = [
   'cursor',
   'backgroundImage',
   'content',
+  'quotes',
 ];
 
 /** The computed values of every `[data-read]` element, and of `pseudo` on it. */
@@ -610,5 +611,43 @@ test('no string of a rule changes its selector, its order or its value', () => {
         pseudo: '::before',
       }),
     ]).toEqual([text, [[string], [string]]]);
+  }
+}, 120000);
+
+// #538: the same for the texts that a resource of an author holds.
+test('a text of quotes and of content keeps its value and its rank', () => {
+  const ref = (name) => ['$resource', name];
+  const texts = ['a::b', '.xabc, .xdef:root', '{', '}.x{', '@media{'];
+  const system = compiler.buildDesignSystem({
+    ...definition,
+    conditions: { wide: '@media (min-width: 100px)' },
+    resources: {
+      noQuotes: { kind: 'quotes', value: [['no', 'no']] },
+      noText: { kind: 'content', value: ['no'] },
+      ...Object.fromEntries(
+        texts.flatMap((text, index) => [
+          [`quotes${index}`, { kind: 'quotes', value: [[text, 'z']] }],
+          [`text${index}`, { kind: 'content', value: [text] }],
+        ]),
+      ),
+    },
+  });
+  for (const [index, text] of texts.entries()) {
+    const { compiled, injected } = system.create({
+      marks: { quotes: { base: ref('noQuotes'), wide: ref(`quotes${index}`) } },
+      words: { content: { base: ref('noText'), wide: ref(`text${index}`) } },
+    });
+    const rules = { ...system.injected, ...injected };
+    for (const [name, field, value] of [
+      ['marks', 'quotes', `"${text}" "z"`],
+      ['words', 'content', `"${text}"`],
+    ]) {
+      const { className } = system.props(compiled[name]);
+      const page = `<p class="${className}" data-read>x</p>`;
+      expect([text, both(rules, page, { field })]).toEqual([
+        text,
+        [[value], [value]],
+      ]);
+    }
   }
 }, 120000);

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Typography
+
+- Fonts, lists, generated content and writing modes (#66): 42 properties exist once
+  `propertyDomains` approves a value, among them `fontVariantNumeric`, `listStyleType`
+  keywords, `writingMode` and `direction`. `fontStyle` can approve `oblique`, and
+  `textDecorationLine` several lines. The definition writes font features and variations,
+  quotes, counters and generated content as resources, and a page selects them by
+  name. An `asset` can be the image of a list or a part of `content`. A `fontFace` can
+  declare a `stretch`. A project that uses none of them keeps its
+  output.
+
 ### Global rules
 
 - The definition can own the CSS that is not on a class (#65). A `global` resource puts a
