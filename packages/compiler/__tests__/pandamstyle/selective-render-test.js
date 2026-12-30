@@ -172,12 +172,14 @@ test('each reachable selection computes what it does with the complete styleshee
     expect(distinct).toBeGreaterThan(CASES * 5);
   }
 
-  // The comparison sees one variable that is missing.
+  // The comparison sees a variable that is missing. One alone can have no effect:
+  // its value can be the initial one, or a rule after it can win.
   const [first] = systems;
   const [css] = first.sheets;
-  const read = /var\((--[\w-]+)\)/.exec(css)[1];
-  const cut = css.replaceAll(new RegExp(`${read}:[^;]*;`, 'g'), '');
-  expect(
-    compareAll([{ ...first, sheets: [cut, css] }])[0].count,
-  ).toBeGreaterThan(0);
+  const read = [...new Set(css.match(/(?<=var\()--[\w-]+/g))];
+  const cut = read.map((name) => ({
+    ...first,
+    sheets: [css.replaceAll(new RegExp(`${name}:[^;]*;`, 'g'), ''), css],
+  }));
+  expect(compareAll(cut)[0].count).toBeGreaterThan(0);
 }, 600000);
