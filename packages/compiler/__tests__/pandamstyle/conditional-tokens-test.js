@@ -23,6 +23,7 @@ const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const { loadCompiler, makeCounter, openProject } = require('./session-helpers');
+const { withUncheckedFields } = require('./pms-helpers');
 const {
   definitionWith,
   emptyMutation,
@@ -975,19 +976,21 @@ test('definitions without a condition map give the bytes of the base commit', ()
         },
       });
       hash.update(
-        JSON.stringify([
-          built.registry.registryDigest,
-          inPriorityOrder(built.injected),
-          built.manifest,
-          built.themeClasses,
-          Object.entries(built.injected).map(([key, rule]) => [key, rule]),
-          compiled,
-          injected,
-          compiler.generateDesignSystemDeclarations(built.snapshot),
-        ])
-          .replace(vocabulary, '$1-$2-')
-          // CE-07.3: a removal is a value of every property.
-          .replace(' | null;\\nexport type Pms', ';\\nexport type Pms'),
+        withUncheckedFields(
+          JSON.stringify([
+            built.registry.registryDigest,
+            inPriorityOrder(built.injected),
+            built.manifest,
+            built.themeClasses,
+            Object.entries(built.injected).map(([key, rule]) => [key, rule]),
+            compiled,
+            injected,
+            compiler.generateDesignSystemDeclarations(built.snapshot),
+          ])
+            .replace(vocabulary, '$1-$2-')
+            // CE-07.3: a removal is a value of every property.
+            .replace(' | null;\\nexport type Pms', ';\\nexport type Pms'),
+        ),
       );
     }
   expect(hash.digest('hex')).toBe(
