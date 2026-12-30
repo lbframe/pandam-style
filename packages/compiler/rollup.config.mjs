@@ -41,6 +41,7 @@ const external = [
   '@pandamstyle/core',
   '@csstools/css-tokenizer',
   'postcss-value-parser',
+  'node:child_process',
   'node:crypto',
   'node:events',
   'node:fs',
