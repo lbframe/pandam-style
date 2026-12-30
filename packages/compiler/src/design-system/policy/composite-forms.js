@@ -79,7 +79,6 @@ export const resourceKinds = Object.freeze({
   },
   ...EFFECT_RESOURCE_KINDS,
   ...MOTION_RESOURCE_KINDS,
-  asset: { properties: [], external: true },
   anchor: { properties: [], external: true },
   // CE-04.2: tracks and areas (policy/grid-domains.js).
   ...GRID_RESOURCE_KINDS,
@@ -134,12 +133,12 @@ export function structuredResourceProperty(property, propertyDomains) {
  * supplies, or null. A diagnostic of a refused value ends with it.
  */
 export function resourceHint(property) {
-  const kind = Object.keys(resourceKinds).find((name) =>
-    resourceKinds[name].properties.includes(property),
-  );
-  return kind == null
+  const kinds = Object.keys(resourceKinds)
+    .filter((name) => resourceKinds[name].properties.includes(property))
+    .map((name) => `"${name}"`);
+  return kinds.length === 0
     ? null
-    : `${property} takes a resource of the kind "${kind}": declare it in \`resources\` and select it with ["${RESOURCE_MARKER}", "<name>"].`;
+    : `${property} takes a resource of the kind ${kinds.join(' or ')}: declare it in \`resources\` and select it with ["${RESOURCE_MARKER}", "<name>"].`;
 }
 
 /** Whether only a `frames` resource gives the property a name (CE-08.1). */

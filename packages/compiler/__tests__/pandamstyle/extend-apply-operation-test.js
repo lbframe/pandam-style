@@ -747,7 +747,35 @@ qualifiedTest(
         expect.objectContaining({ code }),
       ]);
     }
+
+    // CE-09.2: the check reads the same files as the build, with its refusals.
+    const image = async (value) => {
+      const { checked: answer } = await check(
+        withStatus().replace(
+          '  recipes: {',
+          `  resources: { hero: { kind: 'asset', value: ${JSON.stringify(value)} } },\n  recipes: {`,
+        ),
+        project,
+        input,
+      );
+      return answer.outcome === 'success'
+        ? 'success'
+        : answer.result.diagnostics.entries.map(({ code }) => code);
+    };
+    for (const value of [
+      { file: './hero.png' },
+      { file: '../../../../etc/passwd' },
+      { url: 'https://cdn.example.com/hero.png' },
+    ])
+      expect(await image(value)).toEqual(['PMS_INVALID_RESOURCE']);
     expect(hashTree(project.root)).toEqual(tree);
+    const hero = path.join(project.root, 'hero.png');
+    fs.writeFileSync(hero, Buffer.from('\x89PNG\r\n\x1a\n\xff', 'latin1'));
+    expect(await image({ file: './hero.png' })).toBe('success');
+    fs.writeFileSync(hero, 'not an image');
+    expect(await image({ file: './hero.png' })).toEqual([
+      'PMS_INVALID_RESOURCE',
+    ]);
   },
 );
 

@@ -18,6 +18,7 @@ import {
   projectDiagnostics,
 } from '../../protocol/diagnostics-result-v1.js';
 import { verifyTargetProjection } from '../../targets/resolve.js';
+import { createResourceFiles } from '../resources/files.js';
 import { createProjectSession } from '../session/index.js';
 import { isLogicalPath, logicalPath } from './base.js';
 import { readDefinitionModule } from './definition-module.js';
@@ -120,6 +121,7 @@ export function qualify(
   },
   readSource,
   versions,
+  readFile = null,
 ) {
   const config = decodeCandidateData(base.config);
   const { rootDir, targets, engineOptions } = config;
@@ -157,6 +159,9 @@ export function qualify(
   }
   const designSystem = buildDesignSystem(definition, engineOptions, {
     targets: record,
+    ...(readFile == null
+      ? {}
+      : { files: createResourceFiles(config, { read: readFile }) }),
   });
   if (
     designSystem.snapshot.identity.registryDigest !==
@@ -188,6 +193,7 @@ export function qualify(
         targetResolution: resolution,
         babelTargets: base.babelTargets,
         readSource,
+        readFile,
       },
     );
     try {

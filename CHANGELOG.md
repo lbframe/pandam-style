@@ -8,8 +8,18 @@
   style on `root` or on HTML elements, `reset: 'base'` adds a small reset, a `fontFace`
   resource declares an installed font that a font token names, and a `counterStyle`
   resource gives a value to `listStyleType`. Each class wins over them, with and without
-  `useCSSLayers`. Files and URLs of fonts are refused for now. A project that declares
-  none of them keeps its output.
+  `useCSSLayers`. A project that declares none of them keeps its output.
+- The definition can name a font file, an image, an `https:` address and a variable of the
+  host (#67). An `asset` resource gives an image to `backgroundImage` and to the layers of a `background` or `mask`, a
+  `fontFace` takes `{ file }` and `{ url }`, and a `variable` resource uses the font of
+  `next/font`. Files are published in `assets/` beside `styles.css`. An address needs its
+  origin in `resourceOrigins`. `build-report.json` has `loads`, what a content policy must
+  allow. Next with Turbopack does not carry files yet and refuses them.
+
+### Vite
+
+- A development page with a `base` other than `/` has the stylesheet at its first load. The
+  adapter wrote the base twice in the link.
 
 ### Cascade
 

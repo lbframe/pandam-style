@@ -6,7 +6,7 @@
  */
 
 import path from 'node:path';
-import { logicalPath } from './base.js';
+import { isLogicalPath, logicalPath } from './base.js';
 import {
   CandidateInputError,
   decodeCandidateData,
@@ -109,6 +109,16 @@ export function createCandidateProjectView(base, changes, io) {
     pending.delete(name);
     return overlay.has(name) ? overlay.get(name) : reads.readSource(name);
   });
+  const readFile = checked((file) => {
+    const name = logicalPath(rootDir, path.resolve(file));
+    if (!isLogicalPath(name)) return { reason: 'file-outside' };
+    if (!overlay.has(name)) return reads.readFile(name);
+    pending.delete(name);
+    const text = overlay.get(name);
+    return text === null
+      ? { reason: 'file-missing' }
+      : { real: path.resolve(rootDir, name), bytes: Buffer.from(text) };
+  });
   // The text of one path before and after the changes. Null means no file.
   const versions = (name) => ({
     before: Object.hasOwn(base.sources, name) ? reads.readSource(name) : null,
@@ -116,6 +126,7 @@ export function createCandidateProjectView(base, changes, io) {
   });
   return {
     readSource,
+    readFile,
     versions,
     fs: {
       existsSync: checked((file) => fact(relative(file)).kind !== 'absent'),

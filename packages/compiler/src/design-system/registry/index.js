@@ -66,6 +66,11 @@ import { digestTypedData } from '../semantics/fingerprints';
 
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** CE-09.2: the files of a build that has no project. */
+export const NO_FILES = Object.freeze({
+  file: () => ({ reason: 'file-context' }),
+});
+
 function canonicalize(value) {
   if (Array.isArray(value)) {
     // Semantic order preserved (axisOrder, cycle paths...)
@@ -236,7 +241,12 @@ function assertSystemId(definition) {
  * that did not change are reused (policy/value-safety.js
  * `authorTextInspector`, policy/numeric-facts.js `recordNumericFacts`).
  */
-export function buildRegistry(definition, metadataInputs, authorTexts = null) {
+export function buildRegistry(
+  definition,
+  metadataInputs,
+  authorTexts = null,
+  files = NO_FILES,
+) {
   assertSystemId(definition);
   assertCollections(definition);
   const diagnostics = [];
@@ -1014,13 +1024,14 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   };
   keepPrivacy(registry, privacy);
   if (definition.resources !== undefined) {
-    const graph = buildResourceGraph(definition.resources, registry);
+    const graph = buildResourceGraph(definition.resources, registry, files);
     if (graph != null) {
       registry.resourceGraph = graph;
       if (fonts.used.size > 0) graph.fonts = [...fonts.used].sort();
       registry.registryDigest = registryDigest([
         registry.registryDigest,
         digestTypedData(definition.resources),
+        ...(graph.files ?? []),
       ]);
       const derived = derivedDomains(
         propertyDomains,

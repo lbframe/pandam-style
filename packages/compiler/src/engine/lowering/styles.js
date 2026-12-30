@@ -670,7 +670,7 @@ function checkStructuredResource(input, kind) {
         const { node, code } = resourceLookup(
           input.registry.resourceGraph,
           value,
-          (kind) => kind === 'gradient',
+          (kind) => kind === 'gradient' || kind === 'asset',
           input.allowPrivateTokens,
           input.role,
         );
@@ -689,6 +689,7 @@ function checkStructuredResource(input, kind) {
           );
           return null;
         }
+        if (node.cssName != null) return node.cssName;
         layers = node.body;
         if (layers.length !== 1) {
           refuse(path, 'single-gradient');
@@ -775,6 +776,16 @@ function checkDeclaration(input) {
     const node = resourceUse(input, value, property, []);
     if (node == null) return null;
     if (node.cssName != null) {
+      // An entry of the author shuts out a resource, unless the entry admits the
+      // kind or the kind has a literal that undoes it (CE-08.2).
+      const { approved, undo } = resourceKinds[node.kind];
+      if (
+        row != null &&
+        row.origin !== 'default' &&
+        undo == null &&
+        !approved?.includes(property)
+      )
+        return checkValue(input);
       // The rule of a counter style is one of the definition.
       if (node.rule != null) input.onKeyframes?.(node);
       return node.cssName;

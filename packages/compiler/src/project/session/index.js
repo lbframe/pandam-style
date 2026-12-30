@@ -191,6 +191,7 @@ import {
   verifyCoverageGraph,
 } from '../graph/coverage';
 import { withGeneration } from '../../artifacts/publication/transaction';
+import { createResourceFiles, sheetLoads } from '../resources/files';
 import {
   count,
   perfCollector,
@@ -212,6 +213,7 @@ const SEMANTIC_CONFIG_KEYS = [
   // CE-01.1: target facts and their enforcement are part of what a revision
   // means, so a target change is a counted full fallback.
   'targets',
+  'definitionFile',
 ];
 
 /**
@@ -359,6 +361,8 @@ function normalizeConfig(input) {
     roots: (input.roots ?? []).map((r) => path.resolve(r)),
     outDir: path.resolve(input.outDir ?? '.pandamstyle'),
     designSystemFile: input.designSystemFile ?? 'design.pandamstyle.js',
+    // CE-09.2: where the definition is, for the files that it names.
+    definitionFile: input.definitionFile ?? null,
     engineOptions: input.engineOptions ?? {},
     useCSSLayers: input.useCSSLayers === true,
     // CE-01.1: the project's browser targets, or null for the default profile
@@ -895,6 +899,12 @@ export function createProjectSession(config, isolatedInputs) {
               isolatedInputs?.targetResolution ?? resolveTargets(cfg.targets),
           )
         : state.targetResolution;
+    // A refresh of the metadata alone names the files of the build before.
+    if (previous == null)
+      state.resourceFiles = createResourceFiles(cfg, {
+        read: isolatedInputs?.readFile,
+        previous: state.resourceFiles,
+      });
     const designSystem = phase('boundary_ms', () =>
       buildDesignSystem(
         cfg.definition,
@@ -905,6 +915,7 @@ export function createProjectSession(config, isolatedInputs) {
           inputs: fingerprints.inputs,
           authorTexts: state.authorTexts,
           recipeStyles: state.recipeStyles,
+          files: state.resourceFiles,
         },
       ),
     );
@@ -2482,6 +2493,8 @@ export function createProjectSession(config, isolatedInputs) {
     const definitionChanged =
       fingerprints.version == null ||
       fingerprints.version !== state.designSystem?.version;
+    // CE-09.2: the bytes of a file are a part of the design system.
+    const filesChanged = state.resourceFiles?.changed() === true;
     if (typeof changes.fullFallback === 'string') {
       // An input the session cannot observe - a lockfile, a package resolution
       // context, a policy resolved from outside the config. The caller says so
@@ -2496,7 +2509,7 @@ export function createProjectSession(config, isolatedInputs) {
     state.config = nextConfig;
     state.lastFallbackReason = fallbackReason;
     active.fallbackReason = fallbackReason;
-    active.designSystemDefinitionChanged = definitionChanged;
+    active.designSystemDefinitionChanged = definitionChanged || filesChanged;
 
     try {
       // A build that failed stays failed until a rebuild succeeds: it is
@@ -2507,17 +2520,22 @@ export function createProjectSession(config, isolatedInputs) {
         state.designSystem == null ||
         !state.designSystemCurrent ||
         fallbackReason != null ||
-        definitionChanged
+        definitionChanged ||
+        filesChanged
       ) {
         const previous =
           state.designSystemCurrent &&
           fallbackReason == null &&
+          !filesChanged &&
           fingerprints.compilation != null &&
           fingerprints.compilation === state.designSystem?.compilation
             ? state.designSystem
             : null;
         const rebuilt = rebuildDesignSystem(fingerprints, previous);
-        if ((definitionChanged || retryFailedBuild) && fallbackReason == null) {
+        if (
+          (definitionChanged || filesChanged || retryFailedBuild) &&
+          fallbackReason == null
+        ) {
           invalidateSemanticConsumers(rebuilt.changedFileInputs);
         }
       }
@@ -3617,6 +3635,7 @@ export function createProjectSession(config, isolatedInputs) {
           designSystem.snapshot.identity,
         );
         count('css_bytes_written', Buffer.byteLength(css, 'utf8'));
+        const loaded = sheetLoads(designSystem, css);
 
         // The project-wide coverage snapshot is a SEPARATE document (Spike 4,
         // Phase C). At c10000 the inline array was 3,250,511 of the report's
@@ -3716,6 +3735,8 @@ export function createProjectSession(config, isolatedInputs) {
                 ...(active.targetFacts == null
                   ? {}
                   : { targets: targetReportSection(active.targetFacts) }),
+                // CE-09.2, additive: what the stylesheet loads.
+                ...(loaded == null ? {} : { loads: loaded.loads }),
                 // The generation describes the WHOLE current revision, reused
                 // files included. This block exists so a reader can see how
                 // much of it was recomputed without inferring it from a
@@ -3797,6 +3818,12 @@ export function createProjectSession(config, isolatedInputs) {
           });
         }
         put(gen, 'styles.css', css, { owner: 'styles', kind: 'css' });
+        for (const { file, content, sha256: digest } of loaded?.assets ?? [])
+          put(gen, file, content, {
+            owner: 'resources',
+            digest,
+            size: content.length,
+          });
         put(gen, state.designDeclarationsFile, state.designDeclarationsSource, {
           owner: 'design-system',
           kind: 'types',
@@ -3870,6 +3897,7 @@ export function createProjectSession(config, isolatedInputs) {
           published: [
             ...outputPaths,
             'styles.css',
+            ...(loaded?.assets ?? []).map(({ file }) => file),
             state.designDeclarationsFile,
             'build-report.json',
             'manifest.json',
@@ -5239,6 +5267,10 @@ export function createProjectSession(config, isolatedInputs) {
       });
     },
 
+    _resourceFiles: () => ({
+      files: state.resourceFiles?.paths() ?? [],
+      changed: state.resourceFiles?.changed() === true,
+    }),
     _candidateInputs() {
       const {
         rootDir,
@@ -5246,6 +5278,7 @@ export function createProjectSession(config, isolatedInputs) {
         roots,
         outDir,
         designSystemFile,
+        definitionFile,
         useCSSLayers,
         engineOptions,
         targets,
@@ -5257,6 +5290,7 @@ export function createProjectSession(config, isolatedInputs) {
           roots,
           outDir,
           designSystemFile,
+          ...(definitionFile == null ? {} : { definitionFile }),
           useCSSLayers,
           engineOptions,
           targets,
@@ -5662,6 +5696,8 @@ export function createProjectSession(config, isolatedInputs) {
           registryDigest: snapshot.identity.registryDigest,
         }),
         abiVersion: snapshot.identity.abiVersion,
+        // CE-09.2: `loads`, and the files beside the stylesheet, `assets`.
+        ...sheetLoads(state.designSystem, css),
         files: Object.freeze([
           Object.freeze({
             file: state.config.designSystemFile,
