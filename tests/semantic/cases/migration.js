@@ -755,6 +755,7 @@ add(
         expected: yes(
           [r('gap', t('spacing.lg'))],
           [
+            // CE-12.3: the variables that something reads, and no other.
             c(
               'rules',
               {
@@ -763,10 +764,7 @@ add(
                   ['token(spacing.sm)', '8px'],
                   ['token(spacing.md)', '16px'],
                   ['token(spacing.lg)', '28px'],
-                  ['token(colors.ink)', '#112233'],
-                  ['token(colors.paper)', '#ffffff'],
                   ['token(colors.text)', '#112233'],
-                  ['token(colors.surface)', '#ffffff'],
                 ],
               },
               'includes',

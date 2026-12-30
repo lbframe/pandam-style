@@ -77,6 +77,7 @@ const IN_BAND_SUITES = [
   'resource-files-test.js',
   'responsive-render-test.js',
   'scroll-geometry-test.js',
+  'selective-render-test.js',
   'selectors-test.js',
   'typography-render-test.js',
 ].map((name) => `${SUITES}/pandamstyle/${name}`);
