@@ -49,4 +49,28 @@ describe('faults that this matrix found', () => {
     expect(warm.published['styles.css']).toContain('BA');
     expect(project.faults).toEqual([]);
   });
+
+  test('the compiler and the session follow relays to one depth', async () => {
+    const project = await openIn('plain', { seed: 17 });
+    const relays = (last, maxRelayDepth) => (model) => {
+      Object.assign(model.modules['src/a.js'], { design: 'lib/r0.js' });
+      Object.assign(model.modules, {
+        'lib/r0.js': { kind: 'relay', to: 'lib/r1.js' },
+        'lib/r1.js': { kind: 'relay', to: 'lib/r2.js' },
+        'lib/r2.js': last,
+      });
+      model.config.engineOptions = { maxRelayDepth };
+    };
+    const code = ({ warm }) => warm.sources['src/a.js'].javascript;
+    const [none, design] = [
+      { kind: 'values', value: 1 },
+      { kind: 'relay', to: '$design' },
+    ];
+    await project.edit(relays(none, 1));
+    expect(code(await project.edit(relays(design, 1)))).toContain('create(');
+    expect(code(await project.edit(relays(design, 3)))).not.toContain(
+      'create(',
+    );
+    expect(project.faults).toEqual([]);
+  });
 });
