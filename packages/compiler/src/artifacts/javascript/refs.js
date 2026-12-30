@@ -176,3 +176,12 @@ export function toRecipeSpec(recipe, systemId) {
       : { responsive: source.responsive }),
   };
 }
+
+/**
+ * The name of the function of core that makes the selector of a recipe. The one
+ * that reads maps of conditions is only for a recipe that names conditions.
+ */
+export const selectorNameOf = (spec) =>
+  spec.responsive === undefined
+    ? 'defineRecipeSelector'
+    : 'defineResponsiveRecipeSelector';

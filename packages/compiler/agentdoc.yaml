@@ -265,7 +265,7 @@ spec:
       source:
         path: docs/architecture/generated-design-system-abi-v1.md
         section: runtime-references
-        sha256: d68b22ee20fb590c8536fac258e4de55fd8294673e5540956f0704f7b1dde3bc
+        sha256: bed4353fb02d7fdc0015a4ccf13d50b66e433cd15df4ec464e1d8394c15f8e02
     - id: generated-design-system-abi-v1-identity-and-consistency
       key: requirement.generated-design-system-abi-v1-identity-and-consistency
       value: implemented
@@ -377,7 +377,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 06d6244b86d5ac1a42237bdfcac0e562ea76e91c70b222da6e7050a061532ee1
+        sha256: 254866b691d7aedd74439947692b2ae9c89115366203109a842e48317bfe7598
     - id: authoring-layout-patterns
       key: requirement.authoring-layout-patterns
       value: implemented
@@ -398,7 +398,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 1ea7d10502198ef19c739a7284a221441efe39de4e1a7bb42c5d25d4a2929e3f
+        sha256: 63f4e9fe1bbf114917aa6100cee772dd409681f662550006afbc49f40fde6559
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented

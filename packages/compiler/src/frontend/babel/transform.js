@@ -16,7 +16,6 @@
  */
 
 import * as t from '@babel/types';
-import { defineRecipeSelector } from '@pandamstyle/core';
 import {
   compileStyles,
   lookupStyleToken,
@@ -26,6 +25,7 @@ import {
   createPatternIR,
   patternDiagnostic,
 } from '../../design-system/patterns/compile';
+import { selectorOf } from '../../design-system/recipes/compile';
 import { repairDomainOf } from '../../design-system/registry/snapshot';
 import { mintTokenRef } from '../../design-system/tokens/ref';
 import { evaluateTargets } from '../../targets/evaluate';
@@ -1104,7 +1104,7 @@ function transformRecipeCall(callPath, ctx, ds) {
   let select;
   try {
     selected = perfPhase('recipe_ms', () => {
-      select = defineRecipeSelector(toRecipeSpec(recipe, ds.registry.systemId));
+      select = selectorOf(toRecipeSpec(recipe, ds.registry.systemId));
       return select(staticSelection);
     });
   } catch (err) {

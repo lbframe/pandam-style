@@ -202,12 +202,24 @@ the axis, or nothing of it.
   selection changes cost nothing there: keep them in `base`.
 - A later style in `props()` replaces a property in every state. An earlier one shows in
   the states where the selection does not declare the property.
-- `props()` throws `PMS_UNVERIFIED_PROPS_SOURCE` where that is not possible: a branch
-  removes the property with `null` in some states only, or the property has forms that
-  declare different names, such as `padding`, `borderColor` and `background`. Declare the
-  property in `base`, or put the page style after the recipe.
-- Outside of the container that its conditions name, an element has the static part of the
-  recipe, but may miss the properties that change.
+
+Two things show only when the page runs. The build does not report them:
+
+- **`props()` can throw** `PMS_UNVERIFIED_PROPS_SOURCE`
+  (`runtime.props-partial-state`) when a page style comes before a selection that declares
+  one of its properties in some states only. This happens with
+  `props(styles.box, recipes.card({ size: { wide: 'lg' } }))` if `size` has no default:
+  below `wide` the recipe says nothing. The page style must stay there, and it cannot in
+  three cases: the property has forms that declare different names (such as `padding`,
+  `gap`, `borderColor`, `borderRadius` and `background`), a branch removes it with `null`,
+  or the earlier style is itself a selection by conditions. To avoid it, declare the
+  property in the `base` of the recipe, so that every state has it, or put the page style
+  after the recipe.
+- **An element outside of the container** that the conditions name can lose the properties
+  that change, even their value for the smallest widths: without a container, neither a
+  query nor its negation is true. The rest of the recipe stays. Render such a recipe only
+  inside an element with that `containerName` and a `containerType`, or name viewport
+  conditions.
 
 ## Layout patterns
 

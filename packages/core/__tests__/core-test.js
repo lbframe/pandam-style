@@ -11,6 +11,7 @@ const {
   PmsSelectionError,
   assertAbi,
   defineRecipeSelector,
+  defineResponsiveRecipeSelector,
   props,
 } = require('../src/index.js');
 
@@ -64,6 +65,40 @@ function recipeSpec(overrides = {}) {
     ...overrides,
   };
 }
+
+describe('the selector of a recipe with conditions', () => {
+  const spec = recipeSpec({
+    responsive: {
+      conditions: ['md'],
+      classes: {
+        'c-small': [null, 'c-small-md'],
+        'c-medium': [null, 'c-medium-md'],
+      },
+    },
+  });
+  const map = { size: { base: 'sm', md: 'md' } };
+
+  test('is a function of its own: the other one takes no map', () => {
+    expect(defineResponsiveRecipeSelector(spec)(map).entries.at(-1)).toEqual([
+      'padding',
+      'c-small c-medium-md',
+      0,
+    ]);
+    for (const own of [spec, recipeSpec()])
+      expect(() => defineRecipeSelector(own)(map)).toThrow(
+        'Value for button.size must be a finite scalar.',
+      );
+  });
+
+  test('gives the same static selection and the same members', () => {
+    const plain = defineRecipeSelector(recipeSpec());
+    const responsive = defineResponsiveRecipeSelector(spec);
+    for (const selection of [undefined, {}, { size: 'sm', flag: false }])
+      expect(responsive(selection)).toEqual(plain(selection));
+    expect(Object.keys(responsive)).toEqual(Object.keys(plain));
+    expect(() => responsive({ size: 'xl' })).toThrow(PmsSelectionError);
+  });
+});
 
 describe('finite slot and compound selectors', () => {
   const compound = (when, entries) => ({
@@ -270,6 +305,9 @@ describe('@pandamstyle/core ABI v1', () => {
       ['color', 'c-a', 3],
       ['color', 'c-a', '1'],
       ['color', 'c-a  c-b', 0],
+      ['color', ' c-a', 0],
+      ['color', 'c-a ', 0],
+      ['color', 'c-a\tc-b', 0],
       ['color', '', 0],
       ['color', 7, 0],
       ['color', 'c-a', 0, 0],

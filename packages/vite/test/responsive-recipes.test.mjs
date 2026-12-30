@@ -65,18 +65,25 @@ export const refused = () => recipes.button({ size: { xl: 'sm' } });
     'index.html',
     '<html><head></head><body><script type="module" src="/src/a.ts"></script></body></html>',
   );
-  await build({
-    configFile: false,
-    root,
-    logLevel: 'silent',
-    build: { minify: false },
-    plugins: [
-      pandamstyle({ definition: './system.js', roots: ['src'], agent: false }),
-    ],
-  });
+  const bundle = async () => {
+    await build({
+      configFile: false,
+      root,
+      logLevel: 'silent',
+      build: { minify: false },
+      plugins: [
+        pandamstyle({
+          definition: './system.js',
+          roots: ['src'],
+          agent: false,
+        }),
+      ],
+    });
+    const [script] = fs.readdirSync(file('dist/assets'));
+    return fs.readFileSync(file(`dist/assets/${script}`), 'utf8');
+  };
+  const code = await bundle();
   const css = fs.readFileSync(file('dist/pandamstyle/styles.css'), 'utf8');
-  const [script] = fs.readdirSync(file('dist/assets'));
-  const code = fs.readFileSync(file(`dist/assets/${script}`), 'utf8');
   const entry = /"(\w+ \w+ \w+)",\s*0\b/.exec(code);
   assert.ok(entry, code.slice(-600));
   const names = entry[1].split(' ');
@@ -109,4 +116,20 @@ export const refused = () => recipes.button({ size: { xl: 'sm' } });
     { cwd: root, encoding: 'utf8' },
   );
   assert.deepEqual([typed.status, typed.stdout], [0, '']);
+
+  // Only a project that uses the option has the runtime of the states.
+  const runtime = /has both base and default/;
+  assert.match(code, runtime);
+  const system = fs.readFileSync(file('system.js'), 'utf8');
+  write('system.js', system.replace("    responsive: ['md', 'lg'],\n", ''));
+  write(
+    'src/a.ts',
+    `import { props, recipes } from '../.pandamstyle/design.pandamstyle.js';
+const chosen = (size: 'sm' | 'lg') => props(recipes.button({ size }));
+document.body.className = String(chosen('lg').className);
+`,
+  );
+  const without = await bundle();
+  assert.match(without, /defineRecipeSelector\(/);
+  assert.doesNotMatch(without, runtime);
 });

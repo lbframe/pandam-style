@@ -382,7 +382,9 @@ describe('a selection', () => {
 
   test('two partial selections of one property do not meet', () => {
     const partial = wide({ tone: { md: 'loud' } });
-    expect(() => built.props(partial, partial)).toThrow(/some of its states/);
+    expect(() => built.props(partial, partial)).toThrow(
+      /cannot keep this earlier style/,
+    );
     const { compiled } = built.create({ a: { color: token('colors.accent') } });
     expect(built.props(compiled.a, partial).className.split(' ')).toContain(
       entriesOf(compiled.a)[0][1],
@@ -698,6 +700,50 @@ describe('a page', () => {
       'export const B = ({ size }) => props(recipes.button({ size: { base: "sm", md: size } }));',
     );
     expect(ok).toBe(true);
+  });
+});
+
+describe('the generated module', () => {
+  const core = require('../../../core/src/index.js');
+  const NAMES = /\bdefine\w*RecipeSelector\b/g;
+  const moduleOf = (recipes) => {
+    const text = compiler.generateDesignSystemModule({
+      designSystem: system(recipes),
+    });
+    const [line] = /^import \{.*$/m.exec(text);
+    return {
+      imports: line.match(NAMES),
+      // Each recipe with the function that makes its selector.
+      made: Array.from(text.matchAll(/\*\/ (define\w+)\((\{.*\})\);$/gm)).map(
+        ([, name, spec]) => [name, JSON.parse(spec)],
+      ),
+    };
+  };
+
+  test('imports the runtime of the states only for a recipe that uses it', () => {
+    const without = moduleOf({ plain: BUTTON });
+    expect(without.imports).toEqual(['defineRecipeSelector']);
+    expect(without.made.map(([name]) => name)).toEqual([
+      'defineRecipeSelector',
+    ]);
+    const { imports, made } = moduleOf({ plain: BUTTON, wide: RESPONSIVE });
+    expect(imports).toEqual([
+      'defineRecipeSelector',
+      'defineResponsiveRecipeSelector',
+    ]);
+    expect(made.map(([name, spec]) => [spec.recipeId, name])).toEqual([
+      ['plain', 'defineRecipeSelector'],
+      ['wide', 'defineResponsiveRecipeSelector'],
+    ]);
+  });
+
+  test('selects as the compiler does', () => {
+    const { recipes } = system({ plain: BUTTON, wide: RESPONSIVE });
+    const { made } = moduleOf({ plain: BUTTON, wide: RESPONSIVE });
+    const [plain, wide] = made.map(([name, spec]) => core[name](spec));
+    const map = { size: { md: 'lg' }, tone: { lg: 'loud' } };
+    expect(wide(map)).toEqual(recipes.wide(map));
+    expect(() => plain(map)).toThrow('must be a finite scalar');
   });
 });
 

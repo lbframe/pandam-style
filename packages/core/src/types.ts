@@ -8,7 +8,7 @@
 export type AbiVersion = 1;
 
 // The third item is of a responsive selection: how its classes meet an earlier
-// entry of the key (`mergeStates`, recipe-select.js).
+// entry of the key (`mergeStates`, responsive.js).
 export type StyleEntry = readonly [
   conflictKey: string,
   className: string | null,
@@ -176,3 +176,8 @@ export declare function props(
   ..._inputs: readonly CompositionInput[]
 ): CompositionProps;
 export declare function defineRecipeSelector(_spec: RecipeSpec): RecipeRef;
+
+/** For a recipe with `responsive`: its selector also takes maps of conditions. */
+export declare function defineResponsiveRecipeSelector(
+  _spec: RecipeSpec & Required<Pick<RecipeSpec, 'responsive'>>,
+): RecipeRef;
