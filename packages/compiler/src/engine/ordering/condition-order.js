@@ -17,6 +17,7 @@
  */
 
 import { MEDIA_KEYWORDS } from '../../design-system/policy/conditions';
+import { selectorOf, stateKey } from './state-order';
 
 const CLASSES = ['@supports', '@media', '@container'];
 const MEDIA_RANKS = Object.keys(MEDIA_KEYWORDS);
@@ -37,7 +38,24 @@ const NUMBER = /(\d*\.?\d+)(?:\s*\/\s*(\d*\.?\d+)|([a-z%]+))?/g;
 
 const UNCONDITIONAL = { facts: [], span: () => null, text: '' };
 
+// `.x1{color:red}`: nothing but the class of the rule.
+const UNCONDITIONAL_RULE = /^\.[\w-]+\{/;
+
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A function of a text that remembers a limited number of answers. */
+function bounded(read) {
+  const known = new Map();
+  return (text, ...rest) => {
+    let answer = known.get(text);
+    if (answer === undefined) {
+      if (known.size === 1000) known.clear();
+      answer = read(text, ...rest);
+      known.set(text, answer);
+    }
+    return answer;
+  };
+}
 
 /** The sizes of a query, read as if each one were a width in pixels. */
 function spanOf(query, sizes, readSpan) {
@@ -128,43 +146,41 @@ function compareFacts(a, b, compareSpans) {
 }
 
 /**
- * `compare(a, b)` for two rules of equal property and priority: the at-rules
- * from the heaviest, the selectors without the class of the rule, then what the
- * width order leaves open: the size of the width, and the text of the at-rules.
- * `preludesOf` gives the at-rules of a rule.
+ * The conditions of a rule, as `compare` reads them. `factsOf(rule)` parses the
+ * text once, on the first tie that needs it, and null is a rule without any
+ * condition. The caller keeps the facts as long as the rule.
+ *
+ * `compare(a, b)`, for two rules of equal property and priority: the at-rules
+ * from the heaviest, the states that must hold, the selectors without the class
+ * of the rule, then what the width order leaves open: the size of the width, and
+ * the text of the at-rules. `preludesOf` gives the at-rules of a rule.
  */
 export function createConditionOrder({ preludesOf, readSpan, compareSpans }) {
-  const chains = new Map();
   const order = (a, b) => compareFacts(a, b, compareSpans);
-  function chainOf(rule) {
-    if (rule[0] !== '@') return UNCONDITIONAL;
-    const preludes = preludesOf(rule);
-    const text = preludes.join('{');
-    let chain = chains.get(text);
-    if (chain === undefined) {
-      const facts = preludes
-        .map((prelude) => factsOf(prelude, readSpan))
-        .filter((entry) => entry != null)
-        .sort((a, b) => order(b, a));
-      // A width alone in the chain, which the width order can leave open.
-      const span = () =>
-        preludes.length === 1 && text.startsWith('@media ')
-          ? readSpan(text)
-          : null;
-      chain = { facts, span, text };
-      chains.set(text, chain);
-    }
-    return chain;
+  const chainOf = bounded((text, preludes) => {
+    const facts = preludes
+      .map((prelude) => factsOf(prelude, readSpan))
+      .filter((entry) => entry != null)
+      .sort((a, b) => order(b, a));
+    // A width alone in the chain, which the width order can leave open.
+    const span = () =>
+      preludes.length === 1 && text.startsWith('@media ')
+        ? readSpan(text)
+        : null;
+    return { facts, span, text };
+  });
+  const statesOf = bounded(stateKey);
+  function read(rule) {
+    const preludes = rule[0] === '@' ? preludesOf(rule) : [];
+    const chain =
+      preludes.length === 0
+        ? UNCONDITIONAL
+        : chainOf(preludes.join('{'), preludes);
+    const selector = selectorOf(rule);
+    return { chain, selector, states: statesOf(selector) };
   }
-  function selectorOf(rule) {
-    const end = rule.lastIndexOf('{');
-    const selector = rule.slice(rule.lastIndexOf('{', end - 1) + 1, end);
-    const own = /\.[\w-]+/.exec(selector)?.[0];
-    return own === undefined ? selector : selector.split(own).join('');
-  }
-  return (a, b) => {
-    const first = chainOf(a);
-    const second = chainOf(b);
+  function compareRead(a, b) {
+    const [first, second] = [a.chain, b.chain];
     const length = Math.min(first.facts.length, second.facts.length);
     for (let i = 0; i < length; i++) {
       const compared = order(first.facts[i], second.facts[i]);
@@ -172,11 +188,24 @@ export function createConditionOrder({ preludesOf, readSpan, compareSpans }) {
     }
     return (
       first.facts.length - second.facts.length ||
-      byText(selectorOf(a), selectorOf(b)) ||
+      byText(a.states, b.states) ||
+      byText(a.selector, b.selector) ||
       (first.text === second.text
         ? 0
         : bySpan(first, second, compareSpans) ||
           byText(first.text, second.text))
     );
+  }
+  const NONE = { chain: UNCONDITIONAL, selector: '', states: '' };
+  return {
+    factsOf(rule) {
+      if (UNCONDITIONAL_RULE.test(rule)) return null;
+      let facts;
+      return () => (facts ??= read(rule));
+    },
+    compare: (a, b) =>
+      a === null && b === null
+        ? 0
+        : compareRead(a === null ? NONE : a(), b === null ? NONE : b()),
   };
 }

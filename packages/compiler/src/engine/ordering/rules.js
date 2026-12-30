@@ -619,6 +619,16 @@ function processStylexRulesInner(
   return logicalFloatVars + header + collectedCSS;
 }
 
+// What the comparator reads of one rule: never the value of a declaration
+// before the conditions have been compared.
+type RuleFacts = $ReadOnly<{
+  rule: string,
+  block: string,
+  property: string,
+  width: WidthSortKey | null,
+  conditions: null | (() => mixed),
+}>;
+
 function createRuleComparator(): (first: Rule, second: Rule) => number {
   // Cache by chain and by query. A query can occur in many chains, and each
   // declaration can generate a different class for the very same chain.
@@ -657,41 +667,59 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
     }
     return orderedWidthKey(key);
   };
-  const compareConditions = createConditionOrder({
+  const conditionOrder = createConditionOrder({
     preludesOf: atRulePreludes,
     readSpan: read,
     compareSpans,
   });
+  // A rule takes part in many comparisons, of one sort or of many edits. What
+  // they read of its text is kept as long as the rule itself.
+  const known: WeakMap<Rule[1], RuleFacts> = new WeakMap();
+  const factsOf = (style: Rule[1]): RuleFacts => {
+    const rule = style.ltr;
+    let facts = known.get(style);
+    if (facts === undefined || facts.rule !== rule) {
+      count('css_rules_read');
+      const block = rule.slice(rule.lastIndexOf('{'));
+      facts = {
+        rule,
+        block,
+        property: declaredPropertyName(block),
+        width: getWidthSortKey(rule),
+        conditions: conditionOrder.factsOf(rule),
+      };
+      known.set(style, facts);
+    }
+    return facts;
+  };
   return (
-    [, { ltr: rule1 }, firstPriority]: Rule,
-    [, { ltr: rule2 }, secondPriority]: Rule,
+    [, first, firstPriority]: Rule,
+    [, second, secondPriority]: Rule,
   ): number => {
     const priorityComparison = firstPriority - secondPriority;
     if (priorityComparison !== 0) return priorityComparison;
+    const a = factsOf(first);
+    const b = factsOf(second);
 
     // Breakpoints compete within a property, after the cascade priority.
-    const nameComparison = declaredPropertyName(rule1).localeCompare(
-      declaredPropertyName(rule2),
-    );
+    const nameComparison = a.property.localeCompare(b.property);
     if (nameComparison !== 0) return nameComparison;
 
-    const mqComparison = compareWidthSortKeys(
-      getWidthSortKey(rule1),
-      getWidthSortKey(rule2),
-    );
+    const mqComparison = compareWidthSortKeys(a.width, b.width);
     if (mqComparison !== 0) return mqComparison;
 
     // The variables of tokens keep the order in which they are written.
     if (firstPriority >= 1) {
-      const conditionComparison = compareConditions(rule1, rule2);
+      const conditionComparison = conditionOrder.compare(
+        a.conditions,
+        b.conditions,
+      );
       if (conditionComparison !== 0) return conditionComparison;
     }
 
-    const property1 = rule1.slice(rule1.lastIndexOf('{'));
-    const property2 = rule2.slice(rule2.lastIndexOf('{'));
-    const propertyComparison = property1.localeCompare(property2);
-    if (propertyComparison !== 0) return propertyComparison;
-    return rule1.localeCompare(rule2);
+    const blockComparison = a.block.localeCompare(b.block);
+    if (blockComparison !== 0) return blockComparison;
+    return a.rule.localeCompare(b.rule);
   };
 }
 

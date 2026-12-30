@@ -164,11 +164,9 @@ export function createCssState(config) {
 
   // ------------------------------------------------------------ identity ----
 
-  const tupleOf = (record) => [
-    record.className,
-    { ltr: record.ltr, rtl: record.rtl },
-    record.priority,
-  ];
+  // The record is the style object too: the comparator keeps what it read of a
+  // rule by this identity, so an edit reads only the rules that are new.
+  const tupleOf = (record) => [record.className, record, record.priority];
 
   /**
    * Where `record` belongs in the sorted array, by the aggregator's comparator.

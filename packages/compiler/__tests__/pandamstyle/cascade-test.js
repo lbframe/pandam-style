@@ -21,7 +21,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { loadCompiler } = require('./session-helpers');
+const {
+  differential,
+  loadCompiler,
+  measure,
+  openProject,
+} = require('./session-helpers');
 const { CONDITIONS, plainCss, PROPERTIES } = require('./cascade-model');
 
 const compiler = loadCompiler();
@@ -660,6 +665,350 @@ test('two queries of one width take the order of their other feature', () => {
     expect(placed(list, valueAt)).toEqual(list);
 });
 
+// ---------------------------------------------- the order of guarded states ---
+
+// From light to heavy, as docs/reference/property-values.md states it.
+const STATES = [
+  ':hover',
+  ':focus-within',
+  ':focus',
+  ':focus-visible',
+  ':active',
+  ':disabled',
+];
+// Every place where the element itself can have the state. The weights see 40.
+const GUARDS = {
+  'a negation after it': (state) => `${state}:not([aria-busy="true"])`,
+  'a negation before it': (state) => `:not([aria-busy="true"])${state}`,
+  'a negated state': (state) => `${state}:not(:active:disabled)`,
+  'an attribute': (state) => `${state}[data-kind="a"]`,
+  'a state in a text': (state) => `${state}:not([data-kind=":active"])`,
+  'a list of one': (state) => `:is(${state})`,
+  'a list': (state) => `:is(${state}, :checked[data-kind], [data-a])`,
+  ':where()': (state) => `:where( ${state} )`,
+  'a complex selector': (state) => `:is([data-a]:disabled > ${state})`,
+  'a double negation': (state) => `:not(:not(${state}))`,
+  'a negated list': (state) => `:not(:is(:not(${state}), [data-a]))`,
+  'the state beside it': (state) => `${state}:has([data-a]:disabled)`,
+  'two arms': (state) => `${state}:not([data-a]), ${state}[data-b]`,
+  'a recent selector': (state) =>
+    `${state}:not([data-a]), ${state}:not([data-b], [data-c])`,
+};
+
+/** The names of `conditions` in the order of the sheet, and their weights. */
+function placedByName(conditions, { values, styleResolution, markers }) {
+  const names = Object.keys(conditions);
+  const built = compiler.buildDesignSystem(
+    {
+      systemId: 'ce073-states',
+      tokens: {
+        colors: Object.fromEntries(
+          names.map((_, i) => [`v${i}`, open(`#0${10000 + i}`)]),
+        ),
+      },
+      conditions,
+      ...(markers == null ? {} : { markers }),
+    },
+    { styleResolution },
+  );
+  const { injected } = built.create(
+    Object.fromEntries(
+      names.map((name, i) => [
+        name,
+        { color: { [name]: token(`colors.v${values(i, names.length)}`) } },
+      ]),
+    ),
+  );
+  const rules = Object.entries(injected).map(([key, rule]) => [
+    key,
+    rule,
+    rule.priority,
+  ]);
+  const orderIn = (css) => {
+    const at = names.map((_, i) =>
+      css.indexOf(
+        `var(${built.varsByToken[`colors.v${values(i, names.length)}`].slice(4, -1)})`,
+      ),
+    );
+    expect(at).not.toContain(-1);
+    return names
+      .map((name, i) => [at[i], name])
+      .sort(([one], [two]) => one - two)
+      .map(([, name]) => name);
+  };
+  const orders = [
+    compiler.renderCss(injected),
+    compiler.processStylexRules(rules, { useLayers: true }),
+    compiler.processStylexRules(rules, { useLayers: false }),
+  ].map(orderIn);
+  expect(orders[1]).toEqual(orders[0]);
+  expect(orders[2]).toEqual(orders[0]);
+  return {
+    order: orders[0],
+    weights: new Set(rules.map(([, , priority]) => priority)),
+  };
+}
+const VALUE_ORDERS = [
+  (i) => i,
+  (i, size) => size - 1 - i,
+  // A permutation: no size used here is a multiple of 11.
+  (i, size) => (i * 11 + 3) % size,
+];
+/** `names` is written from the condition that loses to the one that wins. */
+function expectOrder(conditions, names, options = {}) {
+  for (const styleResolution of MODES)
+    for (const values of VALUE_ORDERS)
+      for (const written of [names, [...names].reverse()]) {
+        const { order, weights } = placedByName(
+          Object.fromEntries(written.map((name) => [name, conditions[name]])),
+          { values, styleResolution, ...options },
+        );
+        expect([weights.size, order]).toEqual([1, names]);
+      }
+}
+const guarded = (guard) =>
+  Object.fromEntries(STATES.map((state, i) => [`s${i}`, guard(state)]));
+
+test.each(
+  Object.entries({
+    ...GUARDS,
+    'an attribute before it': (state) => `[data-kind="a"]${state}`,
+    'a pseudo-element after it': (state) => `${state}:not([data-a])::before`,
+    'an element inside': (state) => `:has(${state})`,
+    'an element inside, complex': (state) =>
+      `:has(> [data-a]${state} [data-b])`,
+    'a numbered element': (state) => `:nth-child(2n + 1 of ${state})`,
+  }),
+)('%s does not change the order of the states', (_name, guard) => {
+  expectOrder(guarded(guard), Object.keys(guarded(guard)));
+});
+
+test('a state under one guard keeps its place against each state under another', () => {
+  const guards = Object.values(GUARDS);
+  const conditions = {};
+  STATES.forEach((state, i) =>
+    guards.forEach((guard, k) => (conditions[`s${i}g${k}`] = guard(state))),
+  );
+  for (const values of VALUE_ORDERS) {
+    const { order, weights } = placedByName(conditions, { values });
+    expect(weights.size).toBe(1);
+    // All the forms of a lighter state come before those of a heavier one.
+    const states = order.map((name) => Number(name[1]));
+    expect(states).toEqual([...states].sort((a, b) => a - b));
+  }
+});
+
+test('nested conditions, markers and the states around an element keep the order', () => {
+  const nested = Object.fromEntries(
+    STATES.map((state, i) => [`s${i}`, { all: ['checked', `t${i}`] }]),
+  );
+  const parts = Object.fromEntries(
+    STATES.map((state, i) => [`t${i}`, `${state}:not([data-a])`]),
+  );
+  const names = Object.keys(nested);
+  for (const styleResolution of MODES)
+    for (const flip of [false, true]) {
+      const built = compiler.buildDesignSystem(
+        {
+          systemId: 'ce073-nested',
+          tokens: { colors: PALETTE },
+          conditions: { checked: ':checked', ...parts },
+        },
+        { styleResolution },
+      );
+      const { injected } = built.create({
+        n: {
+          color: {
+            checked: Object.fromEntries(
+              names.map((_, i) => [
+                `t${i}`,
+                token(`colors.v${flip ? 9 - i : i}`),
+              ]),
+            ),
+          },
+        },
+      });
+      const css = compiler.renderCss(injected);
+      const at = STATES.map((state) => css.indexOf(`${state}:not(`));
+      expect(at).not.toContain(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    }
+
+  for (const relation of ['ancestor', 'sibling-before', 'child'])
+    expectOrder(
+      Object.fromEntries(
+        STATES.map((state, i) => [
+          `s${i}`,
+          { marker: 'card', relation, selector: `:is(${state})` },
+        ]),
+      ),
+      names,
+      { markers: ['card'] },
+    );
+
+  // The state of the element decides first, then the one of another element, and
+  // of two states of the element the heavier one.
+  expectOrder(
+    {
+      negated: ':not(:active)',
+      hover: ':hover:not(:disabled)',
+      around: ':hover:has(:active)',
+      two: ':hover:focus:not([data-a])',
+      visible: ':focus-visible:not(:active)',
+      list: ':is(:hover, :active)',
+    },
+    ['negated', 'hover', 'around', 'two', 'visible', 'list'],
+  );
+});
+
+test('a guarded button shows hover, focus and active in the documented order', () => {
+  const COLORS = ['rgb(200, 0, 0)', 'rgb(0, 128, 0)', 'rgb(0, 0, 200)'];
+  const pages = [];
+  const expected = [];
+  // Each state takes each color once: the value decides nothing.
+  for (const turn of [0, 1, 2])
+    for (const useLayers of [true, false]) {
+      const built = compiler.buildDesignSystem({
+        systemId: 'ce073-guarded',
+        tokens: {
+          colors: Object.fromEntries(
+            COLORS.map((color, i) => [`c${i}`, open(color)]),
+          ),
+        },
+        conditions: {
+          hover: ':hover:not(:disabled)',
+          focus: ':focus-visible:not(:disabled)',
+          active: ':active:not(:disabled)',
+        },
+      });
+      const colorOf = (i) => (i + turn) % 3;
+      const { compiled, injected } = built.create({
+        s: {
+          backgroundColor: Object.fromEntries(
+            ['hover', 'focus', 'active'].map((name, i) => [
+              name,
+              token(`colors.c${colorOf(i)}`),
+            ]),
+          ),
+        },
+      });
+      const read = {
+        read: "getComputedStyle(document.querySelector('#b')).backgroundColor",
+      };
+      pages.push({
+        html:
+          `<!doctype html><style>${sheet({ ...built.injected, ...injected }, useLayers)}</style>` +
+          `<button id="start" tabindex="1">start</button><button id="b" class="${built.props(compiled.s).className}">x</button>`,
+        steps: [
+          { hover: '#b' },
+          read,
+          { press: '#b' },
+          read,
+          { release: '#b' },
+          { tab: '#b' },
+          { hover: '#b' },
+          read,
+        ],
+      });
+      expected.push([0, 2, 1].map((i) => COLORS[colorOf(i)]));
+    }
+  expect(browse(pages)).toEqual(expected);
+}, 60000);
+
+test('an edit publishes guarded states as a full build does, and reads only its own rules', () => {
+  const states = {
+    guardedHover: ':hover:not([data-off])',
+    guardedFocus: ':focus-visible:not([data-off])',
+    guardedActive: ':active:not([data-off])',
+  };
+  const names = Object.keys(states);
+  for (const useCSSLayers of [false, true]) {
+    // The variant that keeps the sheet and places the rules of an edit in it.
+    const publishVariant = 'session_incremental_publish_css';
+    const project = openProject('valid', { useCSSLayers, publishVariant });
+    project.setBuildOption('useCSSLayers', useCSSLayers);
+    const source = fs.readFileSync(project.sharedDefinitionPath, 'utf8');
+    expect(source).toContain('conditions: {');
+    fs.writeFileSync(
+      project.sharedDefinitionPath,
+      source.replace(
+        'conditions: {',
+        `conditions: { ...${JSON.stringify(states)},`,
+      ),
+    );
+    const definition = project.reloadDefinition();
+    const page = (values, written) =>
+      fs.writeFileSync(
+        project.src('src/guarded-states.tsx'),
+        "import { create } from '../generated/design.pandamstyle';\n" +
+          `export const s = create({ box: { display: {${written
+            .map((name) => ` ${name}: '${values[names.indexOf(name)]}'`)
+            .join(',')} } } });\n`,
+      );
+    const published = () => {
+      const css = fs.readFileSync(
+        path.join(project.outDir, 'styles.css'),
+        'utf8',
+      );
+      const at = names.map((name) => css.indexOf(states[name]));
+      expect(at).not.toContain(-1);
+      return names
+        .map((name, i) => [at[i], name])
+        .sort(([one], [two]) => one - two)
+        .map(([, name]) => name);
+    };
+    const agree = (label, changes) => {
+      const { findings, validation } = differential(project, label, changes);
+      expect(findings).toEqual([]);
+      expect(validation.ok).toBe(true);
+      expect(published()).toEqual(names);
+    };
+
+    page(['flex', 'grid', 'block'], names);
+    agree('start', { definition });
+    page(['block', 'flex', 'grid'], [...names].reverse());
+    agree('other values, written in reverse');
+
+    page(['grid', 'block', 'flex'], names);
+    const { value, counters } = measure(() => project.revise());
+    expect(value.ok).toBe(true);
+    expect(published()).toEqual(names);
+    // The first build has read the rest of the sheet.
+    expect(counters.css_rules_reused).toBeGreaterThan(20);
+    expect(counters.css_rules_read).toBeLessThanOrEqual(
+      counters.css_rules_added,
+    );
+    agree('nothing more to publish');
+  }
+}, 120000);
+
+test('a sort reads each rule once, and the next sort reads none again', () => {
+  const { injected } = system.create(
+    Object.fromEntries(
+      Object.keys(COLORS).map((name) => [
+        name,
+        {
+          color: Object.fromEntries(
+            CONDITIONS.map((entry) => [entry.name, token(`colors.${name}`)]),
+          ),
+        },
+      ]),
+    ),
+  );
+  const rules = tuplesOf(injected);
+  const compare = compiler.createRuleComparator();
+  const reads = (run) => measure(run).counters.css_rules_read ?? 0;
+  expect(rules.length).toBeGreaterThan(20);
+  expect(reads(() => [...rules].sort(compare))).toBe(rules.length);
+  expect(reads(() => [...rules].reverse().sort(compare))).toBe(0);
+  // Another text under the same identity is another rule.
+  const [key, style, priority] = rules[0];
+  const text = style.ltr;
+  style.ltr = `@media print{${text}}`;
+  expect(reads(() => compare([key, style, priority], rules[1]))).toBe(1);
+  style.ltr = text;
+});
+
 test('the comparator is a total order', () => {
   const chains = [
     ...Object.values(ORDERED).flat(),
@@ -671,6 +1020,11 @@ test('the comparator is a total order', () => {
     '@media (min-width: 9rem), print',
     '@media (min-width: 200px) and (prefers-contrast: more)',
     '@media (min-height: 30vh)',
+    ...[':hover', ':active', ':focus:hover'].flatMap((state) =>
+      Object.values(GUARDS)
+        .slice(0, 11)
+        .map((guard) => guard(state)),
+    ),
   ];
   const random = randomOf(7);
   const rules = [];
