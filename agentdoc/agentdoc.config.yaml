@@ -3001,57 +3001,37 @@ reviewedOverrides:
         sha256: 90e19fb7fcea6a1668db42019fe761e86cc66c065df3aab5feb352ad83b2c80b
       - path: packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js
         sha256: 7378a3e90a794e312e02e2d43556b34640dc8f3a6d6344d7dcd8266405fb186b
-  - fact: requirement-satisfaction
-    subject: component:pandamstyle/agent
-    key: requirement.reference-named-patterns
-    value: implemented
-    reason: "The agent package ships this page and its check compiles the examples. The compiler has the behavior; its component already holds the 64 requirements that the schema allows. Each named pattern gives ordinary declarations that the property policy checks. A definition that lacks an approval is refused with the entry to write, and a test applies that text. Chromium compares each pattern with CSS written by hand."
-    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
-    evidence:
-      - path: packages/agent/docs/reference/layout-patterns.md
-        sha256: 8eaa82477db7befef5a79fd1ffe4e187db4a28843312ab644e8978802e7dc5a1
-      - path: packages/compiler/src/design-system/patterns/optional.js
-        sha256: 48b5e0d2e00672d754cfde0d3be329c01db1618c161cf4a61e4a9ba1a2073348
-      - path: packages/compiler/src/design-system/patterns/compile.js
-        sha256: 2de9e32ef1d4a13781761a47cb0c320b6f7ad1cc2a49cc275af56555f48b0c8b
-      - path: packages/compiler/src/design-system/policy/domains.js
-        sha256: f5799efaf4e48be5a553d1dade3ecfbfe6b3c5a1a7aef12cc523a8129aeb1195
-      - path: packages/compiler/src/design-system/registry/ingress.js
-        sha256: 80310c7d13e009f3cd522c15e43d5ccfea0e68d5f64576c850f3ca6141a587f8
-      - path: packages/compiler/__tests__/pandamstyle/layout-patterns-test.js
-        sha256: a82983e4bd8dd9d8324bcba27bc129c9bfdde97cc593d1bf22fbeb70c265c33a
-      - path: packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js
-        sha256: 90e19fb7fcea6a1668db42019fe761e86cc66c065df3aab5feb352ad83b2c80b
-  - fact: requirement-satisfaction
-    subject: component:pandamstyle/agent
-    key: requirement.reference-layouts-without-pattern
-    value: implemented
-    reason: "The agent package ships this page and its check compiles the examples. The compiler has the behavior; its component already holds the 64 requirements that the schema allows. Chromium compares what each line of the table writes with CSS written by hand. The refusal of an unknown pattern gives the same advice."
-    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
-    evidence:
-      - path: packages/agent/docs/reference/layout-patterns.md
-        sha256: 8eaa82477db7befef5a79fd1ffe4e187db4a28843312ab644e8978802e7dc5a1
-      - path: packages/compiler/src/design-system/patterns/optional.js
-        sha256: 48b5e0d2e00672d754cfde0d3be329c01db1618c161cf4a61e4a9ba1a2073348
-      - path: packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js
-        sha256: 90e19fb7fcea6a1668db42019fe761e86cc66c065df3aab5feb352ad83b2c80b
-      - path: packages/compiler/__tests__/pandamstyle/layout-patterns-test.js
-        sha256: a82983e4bd8dd9d8324bcba27bc129c9bfdde97cc593d1bf22fbeb70c265c33a
-  - fact: requirement-satisfaction
-    subject: component:pandamstyle/agent
-    key: requirement.reference-declaration-bundles
-    value: implemented
-    reason: "The agent package ships this page and its check compiles the examples. The compiler has the behavior; its component already holds the 64 requirements that the schema allows. Lowering puts the declarations of a bundle at the place of its selection. The suite compares text, layer and animation bundles with the same declarations written out, in pages, recipes, slots, compounds and other bundles."
-    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
-    evidence:
-      - path: packages/agent/docs/reference/layout-patterns.md
-        sha256: 8eaa82477db7befef5a79fd1ffe4e187db4a28843312ab644e8978802e7dc5a1
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: eb2ecc1ce2933bd87d3b3de5c13e19de517b0ee81060dcf2b5d6cc42ebec5185
       - path: packages/compiler/src/design-system/policy/composite-forms.js
         sha256: f030fec9fef57c8e59b3623171c2e8dae4c17b93e5a393b5686f618d5cdb0145
-      - path: packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js
-        sha256: 7378a3e90a794e312e02e2d43556b34640dc8f3a6d6344d7dcd8266405fb186b
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.reference-named-patterns
+    value: implemented
+    reason: "The agent package ships this page as an identical copy, and the documentation check compiles its examples. The behavior is in the compiler: its requirement authoring-layout-patterns has the evidence, since that component already holds the 64 requirements that the schema allows."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/agent/docs/reference/layout-patterns.md
+        sha256: 8eaa82477db7befef5a79fd1ffe4e187db4a28843312ab644e8978802e7dc5a1
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.reference-layouts-without-pattern
+    value: implemented
+    reason: "The agent package ships this page as an identical copy, and the documentation check compiles its examples. The behavior is in the compiler: its requirement authoring-layout-patterns has the evidence, since that component already holds the 64 requirements that the schema allows."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/agent/docs/reference/layout-patterns.md
+        sha256: 8eaa82477db7befef5a79fd1ffe4e187db4a28843312ab644e8978802e7dc5a1
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.reference-declaration-bundles
+    value: implemented
+    reason: "The agent package ships this page as an identical copy, and the documentation check compiles its examples. The behavior is in the compiler: its requirement authoring-layout-patterns has the evidence, since that component already holds the 64 requirements that the schema allows."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/agent/docs/reference/layout-patterns.md
+        sha256: 8eaa82477db7befef5a79fd1ffe4e187db4a28843312ab644e8978802e7dc5a1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.authoring-themes-and-generated-types
