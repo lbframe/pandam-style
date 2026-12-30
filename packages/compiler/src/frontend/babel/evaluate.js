@@ -299,7 +299,7 @@ export function readStaticModuleFacts(programPath, ctx) {
 
     // 1. Design system, directly or through an intermediate re-export.
     const resolved = resolveDesignSystemModule(ctx.filename, source, {
-      maxDepth: ctx.options.maxRelayDepth,
+      maxDepth: ctx.options.engineOptions?.maxRelayDepth,
     });
     if (resolved?.artifactMismatch?.length > 0) {
       pushDiag(
@@ -534,7 +534,7 @@ function checkDynamicRequest(nodePath, argPath, form, ctx) {
 function checkDynamicLiteral(nodePath, request, form, ctx) {
   // The module object stays a runtime value, so no use of it is resolved.
   const resolved = resolveDesignSystemModule(ctx.filename, request, {
-    maxDepth: ctx.options.maxRelayDepth,
+    maxDepth: ctx.options.engineOptions?.maxRelayDepth,
   });
   const helper = helperOf(namespaceOf(resolved));
   for (const kind of entityKindsOf(helper)) ctx.unresolvedKinds.add(kind);

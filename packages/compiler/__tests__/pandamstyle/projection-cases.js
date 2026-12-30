@@ -1286,7 +1286,9 @@ function contractGaps({
 }
 
 module.exports = {
+  callCases,
   callSource,
+  callVerdict,
   FILES,
   HIDDEN,
   buildAll,

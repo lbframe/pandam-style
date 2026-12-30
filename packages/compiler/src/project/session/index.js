@@ -88,6 +88,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { processStylexRules } from '../../engine/index';
+import { compareText } from '../../protocol/text-order';
 import { createCssState } from '../css-state/index';
 import { widthWarnings } from '../../design-system/policy/width-units';
 import {
@@ -1032,6 +1033,8 @@ export function createProjectSession(config, isolatedInputs) {
   // and a negative result is never stale.
   let dirListings = new Map();
   let resolutionKeys = new Map();
+  // The path of the generated module under which those keys were last probed.
+  let probedModulePath = null;
 
   // The cached answer to "which files are under this root" moved into the
   // coverage graph at Phase D (`state.coverageGraph.rootFiles`), because it is
@@ -1355,16 +1358,22 @@ export function createProjectSession(config, isolatedInputs) {
    * and that is correct rather than an omission: a resolution answer is a
    * function of existence, so rewriting a file that already resolved cannot
    * change any answer.
+   *
+   * The generated module is no file of a mutation: the configuration names it,
+   * so another name for it retargets the keys of both names.
    */
   function resolutionScopeFor(active) {
+    const names = [probedModulePath, state.generatedModulePath];
+    probedModulePath = state.generatedModulePath;
     const mode = active.dirtyInputMode;
     if (mode !== 'verified-explicit' && mode !== 'watcher') return null;
     if (active.fullDiscoveryReason != null) return null;
     const paths = active.mutationTouched;
     if (paths == null) return null;
-    const scope = affectedResolutionKeys(
-      existenceChangedPaths(active.mutation),
-    );
+    const scope = affectedResolutionKeys([
+      ...existenceChangedPaths(active.mutation),
+      ...(names[0] === names[1] ? [] : names),
+    ]);
     count('resolution_keys_scoped', scope.size);
     return scope;
   }
@@ -2271,6 +2280,10 @@ export function createProjectSession(config, isolatedInputs) {
 
   // ------------------------------------------------------------ coverage ----
 
+  // A diagnostic is public, its message and context too: no absolute path.
+  const projectPath = (file) =>
+    relativeToRoot(state.config.rootDir, file) || '.';
+
   /**
    * THE CONTEXT THE COVERAGE GRAPH READS THE SESSION THROUGH.
    *
@@ -2331,9 +2344,9 @@ export function createProjectSession(config, isolatedInputs) {
           diagnostic({
             code: Codes.COVERAGE_GAP,
             phase: 'coverage',
-            message: `Declared root does not exist: ${abs}`,
+            message: `Declared root does not exist: ${projectPath(abs)}`,
             rule: 'coverage.roots',
-            context: { root: abs },
+            context: { root: projectPath(abs) },
           }),
         ]),
     };
@@ -2895,15 +2908,14 @@ export function createProjectSession(config, isolatedInputs) {
         // state was retired during the break. It needs a semantic view even
         // when the graph retained the node's summary.
         if (fileState.dsView == null) active.dirty.add(file);
+        // No summary is built for such a node, so its bytes are read here.
+        fileState.sourceHash ??= scanEntryFor(file).hash;
         if (fileState.contribution == null) active.invalid.add(file);
       }
       refreshDesignSystemViews(closure.covered, store);
       state.inputsPending = false;
 
       if (closure.unresolved.length > 0) {
-        // A message is a public field too: it holds no absolute path.
-        const projectPath = (file) =>
-          path.relative(state.config.rootDir, file).split(path.sep).join('/');
         throw new PmsError(
           closure.unresolved.map((u) =>
             u.form === 'syntax'
@@ -3204,7 +3216,7 @@ export function createProjectSession(config, isolatedInputs) {
             diagnostic({
               code: Codes.COVERAGE_GAP,
               phase: 'coverage',
-              message: `Covered file could not be read: ${file}`,
+              message: `Covered file could not be read: ${projectPath(file)}`,
               source: file,
               rule: 'coverage.readable',
               context: { file },
@@ -3314,6 +3326,12 @@ export function createProjectSession(config, isolatedInputs) {
         }
       }
       const entryStart = timing ? perfNow() : 0;
+      // Another import can bring the same bytes: the origin is not of the file.
+      if (fileState.contribution.coverage.origin !== origin)
+        fileState.contribution.coverage = {
+          ...fileState.contribution.coverage,
+          origin,
+        };
       for (const rule of fileState.contribution.rules) allRules.push(rule);
       coverage.push(fileState.contribution.coverage);
       analysed.push(file);
@@ -4164,16 +4182,17 @@ export function createProjectSession(config, isolatedInputs) {
    * lookup having to know which convention produced the string.
    */
   function coverageLookup() {
-    return {
-      get(file) {
-        const abs = path.resolve(file);
-        const fileState = state.fileStates.get(abs);
-        if (fileState == null) return null;
-        return (
-          fileState.contribution?.coverage ?? fileState.failureCoverage ?? null
-        );
-      },
-    };
+    return { get: (file) => coverageOf(path.resolve(file)) };
+  }
+
+  /**
+   * The record of a file in this revision. A revision that was refused before
+   * the analysis has none: the state still holds those of an earlier one.
+   */
+  function coverageOf(file) {
+    if (state.active?.coverageStage !== 'analysed') return null;
+    const fileState = state.fileStates.get(file);
+    return fileState?.contribution?.coverage ?? fileState?.failureCoverage;
   }
 
   /**
@@ -4191,9 +4210,7 @@ export function createProjectSession(config, isolatedInputs) {
     for (const file of active.removedFiles) touched.add(file);
     const entries = [];
     for (const file of touched) {
-      const fileState = state.fileStates.get(file);
-      const entry =
-        fileState?.contribution?.coverage ?? fileState?.failureCoverage ?? null;
+      const entry = coverageOf(file);
       if (entry != null) entries.push(entry);
     }
     // A file that was REMOVED has no state left to describe it, and saying so is
@@ -5788,7 +5805,7 @@ export function createProjectSession(config, isolatedInputs) {
           file: path.resolve(file),
           digest: codeDigest,
         }))
-        .sort((a, b) => a.file.localeCompare(b.file));
+        .sort((a, b) => compareText(a.file, b.file));
       const snapshot = state.designSystem.snapshot;
       const css = withDesignSystemCssIdentity(
         aggregateCssFull(active.allRules, state.config),

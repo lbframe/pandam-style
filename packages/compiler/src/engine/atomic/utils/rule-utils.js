@@ -8,6 +8,7 @@
  */
 
 import { arraySort } from './object-utils';
+import { compareText } from '../../../protocol/text-order';
 
 export const sortPseudos = (
   pseudos: $ReadOnlyArray<string>,
@@ -54,5 +55,5 @@ const stringComparator = (a: string, b: string): number => {
   if (b === 'default') {
     return 1;
   }
-  return a.localeCompare(b);
+  return compareText(a, b);
 };

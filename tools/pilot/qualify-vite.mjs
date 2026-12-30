@@ -1679,6 +1679,8 @@ async function runProductionQualification() {
     'canonical',
     'the bundle CSS differs from the canonical compiler artifact',
   );
+  // CE-12.2: its digest is the one of artifacts.json.
+  assert.equal(report.cssIdentity.keeps, 'digest');
   const firstHtml = await fs.readFile(
     path.join(appRoot, 'dist/index.html'),
     'utf8',

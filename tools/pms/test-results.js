@@ -41,6 +41,7 @@ const DX_SUITES = [
   'packages/next/test/semantic-dev/host-errors.test.mjs',
   'packages/next/test/semantic-dev/host-failure.test.mjs',
   'packages/next/test/mixed-revisions.test.mjs',
+  'packages/next/test/persistent-cache.test.mjs',
   'packages/next/test/phase-13-react-compiler-qualification.test.mjs',
   'packages/vite/test/dx-runtime.test.mjs',
   'packages/vite/test/rename-pairing.test.mjs',
@@ -69,6 +70,7 @@ const DX_SUITES = [
   'packages/rsbuild/test/declared-checks.test.mjs',
   'packages/rsbuild/test/owner-kill.test.mjs',
   'packages/rsbuild/test/standalone-project.test.mjs',
+  'tools/pms/__tests__/host-css-identity.test.mjs',
   'tools/agent/trials.test.mjs',
 ];
 

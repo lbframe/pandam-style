@@ -12,6 +12,7 @@
  */
 
 import { bounded, createConditionOrder } from './condition-order';
+import { compareText } from '../../protocol/text-order';
 import { withoutStrings } from './rule-text';
 import { GLOBAL_SUBJECT } from './state-order';
 import { MediaQuery } from './media-query/media-query';
@@ -429,7 +430,7 @@ export function compareWidthSortKeys(
     // Distinct context strings must stay in distinct groups even when the
     // locale considers their spellings equivalent.
     return (
-      a.context.localeCompare(b.context) || (a.context < b.context ? -1 : 1)
+      compareText(a.context, b.context) || (a.context < b.context ? -1 : 1)
     );
   }
 
@@ -720,7 +721,7 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
     const b = factsOf(second);
 
     // Breakpoints compete within a property, after the cascade priority.
-    const nameComparison = a.property.localeCompare(b.property);
+    const nameComparison = compareText(a.property, b.property);
     if (nameComparison !== 0) return nameComparison;
 
     const mqComparison = compareWidthSortKeys(a.width, b.width);
@@ -739,9 +740,9 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
     // conditions: the plain one is what the other states show.
     if (a.isCopy !== b.isCopy) return a.isCopy ? 1 : -1;
 
-    const blockComparison = a.block.localeCompare(b.block);
+    const blockComparison = compareText(a.block, b.block);
     if (blockComparison !== 0) return blockComparison;
-    return a.text.localeCompare(b.text);
+    return compareText(a.text, b.text);
   };
 }
 

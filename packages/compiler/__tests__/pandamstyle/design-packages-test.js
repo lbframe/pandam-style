@@ -16,6 +16,8 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const v8 = require('node:v8');
+const vm = require('node:vm');
 const { pathToFileURL } = require('node:url');
 const { openAgentProject } = require('./agent-helpers');
 const {
@@ -1574,6 +1576,32 @@ describe('a revision', () => {
     expect(project.outputs()).toEqual(before);
     edit(file, "'red'", "token('colors.surface')");
     accept(project, { definition: project.reload() });
+    expect(comparePublished(project).findings).toEqual([]);
+  });
+
+  test('many versions of a package keep the bytes of the last one alone', () => {
+    v8.setFlagsFromString('--expose-gc');
+    const gc = vm.runInNewContext('gc');
+    const project = openPackages();
+    const font = path.join(project.at.brand, 'files/inter.woff2');
+    const manifest = path.join(project.at.brand, 'package.json');
+    const held = (from, to) => {
+      for (let i = from; i < to; i++) {
+        const bytes = Buffer.alloc(2_000_000, i);
+        bytes.write('wOF2');
+        fs.writeFileSync(font, bytes);
+        fs.writeFileSync(
+          manifest,
+          `{"name":"@acme/brand","version":"2.0.${i}"}`,
+        );
+        accept(project);
+      }
+      gc();
+      return process.memoryUsage().arrayBuffers;
+    };
+    const start = held(0, 5);
+    // Each revision has another file of two megabytes.
+    expect(held(5, 35) - start).toBeLessThan(10_000_000);
     expect(comparePublished(project).findings).toEqual([]);
   });
 

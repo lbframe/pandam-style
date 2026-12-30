@@ -44,17 +44,26 @@ function sha256(text) {
 // the extraction results that produced it.
 const EXTRACTION_LIMIT = 50000;
 const RECORD_LIMIT = 20000;
+// The rule of the tokens is one text with a use for each of them, and each new
+// value of a token is another text: the number of texts alone is no bound.
+const USE_LIMIT = 100000;
 const extractionCache = new Map();
 const recordCache = new Map();
+let extractedUses = 0;
 
 function evictExtraction() {
+  extractedUses = 0;
   extractionCache.clear();
   recordCache.clear();
 }
 
 /** Sizes of the process-wide extraction caches (retention tests). */
 export function extractionCacheSizes() {
-  return { texts: extractionCache.size, constructs: recordCache.size };
+  return {
+    texts: extractionCache.size,
+    constructs: recordCache.size,
+    uses: extractedUses,
+  };
 }
 
 /** Feature records and their contexts for one emitted CSS text (memoized). */
@@ -99,6 +108,7 @@ export function featuresOfCss(cssText, grammars = null) {
   const cached = extractionCache.get(cacheKey);
   if (cached != null) return cached;
   if (
+    extractedUses >= USE_LIMIT ||
     extractionCache.size >= EXTRACTION_LIMIT ||
     recordCache.size >= RECORD_LIMIT
   ) {
@@ -124,6 +134,7 @@ export function featuresOfCss(cssText, grammars = null) {
       });
   }
   extractionCache.set(cacheKey, out);
+  extractedUses += out.length;
   return out;
 }
 

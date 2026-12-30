@@ -6,6 +6,7 @@
  */
 
 import path from 'node:path';
+import { compareText } from './text-order.js';
 import {
   actionableDiagnostic,
   isDefinitionDiagnostic,
@@ -120,7 +121,7 @@ function candidatesOf(diagnostic, revision, candidateLimit) {
   const ordered = [...raw].sort((left, right) => {
     const a = typeof left === 'string' ? left : (left?.tokenId ?? '');
     const b = typeof right === 'string' ? right : (right?.tokenId ?? '');
-    return a.localeCompare(b);
+    return compareText(a, b);
   });
   const candidates = ordered.slice(0, limit).map((candidate) => {
     if (candidate != null && typeof candidate === 'object') return candidate;

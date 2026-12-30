@@ -144,6 +144,7 @@
       "src/protocol/diagnostics-result.js",
       "src/protocol/diagnostics.js",
       "src/protocol/identities.js",
+      "src/protocol/text-order.js",
       "src/semantics/provenance/index.js",
       "src/targets/catalog.js",
       "src/targets/catalog/caveats.v1.json",

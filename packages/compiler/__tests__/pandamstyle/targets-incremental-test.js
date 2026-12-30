@@ -407,6 +407,19 @@ describe('retention', () => {
   });
 });
 
+test('new values of one long rule do not stay for ever', () => {
+  const names = Array.from({ length: 200 }, (_, i) => `--v${i}`);
+  let most = 0;
+  for (let edit = 0; edit < 800; edit += 1) {
+    targets.featuresOfCss(
+      `:root{${names.map((name) => `${name}:${edit}px`).join(';')}}`,
+    );
+    most = Math.max(most, targets.extractionCacheSizes().uses);
+  }
+  expect(most).toBeGreaterThan(50000);
+  expect(most).toBeLessThan(110000);
+});
+
 describe('fast paths equal the exact paths', () => {
   test('facts entries serialize byte for byte as stableJson', () => {
     const css = [

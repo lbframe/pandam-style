@@ -897,6 +897,9 @@ export async function transportSource({
       const absolute = path.resolve(owner.root, dependency);
       if (within(owner.root, absolute)) addDependency(absolute);
     }
+    // The definition can import modules that nobody names to webpack. This file
+    // has the digest of the whole definition, so a kept cache sees each change.
+    addDependency(path.join(owner.transportDir, 'design.js'));
     event(owner, 'transform', {
       file: relative,
       sourceDigest: artifact.sourceDigest,

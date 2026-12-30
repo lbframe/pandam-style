@@ -33,6 +33,26 @@ export const CSS_IDENTITY_KIND = 'pandamstyle-host-css-identity';
 const sha256 = (text) =>
   `sha256:${crypto.createHash('sha256').update(text).digest('hex')}`;
 
+/**
+ * What the delivered CSS keeps of the canonical identity, the strongest first
+ * (docs/architecture/incremental-identity.md):
+ *
+ *   digest  the file is the canonical one: its SHA-256 is `artifacts.css.sha256`
+ *   header  the first line of the canonical file, with the registry digest
+ *   rules   its declarations only: compare them, there is no text to look for
+ */
+function keptIdentity(canonical, assets, equivalent) {
+  const digest = sha256(canonical);
+  if (assets.some(({ content }) => sha256(content) === digest)) return 'digest';
+  const [header] = canonical.split('\n');
+  if (
+    header.startsWith('/* pandamstyle-design-system ') &&
+    assets.some(({ content }) => content.includes(header))
+  )
+    return 'header';
+  return equivalent ? 'rules' : null;
+}
+
 /** The identity record of one host mode's delivered CSS. */
 export function hostCssIdentity({ host, mode, canonical, assets }) {
   if (typeof canonical !== 'string' || canonical.length === 0) {
@@ -64,7 +84,7 @@ export function hostCssIdentity({ host, mode, canonical, assets }) {
   }
   return {
     kind: CSS_IDENTITY_KIND,
-    schemaVersion: 2,
+    schemaVersion: 3,
     host,
     mode,
     canonical: {
@@ -72,6 +92,7 @@ export function hostCssIdentity({ host, mode, canonical, assets }) {
       bytes: Buffer.byteLength(canonical, 'utf8'),
     },
     assets: rows,
+    keeps: keptIdentity(canonical, assets, equivalence.equivalent),
     rules: equivalence.rules,
     status: identical
       ? 'canonical'
