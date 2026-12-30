@@ -206,3 +206,10 @@ export default function generateRTL(
 
   return propertyToRTL[key](pair, options);
 }
+
+/** Whether some values of this property, and not all, have another RTL value. */
+export const flipsSomeValues = (
+  key: string,
+  options: EngineOptions = defaultOptions,
+): boolean =>
+  options.enableLegacyValueFlipping === true && propertyToRTL[key] != null;

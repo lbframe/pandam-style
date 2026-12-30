@@ -10,6 +10,7 @@ import {
   definitionDiagnostic,
   definitionReferences,
 } from '../registry/diagnostics';
+import { MAX_RESPONSIVE_CONDITIONS, responsiveChain } from './responsive';
 import {
   hiddenPath,
   privacyOfRecipe,
@@ -34,6 +35,17 @@ export const recipeVisibility = (recipe) =>
 export const recipePath = (recipe, path, isPrivate) =>
   isPrivate ? hiddenPath(recipe, path, 1) : shownPath(path);
 
+const CHAIN_MESSAGES = {
+  unknown: 'A responsive recipe names an undeclared condition.',
+  'not-a-minimum-width':
+    'A responsive condition must be one minimum width of the viewport or of a container, such as `@media (min-width: 48rem)`. Any other condition can hold together with its neighbors.',
+  'other-axis':
+    'The responsive conditions of a recipe must ask one viewport or one container.',
+  'other-unit':
+    'The responsive conditions of a recipe must have one unit: the font size of the reader would change their order.',
+  'same-width': 'Two responsive conditions of a recipe have the same width.',
+};
+
 // Normalize only finite domains. CSS remains compiler input and never travels
 // into a runtime selector; sparse slot maps are completed while compiling.
 export function validateRecipeDefinition(
@@ -41,6 +53,7 @@ export function validateRecipeDefinition(
   config,
   referenceOf,
   privacy = privacyOfRecipe(recipeId, config),
+  conditions = null,
 ) {
   const fail = (
     code,
@@ -51,6 +64,7 @@ export function validateRecipeDefinition(
     refused,
     compoundIndex,
     earlierCompoundIndex,
+    reason,
   ) => {
     const render =
       referenceOf ??
@@ -77,6 +91,7 @@ export function validateRecipeDefinition(
             }),
         compoundIndex,
         earlierCompoundIndex,
+        reason,
       }),
     ]);
   };
@@ -289,6 +304,62 @@ export function validateRecipeDefinition(
     seen.set(key, index);
     return { when, css: style(compound.css, 'css', [...at, 'css'], index) };
   });
+  const { responsive } = config;
+  const notResponsive = (code, message, refused, reason) =>
+    fail(
+      code,
+      'responsive',
+      'responsive',
+      message,
+      ['responsive'],
+      refused,
+      undefined,
+      undefined,
+      reason,
+    );
+  let chain = null;
+  if (responsive !== undefined) {
+    if (
+      !Array.isArray(responsive) ||
+      responsive.length === 0 ||
+      !Array.from(responsive).every((name) => typeof name === 'string') ||
+      new Set(responsive).size !== responsive.length
+    )
+      notResponsive(
+        Codes.INVALID_RECIPE,
+        'The responsive conditions of a recipe must be a nonempty array of unique condition names.',
+        responsive,
+        'shape',
+      );
+    if (axisOrder.length === 0)
+      notResponsive(
+        Codes.INVALID_RECIPE,
+        'A recipe without variants has no selection to make responsive.',
+        undefined,
+        'no-variants',
+      );
+    if (responsive.length > MAX_RESPONSIVE_CONDITIONS)
+      notResponsive(
+        Codes.INVALID_RECIPE,
+        `This recipe has ${responsive.length} responsive conditions and the limit is ${MAX_RESPONSIVE_CONDITIONS}. Remove the ones that no selection needs.`,
+        undefined,
+        'limit',
+      );
+    const result =
+      conditions === null
+        ? { chain: responsive.map((name) => ({ name })) }
+        : responsiveChain(responsive, conditions);
+    if (result.problem !== undefined)
+      notResponsive(
+        result.problem === 'unknown'
+          ? Codes.UNKNOWN_CONDITION
+          : Codes.INVALID_RECIPE,
+        CHAIN_MESSAGES[result.problem],
+        result.name,
+        result.problem,
+      );
+    chain = result.chain;
+  }
   return {
     recipeId,
     base,
@@ -297,6 +368,8 @@ export function validateRecipeDefinition(
     axisOrder,
     ...(slots === undefined ? {} : { slots: [...slots] }),
     compounds,
+    // From the smallest width: the order of the list says nothing.
+    ...(chain === null ? {} : { responsive: chain.map(({ name }) => name) }),
     visibility: recipeVisibility(config),
   };
 }

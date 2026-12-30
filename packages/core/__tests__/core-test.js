@@ -244,6 +244,41 @@ describe('@pandamstyle/core ABI v1', () => {
     );
   });
 
+  test('an entry with several classes needs its third item', () => {
+    const own = (...entry) => style('ui', [entry]);
+    const earlier = own('color', 'c-red');
+    expect(props(earlier, own('color', 'c-a c-b', 0)).className).toBe(
+      'c-a c-b',
+    );
+    expect(props(earlier, own('color', 'c-b', 1)).className).toBe('c-red c-b');
+    expect(props(earlier, own('color', null, 0))).toEqual({});
+    expect(props(own('color', 'c-b', 1), earlier).className).toBe('c-red');
+    expect(props(own('color', 'c-b', 2)).className).toBe('c-b');
+    // Neither a removal nor another selection of states can stay below it.
+    expect(props(own('color', null), own('color', 'c-b', 2)).className).toBe(
+      'c-b',
+    );
+    for (const refs of [
+      [earlier, own('color', 'c-b', 2)],
+      [own('color', 'c-a c-b', 0), own('color', 'c-c', 1)],
+    ])
+      expect(() => props(...refs)).toThrow(
+        expect.objectContaining({ rule: 'runtime.props-partial-state' }),
+      );
+    for (const entry of [
+      ['color', 'c-a c-b'],
+      ['color', 'c-a', 3],
+      ['color', 'c-a', '1'],
+      ['color', 'c-a  c-b', 0],
+      ['color', '', 0],
+      ['color', 7, 0],
+      ['color', 'c-a', 0, 0],
+    ])
+      expect(() => props(own(...entry))).toThrow(
+        expect.objectContaining({ code: 'PMS_UNVERIFIED_PROPS_SOURCE' }),
+      );
+  });
+
   test('unsupported reference ABI fails with PMS_ABI_MISMATCH', () => {
     expect(() => props(style('ui', [], 2))).toThrow(
       expect.objectContaining({ code: 'PMS_ABI_MISMATCH' }),

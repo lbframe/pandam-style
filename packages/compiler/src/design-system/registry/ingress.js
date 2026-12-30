@@ -55,6 +55,7 @@ const NAMED = {
     'variants',
     'defaultVariants',
     'compoundVariants',
+    'responsive',
     'slots',
     'visibility',
     'jsx',

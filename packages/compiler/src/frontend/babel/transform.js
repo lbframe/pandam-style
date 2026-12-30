@@ -1008,15 +1008,45 @@ function selectionAlternatives(select, selection, error) {
   )
     return null;
   const { axis, admitted } = error.context;
+  const own = selection[axis];
+  // In a map, only the refused value changes.
+  const replaced = (value) =>
+    own === null || typeof own !== 'object'
+      ? value
+      : Object.fromEntries(
+          Object.entries(own).map(([condition, chosen]) => [
+            condition,
+            String(chosen) === error.context.value ? value : chosen,
+          ]),
+        );
   return admitted.filter((value) => {
     try {
-      select({ ...selection, [axis]: value });
+      select({ ...selection, [axis]: replaced(value) });
       return true;
     } catch (failure) {
       if (typeof failure?.code !== 'string') throw failure;
       return false;
     }
   });
+}
+
+/** The entry of a map that a refusal is about, else the whole selection. */
+function selectionPlace(argPath, { axis, condition, value } = {}) {
+  const entryOf = (path, matches) =>
+    path?.isObjectExpression()
+      ? path.get('properties').find((entry) => {
+          const { key } = entry.node;
+          return matches(String(key?.name ?? key?.value), entry.node.value);
+        })
+      : undefined;
+  const map = entryOf(argPath, (name) => name === axis)?.get('value');
+  if (!map?.isObjectExpression()) return argPath;
+  const entry = entryOf(map, (name, node) =>
+    condition == null
+      ? value !== undefined && String(node?.value) === value
+      : name === condition,
+  );
+  return entry ?? map;
 }
 
 /**
@@ -1094,7 +1124,7 @@ function transformRecipeCall(callPath, ctx, ds) {
           code: err.code,
           phase: 'build-selection',
           message: err.message,
-          source: fullLoc(ctx, args[0]),
+          source: fullLoc(ctx, selectionPlace(args[0], err.context)),
           rule: err.rule ?? 'recipe.bounded-domain',
           context: err.context ?? {},
           anchorPath: recipeAxisAnchor(callPath, err.context?.axis),
@@ -1145,6 +1175,13 @@ function tryStaticSelection(argPath, ctx) {
     if (name === '') return null;
     const valuePath = prop.get('value');
     if (valuePath.isIdentifier()) return null; // depends on props
+    // A map of conditions: one value of the props leaves all of it to the guard.
+    if (valuePath.isObjectExpression()) {
+      const map = tryStaticSelection(valuePath, ctx);
+      if (map === null) return null;
+      setOwnKey(out, name, map);
+      continue;
+    }
     const v = evaluateValue(valuePath, ctx, null);
     if (v === FAIL) return null;
     setOwnKey(out, name, v);

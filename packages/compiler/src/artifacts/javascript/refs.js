@@ -171,5 +171,8 @@ export function toRecipeSpec(recipe, systemId) {
             style: convert(compound.style),
           })),
         }),
+    ...(source.responsive === undefined
+      ? {}
+      : { responsive: source.responsive }),
   };
 }

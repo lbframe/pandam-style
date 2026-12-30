@@ -115,9 +115,17 @@ function recipeDomainType(snapshot) {
 
 function recipeSelectionTypes(snapshot) {
   const axes = snapshot.tooling.candidateDomains.recipes.byRecipe;
+  // CE-10.1: one entry at least, and `base` or `default`.
+  const states = Object.values(axes).some((axis) => axis.responsive)
+    ? [
+        "type RecipeStates<Name extends string, Value> = StatesFrom<Name | 'base', 'default', Value> | StatesFrom<Name | 'default', 'base', Value>;",
+        'type StatesFrom<Name extends string, Other extends string, Value> = { [Key in Name]: Readonly<{ [One in Key]: Value } & { [Rest in Exclude<Name, Key>]?: Value } & { [None in Other]?: never }> }[Name];',
+      ]
+    : [];
   return snapshot.vocabulary.publicRecipeIds
     .map((recipeId, index) => {
       const definition = axes[recipeId];
+      const { responsive } = definition;
       const properties = definition.axes
         .map((axis) => {
           const domain = definition.values[axis];
@@ -130,7 +138,11 @@ function recipeSelectionTypes(snapshot) {
                 ? 'true'
                 : 'false'
             : union(domain);
-          return `  readonly ${literal(axis)}?: ${value};`;
+          return `  readonly ${literal(axis)}?: ${
+            responsive === undefined
+              ? value
+              : `${value} | RecipeStates<${union(responsive)}, ${value}>`
+          };`;
         })
         .join('\n');
       const defaults = typeRecord(
@@ -142,6 +154,7 @@ function recipeSelectionTypes(snapshot) {
         properties,
         '}>;',
         `type RecipeDefaults_${index} = ${defaults};`,
+        ...(index === 0 ? states : []),
       ].join('\n');
     })
     .join('\n\n');
@@ -235,7 +248,11 @@ function manifestRecipeType(snapshot) {
     const compoundField = snapshot.capabilities?.compoundVariants
       ? `\n  readonly compoundVariants: ${compoundsType};`
       : '';
-    return `Readonly<{\n  readonly axisOrder: readonly [${recipe.axisOrder.map(literal).join(', ')}];\n  readonly axes: ${typeRecord(axisEntries, (values) => `readonly [${values.map(literal).join(', ')}]`)};\n  readonly defaults: ${defaultsType};${slotField}${compoundField}\n}>`;
+    const responsiveField =
+      recipe.responsive === undefined
+        ? ''
+        : `\n  readonly responsive: readonly [${recipe.responsive.map(literal).join(', ')}];`;
+    return `Readonly<{\n  readonly axisOrder: readonly [${recipe.axisOrder.map(literal).join(', ')}];\n  readonly axes: ${typeRecord(axisEntries, (values) => `readonly [${values.map(literal).join(', ')}]`)};\n  readonly defaults: ${defaultsType};${slotField}${compoundField}${responsiveField}\n}>`;
   });
 }
 

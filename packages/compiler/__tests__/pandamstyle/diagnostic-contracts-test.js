@@ -325,6 +325,17 @@ const PAGES = {
     next: ['choose-candidate', 'edit-source'],
     anchor: 'structural',
   },
+  'PMS_UNKNOWN_CONDITION/recipe.responsive-map': {
+    source: `${HEADER}export const r = recipes.fluid({ size: { base: 'sm', hover: 'md' } });`,
+    accepted: `${HEADER}export const r = recipes.fluid({ size: { base: 'sm', wide: 'md' } });`,
+    list: { kind: 'condition', holds: 'wide' },
+    target: { recipeId: 'fluid', axis: 'size', condition: 'hover' },
+    cause: 'unknown',
+    reason: 'invalid-responsive-map',
+    fixes: ['use-declared-condition placeholder'],
+    next: ['edit-source'],
+    anchor: 'structural',
+  },
   'PMS_INVALID_RECIPE_SLOT/recipe.slots': {
     source: `${HEADER}export const c = props(recipes.card().absent);`,
     choice: (value) =>
@@ -526,6 +537,10 @@ function openPage() {
       definition.recipes.card = {
         slots: ['root', 'label'],
         base: { root: { display: 'flex' } },
+      };
+      definition.recipes.fluid = {
+        variants: { size: { sm: { opacity: 0.5 }, md: { opacity: 1 } } },
+        responsive: ['wide'],
       };
       definition.recipes[PRIVATE] = { visibility: 'private', base: {} };
       definition.tokens.spacing[PRIVATE] = {
@@ -1048,6 +1063,14 @@ const DEFINITIONS = {
   }),
   'PMS_INVALID_RECIPE/definition.recipes.compound-no-axis': compound({
     css: {},
+  }),
+  'PMS_INVALID_RECIPE/definition.recipes.responsive': recipe({
+    ...axis,
+    responsive: ['hover'],
+  }),
+  'PMS_UNKNOWN_CONDITION/definition.recipes.responsive': recipe({
+    ...axis,
+    responsive: ['absent'],
   }),
   'PMS_INVALID_RECIPE_SLOT/definition.recipes.slots': recipe({ slots: [] }),
   'PMS_INVALID_RECIPE_SLOT/definition.recipes.unknown-slot': recipe({

@@ -24,8 +24,13 @@ import {
 } from '../../engine/lowering/styles';
 import { recipeLowering } from '../../engine/lowering/reuse';
 import { defineRecipe } from '../recipes/compile';
+import { compileStates, responsiveChain } from '../recipes/responsive';
 import { recipePath } from '../recipes/validate';
-import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
+import {
+  definitionDiagnostic,
+  definitionReferences,
+  recipeStyleDiagnostic,
+} from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { DECLARATION_SET_KEY } from '../policy/composite-forms';
@@ -191,6 +196,8 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
       const recipe = registry.recipes[recipeId];
       const declared = { ...recipe, compoundVariants: recipe.compounds };
+      const ownRules = recipe.responsive === undefined ? null : {};
+      const pathOfClass = {};
       recipes[recipeId] = defineRecipe(
         {
           recipeId,
@@ -202,6 +209,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
           const {
             compiled,
             injected: rules,
+            classPaths,
             mixedWidths,
           } = compileStyles({
             registry,
@@ -245,6 +253,10 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
             lower,
           });
           Object.assign(recipeInjected, rules);
+          if (ownRules !== null) {
+            Object.assign(ownRules, rules);
+            Object.assign(pathOfClass, classPaths[namespace]);
+          }
           // The first recipe or token is enough.
           for (const { property, pair } of mixedWidths)
             if (!widthWarnings.some(({ key }) => key === pair.key)) {
@@ -259,6 +271,35 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
               );
             }
           return compiled[namespace];
+        },
+        (spec) => {
+          const { chain } = responsiveChain(
+            recipe.responsive,
+            registry.conditions,
+          );
+          const states = compileStates({
+            spec,
+            chain,
+            rules: ownRules,
+            pathOfClass,
+            registry,
+            options,
+            refuse: (message) => {
+              throw new PmsError([
+                definitionDiagnostic({
+                  code: Codes.INVALID_RECIPE,
+                  rule: 'definition.recipes.responsive',
+                  message,
+                  entity: recipeReference(recipeId),
+                  field: 'responsive',
+                  path: ['responsive'],
+                  reason: 'rule-limit',
+                }),
+              ]);
+            },
+          });
+          Object.assign(recipeInjected, states.rules);
+          return states;
         },
       );
     }

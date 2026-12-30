@@ -901,6 +901,8 @@ export function buildRegistry(
       recipes[recipeId],
       recipeReference,
       privacy,
+      // A refused condition has its own diagnostic.
+      problems.length === 0 ? conds : null,
     );
   }
 

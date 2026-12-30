@@ -25,7 +25,9 @@ function compact(obj) {
   return out;
 }
 
-export function defineRecipe(config, compileStyleObject) {
+// `statesOf` gives the copies of the classes for the states of a responsive
+// recipe. Without it the selector has the static selections only.
+export function defineRecipe(config, compileStyleObject, statesOf) {
   const recipeId = config.recipeId ?? 'anonymous';
   const {
     base = {},
@@ -102,6 +104,15 @@ export function defineRecipe(config, compileStyleObject) {
           })),
         }),
   };
+
+  if (config.responsive !== undefined && statesOf !== undefined) {
+    const { classes, exact } = statesOf(spec);
+    spec.responsive = {
+      conditions: [...config.responsive],
+      classes,
+      ...(exact.length === 0 ? {} : { exact }),
+    };
+  }
 
   const selector = defineRecipeSelector(toRecipeSpec(spec, config.systemId));
 
