@@ -360,21 +360,15 @@ test('the declared targets see the at-rules, the selectors and no invented unit'
     ],
     enhancements: [],
   });
-  // The browser data calls `symbols` partial, for want of images. No committed
-  // review accepts that yet, so it is unknown and fails closed.
-  expect(
-    [...errors, ...warnings].map(({ code, context }) => [
-      code,
-      context.feature,
-    ]),
-  ).toEqual([
-    ['PMS_TARGET_CAPABILITY_UNKNOWN', 'descriptor:counter-style/symbols'],
-  ]);
+  // `symbols` is partial in Chrome and Firefox, for want of images. A committed
+  // review accepts it, because the test below shows that none is emitted.
+  expect([...errors, ...warnings]).toEqual([]);
   const features = facts.features.map(({ feature }) => feature);
   expect(features).toEqual(
     expect.arrayContaining([
       'at-rule:font-face',
       'at-rule:counter-style',
+      'descriptor:counter-style/symbols',
       'descriptor:font-face/unicode-range',
       'selector::where',
     ]),
@@ -382,6 +376,74 @@ test('the declared targets see the at-rules, the selectors and no invented unit'
   expect(features.filter((name) => name.startsWith('unit:'))).toEqual([
     'unit:px',
   ]);
+});
+
+test('no field of a counter style can emit an image', () => {
+  const resources = {
+    fade: {
+      kind: 'gradient',
+      value: [
+        {
+          direction: 'to left',
+          colors: [token('colors.ink'), token('colors.link')],
+        },
+      ],
+    },
+  };
+  // Each place that takes a symbol, with `V` in it.
+  const places = {
+    symbols: (V) => ({ system: 'cyclic', symbols: [V] }),
+    additiveSymbols: (V) => ({ system: 'additive', additiveSymbols: [[1, V]] }),
+    prefix: (V) => ({ system: 'cyclic', symbols: ['a'], prefix: V }),
+    suffix: (V) => ({ system: 'cyclic', symbols: ['a'], suffix: V }),
+    negative: (V) => ({ system: 'cyclic', symbols: ['a'], negative: V }),
+    pad: (V) => ({ system: 'cyclic', symbols: ['a'], pad: [2, V] }),
+  };
+  const images = [
+    'url(a.png)',
+    'URL(a.png)',
+    'url("a.png")',
+    'src("a")',
+    'image(red)',
+    'image-set("a" 1x)',
+    'element(#a)',
+    'paint(a)',
+    'cross-fade(red, blue)',
+    'linear-gradient(red, blue)',
+    ref('fade'),
+    [ref('fade')],
+    { url: 'a.png' },
+    { image: ref('fade') },
+    token('colors.ink'),
+  ];
+  const cssOf = (value) =>
+    rulesOf(
+      build({
+        resources: { ...resources, x: { kind: 'counterStyle', value } },
+      }),
+      '@counter-style',
+    )[0];
+  // The definition itself is valid: only the image is refused.
+  expect(refusalsOf(() => build({ resources }))).toEqual([]);
+  for (const [place, write] of Object.entries(places)) {
+    for (const image of images)
+      expect([
+        place,
+        image,
+        refusalsOf(() => cssOf(write(image))).map(({ context }) => [
+          context.resource,
+          context.reason,
+        ]),
+      ]).toEqual([place, image, [['x', 'symbol']]]);
+    // A word that names an image stays a string.
+    for (const text of ['url', 'a.png', '(url)', '#a']) {
+      const css = cssOf(write(text));
+      expect(css).toContain(JSON.stringify(text));
+      expect(css.replace(/"[^"]*"/g, '')).not.toMatch(/[()#]|url|png/i);
+    }
+  }
+  // The whole value cannot name an image either.
+  expect(refusalsOf(() => cssOf(ref('fade')))).not.toEqual([]);
 });
 
 // -------------------------------------------------------------- refusals ---

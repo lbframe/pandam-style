@@ -102,6 +102,7 @@ describe('caveat reviews (catalog/caveats.v1.json)', () => {
     }
     // The reviewed partials are exactly the orchestrator's list.
     expect([...new Set(partials.map((r) => r.path))].sort()).toEqual([
+      'css.at-rules.counter-style.symbols',
       'css.properties.accent-color',
       'css.properties.overscroll-behavior',
       'css.selectors.marker',

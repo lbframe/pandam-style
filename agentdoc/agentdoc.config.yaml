@@ -166,7 +166,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/lowering/globals.js
         sha256: af3421d7fc214f91952f5488c6527eb1ede079df3d987cd6aad3d50804e63ed8
       - path: packages/compiler/__tests__/pandamstyle/global-rules-test.js
-        sha256: 659cf0a5832c04bca33fc0625025b0155502828d53e0944852fc88c4c208ce87
+        sha256: a329690b4a13e9c5950ebf9105bba27c2b0c4dd80e0b2cc2648c4a3a5941b741
       - path: packages/compiler/__tests__/pandamstyle/global-rules-cascade-test.js
         sha256: fda61cb655897e24b90d02b10317f5f858018c0d5d9cff02877c09641d84b1a9
       - path: packages/compiler/src/design-system/policy/composite-forms.js
