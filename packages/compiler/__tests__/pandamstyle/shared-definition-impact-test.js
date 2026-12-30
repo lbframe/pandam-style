@@ -426,7 +426,10 @@ describe('non-consumer definitions', () => {
       definition.tokens.colors.secretink = hidden({ value });
       definition.tokens.colors.secretalias = hidden({ ref: 'colors.ink' });
       definition.recipes.secretrecipe = hidden(
-        recipe({ color: compiler.token('colors.ink'), userSelect: 'none' }),
+        recipe({
+          color: compiler.token('colors.secretink'),
+          userSelect: 'none',
+        }),
       );
       const observed = await observe(definition);
       // The compiler does emit it. The answers about definitions leave it out;

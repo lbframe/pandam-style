@@ -119,6 +119,7 @@
       "src/engine/ordering/rule-text.js",
       "src/engine/ordering/rules.js",
       "src/engine/ordering/state-order.js",
+      "src/engine/ordering/variables.js",
       "src/frontend/babel/compile-file.js",
       "src/frontend/babel/evaluate.js",
       "src/frontend/babel/pass-state.js",
