@@ -60,8 +60,9 @@ const OBSERVE = () => {
   addEventListener('DOMContentLoaded', () => {
     if (document.querySelector('#page') == null) tell({ errorPage: page });
   });
-  const add = (kind, where, what, by = caller()) =>
+  const add = (kind, where, what, by = caller(), more = {}) =>
     tell({
+      ...more,
       kind,
       where: nameOf(where),
       what: String(what ?? '').slice(0, 160),
@@ -84,26 +85,38 @@ const OBSERVE = () => {
         at,
         `${event.blockedURI} ${what}`,
         `${event.sourceFile}:${event.lineNumber}`,
+        // Firefox empties an attribute that it refuses: its text is lost.
+        { emptied: isElement(at) && at.getAttribute('style') === '' },
       );
     },
     true,
   );
 
-  const look = (node) => {
+  const look = (node, by) => {
     if (!isElement(node)) return;
     for (const one of [node, ...node.querySelectorAll('style, [style]')]) {
       if (one.localName === 'style')
-        add('style element', one, one.textContent, '');
+        add('style element', one, one.textContent, by);
       if (one.hasAttribute('style'))
-        add('style attribute', one, one.getAttribute('style'), '');
+        add('style attribute', one, one.getAttribute('style'), by);
     }
   };
+  // No script is known here. In a shadow root, what comes with the content of the
+  // root is told apart from what changes in it.
+  const LATER = 'a later change of a shadow root';
   const watch = (root) =>
     new MutationObserver((records) => {
       for (const { type, target, addedNodes } of records)
-        if (type === 'childList') addedNodes.forEach(look);
+        if (type === 'childList')
+          for (const node of addedNodes)
+            look(node, root === document || target === root ? '' : LATER);
         else if (target.hasAttribute('style'))
-          add('style attribute', target, target.getAttribute('style'), '');
+          add(
+            'style attribute',
+            target,
+            target.getAttribute('style'),
+            root === document ? '' : LATER,
+          );
     }).observe(root, {
       childList: true,
       subtree: true,
@@ -258,7 +271,16 @@ const isViolation = ({ kind }) => kind.startsWith('violation ');
  * the element, `what` its text and `by` the nearest frame of the script. Anything
  * else that a page does is a fault.
  */
-const OVERLAY = /^(violation style-src-elem|style element)$/;
+const ELEMENT = /^(violation style-src-elem|style element)$/;
+// All that the overlay of an error has when it opens, the colors of a terminal
+// too: a host gives them as attributes, or not at all. A write, a sheet and a
+// later change are of another script, and stay faults.
+const overlay = (host, element) => ({
+  who: `the error overlay of ${host}, in its shadow root`,
+  kind: /^(violation style-src-(elem|attr)|style (element|attribute))$/,
+  where: new RegExp(`^${element} > `),
+  by: /^(?!a later change)/,
+});
 const NEXT_DEVTOOLS = 'the development tools of Next';
 const NEXT_ANNOUNCER = {
   who: 'the route announcer of Next',
@@ -269,12 +291,12 @@ const NEXT = {
   development: [
     {
       who: `${NEXT_DEVTOOLS}: the styles of the shadow root`,
-      kind: OVERLAY,
+      kind: ELEMENT,
       where: /^nextjs-portal > style$/,
     },
     {
       who: `${NEXT_DEVTOOLS}: the font`,
-      kind: OVERLAY,
+      kind: ELEMENT,
       where: /^style$/,
       what: /^(inline )?@font-face\{font-family:'__nextjs-Geist'/,
     },
@@ -310,23 +332,11 @@ NEXT.development.push({
 });
 export const HOST_STYLES = {
   vite: {
-    development: [
-      {
-        who: 'the error overlay of Vite, in its shadow root',
-        kind: OVERLAY,
-        where: /^vite-error-overlay > style$/,
-      },
-    ],
+    development: [overlay('Vite', 'vite-error-overlay')],
     production: [],
   },
   rsbuild: {
-    development: [
-      {
-        who: 'the error overlay of Rsbuild, in its shadow root',
-        kind: OVERLAY,
-        where: /^rsbuild-error-overlay > style$/,
-      },
-    ],
+    development: [overlay('Rsbuild', 'rsbuild-error-overlay')],
     production: [],
   },
   'next-webpack': NEXT,
@@ -364,12 +374,20 @@ export async function observeStyles({ page, beforeScripts }) {
   };
   // A page that is replaced at once can tell the console and lose the event. The
   // same text is heard in another page, or it is a problem. WebKit gives no
-  // hash, so its messages are counted.
+  // hash, so its messages are counted. So are the texts of attributes that
+  // Firefox emptied, whose hash nobody can compute: each one needs an element.
   const refusedOnly = () => {
     const hashOf = (text) => /'sha256-([^']+)'/.exec(text)?.[1];
     const others = refusals.filter((text) => hashOf(text) == null);
+    const unknown = refusals.filter(
+      (text) => hashOf(text) && !hashes.has(hashOf(text)),
+    );
+    const lost = unknown.filter((text) => text.includes('style-src-attr'));
+    const emptied = heard.filter((one) => one.emptied && !isControl(one));
     return [
-      ...refusals.filter((text) => hashOf(text) && !hashes.has(hashOf(text))),
+      ...(new Set(lost.map(hashOf)).size > emptied.length
+        ? unknown
+        : unknown.filter((text) => !lost.includes(text))),
       ...(others.length > heard.filter(isViolation).length
         ? others.slice(-1)
         : []),

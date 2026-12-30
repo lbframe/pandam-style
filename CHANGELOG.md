@@ -29,9 +29,9 @@ with the text before and after.
   in development too, without a nonce or an exception (#81).
   [Installation](docs/agent-install.md#a-strict-policy-for-styles) says which refusals of the console
   belong to the host.
-- The CSS of the compiler is now compared with plain CSS in Firefox and in the Linux build of WebKit
-  too (#81). No output changed. Safari, iOS, Edge, Android and Electron are not qualified: there, the
-  browser targets of a project say only what the public data of support says.
+- The CSS of the compiler is now compared with plain CSS in Firefox, in Electron 44.7 and in the
+  Linux build of WebKit too (#81). No output changed. Safari, iOS, Edge and Android are not
+  qualified: there, the browser targets of a project say only what the public data of support says.
 
 ### Builds
 

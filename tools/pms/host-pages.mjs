@@ -859,6 +859,28 @@ const faults = ({ registryDigest, staleCss }) => [
 ];
 
 /**
+ * An overlay like the one of Rsbuild for an error with colors, whatever the
+ * terminal, then what another script does in it: only that is a fault.
+ */
+const OVERLAY = `<script>{
+  const overlay = document.createElement('rsbuild-error-overlay');
+  const root = overlay.attachShadow({ mode: 'open' });
+  root.innerHTML = '<style>p { top: 0 }</style><p><i style="color:#fb6a6a;">a</i></p>';
+  document.documentElement.append(overlay);
+  setTimeout(() => {
+    const text = root.querySelector('p');
+    text.setAttribute('style', 'top: 1px');
+    text.append(document.createElement('style'));
+    text.firstChild.style.left = 0;
+  });
+}</script>`;
+const IN_OVERLAY = [
+  /^style attribute, rsbuild-error-overlay > p: top: 1px \(a later change/,
+  /^style element, rsbuild-error-overlay > style: .*\(a later change/,
+  /^style write, rsbuild-error-overlay > i: left 0 /,
+];
+
+/**
  * Qualifies the modes of one host. `host` has `name`, `root`, `design`,
  * `write(file, text)`, and for each mode that it announces: `dev()`, or
  * `build()` with `start()` and maybe `startStatic()`. The three starts give
@@ -1253,6 +1275,34 @@ export async function qualifyHostPages({
       // Four at a time, each with its own proxy and pages.
       for (let at = 0; at < list.length; at += 4)
         seen.push(...(await Promise.all(list.slice(at, at + 4).map(seeFault))));
+      const inOverlay = await proxy(server.origin, (kind, text) =>
+        kind === 'html' ? withHead(text, OVERLAY) : text,
+      );
+      try {
+        const { problems } = await inspectPage({
+          browser,
+          origin: inOverlay.origin,
+          route: '/',
+          expected: VALUES.second,
+          canonical,
+          hostStyles: [
+            ...hostStyles.production,
+            ...HOST_STYLES.rsbuild.development,
+          ],
+        });
+        // The write gives an attribute, which is a later change too.
+        const others = problems.policy.filter(
+          (one) =>
+            !/^style attribute, rsbuild-error-overlay > i: left/.test(one),
+        );
+        assert.ok(
+          IN_OVERLAY.every((one) => others.some((text) => one.test(text))) &&
+            others.every((text) => IN_OVERLAY.some((one) => one.test(text))),
+          `the styles in an overlay: ${JSON.stringify(problems.policy)}`,
+        );
+      } finally {
+        await inOverlay.stop();
+      }
       row('production', 'each fault is seen', started, []);
       report.modes.at(-1).faults = seen;
     } finally {
