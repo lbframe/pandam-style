@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Types and diagnostics
+
+- The types and the compiler give one verdict on a style (#74). An extra field in a record
+  or a layer, an empty condition map, and `base` beside `default` are now errors of the
+  types too. The compiler takes `null` on a property that only a resource supplies, such as
+  `mask`, and refuses a token used as a condition block, which wrote nothing. A resource
+  no longer shows a property that `propertyDomains` closes to it. A `$use` that is no
+  reference, a `null` namespace and a computed namespace name have a located diagnostic.
+  The generated types gain a few hundred bytes.
+
 ### Global rules
 
 - The definition can own the CSS that is not on a class (#65). A `global` resource puts a

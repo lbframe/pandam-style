@@ -1,0 +1,80 @@
+# Generated projections
+
+The compiler shows one definition in many forms: the module, the types, the manifest, the
+SDK declarations, the context, the diagnostics and the repairs. Each form comes from the
+canonical snapshot, or a test compares it with the registrations. This page says what a
+new fact must give. The
+[design note](../research/ce-12.1-design-note.md) has the table of facts and forms.
+
+## The conformance check
+
+`projection-conformance-test.js` makes cases for every row, every kind of resource, every
+composite and each shape of a condition. It compares three verdicts on each case:
+
+1. the compiler;
+2. the generated types, in one TypeScript program;
+3. a reader that sees the manifest alone.
+
+A type never refuses what the compiler accepts. It accepts more only for a reason in
+`DIFFERENCES` (`projection-contract.js`). A line that no case needs fails the test too, so
+the table cannot grow old. The test names no property and no kind: what is registered is
+tested.
+
+The run in the CI takes one value of each row. For more values, name the systems:
+
+```sh
+PMS_PROJECTION_WIDE=resources,approved node_modules/.bin/jest \
+  --config jest.config.js -t agree \
+  packages/compiler/__tests__/pandamstyle/projection-conformance-test.js
+```
+
+## A new row
+
+| Give | Where | What fails without it |
+| --- | --- | --- |
+| The row, with its default and standard domain | A `policy/*-domains.js` file, through `descriptors.js` | `unrecognized` everywhere |
+| A value of a new token category | `CATEGORY_SAMPLES` | "no registration forgets a projection" |
+
+Nothing else. The types, the manifest, the candidates, the refusals and the repairs read the
+effective property table. The bytes of the module and of the types grow only with a row
+that is not opt-in.
+
+## A new kind of resource
+
+| Give | Where | What fails without it |
+| --- | --- | --- |
+| The registration | `resourceKinds`, or the file of its family | `RESOURCE_KIND` |
+| One value | `KIND_EXAMPLES` | "no registration forgets a projection" |
+| Its type in a definition | `ResourceDefinition` in `types/index.d.ts` | The same test: the SDK refuses the example |
+| `layers.type`, and `layers.types` with every name of `layers.fields` | The registration, for a kind whose structure a page can write | The same test |
+| `properties: []` for a kind that no style selects | The registration | "no private name, and no resource of the system" |
+| `external: true` for a kind that a host supplies | The registration | "the SDK names no kind that a definition cannot write" |
+
+`resourceProperties` says which properties a resource supplies. The compiler, the types and
+the manifest all ask it. A kind that shares a row with an entry of `propertyDomains` lists
+the row in `approved`. On any other row an entry is the whole domain and shuts the kind out.
+
+## A new composite
+
+| Give | Where | What fails without it |
+| --- | --- | --- |
+| `kind`, and its `slots` or `fields`, `required`, `resets` | The row | The build |
+| Its cases and its reader, for a new `kind` of composite | `composites()` and `manifestReader()` in `projection-cases.js` | The generator stops with the name of the kind |
+
+A field that the row does not have is `never` in the types, at any depth. `Fields` in the
+generated declarations does it for every record and every layer, so a composite adds
+nothing for that.
+
+## What a refusal must do
+
+- It is a diagnostic with a location, whatever the value: a page can write `as never`. A
+  message must not read a value with `JSON.stringify` before the shape is known.
+- Each value in `admitted` and each path in `candidates` is one that the compiler accepts.
+- A private name, or the name of a system rule, is in no consumer output.
+
+## Versions
+
+A new row, kind or composite of a known shape changes no schema. A reader finds more
+entries. Change `manifestSchemaVersion` when a member is added, removed or read in another
+way, and the ABI version when the module and the runtime stop to agree. The rules are in
+the [ABI](generated-design-system-abi-v1.md).

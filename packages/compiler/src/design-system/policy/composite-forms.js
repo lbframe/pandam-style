@@ -102,14 +102,12 @@ export function isResourceReference(value) {
  * with these `propertyDomains`.
  */
 export function resourceProperties(kind, body, propertyDomains) {
-  const { properties, named = {}, approved = [] } = resourceKinds[kind];
+  const registered = resourceKinds[kind];
+  const { properties, named = {}, approved = [] } = registered;
+  const hasEntry = (key) =>
+    propertyDomains != null && Object.hasOwn(propertyDomains, key);
   const others = [
-    ...approved.filter(
-      (key) =>
-        propertyDomains != null &&
-        !properties.includes(key) &&
-        Object.hasOwn(propertyDomains, key),
-    ),
+    ...approved.filter((key) => !properties.includes(key) && hasEntry(key)),
     ...Object.keys(named).filter(
       (key) =>
         Array.isArray(body) &&
@@ -118,7 +116,15 @@ export function resourceProperties(kind, body, propertyDomains) {
         ),
     ),
   ];
-  return others.length === 0 ? properties : [...properties, ...others];
+  const all = others.length === 0 ? properties : [...properties, ...others];
+  // An entry is the whole domain of its row, so it shuts out the structures of
+  // a kind that does not share the row. A name, as of keyframes, stays.
+  const isStructure =
+    (registered.layers ?? registered.lower ?? registered.compose) != null;
+  const isShut = (key) => hasEntry(key) && !approved.includes(key);
+  return isStructure && all.some(isShut)
+    ? all.filter((key) => !isShut(key))
+    : all;
 }
 
 export function structuredResourceProperty(property, propertyDomains) {

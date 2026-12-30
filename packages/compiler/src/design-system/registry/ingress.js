@@ -245,10 +245,16 @@ function defineOwn(target, key, value) {
  * fault with an empty `field`, and each enclosing level prepends its segment
  * while the refusal unwinds, so an accepted definition costs its copy and
  * its descriptors and nothing per node for the path.
+ *
+ * `refuse` makes the diagnostic for data that is no definition: the styles of
+ * a caller of `create` (CE-12.1).
  */
-export function snapshotDefinition(definition) {
+export function snapshotDefinition(definition, refuse = null) {
   const seen = new Map();
+  // The copies whose children are still being read.
+  const open = new Set();
   let hasMeta = false;
+  let inMeta = false;
   const walk = (value, context) => {
     const type = typeof value;
     if (type !== 'object') {
@@ -259,7 +265,11 @@ export function snapshotDefinition(definition) {
     }
     if (value === null) return value;
     const prior = seen.get(value);
-    if (prior !== undefined) return prior;
+    if (prior !== undefined) {
+      // The rules of `meta` name a cycle there (§3.8.2).
+      if (!inMeta && open.has(prior)) throw new ShapeError('cycle');
+      return prior;
+    }
     // Every reflective operation on an author object is guarded: a trap that
     // throws or answers inconsistently (a key without a descriptor, a
     // prototype chain that throws) is the closed reason `unreadable`, and no
@@ -277,7 +287,7 @@ export function snapshotDefinition(definition) {
       readable = false;
     }
     if (!readable) throw new ShapeError('unreadable');
-    if (array) return copyArray(value, proto, keys, seen, walk);
+    if (array) return copyArray(value, proto, keys, { seen, open }, walk);
     // This realm's own intrinsic is recognized by identity; any other
     // prototype is inspected.
     if (proto !== null && proto !== OBJECT_PROTOTYPE)
@@ -299,6 +309,7 @@ export function snapshotDefinition(definition) {
     if (read !== count) throw new ShapeError('unreadable');
     const out = {};
     seen.set(value, out);
+    open.add(out);
     // Whether a token node is a leaf: needed for a child object or a refusal
     // only, so it is computed at most once, on demand.
     let leaf;
@@ -321,6 +332,8 @@ export function snapshotDefinition(definition) {
         copied !== null &&
         copied !== undefined
       ) {
+        const outer = inMeta;
+        inMeta ||= key === 'meta';
         try {
           copied = walk(
             copied,
@@ -335,19 +348,23 @@ export function snapshotDefinition(definition) {
         } catch (error) {
           throw located(error, context, keys, descriptors, i);
         }
+        inMeta = outer;
       }
       // `putOwn`, inlined.
       if (key in OBJECT_PROTOTYPE) defineOwn(out, key, copied);
       else out[key] = copied;
     }
+    open.delete(out);
     return out;
   };
   let copy;
   try {
-    copy = walk(definition, 'root');
+    copy = walk(definition, refuse == null ? 'root' : 'opaque');
   } catch (error) {
     if (error instanceof ShapeError)
-      throw new PmsError([shapeDiagnostic(error.reason, error.field)]);
+      throw new PmsError([
+        (refuse ?? shapeDiagnostic)(error.reason, error.field),
+      ]);
     throw error;
   }
   if (copy !== null && typeof copy === 'object') {
@@ -358,11 +375,12 @@ export function snapshotDefinition(definition) {
 }
 
 // An array: its elements are read and copied one at a time, in key order.
-function copyArray(value, proto, keys, seen, walk) {
+function copyArray(value, proto, keys, { seen, open }, walk) {
   if (proto !== ARRAY_PROTOTYPE) requireIntrinsic(proto, 'Array');
   const length = describe(value, 'length').value;
   const out = new Array(length);
   seen.set(value, out);
+  open.add(out);
   for (const key of keys) {
     if (key === 'length') continue;
     if (
@@ -384,6 +402,7 @@ function copyArray(value, proto, keys, seen, walk) {
     // Holes stay holes: they hold no behaviour.
     defineOwn(out, key, copied);
   }
+  open.delete(out);
   return out;
 }
 

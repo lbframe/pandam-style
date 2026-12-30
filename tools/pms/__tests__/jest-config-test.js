@@ -407,6 +407,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/motion-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/motion-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/motion-render-test.js',
+        // CE-12.1 one verdict on every fact in every projection.
+        'packages/compiler/__tests__/pandamstyle/projection-conformance-test.js',
       ].sort(),
     );
   });

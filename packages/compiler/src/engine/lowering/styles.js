@@ -234,6 +234,20 @@ function conditionMapKeys(value, refKind) {
     : [];
 }
 
+/**
+ * Whether a namespace or a block can hold declarations: a plain object that is
+ * no token. A date, a map or an instance has no declaration of its own to read.
+ */
+function isStyleRecord(value, refKind) {
+  if (value === null || typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value);
+  return (
+    (proto === null || Object.getPrototypeOf(proto) === null) &&
+    !Array.isArray(value) &&
+    tokenPathOf(value, refKind) == null
+  );
+}
+
 // Both declaration shapes append authorized trees in exactly the same way.
 // This also gives repair discovery the same occupied condition/property pairs.
 function walkStyleConditions(
@@ -315,7 +329,7 @@ function walkStyleConditions(
     for (const key of Object.keys(style)) {
       const value = style[key];
       const next = [...path, key];
-      if (key === DECLARATION_SET_KEY && isResourceReference(value)) {
+      if (key === DECLARATION_SET_KEY) {
         const site = resourceSite ?? next;
         const body = include?.(value, site, names);
         if (body != null) visit(body, tree, path, names, site);
@@ -340,9 +354,7 @@ function walkStyleConditions(
         if (names.length >= MAX_CONDITIONS) {
           refuse('depth', name, next, nextNames, null);
         } else if (
-          value == null ||
-          typeof value !== 'object' ||
-          Array.isArray(value)
+          !isStyleRecord(value, resourceSite == null ? refKind : 'author')
         ) {
           refuse('shape', name, next, nextNames, null);
         } else {
@@ -364,7 +376,8 @@ function walkStyleConditions(
       }
     }
   }
-  visit(styles, EMPTY_CONDITION, [], []);
+  if (isStyleRecord(styles, refKind)) visit(styles, EMPTY_CONDITION, [], []);
+  else refuse('namespace', null, [], [], null);
 }
 
 export function occupiedStyleConditions(registry, styles, properties, refKind) {
@@ -730,8 +743,8 @@ const REMOVED = Symbol('removed declaration');
 function removeDeclaration(input) {
   const { property, registry, allowPrivateTokens } = input;
   const row = propertyRow(effectivePropertiesOf(registry), property);
-  if (row == null || row.domain != null) return checkValue(input);
-  if (row.form === 'rejected-composite' && row.composite != null)
+  if (row?.domain != null) return checkValue(input);
+  if (row?.form === 'rejected-composite' && row.composite != null)
     return refusesComposite(input) ? null : REMOVED;
   const suppliedBy = (node) =>
     (allowPrivateTokens || node.visibility === 'public') &&
@@ -1418,6 +1431,16 @@ export function compileStyles({
         }
       },
       (reason, name, path, conditionPath, property) => {
+        if (reason === 'namespace') {
+          diagnostics.push(
+            diagnose(Codes.NON_STATIC_VALUE, 'static-resolution', () => ({
+              message: `The style namespace "${nsName}" must be an object of declarations.`,
+              source: locate?.(nsName, null, null, null, false) ?? source,
+              context: { namespace: nsName, problem: 'argument-type' },
+            })),
+          );
+          return;
+        }
         const where = sourceAt(path, conditionPath, true);
         const context = {
           namespace: nsName,

@@ -14,6 +14,7 @@
 import { props as coreProps } from '@pandamstyle/core';
 
 import { buildRegistry } from './index';
+import { snapshotDefinition } from './ingress';
 import { cut, privacyIn } from './refusals';
 import { compileResourceRules, refusedIn } from './resource-rules';
 import { createCanonicalDesignSystemSnapshot, deepFreeze } from './snapshot';
@@ -342,14 +343,33 @@ function withoutKeys(facts) {
 }
 
 function styleCreator(registry, varsByToken, options, injected) {
-  return (namespaces, callOptions = {}) => {
+  return (styles, callOptions = {}) => {
+    const source = callOptions.source ?? 'consumer';
+    // A page gives values that the evaluator built. A caller of this function
+    // gives any object, so it is read as a definition is.
+    const refuse = (reason, field) =>
+      diagnostic({
+        code: Codes.NON_STATIC_VALUE,
+        phase: 'policy',
+        rule: 'static-resolution',
+        message: `The styles must be plain data (${reason}).`,
+        source,
+        context: { problem: 'argument-type', reason, field },
+      });
+    const namespaces = snapshotDefinition(styles, refuse);
+    if (
+      namespaces === null ||
+      typeof namespaces !== 'object' ||
+      Array.isArray(namespaces)
+    )
+      throw new PmsError([refuse('no-object', [])]);
     const result = compileStyles({
       registry,
       varsByToken,
       namespaces,
       role: 'consumer',
       allowPrivateTokens: false,
-      source: callOptions.source ?? 'consumer',
+      source,
       options,
     });
     // Consumer rules join the same generation (ARC-14).

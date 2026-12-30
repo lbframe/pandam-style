@@ -46,7 +46,9 @@ export function resourceMessage(code) {
  */
 export function referenceRefusal(graph, value, code, property, role) {
   const refused =
-    value.length === 2 && typeof value[1] === 'string'
+    isResourceReference(value) &&
+    value.length === 2 &&
+    typeof value[1] === 'string'
       ? refusedName(
           'resource',
           value[1],
@@ -67,7 +69,11 @@ export function resourceLookup(
   allowPrivate,
   role = 'consumer',
 ) {
-  if (value.length !== 2 || typeof value[1] !== 'string') {
+  if (
+    !isResourceReference(value) ||
+    value.length !== 2 ||
+    typeof value[1] !== 'string'
+  ) {
     return { code: Codes.INVALID_RESOURCE };
   }
   const node = graph?.nodes[value[1]];

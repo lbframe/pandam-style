@@ -1,0 +1,455 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+/**
+ * CE-12.1: the compiler, the types and the manifest give one verdict on every
+ * fact, and a new row, kind or composite cannot forget a projection. The cases
+ * come from the registrations (`projection-cases.js`), so this file names none.
+ *
+ * `PMS_PROJECTION_WIDE=plain,private` runs more values for each fact on these
+ * systems, so that two processes can share the wide run.
+ */
+
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  HIDDEN,
+  buildAll,
+  checkTypes,
+  compare,
+  compilerVerdict,
+  contractGaps,
+  kinds,
+  sourceOf,
+} = require('./projection-cases');
+const { DIFFERENCES, KIND_EXAMPLES } = require('./projection-contract');
+const {
+  differential,
+  loadCompiler,
+  openProject,
+} = require('./session-helpers');
+
+const compiler = loadCompiler();
+const { resourceKinds, token } = compiler;
+const WIDE = process.env.PMS_PROJECTION_WIDE?.split(',');
+// The rows of `opt-in` are also in `approved`.
+const NARROW = [
+  'resources',
+  'plain',
+  'approved',
+  'narrowed',
+  'private',
+  'platform',
+];
+const COUNTS = WIDE
+  ? { values: 12, foreign: 8, names: 8 }
+  : { values: 1, foreign: 1, names: 1, everyRow: false };
+
+let systems;
+beforeAll(() => {
+  systems = buildAll();
+});
+const systemOf = (name) => systems.find((entry) => entry.name === name);
+
+/** The definition of a project holds a resource of this kind. */
+const SDK_HEADER =
+  "import type { ResourceDefinition } from '@pandamstyle/compiler'; import { token } from '@pandamstyle/compiler/config'; declare const use: (value: ResourceDefinition) => void;";
+
+function sdkVerdicts(definitions) {
+  const { messages, faults } = checkTypes([
+    {
+      header: SDK_HEADER,
+      lines: definitions.map((value) => `use(${sourceOf(value)});`),
+    },
+  ]);
+  expect(faults).toEqual([]);
+  return definitions.map((_, line) => messages[0].get(line) ?? null);
+}
+
+describe('one verdict on every fact', () => {
+  test('the compiler, the types and the manifest agree', () => {
+    const { counts, faults, unexplained, unused } = compare(
+      (WIDE ?? NARROW).map(systemOf),
+      COUNTS,
+      DIFFERENCES,
+    );
+    expect(faults).toEqual([]);
+    expect(unexplained.slice(0, 20)).toEqual([]);
+    if (WIDE != null) {
+      process.stdout.write(`${JSON.stringify(counts)}\n`);
+      return;
+    }
+    expect(unused).toEqual([]);
+    // The generator has not stopped to generate.
+    expect(counts.accepted).toBeGreaterThan(1500);
+    expect(counts.cases - counts.accepted).toBeGreaterThan(3000);
+  }, 600000);
+
+  test('every value that a refusal offers is accepted', () => {
+    const wrong = [];
+    let offered = 0;
+    for (const { name, system } of systems)
+      for (const key of Object.keys(system.snapshot.properties.descriptors)) {
+        const [found] = compilerVerdict(system, { [key]: 'zz' }) ?? [];
+        if (found?.code !== 'PMS_FORBIDDEN_VALUE') continue;
+        const { admitted = [], candidates = [] } = found.context;
+        for (const value of [
+          ...admitted.slice(0, 3),
+          ...candidates.slice(0, 3).map((id) => token(id)),
+        ]) {
+          offered += 1;
+          if (compilerVerdict(system, { [key]: value }) != null)
+            wrong.push(`${name}: ${key} ${sourceOf(value)}`);
+        }
+      }
+    expect(wrong).toEqual([]);
+    expect(offered).toBeGreaterThan(1000);
+  });
+});
+
+describe('the contract of an extension', () => {
+  test('no registration forgets a projection', () => {
+    const named = kinds().filter((kind) => Object.hasOwn(KIND_EXAMPLES, kind));
+    const verdicts = sdkVerdicts(
+      named.map((kind) => ({ kind, value: KIND_EXAMPLES[kind] })),
+    );
+    const sdkRefuses = (kind) => verdicts[named.indexOf(kind)];
+    expect(contractGaps({ sdkRefuses })).toEqual([]);
+  });
+
+  test('a future kind, category or layer that forgets one is named', () => {
+    const accepts = () => null;
+    const registered = {
+      ...resourceKinds,
+      future: { properties: ['futureProperty'] },
+    };
+    expect(contractGaps({ registered, sdkRefuses: accepts })).toEqual([
+      'kind future: no value in KIND_EXAMPLES',
+    ]);
+    const examples = { ...KIND_EXAMPLES, future: [{ a: 1 }] };
+    const [refusal] = sdkVerdicts([{ kind: 'future', value: examples.future }]);
+    expect(refusal).toContain('future');
+    registered.future.layers = { fields: ['a'], types: [], type: 'Future' };
+    expect(
+      contractGaps({
+        registered,
+        examples,
+        tokenCategories: ['futures'],
+        sdkRefuses: (kind) => (kind === 'future' ? 'refuses it' : null),
+      }),
+    ).toEqual([
+      'category futures: no value in CATEGORY_SAMPLES',
+      'kind future: ResourceDefinition in packages/compiler/types/index.d.ts refuses it',
+      'kind future: layers.types do not declare layers.type',
+      'kind future: layers.types have no field a',
+    ]);
+  });
+
+  test('the SDK names no kind that a definition cannot write', () => {
+    const external = Object.keys(resourceKinds).filter(
+      (kind) => resourceKinds[kind].external,
+    );
+    expect(external.length).toBeGreaterThan(0);
+    for (const refusal of sdkVerdicts(
+      external.map((kind) => ({ kind, value: ['$resource', 'one'] })),
+    ))
+      expect(refusal).not.toBeNull();
+  });
+
+  test('the parameters of the patterns are those of the SDK', () => {
+    const { patterns } = systemOf('plain').system.snapshot.tooling.manifest;
+    const lines = Object.entries(patterns).flatMap(([id, { parameters }]) => [
+      `same<keyof PatternStylesParameters[${JSON.stringify(id)}], ${Object.keys(
+        parameters,
+      )
+        .map((name) => JSON.stringify(name))
+        .join(' | ')}>(true);`,
+    ]);
+    lines.push(
+      `same<PatternStylesId, ${Object.keys(patterns)
+        .map((id) => JSON.stringify(id))
+        .join(' | ')}>(true);`,
+    );
+    const { messages, faults } = checkTypes([
+      {
+        header:
+          "import type { PatternStylesId, PatternStylesParameters } from '@pandamstyle/compiler/config'; declare const same: <A, B>(value: [A] extends [B] ? ([B] extends [A] ? true : false) : false) => void;",
+        lines,
+      },
+    ]);
+    expect(faults).toEqual([]);
+    expect([...messages[0].values()]).toEqual([]);
+  });
+});
+
+describe('what a consumer output holds', () => {
+  test('no private name, and no resource of the system', () => {
+    const system = Object.keys(resourceKinds).filter(
+      (kind) =>
+        !resourceKinds[kind].external &&
+        resourceKinds[kind].properties.length === 0,
+    );
+    expect(system.length).toBeGreaterThan(0);
+    for (const entry of systems) {
+      const { snapshot } = entry.system;
+      const outputs = {
+        module: compiler.generateDesignSystemModule({
+          designSystem: entry.system,
+        }),
+        types: compiler.generateDesignSystemDeclarations(snapshot),
+        manifest: JSON.stringify(snapshot.tooling.manifest),
+        candidates: JSON.stringify(snapshot.tooling.candidateDomains),
+        repairs: JSON.stringify(snapshot.tooling.repairDomains),
+      };
+      const hidden = [
+        HIDDEN,
+        ...system.map((kind) => `${kind}One`),
+        // Each resource of this definition is private.
+        ...(entry.name === 'private'
+          ? kinds().map((kind) => `${kind}One`)
+          : []),
+      ];
+      for (const [output, text] of Object.entries(outputs))
+        for (const name of hidden)
+          expect([entry.name, output, name, text.includes(name)]).toEqual([
+            entry.name,
+            output,
+            name,
+            false,
+          ]);
+    }
+  });
+
+  test('each public kind of a page is in the types and the manifest', () => {
+    const { system } = systemOf('resources');
+    const { resources } = system.snapshot.tooling.manifest;
+    const types = compiler.generateDesignSystemDeclarations(system.snapshot);
+    for (const kind of kinds().filter(
+      (name) => resourceKinds[name].properties.length > 0,
+    )) {
+      expect(resources[`${kind}One`]).toMatchObject({ kind });
+      expect(types).toContain(`"${kind}One"`);
+    }
+  });
+});
+
+describe('an edit gives the projections of a full build', () => {
+  const generated = (project) =>
+    ['design.pandamstyle.js', 'design.pandamstyle.d.ts', 'manifest.json'].map(
+      (name) => fs.readFileSync(path.join(project.outDir, name), 'utf8'),
+    );
+
+  test('through a kind, a row, a composite field and their removal', () => {
+    const project = openProject('valid');
+    try {
+      expect(
+        differential(project, 'first', { initial: true }).findings,
+      ).toEqual([]);
+      const first = generated(project);
+      const text = fs.readFileSync(project.definitionPath, 'utf8');
+      const steps = [
+        `resources: { lift: { kind: 'shadow', value: [
+          { x: 0, y: token('spacing.xs'), color: token('colors.surface.primary') },
+        ] } },`,
+        "propertyDomains: { animationDirection: { values: ['reverse'] } },",
+        "propertyDomains: { textShadow: { tokens: ['shadows'] } },",
+        '',
+      ];
+      const seen = new Set([first.join()]);
+      for (const step of steps) {
+        fs.writeFileSync(
+          project.definitionPath,
+          text.replace('export default {', `export default {\n  ${step}`),
+        );
+        const { findings, validation } = differential(project, 'edit', {
+          definition: project.reloadDefinition(),
+        });
+        expect(validation.diagnostics).toEqual([]);
+        expect(findings).toEqual([]);
+        seen.add(generated(project).join());
+      }
+      expect(seen.size).toBe(steps.length);
+      expect(generated(project)).toEqual(first);
+    } finally {
+      project.session.close();
+    }
+  }, 120000);
+});
+
+/** Runs `create` where a test expects a refusal, and returns the diagnostics. */
+const refusalOf = (styles) => {
+  try {
+    systemOf('resources').system.create(styles);
+  } catch (error) {
+    if (error.diagnostics == null) throw error;
+    return error.diagnostics;
+  }
+  throw new Error('accepted');
+};
+const accepted = (name, style) =>
+  compilerVerdict(systemOf(name).system, style) == null;
+
+class Instance {
+  opacity = 1;
+}
+const cycle = {};
+cycle.base = cycle;
+const failing = () => {
+  throw new Error('text of the author');
+};
+const HOSTILE = {
+  bigint: 10n,
+  symbol: Symbol('s'),
+  function: failing,
+  date: new Date(0),
+  map: new Map([[1, 2]]),
+  instance: new Instance(),
+  inherited: Object.create({ opacity: 1 }),
+  getter: Object.defineProperty({}, 'base', { enumerable: true, get: failing }),
+  proxy: new Proxy(
+    {},
+    { ownKeys: failing, get: failing, getPrototypeOf: failing },
+  ),
+  list: [10n],
+  map_of_bigint: { base: 10n },
+  cycle,
+};
+
+describe('what no type can stop (#536, note 3)', () => {
+  test.each(Object.keys(HOSTILE))('%s has a diagnostic', (name) => {
+    const value = HOSTILE[name];
+    const places = [
+      ...['color', 'opacity', 'padding', 'animation', 'boxShadow', '$use'].map(
+        (key) => ({ box: { [key]: value } }),
+      ),
+      { box: { _hover: value } },
+      { box: value },
+      value,
+    ];
+    for (const styles of places) {
+      const text = JSON.stringify(refusalOf(styles));
+      expect(text).not.toContain('text of the author');
+    }
+  });
+
+  test('a definition with a cycle is refused where the cycle is', () => {
+    const { definition } = systemOf('plain');
+    const recipes = { one: { base: cycle } };
+    let found;
+    try {
+      compiler.snapshotDefinition({ ...definition, recipes });
+    } catch (error) {
+      found = error.diagnostics;
+    }
+    expect(found).toMatchObject([
+      {
+        rule: 'definition.shape',
+        context: {
+          reason: 'cycle',
+          field: ['recipes', { index: 0 }, 'base', { index: 0 }],
+        },
+      },
+    ]);
+    // One object in two places is no cycle.
+    const shared = { opacity: 1 };
+    expect(
+      compiler.snapshotDefinition({
+        ...definition,
+        recipes: { one: { base: shared }, two: { base: shared } },
+      }).recipes,
+    ).toEqual({ one: { base: shared }, two: { base: shared } });
+  });
+
+  test('a page has one located diagnostic for each', () => {
+    const project = openProject('valid');
+    const file = path.join(project.project, 'src/hostile.ts');
+    const head =
+      "import { create, token } from '../generated/design.pandamstyle';\n";
+    const at = (line) =>
+      project
+        .revise({ changedFiles: [file], ...line })
+        .diagnostics.map(({ code, rule, location }) => [
+          code,
+          rule,
+          location?.line,
+        ]);
+    const written = [
+      ["{ box: { $use: 'x' as never } }", 'registry.resources'],
+      ['{ box: null as never }', 'static-resolution'],
+      ["{ box: token('spacing.md') as any }", 'static-resolution'],
+      [
+        "{ box: { _hover: token('spacing.md') as any } }",
+        'conditions.intersection',
+      ],
+      ['{ box: { color: 10n as any } }', 'static-resolution'],
+      ["{ box: { color: Symbol('s') as any } }", 'static-resolution'],
+      ['{ box: { color: new Date() as any } }', 'static-resolution'],
+      ['{ box: { color: [1, , 2] as any } }', 'category-strict'],
+      ["{ box: { $use: ['$resource'] as any } }", 'registry.resources'],
+      ['{ [Symbol.iterator]: { opacity: 1 } }', 'static-resolution'],
+    ];
+    try {
+      expect(project.revise({ initial: true }).ok).toBe(true);
+      fs.writeFileSync(
+        file,
+        head +
+          written
+            .map(([styles], i) => `export const s${i} = create(${styles});\n`)
+            .join(''),
+      );
+      const found = at({ changedFiles: [], addedFiles: [file] });
+      expect(found.map(([, rule, line]) => [rule, line])).toEqual(
+        written.map(([, rule], i) => [rule, i + 2]),
+      );
+    } finally {
+      project.session.close();
+    }
+  });
+});
+
+describe('the repaired differences', () => {
+  test('null removes what only a resource supplies', () => {
+    const { system } = systemOf('resources');
+    const { descriptors } = system.snapshot.properties;
+    const only = Object.values(system.snapshot.tooling.manifest.resources)
+      .flatMap(({ properties }) => properties)
+      .filter((key) => !Object.hasOwn(descriptors, key) && key !== '$use');
+    expect(only.length).toBeGreaterThan(5);
+    for (const key of only) {
+      expect([key, accepted('resources', { [key]: null })]).toEqual([
+        key,
+        true,
+      ]);
+      expect([key, accepted('plain', { [key]: null })]).toEqual([key, false]);
+      expect([key, accepted('private', { [key]: null })]).toEqual([key, false]);
+    }
+  });
+
+  test('a list shows the fields of its row alone (#536, note 2)', () => {
+    const { system } = systemOf('resources');
+    const design = compiler.generateDesignSystemDeclarations(system.snapshot);
+    const animation = (fields) =>
+      `create({ box: { animation: [{ animationDuration: token('durations.a'), ${fields} }] } });`;
+    const { messages, faults } = checkTypes([
+      {
+        design,
+        lines: [
+          animation("animationName: ['$resource', 'keyframesOne']"),
+          animation("animationDirection: 'reverse'"),
+          animation(
+            "animationName: ['$resource', 'keyframesOne'], animationDirection: 'reverse'",
+          ),
+          'create({ box: { color: {} } });',
+        ],
+      },
+    ]);
+    expect(faults).toEqual([]);
+    expect([...messages[0].keys()]).toEqual([1, 2, 3]);
+  });
+});
