@@ -1051,7 +1051,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/repair/apply.js
         sha256: 6b264e66c28cbb40581be95607c096d31863d2727a49cc3bed6a8646c133c468
       - path: packages/compiler/src/project/candidate/definition-module.js
-        sha256: 56a8593e44b2dd452db4abdc84b50030efbc36cfae838e16e602c8806a9e6ffa
+        sha256: 0a562ec91f32bd8e6cee796e14ef2bd7563a4367e360a33ea71f0b4857fc6b83
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: 4be473df3a47a76944c647c53d8e5c6297c504a63a2d3c32741241b543213cf9
       - path: packages/compiler/src/project/candidate/base.js
@@ -1059,7 +1059,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/semantics/vocabulary-delta.js
         sha256: d5db66afd36ea88f3ec1681faf826ad6a126ac4912a851feb746f297f4eee535
       - path: packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js
-        sha256: 98b783de2424c8a666324dd3dcdd5e7f3caa6974ed0737672e7dcf81f605e4d4
+        sha256: 283103fd24be8c0dd2eb9ee646b4b5178b76ba55479bc8820483a2ebe292362b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic

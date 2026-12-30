@@ -1110,6 +1110,15 @@ export default {
     );
     expect(other.failure?.reason).toBe('definition-not-static');
 
+    // So has a module that the text imports and does not use.
+    const flag = path.join(project.root, 'ran');
+    const code = `process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(flag)}, '')`;
+    const { checked: unused } = await check(
+      `import unused from ${JSON.stringify(`data:text/javascript,${encodeURIComponent(code)}`)};\n${after}`,
+    );
+    expect(unused.failure?.reason).toBe('definition-not-static');
+    expect(fs.existsSync(flag)).toBe(false);
+
     const { input, checked } = await check(after);
     expect([checked.failure, checked.outcome]).toEqual([null, 'success']);
     expect(checked.result).toMatchObject({
@@ -1203,6 +1212,32 @@ export default { a, b: a, c: t('q.r'), [\`k\${px}\`]: \`\${px}px\`, 'x': 1, x: 2
     ['a type in JavaScript', 'export default {} as const;'],
   ])('refuses %s', (_label, text) => {
     expect(() => read(text)).toThrow('definition-not-static');
+  });
+
+  test('refuses an import whose package has no place in the definition', () => {
+    const brand = { format: 1 };
+    const packageOf = (name) => (name === 'brand' ? brand : undefined);
+    const after = (more, value = '{ packages: { brand } }') =>
+      compiler.readDefinitionModule(
+        `import brand from 'brand';\n${more}export default ${value};`,
+        'design.mjs',
+        packageOf,
+      );
+    expect(after('')).toEqual({ packages: { brand } });
+    // The host would run each of these modules when it loads the text.
+    const evil = "import evil from 'data:text/javascript,1';\n";
+    for (const [more, value] of [
+      [evil],
+      [`${evil}const unused = { packages: { evil } };\n`],
+      [`${evil}const brands = { x: evil, ...{ x: brand } };\n`],
+      [evil, '{ packages: { evil }, packages: { brand } }'],
+      [evil, '{ packages: { brand: evil, brand } }'],
+      [evil, '{ ...{ packages: { evil } }, packages: { brand } }'],
+      [evil, '{ packages: { brand, evil } }'],
+      ["import again from 'brand';\n"],
+      ['', '{}'],
+    ])
+      expect(() => after(more, value)).toThrow('definition-not-static');
   });
 
   test('a TypeScript module can have types', () => {

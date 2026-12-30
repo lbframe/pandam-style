@@ -41,22 +41,27 @@ class Imported {
 
 /**
  * Puts the packages of `definition` in the place of their imports. An import
- * has no other place: its value is not in the text.
+ * has no other place: its value is not in the text. The host runs each module
+ * that the text imports, so an import whose package has no place in the
+ * definition is refused as well.
  */
-function placePackages(definition, packageOf) {
+function placePackages(definition, packageOf, imports) {
   const { packages } = definition;
+  const unplaced = new Set(imports);
   if (isRecord(packages)) {
     const placed = {};
-    for (const [prefix, value] of Object.entries(packages))
+    for (const [prefix, value] of Object.entries(packages)) {
+      const isImport = value instanceof Imported;
       define(
         placed,
         prefix,
-        value instanceof Imported
-          ? (packageOf(value.specifier, prefix) ?? refuse())
-          : value,
+        isImport ? (packageOf(value.specifier, prefix) ?? refuse()) : value,
       );
+      if (isImport) unplaced.delete(value);
+    }
     define(definition, 'packages', placed);
   }
+  if (unplaced.size > 0) refuse();
   const seen = new Set();
   const check = (value) => {
     if (value instanceof Imported) refuse();
@@ -156,6 +161,7 @@ function declare(statement, names) {
 
 function moduleValue({ body }, packageOf) {
   const names = { tokens: new Set(), values: new Map() };
+  const imports = [];
   let result;
   for (const statement of body) {
     if (statement.importKind === 'type' || statement.exportKind === 'type')
@@ -169,7 +175,9 @@ function moduleValue({ body }, packageOf) {
         if (statement.source.value !== TOKEN_MODULE) {
           const [{ type, local } = {}, ...others] = statement.specifiers;
           if (type !== 'ImportDefaultSpecifier' || others.length > 0) refuse();
-          names.values.set(local.name, new Imported(statement.source.value));
+          const value = new Imported(statement.source.value);
+          imports.push(value);
+          names.values.set(local.name, value);
           break;
         }
         for (const {
@@ -201,7 +209,9 @@ function moduleValue({ body }, packageOf) {
         refuse();
     }
   }
-  return isRecord(result) ? placePackages(result, packageOf) : refuse();
+  return isRecord(result)
+    ? placePackages(result, packageOf, imports)
+    : refuse();
 }
 
 /**

@@ -1029,7 +1029,7 @@ data: `import { token } from '@pandamstyle/compiler/config'`, top-level `const`,
 and one default export. Values are literals, templates, objects, arrays, spreads
 of them, `token('...')` and the names of earlier constants. An
 `import name from '...'` can only give an entry of `packages`: the server has loaded
-it, and an edit cannot add one. Anything else is
+it, and an edit cannot add one, used or not. Anything else is
 refused with `definition-not-static`, also when it was there before. The value
 of the current file must equal the definition that the server has loaded, or the
 check is refused with `definition-differs`. The hosts load a definition again
