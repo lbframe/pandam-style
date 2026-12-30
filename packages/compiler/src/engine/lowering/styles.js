@@ -56,6 +56,7 @@ import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import dashify from '../atomic/utils/dashify';
 import getPriority from '../ordering/property-priorities';
 import transformValue from '../atomic/utils/transform-value';
+import { compareText } from '../ordering/rule-text';
 import generateLtr from '../atomic/direction/generate-ltr';
 import {
   admittedValues,
@@ -1665,7 +1666,7 @@ export function frameDeclarations(frame, { styleResolution } = {}) {
   );
   return entries.sort(([keyA], [keyB]) => {
     const [a, b] = [places.get(keyA), places.get(keyB)];
-    return a.priority - b.priority || a.css.localeCompare(b.css);
+    return a.priority - b.priority || compareText(a.css, b.css);
   });
 }
 

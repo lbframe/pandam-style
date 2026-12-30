@@ -88,6 +88,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { processStylexRules } from '../../engine/index';
+import { compareText } from '../../engine/ordering/rule-text';
 import { createCssState } from '../css-state/index';
 import { widthWarnings } from '../../design-system/policy/width-units';
 import {
@@ -5783,7 +5784,7 @@ export function createProjectSession(config, isolatedInputs) {
           file: path.resolve(file),
           digest: codeDigest,
         }))
-        .sort((a, b) => a.file.localeCompare(b.file));
+        .sort((a, b) => compareText(a.file, b.file));
       const snapshot = state.designSystem.snapshot;
       const css = withDesignSystemCssIdentity(
         aggregateCssFull(active.allRules, state.config),

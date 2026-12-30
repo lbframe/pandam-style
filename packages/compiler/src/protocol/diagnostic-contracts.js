@@ -6,6 +6,7 @@
  */
 
 import path from 'node:path';
+import { compareText } from '../engine/ordering/rule-text.js';
 import { recordInfo } from './canonical-json.js';
 
 const unknown = { class: null, confidence: 'unknown', alternatives: [] };
@@ -1560,7 +1561,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
   // Token prefixes are ordered by name. Paging uses the declaration order.
   const inline =
     contract.list === 'token'
-      ? [...entries].sort((a, b) => a.value.localeCompare(b.value))
+      ? [...entries].sort((a, b) => compareText(a.value, b.value))
       : entries;
   const prefix = inline.slice(0, options.limit);
   const list =

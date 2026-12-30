@@ -38,6 +38,10 @@ afterEach(async () => {
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
 describe('faults that this matrix found', () => {
+  const page = (styles) => (model) => {
+    model.modules['src/a.js'].styles = styles;
+  };
+
   test('two texts with one short digest are two rules', async () => {
     const project = await openIn('plain', { seed: 11 });
     const font = (value) => (model) => {
@@ -85,5 +89,20 @@ describe('faults that this matrix found', () => {
     const { verdict } = await project.edit(name('design.js'), 'watcher');
     expect(verdict).toBe('accepted');
     expect(project.faults).toEqual([]);
+  });
+
+  test('the order of the rules is not the one of the locale', async () => {
+    const project = await openIn('plain', { seed: 12 });
+    await project.edit(
+      page([
+        { zIndex: { $token: 'zIndices.a' } },
+        { transitionDuration: { $token: 'durations.a' } },
+        { opacity: { $token: 'opacities.a' } },
+      ]),
+    );
+    const cold = [];
+    for (const locale of ['C', 'et_EE.UTF-8'])
+      cold.push((await project.cold({ locale })).published['styles.css']);
+    expect(cold[1]).toBe(cold[0]);
   });
 });
