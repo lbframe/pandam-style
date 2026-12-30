@@ -32,6 +32,7 @@ const compiler = loadCompiler();
 const REPO = path.resolve(__dirname, '../../../..');
 const WEBREF_VERSION = '8.7.7';
 const webref = require('@webref/css/css.json');
+const bcd = require('@mdn/browser-compat-data');
 
 const NUMERIC = new Set([
   'length',
@@ -84,6 +85,16 @@ const hasKeyword = (text, keyword) =>
   new RegExp(`(^|[\\s\\[|(])${escape(keyword)}($|[\\s\\]|)?#{,*+!])`).test(
     text,
   );
+
+/**
+ * CSS Counter Styles names its predefined styles in prose, so webref has only
+ * the `<custom-ident>` of `<counter-style-name>`. The names come from the
+ * pinned browser data, where the specification has them.
+ */
+const isCounterStyle = (text, keyword) =>
+  text.includes('<custom-ident>') &&
+  Object.hasOwn(bcd.css.properties['list-style-type'], keyword) &&
+  bcd.css.properties['list-style-type'][keyword].__compat.status.standard_track;
 
 function bound(text) {
   if (text === '∞' || text === '+∞' || text === '-∞') return null;
@@ -183,7 +194,9 @@ describe('admitting grammar branches against @webref/css', () => {
       expect({
         property: d.css,
         keyword,
-        found: hasKeyword(text, keyword),
+        found:
+          hasKeyword(text, keyword) ||
+          (d.css === 'list-style-type' && isCounterStyle(text, keyword)),
       }).toEqual({
         property: d.css,
         keyword,
