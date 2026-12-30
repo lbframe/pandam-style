@@ -4168,16 +4168,17 @@ export function createProjectSession(config, isolatedInputs) {
    * lookup having to know which convention produced the string.
    */
   function coverageLookup() {
-    return {
-      get(file) {
-        const abs = path.resolve(file);
-        const fileState = state.fileStates.get(abs);
-        if (fileState == null) return null;
-        return (
-          fileState.contribution?.coverage ?? fileState.failureCoverage ?? null
-        );
-      },
-    };
+    return { get: (file) => coverageOf(path.resolve(file)) };
+  }
+
+  /**
+   * The record of a file in this revision. A revision that was refused before
+   * the analysis has none: the state still holds those of an earlier one.
+   */
+  function coverageOf(file) {
+    if (state.active?.coverageStage !== 'analysed') return null;
+    const fileState = state.fileStates.get(file);
+    return fileState?.contribution?.coverage ?? fileState?.failureCoverage;
   }
 
   /**
@@ -4195,9 +4196,7 @@ export function createProjectSession(config, isolatedInputs) {
     for (const file of active.removedFiles) touched.add(file);
     const entries = [];
     for (const file of touched) {
-      const fileState = state.fileStates.get(file);
-      const entry =
-        fileState?.contribution?.coverage ?? fileState?.failureCoverage ?? null;
+      const entry = coverageOf(file);
       if (entry != null) entries.push(entry);
     }
     // A file that was REMOVED has no state left to describe it, and saying so is

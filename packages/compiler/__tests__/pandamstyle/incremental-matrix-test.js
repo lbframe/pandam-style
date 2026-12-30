@@ -124,4 +124,12 @@ describe('faults that this matrix found', () => {
     expect((await project.edit(by('relay'))).verdict).toBe('accepted');
     expect(project.faults).toEqual([]);
   });
+
+  test('a refusal says nothing of an earlier revision', async () => {
+    const project = await openIn('plain', { seed: 14 });
+    await project.check('first');
+    const { verdict } = await project.step(['import, of a missing file']);
+    expect(verdict).toBe('refused');
+    expect(project.faults).toEqual([]);
+  });
 });
