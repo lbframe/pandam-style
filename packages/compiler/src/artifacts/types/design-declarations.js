@@ -523,16 +523,6 @@ function resourceTypes(snapshot) {
       variants.set(property, `readonly [${type},...${type}[]]`);
     }
   }
-  for (const { fieldsOf, properties } of Object.values(resourceKinds)) {
-    if (fieldsOf == null) continue;
-    const fields = properties.filter((key) => byProperty.has(key));
-    if (fields.length > 0) {
-      variants.set(
-        fieldsOf,
-        `readonly [Extract<CompositeValues[${literal(fieldsOf)}],readonly unknown[]>[0] & { ${fields.map((key) => `readonly ${key}: ResourceValues[${literal(key)}]`).join('; ')} }]`,
-      );
-    }
-  }
   // A record field whose longhands all take a named resource takes it too:
   // `borderImageSource` of `borderImage` (CE-05.1). Layers stay direct only.
   for (const row of Object.values(snapshot.properties.descriptors)) {

@@ -200,7 +200,8 @@ describe('a record offers the fields that the system approves', () => {
           ),
         ),
       ).toEqual([
-        'PMS_UNSUPPORTED_PROPERTY_FORM supported-properties.composite-forms borderImage unknown component borderImageSlice',
+        // CE-08.2: the refusal of the row itself, as outside the record.
+        'PMS_UNSUPPORTED_PROPERTY supported-properties.not-admitted borderImageSlice',
       ]);
     }
   });

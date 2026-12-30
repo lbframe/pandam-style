@@ -199,6 +199,7 @@ const FORMS = [
   '.x{transform:perspective(none)}',
   '.x{transform:translateZ(1px)}',
   '.x{transform:rotateX(1deg)}',
+  '.x{rotate:x 1deg}',
   '.x{clip-path:circle(closest-corner)}',
   '.x{clip-path:circle(farthest-corner)}',
   '.x{clip-path:ellipse(closest-corner)}',

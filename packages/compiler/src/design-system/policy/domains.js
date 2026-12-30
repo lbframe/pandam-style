@@ -44,6 +44,7 @@ import { unsafeValueClass } from './value-safety';
 import { readGridLines, unresolvedGridNames } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
 import { readPosition } from './media-domains';
+import { MOTION_READERS, READER_NOTES } from './motion-domains';
 import { numericConstraint } from './grammar';
 import {
   CSS_ZERO,
@@ -140,24 +141,23 @@ function domainWithin(a, b) {
 // on its own row, a record on the row `when` names (CE-05.1).
 function approvedForm(form, domain, overrides) {
   if (form?.kind === 'bundle') return domain == null ? null : form;
-  if (form?.when == null) return form;
-  if (overrides == null || !Object.hasOwn(overrides, form.when)) return null;
+  if (form?.kind !== 'record') return form;
+  const overrideOf = (key) =>
+    overrides != null && Object.hasOwn(overrides, key) ? overrides[key] : null;
+  if (form.when != null && overrideOf(form.when) == null) return null;
   // A record offers the fields whose rows are admitted, and resets the others.
   const admits = (key) =>
-    effectiveDomain(
-      descriptorOf(key),
-      Object.hasOwn(overrides, key) ? overrides[key] : null,
-    ) != null;
+    effectiveDomain(descriptorOf(key), overrideOf(key)) != null;
   const fields = Object.entries(form.fields);
   const offered = fields.filter(([, keys]) => keys.every(admits));
-  return {
+  return Object.freeze({
     ...form,
-    fields: Object.fromEntries(offered),
-    resets: [
-      ...form.resets,
+    fields: Object.freeze(Object.fromEntries(offered)),
+    resets: Object.freeze([
       ...fields.filter((e) => !offered.includes(e)).flatMap(([, keys]) => keys),
-    ],
-  };
+      ...form.resets,
+    ]),
+  });
 }
 
 function effectiveRow(descriptor, override = null, overrides = null) {
@@ -195,7 +195,7 @@ function buildProperties(overrides) {
     const row =
       override == null &&
       defaultProperties != null &&
-      descriptor.composite?.when == null
+      descriptor.composite?.kind !== 'record'
         ? defaultProperties.descriptors[key]
         : effectiveRow(descriptor, override, overrides);
     descriptors[key] = row;
@@ -224,7 +224,7 @@ const TABLE_CACHE_LIMIT = 16;
  */
 export function effectivePropertiesOf(registry) {
   if (defaultProperties == null) defaultProperties = buildProperties(null);
-  const overrides = registry?.propertyDomains;
+  const overrides = registry?.derivedDomains ?? registry?.propertyDomains;
   if (overrides == null || Object.keys(overrides).length === 0) {
     return defaultProperties;
   }
@@ -236,6 +236,31 @@ export function effectivePropertiesOf(registry) {
     tablesByOverrides.set(key, table);
   }
   return table;
+}
+
+/**
+ * The author's `propertyDomains` with an entry for each property of `literals`
+ * that has none: its default domain and that literal (CE-08.2). Null when the
+ * author wrote them all.
+ */
+export function derivedDomains(propertyDomains, literals) {
+  const added = Object.entries(literals).filter(
+    ([key]) => !Object.hasOwn(propertyDomains, key),
+  );
+  if (added.length === 0) return null;
+  const out = { ...propertyDomains };
+  for (const [key, literal] of added) {
+    const { values, tokens } = descriptorOf(key).default;
+    out[key] = {
+      values: [...values, literal],
+      ...(tokens.length === 0 ? {} : { tokens }),
+    };
+  }
+  return deepFreeze(
+    Object.fromEntries(
+      Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -295,13 +320,16 @@ const NUMERIC_RULE_MESSAGES = {
   precision: 'has more than 4 fraction digits',
 };
 
-const LENGTH_PERCENTAGE = [numericConstraint('<length-percentage>')];
-
-/** The canonical text of one length-percentage word, or null (CE-05.4). */
-function positionSize(word) {
-  const size = checkNumericLiteral(LENGTH_PERCENTAGE, word);
-  return size?.ok === true ? String(size.canonical) : null;
+/** The canonical text of one word of a numeric type, or null. */
+function numericText(type, word) {
+  const read = checkNumericLiteral([numericConstraint(type)], word);
+  return read?.ok === true ? String(read.canonical) : null;
 }
+const positionSize = (word) => numericText('<length-percentage>', word);
+const readerTools = {
+  numeric: numericText,
+  isProperty: (key) => descriptorOf(key)?.status === 'standard',
+};
 
 // A CSS identifier a definition may choose as a name: not a custom property
 // name, nor a word that a `<custom-ident>` consumer reserves.
@@ -446,6 +474,25 @@ function approvableValue(descriptor, value) {
     return {
       rule: position.rule,
       message: `${shown} is not an admitted value of ${property} (${descriptor.grammar}).`,
+    };
+  }
+  // CE-08.2: names of properties, an easing function, or two words.
+  const read = MOTION_READERS.get(
+    grammar.opaque.find((branch) => MOTION_READERS.has(branch)),
+  );
+  if (read != null) {
+    const { rule, canonical } = read(value, readerTools);
+    if (canonical === value) return { stored: value };
+    if (canonical != null) {
+      return {
+        rule: 'non-canonical',
+        message: `${shown} is spelled ${JSON.stringify(canonical)}.`,
+        canonical,
+      };
+    }
+    return {
+      rule: 'grammar-mismatch',
+      message: `${shown} is not a value of ${property}${Object.hasOwn(READER_NOTES, rule) ? `: ${READER_NOTES[rule]}` : ` (${descriptor.grammar})`}.`,
     };
   }
   // CE-04.3: a `<custom-ident>` branch takes the names a definition writes.

@@ -30,7 +30,7 @@
     },
     {
       "disposition": "not-css-syntax",
-      "rationale": "These entries describe whether another property's discrete value transitions. The generated transition-behavior reset supplies no transition of display or content-visibility.",
+      "rationale": "These entries describe whether another property's discrete value transitions. The generated transition-behavior reset supplies no such transition, and `allow-discrete` (CE-08.2) only permits it: without support the other property changes at once.",
       "paths": [
         "css.properties.transition-behavior.transitionable_content-visibility",
         "css.properties.transition-behavior.transitionable_display"
@@ -80,6 +80,7 @@
         "css.properties.overflow-x.replaced_elements",
         "css.properties.overflow-y.replaced_elements",
         "css.properties.overflow.replaced_elements",
+        "css.properties.transform-origin.svg_elements",
         "css.properties.white-space.svg_elements",
         "css.properties.writing-mode.vertical_oriented_form_controls",
         "css.selectors.active.non_a_elements",

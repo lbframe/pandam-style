@@ -347,33 +347,57 @@ function composeLayers(kind, value, tools) {
   return { declarations: [...declarations], resets };
 }
 
-const FILTER_FIELDS = new Map(
-  Object.entries(FILTER_FUNCTIONS).map(([name, types]) => [
+const FILTER_FIELDS = new Map([
+  ...Object.entries(FILTER_FUNCTIONS).map(([name, types]) => [
     name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()),
-    { name, types },
+    { name, types, spacing: name === 'blur' },
   ]),
-);
+  [
+    'dropShadow',
+    {
+      name: 'drop-shadow',
+      read: (value, path, tools) => tools.shadow(value, path),
+    },
+  ],
+]);
 
-function composeFilter(value, tools) {
+function readArgument({ types, spacing, read }, value, path, tools) {
+  if (read != null) return read(value, path, tools);
+  return spacing && isRecord(value)
+    ? tools.spacing(value, path, !types[0].includes('[0,'))
+    : tools.numeric(value, types, path);
+}
+
+/**
+ * The CSS text of a list of functions, one in each entry, or `none`. `fields`
+ * maps the key of an entry to `{ name, types, spacing, max, read }`: what the
+ * argument may be, whether a `spacing` token is one, and how many a list holds.
+ */
+export function composeFunctions(fields, kind, value, tools) {
   if (isNone(value)) return 'none';
   if (value.length === 0 || value.length > MAX_ENTRIES) {
-    tools.refuse([], 'filter-count');
+    tools.refuse([], `${kind}-count`);
     return null;
   }
   return Array.from(value, (entry, index) => {
     const [key, ...others] = isRecord(entry) ? Reflect.ownKeys(entry) : [];
-    const fn = FILTER_FIELDS.get(key);
-    if (others.length > 0 || (fn == null && key !== 'dropShadow')) {
-      tools.refuse([String(index)], 'filter-function');
+    const fn = fields.get(key);
+    if (others.length > 0 || fn == null) {
+      tools.refuse([String(index)], `${kind}-function`);
       return null;
     }
     const at = [String(index), key];
-    if (fn == null) return `drop-shadow(${tools.shadow(entry[key], at)})`;
-    const text =
-      key === 'blur' && isRecord(entry[key])
-        ? tools.spacing(entry[key], at, false)
-        : tools.numeric(entry[key], fn.types, at);
-    return `${fn.name}(${text})`;
+    const own = entry[key];
+    if (fn.max == null || !Array.isArray(own))
+      return `${fn.name}(${readArgument(fn, own, at, tools)})`;
+    if (own.length === 0 || own.length > fn.max) {
+      tools.refuse(at, `${kind}-arguments`);
+      return null;
+    }
+    const texts = Array.from(own, (argument, place) =>
+      readArgument(fn, argument, [...at, String(place)], tools),
+    );
+    return `${fn.name}(${texts.join(',')})`;
   }).join(' ');
 }
 
@@ -394,7 +418,8 @@ export const EFFECT_RESOURCE_KINDS = Object.freeze({
   // override `filter`: that domain governs `filter` only.
   filter: {
     properties: ['backdropFilter', 'filter'],
-    compose: composeFilter,
+    compose: (value, tools) =>
+      composeFunctions(FILTER_FIELDS, 'filter', value, tools),
   },
 });
 

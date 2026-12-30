@@ -442,6 +442,30 @@ type Shape<Box> =
   | Readonly<{ box: Box }>
   | 'none';
 
+/** A length or percentage such as `'8px'`, or a `spacing` token of a length. */
+type TransformLength = ShapeSize;
+type TransformFunction =
+  | Readonly<{
+      translate:
+        | TransformLength
+        | readonly [TransformLength, TransformLength]
+        | readonly [TransformLength];
+    }>
+  | Readonly<{ translateX: TransformLength }>
+  | Readonly<{ translateY: TransformLength }>
+  | Readonly<{ translateZ: TransformLength }>
+  | Readonly<{ scale: number | readonly [number, number] | readonly [number] }>
+  | Readonly<{ scaleX: number }>
+  | Readonly<{ scaleY: number }>
+  | Readonly<{ scaleZ: number }>
+  | Readonly<{ rotate: string }>
+  | Readonly<{ rotateX: string }>
+  | Readonly<{ rotateY: string }>
+  | Readonly<{ rotateZ: string }>
+  | Readonly<{ skewX: string }>
+  | Readonly<{ skewY: string }>
+  | Readonly<{ perspective: TransformLength }>;
+
 /** A length or percentage such as `'232px'`, or a `sizes` or `spacing` token. */
 type FixedTrackSize =
   | 0
@@ -477,6 +501,7 @@ export type ResourceDefinition = Readonly<
     | { kind: 'background'; value: ResourceList<BackgroundLayer> }
     | { kind: 'mask'; value: ResourceList<MaskLayer> }
     | { kind: 'filter'; value: ResourceList<FilterFunction> }
+    | { kind: 'transform'; value: ResourceList<TransformFunction> }
     | {
         kind: 'border' | 'font' | 'animation';
         value: ResourceReference | readonly [Readonly<Record<string, unknown>>];

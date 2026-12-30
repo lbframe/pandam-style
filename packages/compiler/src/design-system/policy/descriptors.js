@@ -76,8 +76,9 @@ import { SURFACE_ROWS } from './surface-domains';
 import { INTERACTION_ROWS } from './interaction-domains';
 import { MEDIA_ROWS } from './media-domains';
 import { EFFECT_ROWS } from './effect-domains';
+import { MOTION_ROWS } from './motion-domains';
 
-export const CATALOG_VERSION = 6;
+export const CATALOG_VERSION = 7;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -610,11 +611,15 @@ const ROWS = [
   ],
 
   // Motion.
-  DURATION('transitionDuration', '<time [0s,\u221E]>#'),
-  DURATION('transitionDelay', '<time>#'),
+  // The single value that a definition can approve, then the list of CSS.
+  DURATION('transitionDuration', '<time [0s,\u221E]> | <time [0s,\u221E]>#'),
+  DURATION('transitionDelay', '<time> | <time>#'),
   EASING('transitionTimingFunction'),
-  DURATION('animationDuration', '[ auto | <time [0s,\u221E]> ]#'),
-  DURATION('animationDelay', '<time>#'),
+  DURATION(
+    'animationDuration',
+    '<time [0s,\u221E]> | [ auto | <time [0s,\u221E]> ]#',
+  ),
+  DURATION('animationDelay', '<time> | <time>#'),
   EASING('animationTimingFunction'),
 
   // Finite literal sets (Alpha 1 `STRUCTURAL`).
@@ -1124,6 +1129,21 @@ const ROWS = [
     entry.grammar,
     entry.family,
     { def: {}, std: { values: catalogGrammar(entry.grammar).keywords } },
+  ]),
+
+  // CE-08.2: opt-in motion and transform rows (policy/motion-domains.js).
+  ...MOTION_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: catalogGrammar(entry.grammar).keywords,
+        tokens: entry.tokens,
+      },
+      ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
+    },
   ]),
 
   // Platform extensions (CE-01.1 D-BP-03 platform ids). `WebkitAppRegion` is

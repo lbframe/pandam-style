@@ -18,7 +18,7 @@
 // Included paths:
 //   - `css.properties.<p>` (with every subfeature) for the properties Alpha 1
 //     admits (registry `alpha1.kind` is not `unsupported`), the composite,
-//     scalar-token, opt-in layout, grid and media properties, the registry entries the
+//     scalar-token, opt-in layout, grid, media and motion properties, the registry entries the
 //     accepted CE-00.2 corpus and both Wacando declaration sets exercise,
 //     and `custom-property`;
 //   - `css.selectors`, `css.at-rules` and `css.types`, because condition
@@ -43,6 +43,7 @@ import { gridPropertyNames } from '../../packages/compiler/src/design-system/pol
 import { interactionPropertyNames } from '../../packages/compiler/src/design-system/policy/interaction-domains.js';
 import { globalPropertyNames } from '../../packages/compiler/src/design-system/policy/global-domains.js';
 import { mediaPropertyNames } from '../../packages/compiler/src/design-system/policy/media-domains.js';
+import { motionPropertyNames } from '../../packages/compiler/src/design-system/policy/motion-domains.js';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -142,6 +143,7 @@ export function includedProperties(bcdProperties = null) {
   for (const name of layoutPropertyNames()) add(name);
   for (const name of gridPropertyNames()) add(name);
   for (const name of mediaPropertyNames()) add(name);
+  for (const name of motionPropertyNames()) add(name);
   for (const name of globalPropertyNames()) add(name);
   for (const name of Object.keys(
     readJson(ACCOUNTING).totals.registryEntriesExercised,
