@@ -42,6 +42,16 @@ export const META_CAPS = Object.freeze({
   componentExport: 128,
 });
 
+/** A copy of a record of a definition without its metadata. */
+export function withoutMeta(record) {
+  const { meta: _meta, ...rest } = record;
+  return rest;
+}
+
+/** `record`, described as `described` is. */
+export const describedAs = (described, record) =>
+  described.meta === undefined ? record : { meta: described.meta, ...record };
+
 /**
  * `undefined` when no own `meta` key, else `{ value }`, `{ accessor: true }`
  * or `{ unreadable: true }` when inspecting the record throws (B5).

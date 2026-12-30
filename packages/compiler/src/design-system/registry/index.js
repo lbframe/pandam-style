@@ -20,6 +20,7 @@ import {
   effectivePropertiesOf,
   normalizePropertyDomains,
   patternConflicts,
+  packageApprovals,
   patternApprovals,
   unresolvedPlacements,
 } from '../policy/domains';
@@ -62,6 +63,7 @@ import {
 } from './refusals';
 import { tokenBranches } from './token-branches';
 import { assertCollections } from './ingress';
+import { packagesOf } from './packages';
 import { fontFinder } from './global-rules';
 import { buildResourceGraph } from './resources';
 import { digestTypedData } from '../semantics/fingerprints';
@@ -71,6 +73,7 @@ const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 /** CE-09.2: the files of a build that has no project. */
 export const NO_FILES = Object.freeze({
   file: () => ({ reason: 'file-context' }),
+  package: () => ({ reason: 'file-context' }),
 });
 
 function canonicalize(value) {
@@ -250,7 +253,9 @@ export function buildRegistry(
   files = NO_FILES,
 ) {
   assertSystemId(definition);
-  assertCollections(definition);
+  // CE-10.3: the facts of the packages in this definition, or null.
+  const packages = packagesOf(definition);
+  assertCollections(definition, packages);
   const diagnostics = [];
   const {
     systemId,
@@ -930,6 +935,9 @@ export function buildRegistry(
   if (domainPolicy.diagnostics.length === 0) {
     diagnostics.push(
       ...patternConflicts(effectivePropertiesOf({ propertyDomains })),
+      ...(packages === null
+        ? []
+        : packageApprovals(packages, definition, propertyDomains, tokensOut)),
     );
   }
 
@@ -958,6 +966,7 @@ export function buildRegistry(
         recipes: recs,
         patternIds: [...PATTERN_IDS, ...(patterns.patterns ?? [])],
         propertyKeys: Object.keys(propertyDomains),
+        packages: packages?.identities,
       }),
     metadataInputs,
   );
@@ -989,6 +998,7 @@ export function buildRegistry(
     ...(markers.length === 0 ? {} : { markers }),
     ...(definition.reset === undefined ? {} : { reset: definition.reset }),
     ...patterns,
+    ...(packages === null ? {} : { packages: packages.identities }),
     // Likewise: a definition without property domains keeps its digest.
     ...(Object.keys(propertyDomains).length === 0 ? {} : { propertyDomains }),
   };
@@ -1030,6 +1040,7 @@ export function buildRegistry(
     markers: [...markers],
     ...(definition.reset === undefined ? {} : { reset: definition.reset }),
     ...patterns,
+    ...(packages === null ? {} : { packages: packages.identities }),
     recipes: recs,
     enhancements,
     propertyDomains,
@@ -1041,7 +1052,12 @@ export function buildRegistry(
   };
   keepPrivacy(registry, privacy);
   if (definition.resources !== undefined) {
-    const graph = buildResourceGraph(definition.resources, registry, files);
+    const graph = buildResourceGraph(
+      definition.resources,
+      registry,
+      files,
+      packages,
+    );
     if (graph != null) {
       registry.resourceGraph = graph;
       if (fonts.used.size > 0) graph.fonts = [...fonts.used].sort();

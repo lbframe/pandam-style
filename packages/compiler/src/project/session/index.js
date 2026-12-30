@@ -3746,6 +3746,10 @@ export function createProjectSession(config, isolatedInputs) {
                   : { targets: targetReportSection(active.targetFacts) }),
                 // CE-09.2, additive: what the stylesheet loads.
                 ...(loaded == null ? {} : { loads: loaded.loads }),
+                // CE-10.3: the packages of the definition, without a path.
+                ...(designSystem.registry.packages === undefined
+                  ? {}
+                  : { packages: designSystem.registry.packages }),
                 // The generation describes the WHOLE current revision, reused
                 // files included. This block exists so a reader can see how
                 // much of it was recomputed without inferring it from a

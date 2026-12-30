@@ -641,6 +641,19 @@ export function generateEnforcedDeclarations(snapshot) {
     markers === undefined
       ? ''
       : `\n  markers: readonly [${markers.map(literal).join(', ')}];`;
+  // CE-10.3: only for a system that has packages.
+  const packages = snapshot.tooling.manifest.packages;
+  const manifestPackagesField =
+    packages === undefined
+      ? ''
+      : `\n  packages: readonly [${packages
+          .map(
+            (entry) =>
+              `Readonly<{ ${Object.entries(entry)
+                .map(([key, text]) => `${key}: ${literal(text)}`)
+                .join('; ')} }>`,
+          )
+          .join(', ')}];`;
   const manifestPatternsField = capabilities.patterns
     ? `\n  patterns: ${manifestPatternsType(snapshot)};`
     : '';
@@ -664,7 +677,7 @@ export function generateEnforcedDeclarations(snapshot) {
   tokens: { readonly [P in PublicTokenPath]: Readonly<{ readonly category: TokenCategoryForPath<P> }> }${manifestConditionalTokens(snapshot)};
   semanticTokens: ${manifestSemanticTokenType(snapshot)};
   tokenCategories: readonly [${categories.map(literal).join(', ')}];
-  conditions: ${manifestConditionsType(snapshot)};${manifestMarkersField}
+  conditions: ${manifestConditionsType(snapshot)};${manifestMarkersField}${manifestPackagesField}
   themes: readonly [${snapshot.tooling.manifest.themes.map(literal).join(', ')}];
   themeDetails: ${themeDetailsType(snapshot, false)};
   ${manifestPatternsField.trimStart()}

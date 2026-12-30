@@ -1,0 +1,7 @@
+{
+  "name": "@acme/ui",
+  "version": "3.0.1",
+  "type": "module",
+  "exports": "./index.js",
+  "peerDependencies": { "@pandamstyle/compiler": "*" }
+}

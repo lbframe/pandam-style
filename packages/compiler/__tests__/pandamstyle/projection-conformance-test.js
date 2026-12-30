@@ -64,6 +64,7 @@ const WIDE = process.env.PMS_PROJECTION_WIDE?.split(',');
 const NARROW = [
   'resources',
   'plain',
+  'packages',
   'approved',
   'narrowed',
   'private',
@@ -147,7 +148,7 @@ describe('one verdict on every fact', () => {
 
   test('patterns and selections of recipes have one verdict too', () => {
     const { accepted, faults, partings, refusals, unused } = compareCalls(
-      (WIDE ?? ['plain', 'patterns']).map(systemOf),
+      (WIDE ?? ['plain', 'packages', 'patterns']).map(systemOf),
       CALL_DIFFERENCES,
     );
     expect(faults).toEqual([]);

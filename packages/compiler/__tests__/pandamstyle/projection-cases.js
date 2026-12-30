@@ -86,6 +86,7 @@ const FILES = {
     const type = path.extname(name).slice(1);
     return { name: `assets/one.${type}`, sha256: name, type };
   },
+  package: () => ({ name: 'one', version: '1.0.0', place: { root: '/' } }),
 };
 
 const FIRST_BYTES = {
@@ -315,6 +316,40 @@ const withPatterns = (base) => {
   };
 };
 
+/** The same names from a package (CE-10.3), beside those of the project. */
+const withPackage = (base) => {
+  const isGlobal = ({ kind }) => resourceKinds[kind].elements === true;
+  // The project approves what writes a rule or a file, so it is not private.
+  const given = Object.entries(resources()).filter(
+    ([name, one]) => !(name.startsWith(HIDDEN) && isGlobal(one)),
+  );
+  const propertyDomains = { isolation: { values: ['isolate'] } };
+  // A condition on a marker belongs to one of the two.
+  const { cardOn, ...shared } = VOCABULARY.conditions;
+  return {
+    ...base,
+    packages: {
+      lib: {
+        format: 1,
+        url: 'file:///one.js',
+        needs: { propertyDomains },
+        ...VOCABULARY,
+        conditions: { ...shared, libOn: cardOn },
+        tokens: withFonts(base.tokens),
+        resources: Object.fromEntries(given),
+      },
+    },
+    approvedResources: given
+      .filter(
+        ([, one]) =>
+          isGlobal(one) || JSON.stringify(one.value).includes('"file":'),
+      )
+      .map(([name]) => `lib.${name}`),
+    overrides: { tokens: { 'colors.lib.b': { ref: 'colors.a' } } },
+    propertyDomains,
+  };
+};
+
 /** The definitions, by name. Each one puts the rows in another state. */
 function definitions() {
   const base = {
@@ -354,6 +389,7 @@ function definitions() {
   return {
     plain: { ...base },
     patterns: withPatterns(base),
+    packages: withPackage(base),
     resources: supplied(),
     'opt-in': {
       ...supplied(),
