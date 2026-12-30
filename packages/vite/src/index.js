@@ -2017,6 +2017,7 @@ export function pandamstyle(options = {}) {
       devServer.watcher.on('change', onResource);
       devServer.watcher.on('error', onWatcherError);
       const middleware = (request, response, next) => {
+        if (!['GET', 'HEAD'].includes(request.method)) return next();
         const requestUrl = new URL(
           request.url ?? '/',
           'http://pandamstyle.invalid',

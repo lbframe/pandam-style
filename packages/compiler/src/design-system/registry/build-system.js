@@ -167,6 +167,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
       compileResourceRules(registry, varsByToken, options, 'rules', {
         file: (context.files ?? NO_FILES).file,
         origins: definition.resourceOrigins ?? [],
+        classNamePrefix: options.classNamePrefix,
         sources,
       }),
     );

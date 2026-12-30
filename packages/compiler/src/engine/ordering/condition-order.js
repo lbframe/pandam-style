@@ -17,6 +17,7 @@
  */
 
 import { MEDIA_KEYWORDS } from '../../design-system/policy/conditions';
+import { withoutStrings } from './rule-text';
 import { selectorOf, stateKey } from './state-order';
 
 const CLASSES = ['@supports', '@media', '@container'];
@@ -82,11 +83,12 @@ function factsOf(prelude, readSpan) {
     return { kind, rank: 0, sizes: '', choice: 0, span: () => null, text };
   const isMedia = kind === 1;
   // A width has already been compared. The text decides what is left of it.
+  const marks = withoutStrings(text);
   const query = (
     isMedia
-      ? text.replace(/\([^()]*(?<![\w-])(?:min-|max-)?width\b[^()]*\)/gi, '')
+      ? marks.replace(/\([^()]*(?<![\w-])(?:min-|max-)?width\b[^()]*\)/gi, '')
       : // The name of a container is no feature.
-        text.replace(/^(?!not\b)[\w-]+(?=\s|$)/i, '')
+        marks.replace(/^(?!not\b)[\w-]+(?=\s|$)/i, '')
   ).toLowerCase();
   let rank = 0;
   let choice = 0;
@@ -112,7 +114,7 @@ function factsOf(prelude, readSpan) {
   if (!isMedia)
     for (const [index, name] of CONTAINER_FUNCTIONS.entries())
       if (query.includes(`${name}(`)) rank = index + 1;
-  if (isMedia && !hasFeature && query.trim() !== text.toLowerCase())
+  if (isMedia && !hasFeature && query.trim() !== marks.toLowerCase())
     return null;
   const names = [...sizes].sort();
   let span;
@@ -146,8 +148,8 @@ function compareFacts(a, b, compareSpans) {
 }
 
 /**
- * The conditions of a rule, as `compare` reads them. `factsOf(rule)` parses the
- * text once, on the first tie that needs it, and null is a rule without any
+ * The conditions of a rule, as `compare` reads them. `factsOf(rule, marks)`, with
+ * the marks of `withoutStrings`, parses the text once, on the first tie that needs it, and null is a rule without any
  * condition. The caller keeps the facts as long as the rule.
  *
  * `compare(a, b)`, for two rules of equal property and priority: the at-rules
@@ -170,13 +172,13 @@ export function createConditionOrder({ preludesOf, readSpan, compareSpans }) {
     return { facts, span, text };
   });
   const statesOf = bounded(stateKey);
-  function read(rule) {
-    const preludes = rule[0] === '@' ? preludesOf(rule) : [];
+  function read(rule, marks) {
+    const preludes = rule[0] === '@' ? preludesOf(rule, marks) : [];
     const chain =
       preludes.length === 0
         ? UNCONDITIONAL
         : chainOf(preludes.join('{'), preludes);
-    const selector = selectorOf(rule);
+    const selector = selectorOf(rule, marks);
     return { chain, selector, states: statesOf(selector) };
   }
   function compareRead(a, b) {
@@ -198,10 +200,10 @@ export function createConditionOrder({ preludesOf, readSpan, compareSpans }) {
   }
   const NONE = { chain: UNCONDITIONAL, selector: '', states: '' };
   return {
-    factsOf(rule) {
+    factsOf(rule, marks) {
       if (UNCONDITIONAL_RULE.test(rule)) return null;
       let facts;
-      return () => (facts ??= read(rule));
+      return () => (facts ??= read(rule, marks));
     },
     compare: (a, b) =>
       a === null && b === null

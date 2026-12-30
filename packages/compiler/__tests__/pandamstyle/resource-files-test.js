@@ -16,6 +16,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { openAgentProject } = require('./agent-helpers');
 const {
   comparePublished,
@@ -358,6 +359,54 @@ describe('files', () => {
   });
 });
 
+describe('an SVG', () => {
+  const ELEMENT = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  const DTD =
+    'PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"';
+  const read = (text) => {
+    const project = open(
+      { x: asset({ file: 'a.svg', svg: true }) },
+      { files: { 'a.svg': text } },
+    );
+    const validation = project.revise();
+    return validation.ok ? null : refusalOf(validation);
+  };
+
+  test('it can have a doctype without an internal subset', () => {
+    for (const start of [
+      '<!DOCTYPE svg>',
+      `<!DOCTYPE svg ${DTD}>`,
+      "<?xml version='1.0'?>\n<!-- a -->\n<!DOCTYPE svg SYSTEM 'svg11.dtd' >\n<!-- b -->",
+    ])
+      expect([start, read(start + ELEMENT)]).toEqual([start, null]);
+    for (const start of [
+      '<!DOCTYPE svg [<!ENTITY a "b">]>',
+      `<!DOCTYPE svg ${DTD} [<!ENTITY a "b">]>`,
+      '<!DOCTYPE svg SYSTEM "a[<!ENTITY">',
+      '<!DOCTYPE svg><!DOCTYPE svg>',
+      '<!DOCTYPE html>',
+      '<!DOCTYPE svg',
+      '<!-- a',
+      'text',
+    ]) {
+      const { message, context } = read(start + ELEMENT);
+      expect([start, context.reason]).toEqual([start, 'file-type']);
+      expect(message).toContain('A doctype has no internal subset');
+    }
+  });
+
+  test('its start is read once, whatever stands before it', () => {
+    // Twice the time for each comment would never end: the limit stops it.
+    const refused = vm.runInNewContext(
+      'read()',
+      { read: () => read('<!---->'.repeat(500)).context.reason },
+      { timeout: 20000 },
+    );
+    expect(refused).toBe('file-type');
+    expect(read('<!---->'.repeat(500) + ELEMENT)).toBe(null);
+  });
+});
+
 describe('addresses', () => {
   const HOSTILE = [
     ['http://cdn.example.com/a.png', 'url-scheme'],
@@ -462,6 +511,76 @@ describe('addresses', () => {
     expect(Object.keys(project.report().loads)).toEqual(['font']);
   });
 
+  test('no part of an address is read as a part of the rule', () => {
+    const urls = [
+      `${CDN}/a?x={1}`,
+      `${CDN}/a?x=::before`,
+      `${CDN}/a?x=}.a,.b:root{color:red}`,
+      `${CDN}/a?@media{x::y};0px+500ms`,
+      `${CDN}/a?var(--stylex-logical-start)`,
+    ];
+    for (const useCSSLayers of [true, false])
+      for (const url of urls) {
+        const css = (address) => {
+          const system = compiler.buildDesignSystem({
+            systemId: 'address@1',
+            resourceOrigins: [CDN],
+            conditions: { wide: '@media (min-width: 10px)', on: ':hover' },
+            resources: { x: asset({ url: address }) },
+          });
+          const { injected } = system.create({
+            a: {
+              backgroundImage: { base: ref('x'), wide: ref('x'), on: ref('x') },
+            },
+          });
+          return compiler
+            .processStylexRules(
+              Object.entries(injected).map(([key, { priority, ...rule }]) => [
+                key,
+                rule,
+                priority,
+              ]),
+              { useLayers: useCSSLayers },
+            )
+            .replaceAll(address, 'URL')
+            .replace(/\bx[a-z0-9]{4,}/g, 'CLASS');
+        };
+        expect([url, css(url)]).toEqual([url, css(`${CDN}/plain`)]);
+      }
+  });
+
+  test('the facts of an address that is a font and an image follow its place', () => {
+    const url = `${CDN}/asset?id=1`;
+    const project = open(
+      { face: font({ url }), hero: asset({ url }) },
+      {
+        families: [ref('face'), 'serif'],
+        use: "fontFamily: token('fontFamilies.probe')",
+      },
+    );
+    expect(project.revise().ok).toBe(true);
+    const own = { self: false, origins: [CDN] };
+    expect(project.report().loads).toEqual({ font: own });
+    project.styles(
+      "fontFamily: token('fontFamilies.probe'), backgroundImage: ['$resource', 'hero']",
+    );
+    expect(
+      differential(project, 'both', { changed: [project.page] }).findings,
+    ).toEqual([]);
+    expect(project.report().loads).toEqual({ font: own, image: own });
+    project.styles("backgroundImage: ['$resource', 'hero']");
+    expect(
+      project.revise({
+        changed: [project.page],
+        definition: project.define(
+          { face: font({ url }), hero: asset({ url }) },
+          null,
+        ),
+      }).ok,
+    ).toBe(true);
+    expect(project.report().loads).toEqual({ image: own });
+  });
+
   test('an origin is exact, https: and listed once', () => {
     const project = open({});
     for (const resourceOrigins of [
@@ -538,6 +657,32 @@ describe('host variables', () => {
     const brand = variable('--font-brand');
     expect(reasonOf({ brand: variable('--a', 'color') })).toMatch(/word|type/);
     expect(reasonOf({ brand }, [ref('brand')])).toBe('font-fallback');
+  });
+
+  test('a name that the compiler can give to a token is refused', () => {
+    const families = [ref('brand'), 'serif'];
+    const own = compiler.buildDesignSystem({
+      systemId: 'names@1',
+      tokens: { fontFamilies: { body: { value: 'serif' } } },
+    });
+    const [, token] = /(--x[0-9a-z]+):serif/.exec(own.renderCss());
+    const refusal = (name, options) => {
+      const project = open({ brand: variable(name) }, { families, options });
+      const validation = project.revise();
+      return validation.ok ? null : refusalOf(validation);
+    };
+    for (const name of [token, '--x1z141z3', '--stylex-logical-start']) {
+      const { message, context } = refusal(name);
+      expect([name, context.reason]).toEqual([name, 'variable-reserved']);
+      expect(message).toContain('--font-brand');
+    }
+    for (const name of ['--x1z141z4', '--x-brand', '--xBrand', '--x', '--x01'])
+      expect([name, refusal(name)]).toEqual([name, null]);
+    const options = { engineOptions: { classNamePrefix: 'font-' } };
+    expect(refusal('--font-brand', options).context.reason).toBe(
+      'variable-reserved',
+    );
+    expect(refusal(token, options)).toBe(null);
   });
 
   test('a page cannot use a font or a variable by its name', () => {

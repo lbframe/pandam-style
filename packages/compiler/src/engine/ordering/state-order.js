@@ -15,6 +15,7 @@
  */
 
 import { PSEUDO_CLASS_PRIORITIES } from './property-priorities';
+import { withoutStrings } from './rule-text';
 
 const PART =
   /\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]|::?[\w-]+\(?|\(|\)|,|\s*[>~+]\s*|\s+|[^\s>~+(),:[\]]+/g;
@@ -25,12 +26,12 @@ const NOTHING = { own: [], related: [] };
 export const GLOBAL_SUBJECT = /^:where\([^()]*\)/;
 
 /** The selectors of a rule, one list, without the class or elements of the rule. */
-export function selectorOf(rule) {
+export function selectorOf(rule, marks = withoutStrings(rule)) {
   let start = 0;
-  while (rule[start] === '@') start = rule.indexOf('{', start) + 1;
+  while (rule[start] === '@') start = marks.indexOf('{', start) + 1;
   // The rules for vendor and recent selectors repeat one declaration block.
-  const last = rule.lastIndexOf('{');
-  const block = rule.slice(last, rule.indexOf('}', last) + 1);
+  const last = marks.lastIndexOf('{');
+  const block = rule.slice(last, marks.indexOf('}', last) + 1);
   const selector = rule
     .slice(start, last + block.length)
     .split(block)

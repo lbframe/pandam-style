@@ -114,6 +114,7 @@
       "src/engine/ordering/media-query/token-parser.js",
       "src/engine/ordering/media-query/token-types.js",
       "src/engine/ordering/property-priorities.js",
+      "src/engine/ordering/rule-text.js",
       "src/engine/ordering/rules.js",
       "src/engine/ordering/state-order.js",
       "src/frontend/babel/compile-file.js",

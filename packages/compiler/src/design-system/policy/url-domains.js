@@ -51,7 +51,42 @@ export function typeOfName(name) {
   return type !== undefined && Object.hasOwn(MIME, type) ? type : null;
 }
 
-const SVG_START = /^\uFEFF?(?:\s|<\?xml[^>]*\?>|<!--[\s\S]*?-->)*<svg[\s>/]/;
+// What can stand before `<svg`: spaces, comments, an XML declaration, and one
+// doctype. The doctype has no internal subset, so it declares no entity.
+const LITERAL = '(?:"[^"<>[\\]]{0,256}"|\'[^\'<>[\\]]{0,256}\')';
+const SVG_DOCTYPE = new RegExp(
+  `<!DOCTYPE\\s+svg(?:\\s+(?:PUBLIC\\s+${LITERAL}\\s+|SYSTEM\\s+)${LITERAL})?\\s*>`,
+  'y',
+);
+const SVG_SPACE = /\uFEFF?\s*/y;
+const SVG_ELEMENT = /<svg[\s>/]/y;
+
+/** Whether a text is an SVG. Each part is read once, from where the last ends. */
+function startsSvg(text) {
+  let at = 0;
+  let hasDoctype = false;
+  const take = (part) => {
+    part.lastIndex = at;
+    if (!part.test(text)) return false;
+    at = part.lastIndex;
+    return true;
+  };
+  const skip = (start, end) => {
+    if (!text.startsWith(start, at)) return false;
+    const close = text.indexOf(end, at + start.length);
+    if (close < 0) return false;
+    at = close + end.length;
+    return true;
+  };
+  for (;;) {
+    take(SVG_SPACE);
+    if (take(SVG_ELEMENT)) return true;
+    if (skip('<!--', '-->') || skip('<?xml', '?>')) continue;
+    if (hasDoctype || !take(SVG_DOCTYPE)) return false;
+    hasDoctype = true;
+  }
+}
+
 const AVIF_BRAND = /^(?:avif|avis)$/;
 
 /** The type that the first bytes say, or null. */
@@ -81,7 +116,7 @@ export function typeOfBytes(bytes) {
       if (at !== 12 && AVIF_BRAND.test(text(at, at + 4))) return 'avif';
     return null;
   }
-  return SVG_START.test(bytes.toString('utf8', 0, 4096)) ? 'svg' : null;
+  return startsSvg(bytes.toString('utf8', 0, 4096)) ? 'svg' : null;
 }
 
 const ESCAPED = /["\\<>\p{Cc}]/gu;
@@ -107,6 +142,9 @@ const FILE_HINTS = {
   'file-unreadable': 'The file cannot be read.',
   'file-context': 'This build has no project to read a file from.',
 };
+
+const SVG_HINT =
+  'An SVG has <svg in its first 4,096 bytes, after comments, an XML declaration and a doctype only. A doctype has no internal subset: remove its [ ... ].';
 
 const typesOf = (family) =>
   Object.keys(TYPES[family])
@@ -145,7 +183,9 @@ function fileSource(value, path, family, svg, refuse, tools) {
       path,
       'file-type',
       value,
-      `Its first bytes and its name must say one type of ${typesOf(family)}.`,
+      type === null && said === 'svg'
+        ? SVG_HINT
+        : `Its first bytes and its name must say one type of ${typesOf(family)}.`,
     );
   requireType(type, family, svg, path, refuse, value);
   return { address: `./${name}`, type, origin: null, name };
