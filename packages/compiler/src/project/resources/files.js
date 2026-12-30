@@ -96,6 +96,8 @@ export function createResourceFiles(
   { read = null, previous = null } = {},
 ) {
   const records = new Map();
+  // The build of `previous` has ended, accepted or not: no chain of readers.
+  previous?.done();
   let earlier = previous;
   let realRoot = null;
   let realOut = null;
@@ -151,7 +153,7 @@ export function createResourceFiles(
         records.set(file, earlier?.kept(file) ?? load(file));
       return records.get(file);
     },
-    /** The build has ended: the reader before this one is not needed. */
+    /** The build of this reader has ended: it needs no reader before it. */
     done() {
       earlier = null;
     },

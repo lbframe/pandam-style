@@ -75,8 +75,8 @@ from a raw CSS value.
 ### Property domains
 
 A property accepts the token categories and literals of its domain.
-See [property values](property-values.md) for domain overrides, composite forms
-and their resets, global rules and `reset`, and the schemas of
+[Property values](property-values.md) has domain overrides, composite forms,
+their resets, global rules, `reset`, `resourceOrigins`, files and
 [named `resources`](property-values.md#named-resource-selections).
 
 ### Enhancements

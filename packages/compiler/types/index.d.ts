@@ -560,7 +560,6 @@ export type FontFace = Readonly<{
   display?: 'auto' | 'block' | 'swap' | 'fallback' | 'optional';
   unicodeRange?: readonly [`U+${string}`, ...`U+${string}`[]];
 }>;
-/** An installed font. Files and URLs have no pipeline yet (CE-09.2). */
 export type FontSource =
   /** The name of an installed font. */
   | Readonly<{ local: string }>

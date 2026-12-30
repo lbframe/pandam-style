@@ -919,7 +919,6 @@ export function createProjectSession(config, isolatedInputs) {
         },
       ),
     );
-    state.resourceFiles.done();
     state.targetResolution = targetResolution;
     state.targetAccumulator ??= createTargetAccumulator();
     const designSystemSource =

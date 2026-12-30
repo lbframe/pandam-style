@@ -920,12 +920,12 @@ The names of `global`, `fontFace` and `variable` resources are not in the vocabu
 stylesheet shows the elements and declarations, the family, the names of local fonts and
 the symbols, and the value of a public font token shows its families and its variable.
 
-## Files, addresses and host variables
+### Files, addresses and host variables
 
 Only the definition names a file, an address or a variable that it does not own. A page
 selects a resource by its name, and no text of a page becomes a URL.
 
-```js definition
+```js
 export default {
   systemId: 'files-example@1',
   resourceOrigins: ['https://cdn.example.com'],
@@ -979,15 +979,9 @@ the reason `url-data`: name the file.
 **A variable** that the host defines, such as the one of `next/font` in an App Router project.
 `name` is exact and `type` is `fontFamily`. It is used only in the list of families of a token, with
 at least one family after it: the stylesheet has `var(--font-brand, serif)`, so a page without the
-import gets the next family. Put the class on `<html>`, because tokens are computed there:
-
-```jsx
-const brand = localFont({ src: './brand.woff2', variable: '--font-brand' });
-// in the root layout
-<html className={brand.variable}>
-```
-
-The compiler does not see whether the page imports the font.
+import gets the next family. Give the same name to `localFont({ src, variable: '--font-brand' })`,
+and put its class on the root element of the layout, `<html className={brand.variable}>`: tokens
+are computed there. The compiler does not see whether the page imports the font.
 
 **Content policy.** `loads` in `build-report.json` says what the stylesheet loads: for `font` and
 for `image`, whether it needs its own origin (`self`) and the list of the other `origins`. No header

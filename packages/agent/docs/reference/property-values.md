@@ -620,7 +620,9 @@ resources: {
 | `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
 | `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple. A `propertyDomains` entry for `animationName` [shuts them out](#resources-and-property-domains) |
 | `counterStyle` | [A counter style](#global-rules-reset-fonts-and-counters) | `listStyleType` |
+| `asset` | [An image file or address](#files-addresses-and-host-variables) | `backgroundImage`, `borderImageSource` where the system approves it, and the `image` of a layer |
 | `global`, `fontFace` | [Rules and fonts of the system](#global-rules-reset-fonts-and-counters) | None. Only the definition uses them |
+| `variable` | [A custom property of the host](#files-addresses-and-host-variables) | None. Only a list of families takes it |
 
 Shadow lengths use zero or a `spacing` token with a single length in every
 theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
@@ -905,15 +907,93 @@ The compiler does not order the layers of others. To put such a layer below, wri
 range, `style` is `normal`, `italic` or `oblique`, `display` a keyword of `font-display`,
 `unicodeRange` a list such as `['U+0-FF', 'U+20AC']`. A token of `fontFamilies`, in the base
 or in a theme, names the font in its list of families, and only then the faces are in the
-stylesheet. `src` takes `{ local: '<name>' }` only: a file or a URL is refused with the
-reason `font-source`. One family is one resource, and two faces that match the same
-characters are refused.
+stylesheet. A source is `{ local: '<name>' }`, or
+[a file or an address](#files-addresses-and-host-variables). One family is one resource,
+and two faces that match the same characters are refused.
 
 **`counterStyle`.** `system` with `symbols`, or with `additiveSymbols` for `additive`, and
 optional `prefix`, `suffix`, `negative`, `range`, `pad` and `fallback`. A page writes
 `listStyleType: ['$resource', 'arrows']`. The property has no other value yet.
 Symbols are strings, never images.
 
-The names of `global` and `fontFace` resources are not in the vocabulary. The
+The names of `global`, `fontFace` and `variable` resources are not in the vocabulary. The
 stylesheet shows the elements and declarations, the family, the names of local fonts and
-the symbols, and the value of a font token shows its families.
+the symbols, and the value of a public font token shows its families and its variable.
+
+### Files, addresses and host variables
+
+Only the definition names a file, an address or a variable that it does not own. A page
+selects a resource by its name, and no text of a page becomes a URL.
+
+```js
+export default {
+  systemId: 'files-example@1',
+  resourceOrigins: ['https://cdn.example.com'],
+  tokens: {
+    fontFamilies: {
+      body: { value: [['$resource', 'inter'], 'sans-serif'] },
+      title: { value: [['$resource', 'brand'], 'serif'] },
+    },
+  },
+  resources: {
+    inter: {
+      kind: 'fontFace',
+      value: {
+        family: 'Inter',
+        faces: [{ src: [{ url: 'https://cdn.example.com/inter.woff2' }] }],
+      },
+    },
+    banner: {
+      kind: 'asset',
+      value: { url: 'https://cdn.example.com/banner.webp' },
+    },
+    brand: { kind: 'variable', value: { name: '--font-brand', type: 'fontFamily' } },
+  },
+};
+```
+
+A page writes `backgroundImage: ['$resource', 'banner']`. In the definition, the `image` of a
+layer of a `background` or `mask` resource takes the same reference.
+
+**A file.** `{ file: './images/hero.avif' }` in an `asset`, or in the `src` of a font. The
+path starts from the module of the definition, or from the root of the project when the
+definition is an object. The file is inside the project, links resolved, and outside the output
+of the compiler. Fonts are woff2, woff, ttf or otf, and images png, jpeg, webp, avif or gif, up to
+10 MiB. The first bytes and the name must say the same type.
+
+The file is copied to `assets/` beside `styles.css`, under a name made from its bytes. The name of
+the source is in no output. An edit of the file is an edit of the design system: a development
+server takes it, and a file that is missing or of another type refuses the revision. Vite, Rsbuild
+and Next with webpack serve the file under the base path of the application, never as `data:`. Next
+with Turbopack refuses a definition with a file that a style uses: give it an address there.
+
+**An SVG** is an image and also a document. As an image it runs no script and loads
+nothing. Opened at its own address it is a page of your site, with its scripts. Write `svg: true`
+beside `file` or `url` for one that you trust.
+
+**An address.** `{ url }` starts with `https://`, and its exact origin is in `resourceOrigins`. It has
+no user, no password and no fragment, and is written as the URL standard gives it. The compiler
+opens no address, so it does not know whether the file is there. `data:` is refused with
+the reason `url-data`: name the file.
+
+**A variable** that the host defines, such as the one of `next/font` in an App Router project.
+`name` is exact and `type` is `fontFamily`. It is used only in the list of families of a token, with
+at least one family after it: the stylesheet has `var(--font-brand, serif)`, so a page without the
+import gets the next family. Give the same name to `localFont({ src, variable: '--font-brand' })`,
+and put its class on the root element of the layout, `<html className={brand.variable}>`: tokens
+are computed there. The compiler does not see whether the page imports the font.
+
+**Content policy.** `loads` in `build-report.json` says what the stylesheet loads: for `font` and
+for `image`, whether it needs its own origin (`self`) and the list of the other `origins`. No header
+is written.
+
+| Reason | Meaning |
+| --- | --- |
+| `file-path` | Not a relative path. `%`, quotes, a backslash and a colon have no form |
+| `file-missing`, `file-regular`, `file-unreadable`, `file-size` | What was found at the path |
+| `file-outside`, `file-output` | The file is outside the project, or in the output of the compiler |
+| `file-type`, `file-svg` | Another type, or an SVG without `svg: true` |
+| `file-context` | The build has no project to read a file from |
+| `url-scheme`, `url-data`, `url-credentials`, `url-form` | An address that is not a plain `https:` one |
+| `url-origin`, `resource-origins` | The origin is not in the list, or the list has something else than exact origins |
+| `variable-name`, `font-fallback` | Not the name of a custom property, or no family after it |
