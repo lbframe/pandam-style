@@ -631,10 +631,41 @@ function checkStructuredResource(input, kind) {
     }
     return lowered;
   };
+  /** The resource of one of these kinds that a reference names, or null. */
+  const nodeOf = (value, wanted, path) => {
+    const { node, code } = resourceLookup(
+      input.registry.resourceGraph,
+      value,
+      (own) => own === wanted,
+      input.allowPrivateTokens,
+      input.role,
+    );
+    if (node != null) return node;
+    diagnostics.push(
+      diagnose(code, 'registry.resources', () => ({
+        ...referenceRefusal(
+          input.registry.resourceGraph,
+          value,
+          code,
+          property,
+          input.role,
+        ),
+        source: locate?.([...path, '1']) ?? source,
+      })),
+    );
+    return null;
+  };
   // What a structure may hold besides closed keywords (policy/effect-domains).
   const tools = {
     refuse,
     named: input.namedResource,
+    property,
+    // CE-06.2: the counter or the counter style of a structure.
+    resource: (value, wanted, path) => {
+      if (isResourceReference(value)) return nodeOf(value, wanted, path);
+      refuse(path, `${wanted}-reference`);
+      return null;
+    },
     color: (value, path) => component('color', value, path, 'color'),
     spacing: (value, path, signed) =>
       component(signed ? 'marginLeft' : 'paddingLeft', value, path, 'length'),
@@ -659,28 +690,8 @@ function checkStructuredResource(input, kind) {
     image: (value, path) => {
       let layers = [value];
       if (isResourceReference(value)) {
-        const { node, code } = resourceLookup(
-          input.registry.resourceGraph,
-          value,
-          (kind) => kind === 'gradient',
-          input.allowPrivateTokens,
-          input.role,
-        );
-        if (node == null) {
-          diagnostics.push(
-            diagnose(code, 'registry.resources', () => ({
-              ...referenceRefusal(
-                input.registry.resourceGraph,
-                value,
-                code,
-                property,
-                input.role,
-              ),
-              source: locate?.([...path, '1']) ?? source,
-            })),
-          );
-          return null;
-        }
+        const node = nodeOf(value, 'gradient', path);
+        if (node == null) return null;
         layers = node.body;
         if (layers.length !== 1) {
           refuse(path, 'single-gradient');
@@ -767,10 +778,16 @@ function checkDeclaration(input) {
     const node = resourceUse(input, value, property, []);
     if (node == null) return null;
     if (node.cssName != null) {
-      if (row != null && row.origin !== 'default') return checkValue(input);
+      if (
+        row != null &&
+        row.origin !== 'default' &&
+        !resourceKinds[node.kind].approved?.includes(property)
+      )
+        return checkValue(input);
       // The rule of a counter style is one of the definition.
       if (node.rule != null) input.onKeyframes?.(node);
-      return node.cssName;
+      // CE-06.2: a counter has a declaration for each of its properties.
+      return node.declares?.[property] ?? node.cssName;
     }
     return checkDeclaration({
       ...input,

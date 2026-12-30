@@ -44,6 +44,7 @@ import { unsafeValueClass } from './value-safety';
 import { readGridLines, unresolvedGridNames } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
 import { readPosition } from './media-domains';
+import { TYPOGRAPHY_READERS } from './typography-domains';
 import { numericConstraint } from './grammar';
 import {
   CSS_ZERO,
@@ -447,6 +448,24 @@ function approvableValue(descriptor, value) {
       rule: position.rule,
       message: `${shown} is not an admitted value of ${property} (${descriptor.grammar}).`,
     };
+  }
+  // CE-06.2: several keywords, in the order of the grammar.
+  const read = TYPOGRAPHY_READERS.get(
+    grammar.opaque.find((branch) => TYPOGRAPHY_READERS.has(branch)),
+  );
+  if (read != null) {
+    const { rule, canonical } = read(value);
+    if (canonical === value) return { stored: value };
+    return canonical == null
+      ? {
+          rule,
+          message: `${shown} is not a value of ${property} (${descriptor.grammar}).`,
+        }
+      : {
+          rule: 'non-canonical',
+          message: `${shown} is spelled ${JSON.stringify(canonical)}.`,
+          canonical,
+        };
   }
   // CE-04.3: a `<custom-ident>` branch takes the names a definition writes.
   if (grammar.opaque.includes('<custom-ident>') && isCustomIdent(value)) {

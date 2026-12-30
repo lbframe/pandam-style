@@ -147,8 +147,10 @@ function checksum(data) {
   return sum;
 }
 
-function blockFont() {
-  const entries = Object.entries(tables()).sort(([a], [b]) => (a < b ? -1 : 1));
+function blockFont(more = {}) {
+  const entries = Object.entries({ ...tables(), ...more }).sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  );
   const count = entries.length;
   const power = 2 ** Math.floor(Math.log2(count));
   let offset = 12 + 16 * count;
@@ -168,7 +170,10 @@ function blockFont() {
   ]);
 }
 
-/** The `@font-face` rule of the pinned font, family `PmsBlock`. */
-const BLOCK_FONT_FACE = `@font-face{font-family:PmsBlock;src:url(data:font/ttf;base64,${blockFont().toString('base64')})}`;
+const faceOf = (family, font, more = '') =>
+  `@font-face{font-family:${family};src:url(data:font/ttf;base64,${font.toString('base64')});${more}}`;
 
-module.exports = { BLOCK_FONT_FACE };
+/** The `@font-face` rule of the pinned font, family `PmsBlock`. */
+const BLOCK_FONT_FACE = faceOf('PmsBlock', blockFont());
+
+module.exports = { BLOCK_FONT_FACE, blockFont, faceOf, u16, u32 };

@@ -11,33 +11,30 @@ rules and makes it again.
 
 The denominator is the one of the Alpha 1 measure: 343 + 1,559 = 1,902
 declarations. With Alpha 1, 418 of them had no expression, and 161 more were
-composites that only a rewrite could express. Today 39 have none.
+composites that only a rewrite could express. Today 31 have none.
 
 | Result | W-UTIL-343 | W-MOCKUP-1559 | Total |
 | --- | ---: | ---: | ---: |
 | `default`: admitted without approval | 53 | 309 | 362 |
 | `token`: a token of a category that the property takes | 188 | 975 | 1,163 |
-| `approval`: once `propertyDomains` approves it | 37 | 86 | 123 |
-| `composite` (166) or `resource` (46, all `tracks`) | 51 | 161 | 212 |
-| `rewrite`: another spelling of the same CSS | 2 | 1 | 3 |
-| `none`: no expression | 12 | 27 | 39 |
+| `approval`: once `propertyDomains` approves it | 37 | 88 | 125 |
+| `composite` (166) or `resource` (46 `tracks`, 2 `content`) | 51 | 163 | 214 |
+| `rewrite`: another spelling of the same CSS | 5 | 2 | 7 |
+| `none`: no expression | 9 | 22 | 31 |
 
 | Property without an expression | Count | Owner |
 | --- | ---: | --- |
 | `transition` with a property list | 12 | #64 |
 | Any property with `!important`: `animation`, `display`, `font-size`, `font-weight`, `scroll-behavior`, `transition` | 6 | #62 |
-| `list-style` | 3 | #66 |
 | `@font-face`: `font-display`, `font-family`, `font-weight` | 3 | #65 |
-| `content` | 2 | #66 |
 | `direction` with an invalid value (SF-03) | 2 | #82 |
 | `clip`, deprecated | 2 | no ticket |
-| `font-kerning`, `text-rendering`, `-webkit-font-smoothing`, `text-decoration: underline dotted` | 4 | #66 |
 | `font: inherit` | 1 | #62 |
 | `src` of `@font-face`, `background` with a variable that the design does not define | 2 | #67 |
-| `outline: none` (the compiler keeps the focus ring), `-webkit-tap-highlight-color` | 2 | no ticket |
+| `outline: none` (the compiler keeps the focus ring), `-webkit-tap-highlight-color`, `-webkit-font-smoothing` | 3 | no ticket |
 
-By property, `transition` has 13, `list-style` 3, and `clip`, `content`,
-`direction` and `font-weight` 2 each. The 15 others have one each.
+By property, `transition` has 13, and `clip`, `direction` and `font-weight` 2 each.
+The 12 others have one each.
 
 Of the declarations, 392 sit under a condition. The name of each media query,
 pseudo-class, pseudo-element and state attribute can be written as a condition.

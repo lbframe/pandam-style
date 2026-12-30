@@ -34,6 +34,7 @@
       "src/design-system/policy/scalar-token-grammar.js",
       "src/design-system/policy/surface-domains.js",
       "src/design-system/policy/text-domains.js",
+      "src/design-system/policy/typography-domains.js",
       "src/design-system/policy/value-safety.js",
       "src/design-system/policy/width-units.js",
       "src/design-system/recipes/compile.js",

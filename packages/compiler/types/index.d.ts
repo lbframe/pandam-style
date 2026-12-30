@@ -528,6 +528,39 @@ export type ResourceDefinition = Readonly<
     | { kind: 'global'; value: ResourceReference | GlobalRule }
     | { kind: 'fontFace'; value: ResourceReference | FontFamily }
     | { kind: 'counterStyle'; value: ResourceReference | CounterStyle }
+    | {
+        /** `[tag, number]` pairs, as `['ss01', 1]` or `['GRAD', 88]`. */
+        kind: 'fontFeatures' | 'fontVariations';
+        value: ResourceList<readonly [string, number]>;
+      }
+    | {
+        /** The opening and the closing mark of each level. */
+        kind: 'quotes';
+        value: ResourceList<readonly [string, string]>;
+      }
+    | {
+        kind: 'counter';
+        value: ResourceReference | Readonly<{ start?: number; step?: number }>;
+      }
+    | {
+        kind: 'counterGroup';
+        value: ResourceList<
+          | ResourceReference
+          | Readonly<{ counter: ResourceReference; value: number }>
+        >;
+      }
+    | {
+        kind: 'content';
+        value:
+          | ResourceReference
+          | readonly [ContentPart, ...ContentPart[]]
+          | readonly [
+              ContentPart,
+              ...ContentPart[],
+              /** What a screen reader says instead. `''` for an ornament. */
+              Readonly<{ alt: string }>,
+            ];
+      }
   )
 >;
 
@@ -543,10 +576,24 @@ export type FontFamily = Readonly<{
   family: string;
   faces: readonly [FontFace, ...FontFace[]];
 }>;
+/** A keyword such as `'lower-roman'`, or a `counterStyle` resource. */
+type CounterStyleName = string | ResourceReference;
+export type ContentPart =
+  | string
+  | Readonly<{ counter: ResourceReference; style?: CounterStyleName }>
+  | Readonly<{
+      counters: ResourceReference;
+      separator: string;
+      style?: CounterStyleName;
+    }>
+  | Readonly<{ quote: 'open' | 'close' | 'no-open' | 'no-close' }>
+  | Readonly<{ attr: string }>;
 export type FontFace = Readonly<{
   src: readonly [FontSource, ...FontSource[]];
   /** One weight, or the first and the last one of a variable font. */
   weight?: number | readonly [number, number];
+  /** One width in percent, or the first and the last one of a variable font. */
+  stretch?: number | readonly [number, number];
   style?: 'normal' | 'italic' | 'oblique';
   display?: 'auto' | 'block' | 'swap' | 'fallback' | 'optional';
   unicodeRange?: readonly [`U+${string}`, ...`U+${string}`[]];

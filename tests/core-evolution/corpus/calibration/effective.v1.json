@@ -4,8 +4,8 @@
   "task": "CE-15.0",
   "generatedBy": "node tools/coverage/cli.mjs effective",
   "compiler": {
-    "catalogVersion": 6,
-    "catalogDigest": "sha256:cf29638f7d4c11cead0f55c77bd6db7a8edac359cea38b33123386ed71817e74"
+    "catalogVersion": 7,
+    "catalogDigest": "sha256:f799fe573dba5d2f29eec85bd57f0de153addd9b69ef875a4bd0aef085e8bde0"
   },
   "inputs": [
     {
@@ -25,11 +25,11 @@
       "results": {
         "default": 362,
         "token": 1163,
-        "approval": 123,
+        "approval": 125,
         "composite": 166,
-        "resource": 46,
-        "rewrite": 3,
-        "none": 39
+        "resource": 48,
+        "rewrite": 7,
+        "none": 31
       }
     },
     "byInput": {
@@ -41,8 +41,8 @@
           "approval": 37,
           "composite": 39,
           "resource": 12,
-          "rewrite": 2,
-          "none": 12
+          "rewrite": 5,
+          "none": 9
         }
       },
       "W-MOCKUP-1559": {
@@ -50,11 +50,11 @@
         "results": {
           "default": 309,
           "token": 975,
-          "approval": 86,
+          "approval": 88,
           "composite": 127,
-          "resource": 34,
-          "rewrite": 1,
-          "none": 27
+          "resource": 36,
+          "rewrite": 2,
+          "none": 22
         }
       }
     },
@@ -62,14 +62,13 @@
       "62": 7,
       "64": 12,
       "65": 3,
-      "66": 9,
       "67": 2,
       "82": 2,
-      "no-ticket": 4
+      "no-ticket": 5
     },
     "withTargetFinding": 1,
     "cases": 854,
-    "candidatesCompiled": 819
+    "candidatesCompiled": 825
   },
   "conditions": {"declarations":392,"notWritten":0,"contexts":[
     {"state":{"attributes":["aria-checked"]},"count":{"W-UTIL-343":3,"W-MOCKUP-1559":1},"written":true},
@@ -142,7 +141,7 @@
     "box-sizing": {"default":1},
     "clip": {"none":2},
     "color": {"approval":2,"token":135},
-    "content": {"none":2},
+    "content": {"resource":2},
     "cursor": {"approval":9},
     "direction": {"none":2},
     "display": {"approval":2,"default":136,"none":1},
@@ -154,7 +153,7 @@
     "font": {"composite":1,"none":1},
     "font-display": {"none":1},
     "font-family": {"none":1,"token":3},
-    "font-kerning": {"none":1},
+    "font-kerning": {"approval":1},
     "font-size": {"none":1,"token":181},
     "font-style": {"default":1},
     "font-weight": {"approval":1,"none":2,"token":42},
@@ -171,7 +170,7 @@
     "left": {"token":7},
     "letter-spacing": {"token":18},
     "line-height": {"token":28},
-    "list-style": {"none":3},
+    "list-style": {"rewrite":3},
     "margin": {"approval":2,"token":30},
     "margin-bottom": {"token":18},
     "margin-inline": {"approval":2,"default":1},
@@ -204,9 +203,9 @@
     "scroll-behavior": {"approval":1,"none":1},
     "src": {"none":1},
     "text-align": {"approval":9,"default":9},
-    "text-decoration": {"none":1,"rewrite":2},
+    "text-decoration": {"rewrite":3},
     "text-overflow": {"approval":1},
-    "text-rendering": {"none":1},
+    "text-rendering": {"approval":1},
     "text-underline-offset": {"token":3},
     "text-wrap": {"approval":2},
     "top": {"token":8},
@@ -220,7 +219,7 @@
     "z-index": {"token":5}
   },
   "cases": [
-    {"property":"-webkit-font-smoothing","value":"antialiased","count":{"W-MOCKUP-1559":1},"result":"none","reason":"font-rendering-property","owner":66,"refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"-webkit-font-smoothing","value":"antialiased","count":{"W-MOCKUP-1559":1},"result":"none","reason":"vendor-property","owner":"no-ticket","refusal":"PMS_UNSUPPORTED_PROPERTY"},
     {"property":"-webkit-tap-highlight-color","value":"transparent","count":{"W-MOCKUP-1559":1},"result":"none","reason":"vendor-property","owner":"no-ticket","refusal":"PMS_UNSUPPORTED_PROPERTY"},
     {"property":"-webkit-user-select","value":"text","count":{"W-UTIL-343":1},"result":"rewrite","rule":"prefixed-form-written-by-compiler"},
     {"property":"accent-color","value":"var(--colors-fg)","count":{"W-UTIL-343":1},"result":"approval"},
@@ -439,7 +438,7 @@
     {"property":"color","value":"#5a6850","count":{"W-MOCKUP-1559":1},"result":"token"},
     {"property":"color","value":"#59644d","count":{"W-MOCKUP-1559":1},"result":"token"},
     {"property":"color","value":"#2d3b28","count":{"W-MOCKUP-1559":1},"result":"token"},
-    {"property":"content","value":"''","count":{"W-MOCKUP-1559":2},"result":"none","reason":"generated-content","owner":66,"refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"content","value":"''","count":{"W-MOCKUP-1559":2},"result":"resource","form":"content"},
     {"property":"cursor","value":"pointer","count":{"W-UTIL-343":1,"W-MOCKUP-1559":4},"result":"approval"},
     {"property":"cursor","value":"text","count":{"W-UTIL-343":1},"result":"approval"},
     {"property":"cursor","value":"default","count":{"W-UTIL-343":2},"result":"approval"},
@@ -468,7 +467,7 @@
     {"property":"font-family","value":"var(--fonts-display)","count":{"W-UTIL-343":1},"result":"token"},
     {"property":"font-family","value":"Instrument","descriptor":"font-face","count":{"W-MOCKUP-1559":1},"result":"none","reason":"font-face-descriptor","owner":65,"refusal":"PMS_FORBIDDEN_VALUE"},
     {"property":"font-family","value":"ui-monospace,monospace","count":{"W-MOCKUP-1559":1},"result":"token"},
-    {"property":"font-kerning","value":"normal","count":{"W-MOCKUP-1559":1},"result":"none","reason":"font-rendering-property","owner":66,"refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"font-kerning","value":"normal","count":{"W-MOCKUP-1559":1},"result":"approval"},
     {"property":"font-size","value":"14px","count":{"W-UTIL-343":1,"W-MOCKUP-1559":23},"result":"token"},
     {"property":"font-size","value":"13px","count":{"W-UTIL-343":1,"W-MOCKUP-1559":28},"result":"token"},
     {"property":"font-size","value":"11px","count":{"W-UTIL-343":1,"W-MOCKUP-1559":28},"result":"token"},
@@ -656,8 +655,8 @@
     {"property":"line-height","value":"1.7","count":{"W-MOCKUP-1559":5},"result":"token"},
     {"property":"line-height","value":"1.12","count":{"W-MOCKUP-1559":1},"result":"token"},
     {"property":"line-height","value":"15px","count":{"W-MOCKUP-1559":1},"result":"token"},
-    {"property":"list-style","value":"disc","count":{"W-UTIL-343":1},"result":"none","reason":"list-property","owner":66,"refusal":"PMS_UNSUPPORTED_PROPERTY"},
-    {"property":"list-style","value":"none","count":{"W-UTIL-343":1,"W-MOCKUP-1559":1},"result":"none","reason":"list-property","owner":66,"refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"list-style","value":"disc","count":{"W-UTIL-343":1},"result":"rewrite","rule":"shorthand-as-longhands"},
+    {"property":"list-style","value":"none","count":{"W-UTIL-343":1,"W-MOCKUP-1559":1},"result":"rewrite","rule":"shorthand-as-longhands"},
     {"property":"margin","value":"0","count":{"W-UTIL-343":1,"W-MOCKUP-1559":5},"result":"token"},
     {"property":"margin","value":"-1px","count":{"W-UTIL-343":1,"W-MOCKUP-1559":1},"result":"token"},
     {"property":"margin","value":"25px 8px 17px","count":{"W-MOCKUP-1559":1},"result":"token"},
@@ -989,9 +988,9 @@
     {"property":"text-align","value":"left","count":{"W-UTIL-343":1,"W-MOCKUP-1559":8},"result":"default"},
     {"property":"text-align","value":"right","count":{"W-UTIL-343":1,"W-MOCKUP-1559":1},"result":"approval"},
     {"property":"text-decoration","value":"underline","count":{"W-UTIL-343":1,"W-MOCKUP-1559":1},"result":"rewrite","rule":"shorthand-as-longhands"},
-    {"property":"text-decoration","value":"underline dotted","count":{"W-UTIL-343":1},"result":"none","reason":"decoration-style","owner":66,"refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"text-decoration","value":"underline dotted","count":{"W-UTIL-343":1},"result":"rewrite","rule":"shorthand-as-longhands"},
     {"property":"text-overflow","value":"ellipsis","count":{"W-UTIL-343":1},"result":"approval"},
-    {"property":"text-rendering","value":"optimizeLegibility","count":{"W-MOCKUP-1559":1},"result":"none","reason":"font-rendering-property","owner":66,"refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"text-rendering","value":"optimizeLegibility","count":{"W-MOCKUP-1559":1},"result":"approval"},
     {"property":"text-underline-offset","value":"2px","count":{"W-UTIL-343":1},"result":"token"},
     {"property":"text-underline-offset","value":"3px","count":{"W-UTIL-343":1,"W-MOCKUP-1559":1},"result":"token"},
     {"property":"text-wrap","value":"balance","count":{"W-MOCKUP-1559":1},"result":"approval"},

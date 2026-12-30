@@ -111,6 +111,13 @@ test('equal CSS is equal, and only equal CSS', () => {
     ['flex-shrink', '1'],
     ['flex-basis', '0%'],
   ]);
+  equal('content', "''", [['content', '""']]);
+  equal('text-decoration', 'underline dotted', [
+    ['text-decoration-line', 'underline'],
+    ['text-decoration-style', 'dotted'],
+    ['text-decoration-color', 'currentColor'],
+    ['text-decoration-thickness', 'auto'],
+  ]);
   // The later declaration wins, as in one rule of CSS.
   equal('top', '2px', [
     ['top', '1px'],
@@ -130,6 +137,10 @@ test('equal CSS is equal, and only equal CSS', () => {
     added: ['right', 'bottom', 'left'],
   });
   differs('width', '1px', [['width', '-1px']], { different: ['width'] });
+  differs('content', '"a"', [['content', '"A"']], { different: ['content'] });
+  differs('list-style', 'none', [['list-style-type', 'none']], {
+    missing: ['list-style-position', 'list-style-image'],
+  });
   // A shorthand resets what it omits.
   assert.equal(
     longhandsOf('font', '15px/1.5 x').get('font-kerning'),

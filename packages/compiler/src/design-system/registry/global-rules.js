@@ -27,6 +27,17 @@ export function refuseFault(node, { path, reason, value, hint }) {
   });
 }
 
+const digest = (text) =>
+  createHash('sha256').update(text).digest('hex').slice(0, 20);
+
+/**
+ * The CSS name of a counter (CE-06.2). Two counters are never one, so the name
+ * comes from the place of the counter among those of the system, not from its
+ * value. The stylesheet shows neither its name nor a digest of it.
+ */
+export const counterNameOf = (systemId, { place }) =>
+  `pms-cn-${digest(JSON.stringify([systemId, place]))}`;
+
 /**
  * The at-rules of a resource by key, `own`. `name` is the one that a style
  * uses: a digest of the text that the stylesheet shows, so equal resources
@@ -35,8 +46,6 @@ export function refuseFault(node, { path, reason, value, hint }) {
 export function atRuleOf(node, kind) {
   const { fault, blocks, family } = kind.atRule(node.body);
   if (fault != null) refuseFault(node, fault);
-  const digest = (text) =>
-    createHash('sha256').update(text).digest('hex').slice(0, 20);
   const rule = (ltr) => ({ ltr, rtl: null, priority: 0 });
   if (kind.named != null) {
     const [text] = blocks;

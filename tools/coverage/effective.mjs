@@ -76,18 +76,6 @@ export const OWNERS = [
     owner: 62,
   },
   property(['transition'], 'transition-property-list', 64),
-  property(['list-style'], 'list-property', 66),
-  property(['content'], 'generated-content', 66),
-  property(
-    ['font-kerning', 'text-rendering', '-webkit-font-smoothing'],
-    'font-rendering-property',
-    66,
-  ),
-  {
-    when: (c) => c.property === 'text-decoration' && c.value.includes(' '),
-    reason: 'decoration-style',
-    owner: 66,
-  },
   // SF-03: invalid CSS of the consumer, which #82 accounts for.
   {
     when: (c) =>
@@ -101,7 +89,11 @@ export const OWNERS = [
     owner: NO_TICKET,
   },
   property(['clip'], 'deprecated-property', NO_TICKET),
-  property(['-webkit-tap-highlight-color'], 'vendor-property', NO_TICKET),
+  property(
+    ['-webkit-tap-highlight-color', '-webkit-font-smoothing'],
+    'vendor-property',
+    NO_TICKET,
+  ),
 ];
 
 const ownerOf = (item) => {
@@ -112,9 +104,7 @@ const ownerOf = (item) => {
 // What a documented lowering or rewrite may differ in. `missing` longhands must
 // be initial in the design, and unknown to the compiler: nothing can set them.
 const RULES = {
-  'shorthand-as-longhands': {
-    missing: ['text-decoration-style', 'text-decoration-thickness'],
-  },
+  'shorthand-as-longhands': { missing: ['list-style-image'] },
   'prefixed-form-written-by-compiler': { added: ['user-select'] },
 };
 // Longhands that the compiler writes beside a value, whatever the page asks:

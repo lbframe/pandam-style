@@ -76,8 +76,9 @@ import { SURFACE_ROWS } from './surface-domains';
 import { INTERACTION_ROWS } from './interaction-domains';
 import { MEDIA_ROWS } from './media-domains';
 import { EFFECT_ROWS } from './effect-domains';
+import { TYPOGRAPHY_ROWS } from './typography-domains';
 
-export const CATALOG_VERSION = 6;
+export const CATALOG_VERSION = 7;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -902,7 +903,13 @@ const ROWS = [
     { std: { tokens: ['spacing'] }, tokenKeywords: AUTO },
   ),
 
-  SET('fontStyle', 'normal | italic', 'text-basic', ['normal', 'italic']),
+  SET(
+    'fontStyle',
+    'normal | italic | oblique',
+    'text-basic',
+    ['normal', 'italic'],
+    ['oblique'],
+  ),
   ...['Block', 'Inline'].map((axis) => [
     `inset${axis}`,
     INSET,
@@ -1124,6 +1131,26 @@ const ROWS = [
     entry.grammar,
     entry.family,
     { def: {}, std: { values: catalogGrammar(entry.grammar).keywords } },
+  ]),
+
+  // CE-06.2: opt-in typography, list and writing-mode rows
+  // (policy/typography-domains.js).
+  ...TYPOGRAPHY_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: [
+          ...catalogGrammar(entry.grammar).keywords,
+          ...(entry.colors ? COLOR_VALUES : NONE),
+        ],
+        tokens: entry.colors ? ['colors'] : entry.tokens,
+      },
+      opaqueValues: entry.colors ? COLOR_VALUES : NONE,
+      ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
+    },
   ]),
 
   // Platform extensions (CE-01.1 D-BP-03 platform ids). `WebkitAppRegion` is

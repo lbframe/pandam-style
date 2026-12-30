@@ -41,6 +41,7 @@ import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-sys
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
 import { gridPropertyNames } from '../../packages/compiler/src/design-system/policy/grid-domains.js';
 import { interactionPropertyNames } from '../../packages/compiler/src/design-system/policy/interaction-domains.js';
+import { typographyPropertyNames } from '../../packages/compiler/src/design-system/policy/typography-domains.js';
 import { globalPropertyNames } from '../../packages/compiler/src/design-system/policy/global-domains.js';
 import { mediaPropertyNames } from '../../packages/compiler/src/design-system/policy/media-domains.js';
 
@@ -161,6 +162,8 @@ export function includedProperties(bcdProperties = null) {
   for (const name of interactionPropertyNames()) add(name);
   // CE-05.2: the opt-in effect rows and what the effect resources declare.
   for (const name of effectPropertyNames()) add(name);
+  // CE-06.2: the opt-in typography, list and writing-mode rows.
+  for (const name of typographyPropertyNames()) add(name);
   return [...names].sort();
 }
 

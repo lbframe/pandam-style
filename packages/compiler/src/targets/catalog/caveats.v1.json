@@ -1416,6 +1416,136 @@
       "disposition": "irrelevant",
       "effectiveFrom": "36",
       "rationale": "Historical: colors were not interpolated premultiplied before Firefox 36. Fixed in the version that the note names, so the review applies only to floors from that version."
+    },
+    {
+      "path": "css.properties.text-rendering.auto",
+      "engines": ["chrome"],
+      "note": "32543c5a755fa46f",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: it says how the engine draws `auto`, and no layout of ours depends on it. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-rendering.auto",
+      "engines": ["chrome_android"],
+      "note": "38f0781e613fa16c",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: it says how the engine draws `auto`, and no layout of ours depends on it. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-rendering.auto",
+      "engines": ["edge"],
+      "note": "61ce3d46febfbfa5",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: it says how the engine draws `auto`, and no layout of ours depends on it. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-rendering.auto",
+      "engines": ["safari"],
+      "note": "244fb7b59fa3a1fe",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: it says how the engine draws `auto`, and no layout of ours depends on it. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-rendering.auto",
+      "engines": ["safari_ios"],
+      "note": "3378b74632845809",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: it says how the engine draws `auto`, and no layout of ours depends on it. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-rendering.auto",
+      "engines": ["webview_android"],
+      "note": "278443730cec4579",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: it says how the engine draws `auto`, and no layout of ours depends on it. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-rendering.auto",
+      "engines": ["firefox", "firefox_android"],
+      "note": "63b9830ab54773b3",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: it says how the engine draws `auto`, and no layout of ours depends on it. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-rendering.geometricPrecision",
+      "engines": ["chrome", "chrome_android", "edge", "webview_android"],
+      "note": "bd361dff0060edaa",
+      "disposition": "irrelevant",
+      "rationale": "The note describes the value as it is specified."
+    },
+    {
+      "path": "css.properties.text-rendering.geometricPrecision",
+      "engines": ["firefox", "firefox_android"],
+      "note": "4b18f74ba6ded712",
+      "disposition": "restricts",
+      "rationale": "A rendering hint: the engine names how it draws the value. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-transform.capitalize",
+      "engines": ["firefox"],
+      "note": "59455635dddae92c",
+      "disposition": "irrelevant",
+      "effectiveFrom": "14",
+      "rationale": "The punctuation bug in the note was fixed in Firefox 14."
+    },
+    {
+      "path": "css.properties.text-transform.capitalize",
+      "engines": ["firefox_android"],
+      "note": "07026f9fead515e7",
+      "disposition": "irrelevant",
+      "effectiveFrom": "14",
+      "rationale": "The punctuation bug in the note was fixed in Firefox for Android 14."
+    },
+    {
+      "path": "css.properties.font-stretch",
+      "engines": ["chrome", "chrome_android", "webview_android"],
+      "note": "6b61916e14d4df02",
+      "disposition": "restricts",
+      "rationale": "A web font needs a width in its `@font-face`: the `stretch` field of a fontFace resource declares it. A font of the system is not concerned. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-decoration-skip-ink.auto",
+      "engines": ["safari", "safari_ios"],
+      "note": "f9ba8fd703b5ea03",
+      "disposition": "restricts",
+      "rationale": "With a font that declares `unicode-range`, a line can cross some letters. The text stays readable. Recorded restriction."
+    },
+    {
+      "path": "css.properties.text-decoration-skip-ink.all",
+      "engines": ["safari", "safari_ios"],
+      "note": "f9ba8fd703b5ea03",
+      "disposition": "restricts",
+      "rationale": "With a font that declares `unicode-range`, a line can cross some letters. The text stays readable. Recorded restriction."
+    },
+    {
+      "path": "css.properties.list-style-type.ethiopic-numeric",
+      "engines": ["firefox"],
+      "note": "1380c704a65cfc8d",
+      "disposition": "irrelevant",
+      "effectiveFrom": "38",
+      "rationale": "The suffix in the note was removed in Firefox 38."
+    },
+    {
+      "path": "css.properties.list-style-type.ethiopic-numeric",
+      "engines": ["firefox_android"],
+      "note": "37b9578d0814f9b0",
+      "disposition": "irrelevant",
+      "effectiveFrom": "38",
+      "rationale": "The suffix in the note was removed in Firefox for Android 38."
+    },
+    {
+      "path": "css.properties.list-style-position",
+      "engines": ["safari"],
+      "note": "5b6e03219c41dd5b",
+      "disposition": "restricts",
+      "rationale": "With `inside`, a block that is the first child of an item shares the line of the marker. Recorded restriction."
+    },
+    {
+      "path": "css.properties.list-style-position",
+      "engines": ["safari_ios"],
+      "note": "ae9fd484c96ff573",
+      "disposition": "restricts",
+      "rationale": "With `inside`, a block that is the first child of an item shares the line of the marker. Recorded restriction."
     }
   ],
   "compatData": {
