@@ -18,6 +18,8 @@ const { loadCompiler } = require('./session-helpers');
 
 const { token } = loadCompiler();
 const ref = (name) => ['$resource', name];
+/** The one origin that the definitions of the check can load from. */
+const ORIGIN = 'https://cdn.example.com';
 
 /** One value that every row of the category can take. */
 const CATEGORY_SAMPLES = {
@@ -79,7 +81,62 @@ const KIND_EXAMPLES = {
   global: { elements: ['a'], style: { opacity: 0.5 } },
   fontFace: { family: 'Probe', faces: [{ src: [{ local: 'Probe' }] }] },
   counterStyle: { system: 'cyclic', symbols: ['-'] },
+  asset: { url: `${ORIGIN}/one.png` },
+  variable: { name: '--host-font', type: 'fontFamily' },
+  fontFeatures: [['ss01', 1]],
+  fontVariations: [['GRAD', 88]],
+  quotes: [['<<', '>>']],
+  counter: { start: 1, step: 2 },
+  counterGroup: [{ counter: ref('counterOne'), value: 3 }],
+  content: ['a', { counter: ref('counterOne') }],
 };
+
+/** `[kind, value]`: the other shapes of a kind, one for each form of a member. */
+const OTHER_EXAMPLES = [
+  ['asset', { file: './images/one.png' }],
+  ['asset', { file: 'one.svg', svg: true }],
+  [
+    'fontFace',
+    {
+      family: 'Files',
+      faces: [
+        {
+          src: [
+            { local: 'Files' },
+            { file: 'one.woff2' },
+            { url: `${ORIGIN}/one.woff2` },
+          ],
+          weight: [100, 900],
+          stretch: [75, 125],
+          style: 'oblique',
+          display: 'swap',
+          unicodeRange: ['U+0-FF'],
+        },
+        { src: [{ file: 'one.otf' }], weight: 950, stretch: 150 },
+      ],
+    },
+  ],
+  ['background', [{ image: ref('assetOne'), size: 'cover' }]],
+  ['background', [{ image: ref('gradientOne') }]],
+  ['mask', [{ image: ref('assetOne') }]],
+  ['counter', {}],
+  ['counterGroup', [ref('counterOne')]],
+  [
+    'content',
+    [
+      {
+        counters: ref('counterOne'),
+        separator: '.',
+        style: ref('counterStyleOne'),
+      },
+      { counter: ref('counterOne'), style: 'decimal' },
+      { quote: 'open' },
+      { attr: 'title' },
+      { image: ref('assetOne') },
+      { alt: '' },
+    ],
+  ],
+];
 
 /**
  * The differences that are intended, one line each. A difference that no line
@@ -97,4 +154,10 @@ const DIFFERENCES = [
   },
 ];
 
-module.exports = { CATEGORY_SAMPLES, DIFFERENCES, KIND_EXAMPLES };
+module.exports = {
+  CATEGORY_SAMPLES,
+  DIFFERENCES,
+  KIND_EXAMPLES,
+  ORIGIN,
+  OTHER_EXAMPLES,
+};

@@ -14,10 +14,16 @@
 
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const { loadCompiler } = require('./session-helpers');
-const { CATEGORY_SAMPLES, KIND_EXAMPLES } = require('./projection-contract');
+const {
+  CATEGORY_SAMPLES,
+  KIND_EXAMPLES,
+  ORIGIN,
+  OTHER_EXAMPLES,
+} = require('./projection-contract');
 
 const compiler = loadCompiler();
 const { token, tokenPathOf, resourceKinds, descriptorKeys, descriptorOf } =
@@ -63,9 +69,48 @@ function tokens() {
   );
 }
 
+/** The files of a definition, by name alone: no case needs a disk. */
+const FILES = {
+  file(name) {
+    const type = path.extname(name).slice(1);
+    return { name: `assets/one.${type}`, sha256: name, type };
+  },
+};
+
+const FIRST_BYTES = {
+  woff2: 'wOF2',
+  otf: 'OTTO',
+  png: '\x89PNG\r\n\x1a\n',
+  svg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+};
+/** Writes the files that the examples name, for a check with a real project. */
+function writeExampleFiles(root) {
+  JSON.stringify(OTHER_EXAMPLES, (key, value) => {
+    if (key !== 'file') return value;
+    const target = path.join(root, value);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(
+      target,
+      Buffer.from(FIRST_BYTES[path.extname(value).slice(1)], 'latin1'),
+    );
+    return value;
+  });
+}
+
+// A list of families takes a font and a variable of the host.
+const FONT_LIST = [ref('variableOne'), ref('fontFaceOne'), 'serif'];
+const withFonts = (own) => ({
+  ...own,
+  fontFamilies: { ...own.fontFamilies, listed: { value: FONT_LIST } },
+});
+
 const resources = (visibility = 'public') =>
-  Object.fromEntries(
-    kinds().flatMap((kind) => [
+  Object.fromEntries([
+    ...OTHER_EXAMPLES.map(([kind, value], i) => [
+      `other${i}`,
+      { kind, value, visibility },
+    ]),
+    ...kinds().flatMap((kind) => [
       [`${kind}One`, { kind, value: KIND_EXAMPLES[kind], visibility }],
       ...(visibility === 'private'
         ? []
@@ -81,7 +126,7 @@ const resources = (visibility = 'public') =>
             ],
           ]),
     ]),
-  );
+  ]);
 
 const VOCABULARY = {
   conditions: {
@@ -138,6 +183,14 @@ const LITERALS = [
   'cubic-bezier(0.1, 0.2, 0.3, 1)',
   'span 2',
   '1 / 2',
+  // Several keywords, in the order of their grammar.
+  'tabular-nums slashed-zero',
+  'no-common-ligatures contextual',
+  'jis78 ruby',
+  'underline overline',
+  'under left',
+  'open dot',
+  'over right',
   'inherit',
 ];
 const VALUES_PER_ROW = 8;
@@ -159,6 +212,17 @@ function approvable(key) {
       values.push(value);
   return values;
 }
+
+/** The rows with a value that is no keyword, and no such value here to approve. */
+const rowsWithoutLiteral = () =>
+  descriptorKeys().filter((key) => {
+    const { standard, composite } = descriptorOf(key);
+    const { opaque = [], keywords } = compiler.grammarOf(key) ?? {};
+    if (standard == null || composite != null || opaque.length === 0)
+      return false;
+    const words = new Set([...keywords, ...standard.values].map(String));
+    return approvable(key).every((value) => words.has(String(value)));
+  });
 
 /** The entry of `propertyDomains` with these members, and what patterns emit. */
 function entryOf(key, values, tokenCategories) {
@@ -188,7 +252,16 @@ const isOptIn = ({ default: { values, tokens: own } }) =>
 
 /** The definitions, by name. Each one puts the rows in another state. */
 function definitions() {
-  const base = { tokens: tokens(), ...VOCABULARY };
+  const base = {
+    tokens: tokens(),
+    resourceOrigins: [ORIGIN],
+    ...VOCABULARY,
+  };
+  const supplied = (visibility) => ({
+    ...base,
+    tokens: withFonts(base.tokens),
+    resources: resources(visibility),
+  });
   const standard = (select) => (key, row) =>
     row.status === 'standard' ? select(key, row) : null;
   // The entry of a row that a resource supplies is its whole domain: the kind
@@ -215,17 +288,15 @@ function definitions() {
     );
   return {
     plain: { ...base },
-    resources: { ...base, resources: resources() },
+    resources: supplied(),
     'opt-in': {
-      ...base,
-      resources: resources(),
+      ...supplied(),
       propertyDomains: domainsOf(
         standard((key, row) => (isOptIn(row) ? approve(key, row) : null)),
       ),
     },
     approved: {
-      ...base,
-      resources: resources(),
+      ...supplied(),
       propertyDomains: domainsOf(
         standard((key, row) =>
           suppliedRow(key, row) ? null : approve(key, row),
@@ -233,8 +304,7 @@ function definitions() {
       ),
     },
     narrowed: {
-      ...base,
-      resources: resources(),
+      ...supplied(),
       propertyDomains: domainsOf(
         standard((key, row) =>
           isOptIn(row) || suppliedRow(key, row)
@@ -249,7 +319,7 @@ function definitions() {
         ),
       ),
     },
-    private: { ...base, resources: resources('private') },
+    private: supplied('private'),
     platform: {
       ...base,
       propertyDomains: domainsOf((key, row) =>
@@ -267,13 +337,16 @@ function buildAll(names = Object.keys(definitions())) {
     system: compiler.buildDesignSystem(
       { systemId: `projection-${name}`, ...all[name] },
       {},
-      name === 'platform'
-        ? {
-            targets: compiler.targets.resolveTargets({
-              profiles: ['pandamstyle:electron@1'],
-            }).record,
-          }
-        : {},
+      {
+        files: FILES,
+        ...(name === 'platform'
+          ? {
+              targets: compiler.targets.resolveTargets({
+                profiles: ['pandamstyle:electron@1'],
+              }).record,
+            }
+          : {}),
+      },
     ),
   }));
 }
@@ -359,16 +432,18 @@ function casesOf(
     composites(row, scalars, put);
   }
 
-  // The keys that only a resource supplies, with the structure in the page.
+  // Each key of each kind, and the structure of the kind in the page.
   for (const kind of names.length === 0 ? [] : kinds())
     for (const key of [
       ...resourceKinds[kind].properties,
       ...(resourceKinds[kind].approved ?? []),
       ...Object.keys(resourceKinds[kind].named ?? {}),
     ]) {
-      if (Object.hasOwn(rows, key) || typeof key !== 'string') continue;
+      // From the registration, not from what the system says that it supplies.
+      add('resource', key, { [key]: ref(`${kind}One`) });
+      if (Object.hasOwn(rows, key)) continue;
       for (const name of supplied(key))
-        add('resource', key, { [key]: ref(name) });
+        if (name !== `${kind}One`) add('resource', key, { [key]: ref(name) });
       add('private resource', key, { [key]: ref(`${HIDDEN}${kind}`) });
       add('missing resource', key, { [key]: ref('missing') });
       add('removal', key, { [key]: null });
@@ -727,6 +802,83 @@ function compare(systems, options, intended) {
   };
 }
 
+// ------------------------------------------------- the resources of a file ---
+
+/** The value with one thing changed, at each place that is no reference. */
+function* changesOf(value) {
+  if (isRef(value) || isToken(value)) {
+    yield* ['zz', null, ref('missing')];
+    return;
+  }
+  if (typeof value !== 'object' || value === null) {
+    yield* ['zz', '', -1, 0, true, null, [value], {}, ref('missing')];
+    return;
+  }
+  const put = (key, child) => {
+    const copy = Array.isArray(value) ? [...value] : { ...value };
+    copy[key] = child;
+    return copy;
+  };
+  for (const [key, child] of Object.entries(value))
+    for (const other of changesOf(child)) yield put(key, other);
+  if (Array.isArray(value)) {
+    yield* [[], [...value, value.at(-1)], value.slice(0, -1), {}, 'zz'];
+    return;
+  }
+  for (const key of Object.keys(value)) {
+    const { [key]: _left, ...others } = value;
+    yield others;
+  }
+  yield* [{ ...value, zz: 1 }, [value], 'zz', null];
+}
+
+const allExamples = () => [
+  ...kinds().map((kind) => [kind, KIND_EXAMPLES[kind]]),
+  ...OTHER_EXAMPLES,
+];
+
+/**
+ * `{ kind, value, refusal }` for each example and each change of it. `refusal`
+ * is the first diagnostic of the definition that holds it, or null.
+ */
+function resourceCases() {
+  const { resources: context } = definitions().resources;
+  // Only the resources that an example names, so a build stays small.
+  const named = {};
+  JSON.stringify(allExamples(), (_, value) => {
+    if (isRef(value) && Object.hasOwn(context, value[1]))
+      named[value[1]] = context[value[1]];
+    return value;
+  });
+  const seen = new Set();
+  const cases = [];
+  for (const [kind, example] of allExamples())
+    for (const value of [example, ...changesOf(example)]) {
+      const source = `${kind} ${sourceOf(value)}`;
+      if (seen.has(source)) continue;
+      seen.add(source);
+      let refusal = null;
+      try {
+        compiler.buildDesignSystem(
+          {
+            systemId: 'projection-one',
+            conditions: VOCABULARY.conditions,
+            markers: VOCABULARY.markers,
+            tokens: tokens(),
+            resourceOrigins: [ORIGIN],
+            resources: { ...named, probe: { kind, value } },
+          },
+          {},
+          { files: FILES },
+        );
+      } catch (error) {
+        refusal = error.diagnostics?.[0] ?? { rule: `raw ${error}` };
+      }
+      cases.push({ kind, value, refusal, isExample: value === example });
+    }
+  return cases;
+}
+
 // ---------------------------------------------------------- the contract ---
 
 const NAME_FACTS = 'packages/compiler/types/index.d.ts';
@@ -775,6 +927,7 @@ function contractGaps({
 }
 
 module.exports = {
+  FILES,
   HIDDEN,
   buildAll,
   casesOf,
@@ -787,5 +940,8 @@ module.exports = {
   kinds,
   manifestReader,
   pageOf,
+  resourceCases,
+  rowsWithoutLiteral,
   sourceOf,
+  writeExampleFiles,
 };

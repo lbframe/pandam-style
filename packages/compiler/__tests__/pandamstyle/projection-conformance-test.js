@@ -19,16 +19,22 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
+  FILES,
   HIDDEN,
   buildAll,
   checkTypes,
   compare,
   compilerVerdict,
   contractGaps,
+  definitions,
   kinds,
+  resourceCases,
+  rowsWithoutLiteral,
   sourceOf,
+  writeExampleFiles,
 } = require('./projection-cases');
-const { DIFFERENCES, KIND_EXAMPLES } = require('./projection-contract');
+const { definitionWith, openAgentProject } = require('./agent-helpers');
+const { DIFFERENCES, KIND_EXAMPLES, ORIGIN } = require('./projection-contract');
 const {
   differential,
   loadCompiler,
@@ -122,6 +128,32 @@ describe('the contract of an extension', () => {
     const sdkRefuses = (kind) => verdicts[named.indexOf(kind)];
     expect(contractGaps({ sdkRefuses })).toEqual([]);
   });
+
+  test('each grammar has a literal in the cases', () => {
+    // A name is a line for `LITERALS` in projection-cases.js.
+    expect(rowsWithoutLiteral()).toEqual([]);
+  });
+
+  test('the SDK refuses no resource that the compiler takes', () => {
+    const cases = resourceCases();
+    const verdicts = sdkVerdicts(
+      cases.map(({ kind, value }) => ({ kind, value })),
+    );
+    const at = ({ kind, value }) => `${kind} ${sourceOf(value)}`;
+    const refused = cases.filter(({ refusal }) => refusal != null);
+    expect(refused.filter(({ isExample }) => isExample)).toEqual([]);
+    // A definition is refused where the fault is, never by an error of its own.
+    expect(
+      refused.filter(({ refusal }) => refusal.code == null).map(at),
+    ).toEqual([]);
+    expect(
+      cases
+        .filter(({ refusal }, i) => refusal == null && verdicts[i] != null)
+        .map(at),
+    ).toEqual([]);
+    expect(refused.length).toBeGreaterThan(400);
+    expect(cases.length - refused.length).toBeGreaterThan(100);
+  }, 120000);
 
   test('a future kind, category or layer that forgets one is named', () => {
     const accepts = () => null;
@@ -226,6 +258,83 @@ describe('what a consumer output holds', () => {
     }
   });
 
+  test('no private name in a refusal or in the stylesheet', () => {
+    const { system } = systemOf('private');
+    const names = [
+      HIDDEN,
+      ...Object.keys(definitions().private.resources),
+      ...kinds().flatMap((kind) => JSON.stringify(KIND_EXAMPLES[kind])),
+    ].filter((name) => /One$|other\d|hidden/.test(name));
+    expect(names.length).toBeGreaterThan(kinds().length);
+    const css = system.renderCss();
+    const said = Object.keys(system.snapshot.properties.descriptors)
+      .concat(kinds().flatMap((kind) => resourceKinds[kind].properties))
+      .map((key) =>
+        JSON.stringify(compilerVerdict(system, { [key]: ['zz'] }) ?? []),
+      )
+      .join('\n');
+    for (const name of names)
+      expect([name, css.includes(name), said.includes(name)]).toEqual([
+        name,
+        false,
+        false,
+      ]);
+  });
+
+  test.each(['resources', 'private'])(
+    'an agent learns no private name of `%s`',
+    async (name) => {
+      const own = definitions()[name];
+      const project = await openAgentProject('valid', {
+        definition: definitionWith(openProject('valid'), (valid) => {
+          for (const [category, tokens] of Object.entries(own.tokens))
+            valid.tokens[category] = { ...tokens, ...valid.tokens[category] };
+          valid.resourceOrigins = own.resourceOrigins;
+          valid.resources = own.resources;
+        }),
+        prepare: ({ project: root }) => writeExampleFiles(root),
+      });
+      try {
+        const rev = await project.revision();
+        expect((await project.session.validate(rev)).diagnostics).toEqual([]);
+        const texts = [
+          HIDDEN,
+          ...kinds(),
+          ...Object.keys(own.tokens),
+          'One',
+          'image',
+        ];
+        const answers = [];
+        for (const text of texts)
+          answers.push(
+            await project.dispatch('query', { rev, text }),
+            await project.dispatch('context', {
+              rev,
+              task: { objective: { text } },
+              budget: { bytes: 100000 },
+            }),
+          );
+        const shown = answers.map((answer) => {
+          expect(answer).toMatchObject({ outcome: 'success' });
+          // An answer gives the question back.
+          return JSON.stringify(answer.result);
+        });
+        // The answers do hold public names. Those of a resource are in the
+        // types and the manifest alone.
+        expect(shown.some((text) => text.includes('"colors.a"'))).toBe(true);
+        for (const id of Object.keys(own.resources))
+          if (own.resources[id].visibility === 'private')
+            expect([id, shown.some((text) => text.includes(id))]).toEqual([
+              id,
+              false,
+            ]);
+      } finally {
+        await project.close();
+      }
+    },
+    120000,
+  );
+
   test('each public kind of a page is in the types and the manifest', () => {
     const { system } = systemOf('resources');
     const { resources } = system.snapshot.tooling.manifest;
@@ -257,6 +366,13 @@ describe('an edit gives the projections of a full build', () => {
         `resources: { lift: { kind: 'shadow', value: [
           { x: 0, y: token('spacing.xs'), color: token('colors.surface.primary') },
         ] } },`,
+        `resources: {
+          step: { kind: 'counter', value: {} },
+          image: { kind: 'asset', value: ${JSON.stringify(KIND_EXAMPLES.asset)} },
+          mark: { kind: 'content', value: [{ image: ['$resource', 'image'] }] },
+        },
+        resourceOrigins: ['${ORIGIN}'],
+        propertyDomains: { content: { values: ['none'] } },`,
         "propertyDomains: { animationDirection: { values: ['reverse'] } },",
         "propertyDomains: { textShadow: { tokens: ['shadows'] } },",
         '',
@@ -484,9 +600,11 @@ describe('the repaired differences', () => {
 
   test('that null has the refusal of the resource in a historical mode', () => {
     const { definition } = systemOf('resources');
-    const older = compiler.buildDesignSystem(definition, {
-      styleResolution: 'application-order',
-    });
+    const older = compiler.buildDesignSystem(
+      definition,
+      { styleResolution: 'application-order' },
+      { files: FILES },
+    );
     const verdictOf = (key, value) =>
       compilerVerdict(older, { [key]: value })?.[0].rule ?? null;
     for (const [name, { properties }] of Object.entries(

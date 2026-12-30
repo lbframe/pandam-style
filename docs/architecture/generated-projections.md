@@ -34,6 +34,7 @@ PMS_PROJECTION_WIDE=resources,approved node_modules/.bin/jest \
 | --- | --- | --- |
 | The row, with its default and standard domain | A `policy/*-domains.js` file, through `descriptors.js` | `unrecognized` everywhere |
 | A value of a new token category | `CATEGORY_SAMPLES` | "no registration forgets a projection" |
+| A literal of a new grammar that is no keyword | `LITERALS` in `projection-cases.js` | "each grammar has a literal in the cases" |
 
 Nothing else. The types, the manifest, the candidates, the refusals and the repairs read the
 effective property table. The bytes of the module and of the types grow only with a row
@@ -45,6 +46,7 @@ that is not opt-in.
 | --- | --- | --- |
 | The registration | `resourceKinds`, or the file of its family | `RESOURCE_KIND` |
 | One value | `KIND_EXAMPLES` | "no registration forgets a projection" |
+| A value for each other form of a member | `OTHER_EXAMPLES` | No test: the check does not see that form |
 | Its type in a definition | `ResourceDefinition` in `types/index.d.ts` | The same test: the SDK refuses the example |
 | `layers.type`, and `layers.types` with every name of `layers.fields` | The registration, for a kind whose structure a page can write | The same test |
 | `properties: []` for a kind that no style selects | The registration | "no private name, and no resource of the system" |
@@ -53,6 +55,12 @@ that is not opt-in.
 `resourceProperties` says which properties a resource supplies, and `selectableProperties`
 which of them the types and the manifest show. A kind that shares a row with an entry of `propertyDomains` lists
 the row in `approved`. On any other row an entry is the whole domain and shuts the kind out.
+
+The types of the SDK have a check of their own. It changes one thing at a time in every
+example. What the compiler takes, `ResourceDefinition` takes, and what the compiler refuses
+has a diagnostic. The type is wider on purpose for what no type can say: a range, a name, a
+text, an address, a duplicate and a missing resource. The files of an example are read by
+their name alone, so the check needs no disk.
 
 ## A new composite
 

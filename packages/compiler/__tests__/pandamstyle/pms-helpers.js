@@ -185,7 +185,23 @@ function evaluateDefinitionText(
   return value != null && value.default != null ? value.default : value;
 }
 
+const UNCHECKED_FIELDS = [
+  'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
+  'type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : never };',
+];
+/**
+ * The JSON text of declarations as it was before CE-12.1, where the types check
+ * the fields of a record. No other line of the declarations changed, so a
+ * digest of an older commit still compares the rest.
+ */
+const withUncheckedFields = (text) =>
+  text.replace(
+    /type Fields<.*?type CheckedRule<.*?;\\n/g,
+    () => `${UNCHECKED_FIELDS.join('\\n')}\\n`,
+  );
+
 module.exports = {
+  withUncheckedFields,
   FIXTURES,
   sharedDefinitionOf,
   evaluateDefinitionText,

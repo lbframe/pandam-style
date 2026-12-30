@@ -23,6 +23,7 @@ const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const { loadCompiler, makeCounter, openProject } = require('./session-helpers');
+const { withUncheckedFields } = require('./pms-helpers');
 const {
   definitionWith,
   emptyMutation,
@@ -944,11 +945,6 @@ test('manifest, types and documents name public facts only', () => {
 
 // ------------------------------------------------------------- compatibility ---
 
-const UNCHECKED_FIELDS = [
-  'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
-  'type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : never };',
-];
-
 test('definitions without a condition map give the bytes of the base commit', () => {
   // Computed by this test on dd154194, which it runs on unchanged. The version
   // and the digest of the property catalog change with every new row.
@@ -980,25 +976,21 @@ test('definitions without a condition map give the bytes of the base commit', ()
         },
       });
       hash.update(
-        JSON.stringify([
-          built.registry.registryDigest,
-          inPriorityOrder(built.injected),
-          built.manifest,
-          built.themeClasses,
-          Object.entries(built.injected).map(([key, rule]) => [key, rule]),
-          compiled,
-          injected,
-          compiler.generateDesignSystemDeclarations(built.snapshot),
-        ])
-          .replace(vocabulary, '$1-$2-')
-          // CE-07.3: a removal is a value of every property.
-          .replace(' | null;\\nexport type Pms', ';\\nexport type Pms')
-          // CE-12.1: the types check the fields of a record. No other line of
-          // the declarations changes.
-          .replace(
-            /type Fields<.*?type CheckedRule<.*?;\\n/,
-            () => `${UNCHECKED_FIELDS.join('\\n')}\\n`,
-          ),
+        withUncheckedFields(
+          JSON.stringify([
+            built.registry.registryDigest,
+            inPriorityOrder(built.injected),
+            built.manifest,
+            built.themeClasses,
+            Object.entries(built.injected).map(([key, rule]) => [key, rule]),
+            compiled,
+            injected,
+            compiler.generateDesignSystemDeclarations(built.snapshot),
+          ])
+            .replace(vocabulary, '$1-$2-')
+            // CE-07.3: a removal is a value of every property.
+            .replace(' | null;\\nexport type Pms', ';\\nexport type Pms'),
+        ),
       );
     }
   expect(hash.digest('hex')).toBe(
