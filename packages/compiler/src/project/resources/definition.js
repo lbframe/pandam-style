@@ -51,8 +51,6 @@ function stampOf(file) {
 const TICK_MS = 20;
 const MOVED = Symbol('moved');
 
-const STALE = [Codes.STALE_REVISION, Codes.SUPERSEDED_REVISION];
-
 // No worker starts with the option of a host that runs as `node --eval`.
 const SCRIPT_OPTIONS = process.execArgv.some((option) =>
   option.startsWith('--input-type'),
@@ -189,8 +187,8 @@ export function createDefinitionLoader(file) {
     },
     /** The session refused the definition of the last `update`. */
     refused(error) {
-      const stale = error?.diagnostics?.some(({ code }) =>
-        STALE.includes(code),
+      const stale = error?.diagnostics?.some(
+        ({ code }) => code === Codes.STALE_REVISION,
       );
       state = { error };
       // Another revision came first, and the session has not judged this one.

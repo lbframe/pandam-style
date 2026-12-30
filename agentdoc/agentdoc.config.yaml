@@ -3198,7 +3198,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/resources/files.js
         sha256: cecf1efe04f27365436883e3a702188fd19e749007604cc35a710da0177724e2
       - path: packages/compiler/src/project/resources/definition.js
-        sha256: 7999830f29afe8f6806e56c29f88818532e5affe497a261f07d110b8af731bfe
+        sha256: d1288b56b6979655b5d8fb5b9b18c76882ffb7862605a0b0d43525f3bb376f16
       - path: packages/compiler/__tests__/pandamstyle/design-packages-test.js
         sha256: b763b303786b089e2f5c217a2dcb90be3ea736363083647cf6e5a4409ca16046
   - fact: requirement-satisfaction
