@@ -729,17 +729,15 @@ test('counts', ({ task }) => {
       );
       assert.equal(definition.button.gap, '21px');
       await agrees(definition, 'the edit of the definition');
+      const restored = passes(
+        await vitest.after('the definition as it was', () =>
+          app.replace('design/system.js', "md: open('21px')", 'md: open(gap)'),
+        ),
+      );
+      await agrees(restored, 'the definition as it was');
       const imported = passes(
-        await vitest.after(
-          'an edit of the definition and of its module',
-          () => {
-            app.replace(
-              'design/system.js',
-              "md: open('21px')",
-              'md: open(gap)',
-            );
-            app.write('design/scale.js', "export const gap = '22px';\n");
-          },
+        await vitest.after('an edit of a module of the definition alone', () =>
+          app.write('design/scale.js', "export const gap = '22px';\n"),
         ),
       );
       assert.equal(imported.button.gap, '22px');
