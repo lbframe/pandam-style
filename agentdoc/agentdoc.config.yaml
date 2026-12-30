@@ -575,6 +575,39 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 2e5289452302b32a8acddd26cc776cff459c913a243e9b4f0e9505662c20cc94
   - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.component-tests-configuration
+    value: implemented
+    reason: "Vitest reads the Vite configuration of the application, and the plugin needs no option for it. The plugin keeps the compiled copies of the test files out of the run. The Vitest qualifier runs it from the packed packages."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/vite/src/index.js
+        sha256: c0bf4959029e2d983064850034a8014548b537d0cd8a1eea299a9361d1187ec6
+      - path: packages/vite/test/without-hmr.test.mjs
+        sha256: 9bc1561c0f1e70a8189a44ded1a9429199df6d454ed38e81c929f5555ee49c90
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.component-tests-watch-mode
+    value: implemented
+    reason: "Without updates from Vite the plugin follows the watcher itself, and a request that comes after a save waits for it. The suite without updates starts on real Vite servers and fails on the earlier plugin. The Vitest qualifier reads the first run after each save."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/vite/src/index.js
+        sha256: c0bf4959029e2d983064850034a8014548b537d0cd8a1eea299a9361d1187ec6
+      - path: packages/vite/test/without-hmr.test.mjs
+        sha256: 9bc1561c0f1e70a8189a44ded1a9429199df6d454ed38e81c929f5555ee49c90
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.component-tests-one-owner-for-one-output-directory
+    value: implemented
+    reason: "The lease of the compiler refuses a second owner, and the plugin gives that cause to each later request. The Vitest qualifier runs beside a development server, in a workspace with two roots, and in one with a shared root."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/vite/src/index.js
+        sha256: c0bf4959029e2d983064850034a8014548b537d0cd8a1eea299a9361d1187ec6
+      - path: packages/vite/test/without-hmr.test.mjs
+        sha256: 9bc1561c0f1e70a8189a44ded1a9429199df6d454ed38e81c929f5555ee49c90
+  - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
@@ -4407,6 +4440,18 @@ normativeCoverage:
     sha256: 85fb1fd8b878516fe355c599c979656bcb725ee7e25194cff05e927f2e3d3856
     disposition: no-implementation-obligation
     reason: "Tells the reader how to read one record of the packed reference. The commands run in the documentation test."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/reference/component-tests.md
+    section: a-test
+    sha256: 37f320c0ee0e8da9576e0efbeb34f6e6b460c0a0f7d0381d27db9c10146d450a
+    disposition: no-implementation-obligation
+    reason: "An example for the author of a test. The documentation check compiles it."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/reference/component-tests.md
+    section: what-a-test-proves
+    sha256: 090beb6452a1e823b4408b425e801f9228288c00472699ff008773aa46e778eb
+    disposition: no-implementation-obligation
+    reason: "Tells the reader what jsdom can and cannot show. The Vitest qualifier reads these facts of the stylesheet; nothing is asked of the plugin."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/responsive-recipes.md
     section: an-element-outside-of-the-container
