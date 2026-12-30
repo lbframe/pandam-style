@@ -1,0 +1,12 @@
+# The image of the CI browser, with the libraries of the other engines and an X
+# server for Electron. The build context has `packages.txt`, which
+# install-engines.sh writes from the lists of Playwright.
+FROM pms-ci-browser
+
+COPY packages.txt /opt/pms-ci-browser/packages.txt
+
+RUN apt-get update -qq \
+  && DEBIAN_FRONTEND=noninteractive xargs \
+    apt-get install -y -qq --no-install-recommends xauth xvfb \
+    < /opt/pms-ci-browser/packages.txt \
+  && rm -rf /var/lib/apt/lists/*

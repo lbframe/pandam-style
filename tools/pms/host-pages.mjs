@@ -20,6 +20,11 @@ import http from 'node:http';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
+import {
+  HOST_STYLES,
+  countHostStyles,
+  observeStyles,
+} from './style-policy.mjs';
 
 /** The public base path of every host. */
 export const BASE = '/sub/app';
@@ -41,7 +46,7 @@ export const VALUES = {
 const values = ({ gap, active }) =>
   `export const gap = '${gap}';\nexport const active = '${active}';\n`;
 
-const pageSource = (design, { text, extra }) => `import {
+const pageSource = (design, { text, extra, refused }) => `import {
   __pandamstyle, create, props, themes, token,
 } from '../.pandamstyle/${design}';
 import Client from './Client.jsx';
@@ -52,7 +57,7 @@ const styles = create({
   text: {
     color: token('colors.ink'),
     marginInlineStart: { base: token('spacing.gap'), rtl: token('spacing.turned') },
-    display: { base: 'block', active: 'flex' },
+    display: { base: 'block', active: 'flex' },${refused ? "\n    boxSizing: 'nonsense'," : ''}
   },
   brand: { color: token('colors.brand.accent'), backgroundColor: token('colors.paired') },
 });
@@ -157,8 +162,8 @@ export default function Hydrated() {
 }
 
 /** The edit of a page: another text, and with or without `Extra.jsx`. */
-const editPage = (host, text, extra = false) =>
-  host.write('src/Page.jsx', pageSource(host.design, { text, extra }));
+const editPage = (host, text, extra = false, refused = false) =>
+  host.write('src/Page.jsx', pageSource(host.design, { text, extra, refused }));
 const remove = (host, file) => fs.rmSync(path.join(host.root, file));
 
 /** An answer that no later try changes. */
@@ -183,6 +188,15 @@ async function until(predicate, label, limit = 20000) {
 // Runs in the page. Elements that a host adds beside the page are left out.
 const READ = () => {
   const rows = {};
+  // The properties that the stylesheet of the project sets, by element.
+  const set = {};
+  const rulesOf = (rules) =>
+    [...rules].flatMap((rule) =>
+      rule.selectorText == null ? rulesOf(rule.cssRules ?? []) : [rule],
+    );
+  const rules = [...document.styleSheets]
+    .filter(({ href }) => href && new URL(href).origin === location.origin)
+    .flatMap((sheet) => rulesOf(sheet.cssRules));
   const skipped =
     /^(SCRIPT|STYLE|LINK|TEMPLATE|NOSCRIPT|HEAD|NEXTJS-PORTAL|NEXT-ROUTE-ANNOUNCER)$/;
   const visit = (element, at) => {
@@ -190,6 +204,9 @@ const READ = () => {
     rows[at] = Object.fromEntries(
       [...style].map((name) => [name, style.getPropertyValue(name)]),
     );
+    set[at] = rules
+      .filter(({ selectorText }) => element.matches(selectorText))
+      .flatMap(({ style: own }) => [...own]);
     [...element.children]
       .filter((child) => !skipped.test(child.tagName))
       .forEach((child, index) =>
@@ -200,6 +217,7 @@ const READ = () => {
   const page = document.querySelector('#page');
   return {
     rows,
+    set,
     system: page?.dataset.system ?? null,
     hydrated: document.documentElement.dataset.hydrated ?? null,
     classes: [...document.querySelectorAll('[class]')].flatMap((node) => [
@@ -243,9 +261,10 @@ const VARIABLES = () => {
         ? rulesOf(rule.cssRules ?? [])
         : [[rule.selectorText, rule.style.cssText]];
     });
-  const rules = [...document.styleSheets].flatMap((sheet) =>
-    rulesOf(sheet.cssRules),
-  );
+  // The rules of another origin cannot be read, and `policy` reports the sheet.
+  const rules = [...document.styleSheets]
+    .filter(({ href }) => !href || new URL(href).origin === location.origin)
+    .flatMap((sheet) => rulesOf(sheet.cssRules));
   const scan = (element, text) => {
     for (const [, name] of text.matchAll(/var\(\s*(--[\w-]+)/g)) {
       names.add(name);
@@ -267,8 +286,14 @@ async function open(browser, url, { javaScript = true } = {}) {
   const answers = [];
   const errors = [];
   const reads = [];
+  const styles = await observeStyles({
+    page,
+    beforeScripts: browser.beforeScripts,
+  });
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    // A refusal of the policy has its own check, whatever its level.
+    if (!styles.refuses(message.text()) && message.type() === 'error')
+      errors.push(message.text());
   });
   page.on('pageerror', (error) => errors.push(String(error?.message ?? error)));
   page.on('response', (response) => {
@@ -299,6 +324,7 @@ async function open(browser, url, { javaScript = true } = {}) {
     page,
     answers,
     errors,
+    styles,
     async settle() {
       await Promise.all(reads);
     },
@@ -386,7 +412,8 @@ const expectedStyles = (route, { gap }) =>
 
 /**
  * One route, without and with JavaScript. The problems are by check:
- * `firstPage`, `console`, `identity`, `variables`, `basePath`, `classes`.
+ * `firstPage`, `console`, `identity`, `variables`, `basePath`, `classes`,
+ * `policy`. `hostStyles` are those of the host itself.
  */
 export async function inspectPage({
   browser,
@@ -394,12 +421,16 @@ export async function inspectPage({
   route,
   expected,
   canonical,
+  hostStyles,
 }) {
   const url = origin + BASE + (route === '/' ? '' : route);
   const problems = {};
   const plain = await open(browser, url, { javaScript: false });
   const served = await plain.page.evaluate(READ);
   await plain.settle();
+  problems.policy = (await plain.styles.served()).map(
+    (one) => `without JavaScript: ${one}`,
+  );
   await plain.page.close();
   const live = await open(browser, url);
   try {
@@ -469,6 +500,8 @@ export async function inspectPage({
 
     problems.basePath = [...plain.answers, ...live.answers]
       .filter(({ url: file }) => file.startsWith(origin))
+      // Firefox tells of the socket of a development client, which has no file.
+      .filter(({ status }) => status !== 101)
       .filter(
         ({ url: file, status }) =>
           status >= 400 || !new URL(file).pathname.startsWith(BASE),
@@ -502,6 +535,7 @@ export async function inspectPage({
           );
       }
     if (read.size === 0) problems.variables.push('the page reads no variable');
+    problems.policy.push(...(await live.styles.problems(until, hostStyles)));
     return {
       route,
       problems,
@@ -514,12 +548,29 @@ export async function inspectPage({
         css: identities.map(({ keeps }) => keeps),
       },
       variables: read.size,
+      heard: live.styles.heard,
       elements: Object.keys(served.rows).length,
     };
   } finally {
     await live.page.close();
   }
 }
+
+/**
+ * The computed values that the stylesheet sets, against those of the first
+ * engine. The rest is the matter of each engine: its fonts, and its controls.
+ */
+export const engineDifferences = (first, other) =>
+  Object.entries(first.rows).flatMap(([at, row]) =>
+    other.rows[at] == null
+      ? [`${at} is not in the page`]
+      : [...new Set(first.set[at])]
+          .filter((name) => row[name] !== other.rows[at][name])
+          .map(
+            (name) =>
+              `${at} ${name}: ${other.rows[at][name]}, expected ${row[name]}`,
+          ),
+  );
 
 const assertClean = (name, { route, problems }) => {
   const found = Object.entries(problems).filter(([, list]) => list.length > 0);
@@ -531,7 +582,7 @@ const assertClean = (name, { route, problems }) => {
 };
 
 /** A click loads the chunk of a dynamic import, then the lazy route. */
-async function followLinks({ browser, origin }) {
+async function followLinks({ browser, origin, hostStyles }) {
   const live = await open(browser, origin + BASE);
   const { page, answers, errors, settle } = live;
   try {
@@ -576,9 +627,11 @@ async function followLinks({ browser, origin }) {
     assert.equal(await style('#lazy', 'color'), INK.light);
     await settle();
     assert.deepEqual(errors, []);
+    assert.deepEqual(await live.styles.problems(until, hostStyles), []);
     assert.deepEqual(
       answers
         .filter(({ url }) => url.startsWith(origin))
+        .filter(({ status }) => status !== 101)
         .filter(
           ({ url, status }) =>
             status >= 400 || !new URL(url).pathname.startsWith(BASE),
@@ -586,9 +639,67 @@ async function followLinks({ browser, origin }) {
         .map(({ url }) => url),
       [],
     );
+    return live.styles.heard;
   } finally {
     await page.close();
   }
+}
+
+const POLICY_HEADER = 'content-security-policy';
+
+/** Runs in the page: whether the host shows an error in it, or in its place. */
+const SHOWS_ERROR = () =>
+  document.readyState === 'complete' &&
+  (document.scripts.length === 0 ||
+    document.querySelector(
+      'vite-error-overlay, rsbuild-error-overlay, nextjs-portal',
+    ) != null);
+
+/**
+ * An edit that the compiler refuses, a page that loads during it, the
+ * correction, then a reload. It tells whether the page had to be loaded by hand.
+ */
+async function refuseAndCorrect({ host, live, origin, shows }) {
+  const { page, errors } = live;
+  const status = () => fetch(origin + BASE).then((answer) => answer.status);
+  const before = errors.length;
+  editPage(host, 'refused text', true, true);
+  // An answer 500, or the last good page and the refusal in its console.
+  await until(
+    async () =>
+      errors.slice(before).some((text) => text.includes('PMS_')) ||
+      (await status()) >= 500,
+    'the refusal of the edit',
+  );
+  // The watcher of Vite tells one of two changes that a file has within 50 ms,
+  // with or without PandamStyle, so the second one comes after that.
+  const { mtimeMs } = fs.statSync(path.join(host.root, 'src/Page.jsx'));
+  await until(() => Date.now() - mtimeMs > 200, 'an older save');
+  await page.reload();
+  await until(() => page.evaluate(SHOWS_ERROR), 'the error of the host');
+  editPage(host, 'corrected text', true);
+  await until(async () => (await status()) === 200, 'the corrected page');
+  // A bare answer 500 has no client that could load the page again.
+  let byHand = false;
+  await until(async () => {
+    if (await page.evaluate(() => document.scripts.length > 0)) return true;
+    byHand = true;
+    await page.goto(origin + BASE);
+    return false;
+  }, 'a page of the host');
+  const right = () =>
+    until(async () => {
+      const { rows } = await page.evaluate(READ);
+      const { color, 'margin-left': margin } = rowOf(rows, 'server') ?? {};
+      return color === INK.light && margin === VALUES.second.gap;
+    }, 'the styles of the corrected page');
+  await shows('corrected text');
+  await right();
+  await page.reload();
+  await waitHydrated(live);
+  await shows('corrected text');
+  await right();
+  return byHand;
 }
 
 /** The same site with one answer changed. */
@@ -605,7 +716,11 @@ async function proxy(origin, change) {
         : /text\/css/.test(type)
           ? 'css'
           : null;
-      response.writeHead(answer.status, { 'content-type': type });
+      const policy = change('policy', answer.headers.get(POLICY_HEADER) ?? '');
+      response.writeHead(answer.status, {
+        'content-type': type,
+        ...(policy === '' ? {} : { [POLICY_HEADER]: policy }),
+      });
       response.end(kind ? change(kind, bytes.toString('utf8')) : bytes);
     } catch (error) {
       response.writeHead(502);
@@ -623,9 +738,10 @@ async function proxy(origin, change) {
   };
 }
 
+const withHead = (html, added) => html.replace('</head>', `${added}</head>`);
 const LINK = /<link[^>]*rel="stylesheet"[^>]*>/g;
 
-/** Each fault, and the check that must see it. */
+/** Each fault, the check that must see it, and maybe a change of the observer. */
 const faults = ({ registryDigest, staleCss }) => [
   [
     'a stylesheet link removed',
@@ -662,6 +778,74 @@ const faults = ({ registryDigest, staleCss }) => [
       kind === 'html' ? text.replace('>theme<', '>another<') : text,
   ],
   [
+    'a style element in the page',
+    'policy',
+    (kind, text) =>
+      kind === 'html' ? withHead(text, '<style>p { top: 0 }</style>') : text,
+  ],
+  [
+    'a style element that a script adds',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<script>document.head.append(document.createElement("style"))</script>',
+          )
+        : text,
+  ],
+  [
+    'a style attribute in the page',
+    'policy',
+    (kind, text) =>
+      kind === 'html' ? text.replace('id="brand"', '$& style="top: 0"') : text,
+  ],
+  [
+    'a write to the style of an element, which the policy lets pass',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<script>document.documentElement.style.top = 0</script>',
+          )
+        : text,
+  ],
+  [
+    'a sheet that a script makes',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<script>document.adoptedStyleSheets.push(new CSSStyleSheet())</script>',
+          )
+        : text,
+  ],
+  [
+    'a stylesheet of another origin',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<link rel="stylesheet" href="http://styles.invalid/a.css">',
+          )
+        : text,
+  ],
+  [
+    'an event that is not heard',
+    'policy',
+    (kind, text) => text,
+    // The observer without its listener.
+    (script) => script.replace("'securitypolicyviolation'", "'nothing'"),
+  ],
+  [
+    'a page without the policy',
+    'policy',
+    (kind, text) => (kind === 'policy' ? '' : text),
+  ],
+  [
     'a digest changed',
     'identity',
     (kind, text) =>
@@ -675,12 +859,41 @@ const faults = ({ registryDigest, staleCss }) => [
 ];
 
 /**
+ * An overlay like the one of Rsbuild for an error with colors, whatever the
+ * terminal, then what another script does in it: only that is a fault.
+ */
+const OVERLAY = `<script>{
+  const overlay = document.createElement('rsbuild-error-overlay');
+  const root = overlay.attachShadow({ mode: 'open' });
+  root.innerHTML = '<style>p { top: 0 }</style><p><i style="color:#fb6a6a;">a</i></p>';
+  document.documentElement.append(overlay);
+  setTimeout(() => {
+    const text = root.querySelector('p');
+    text.setAttribute('style', 'top: 1px');
+    text.append(document.createElement('style'));
+    text.firstChild.style.left = 0;
+  });
+}</script>`;
+const IN_OVERLAY = [
+  /^style attribute, rsbuild-error-overlay > p: top: 1px \(a later change/,
+  /^style element, rsbuild-error-overlay > style: .*\(a later change/,
+  /^style write, rsbuild-error-overlay > i: left 0 /,
+];
+
+/**
  * Qualifies the modes of one host. `host` has `name`, `root`, `design`,
  * `write(file, text)`, and for each mode that it announces: `dev()`, or
  * `build()` with `start()` and maybe `startStatic()`. The three starts give
- * `{ origin, stop }`. `browser` has `newPage` and `colorScheme`.
+ * `{ origin, stop }`. `browser` has `newPage` and `colorScheme`, and `engines`
+ * are others like it, with a `name` and a `version`: they get the first page,
+ * the links and the edit, and must compute the same values.
  */
-export async function qualifyHostPages({ host, browser, log = () => {} }) {
+export async function qualifyHostPages({
+  host,
+  browser,
+  engines = [],
+  log = () => {},
+}) {
   const report = { host: host.name, base: BASE, modes: [], pass: false };
   const canonical = () => ({
     css: fs.readFileSync(
@@ -692,7 +905,10 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       'utf8',
     ),
   });
+  const hostStyles = HOST_STYLES[host.name];
+  const heard = { development: [], production: [] };
   const inspect = async (name, origin, expected) => {
+    const mode = name.startsWith('development') ? 'development' : 'production';
     const pages = [];
     for (const route of ['/', '/lazy']) {
       const page = await inspectPage({
@@ -701,8 +917,10 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         route,
         expected,
         canonical,
+        hostStyles: hostStyles[mode],
       });
       assertClean(name, page);
+      heard[mode].push(...page.heard);
       pages.push(page);
     }
     return pages;
@@ -721,6 +939,66 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
     });
     log(`${host.name} ${mode}: ${name}`);
   };
+  // The stylesheet without one declaration, as in an engine that does not know
+  // it. In production: a development client needs its socket, and the proxy has none.
+  const DROPPED = /(margin-inline-start):var\(/g;
+  const inEngines = async (mode, origin, pages) => {
+    if (engines.length === 0) return;
+    const started = performance.now();
+    const compare = async (engine, from) => {
+      const results = [];
+      for (const [at, route] of ['/', '/lazy'].entries()) {
+        const page = await inspectPage({
+          browser: engine,
+          origin: from,
+          route,
+          expected: VALUES.first,
+          canonical,
+          hostStyles: hostStyles[mode],
+        });
+        page.problems.engine = engineDifferences(pages[at].served, page.served);
+        results.push(page);
+      }
+      return results;
+    };
+    const seen = await Promise.all(
+      engines.map(async (engine) => {
+        const results = await compare(engine, origin);
+        for (const page of results)
+          assertClean(`${host.name} ${mode}, ${engine.name}`, page);
+        await followLinks({
+          browser: engine,
+          origin,
+          hostStyles: hostStyles[mode],
+        });
+        return {
+          engine: engine.name,
+          version: engine.version,
+          elements: results.map(({ elements }) => elements),
+          styles: countHostStyles(
+            hostStyles[mode],
+            results.flatMap(({ heard: list }) => list),
+          ),
+        };
+      }),
+    );
+    if (mode === 'production') {
+      const broken = await proxy(origin, (kind, text) =>
+        kind === 'css' ? text.replace(DROPPED, 'nonsense:var(') : text,
+      );
+      try {
+        const [{ problems }] = await compare(engines[0], broken.origin);
+        assert.ok(
+          problems.engine.length > 0,
+          'no engine shows a lost declaration',
+        );
+      } finally {
+        await broken.stop();
+      }
+    }
+    row(mode, 'the other engines', started, []);
+    report.modes.at(-1).engines = seen;
+  };
   const reset = () => {
     for (const [file, text] of Object.entries({
       ...projectFiles(host.design),
@@ -734,45 +1012,76 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
     let started = performance.now();
     const server = await host.dev();
     try {
-      row(
-        'development',
-        'first page',
-        started,
-        await inspect('development', server.origin, VALUES.first),
-      );
+      const first = await inspect('development', server.origin, VALUES.first);
+      row('development', 'first page', started, first);
+      await inEngines('development', server.origin, first);
       started = performance.now();
-      await followLinks({ browser, origin: server.origin });
+      heard.development.push(
+        ...(await followLinks({
+          browser,
+          origin: server.origin,
+          hostStyles: hostStyles.development,
+        })),
+      );
       row('development', 'dynamic import and lazy route', started, []);
       started = performance.now();
-      const openPage = async () => {
-        const live = await open(browser, server.origin + BASE);
-        await waitHydrated(live).catch(async (error) => {
-          await live.page.close();
+      // The same page in each engine, the first one for the steps that only it has.
+      const openPage = async ({ name = 'the first engine', ...engine }) => {
+        const opened = await open(engine, server.origin + BASE);
+        await waitHydrated(opened).catch(async (error) => {
+          await opened.page.close();
           throw error;
         });
-        return live.page;
+        return { ...opened, name };
       };
-      let page = await openPage();
+      let lives = [];
+      const openPages = async () => {
+        const opened = await Promise.allSettled(
+          [browser, ...engines].map(openPage),
+        );
+        lives = opened.flatMap(({ value }) => value ?? []);
+        const failed = opened.find(({ status }) => status === 'rejected');
+        if (failed) throw failed.reason;
+      };
+      /** What the pages did with styles, then their end. */
+      const closePages = async (closing) => {
+        for (const { name, page, styles } of closing) {
+          assert.deepEqual(
+            await styles.problems(until, hostStyles.development),
+            [],
+            `the styles of the open page in ${name}`,
+          );
+          if (name === lives[0].name) heard.development.push(...styles.heard);
+          await page.close();
+        }
+      };
+      const inEach = (predicate, label) =>
+        Promise.all(
+          lives.map(({ name, page }) =>
+            until(() => predicate(page), `${label}, in ${name}`),
+          ),
+        );
       try {
+        await openPages();
         // A host can load the page again for an edit. It hears of the next one
         // once it runs: Next sends no edit twice.
         const shows = (text) =>
-          until(
-            async () =>
+          inEach(
+            async (page) =>
               (await page.evaluate(READ)).text === text &&
               (await page.evaluate(OPEN_PAGE.hydrated)),
             `the open page with the ${text}`,
           );
         // A host can still load the last page again for the step before.
         const reopen = async () => {
-          await page.close();
-          page = await openPage();
+          await closePages(lives);
+          await openPages();
         };
         // A module that only the definition imports, and no source.
         const { padding, refusal } = OPEN_PAGE;
         host.write('design/values.js', values(VALUES.second));
-        await until(
-          async () => (await page.evaluate(padding)) === VALUES.second.gap,
+        await inEach(
+          async (page) => (await page.evaluate(padding)) === VALUES.second.gap,
           'the open page with the edit of a module of the definition',
         );
         row('development', 'edit of a module of the definition', started, []);
@@ -780,14 +1089,14 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         started = performance.now();
         // The page says which file is refused, and keeps what it has.
         host.write('design/values.js', `${values(VALUES.first)}}\n`);
-        await until(
-          async () => (await page.evaluate(refusal)).includes('values.js'),
+        await inEach(
+          async (page) => (await page.evaluate(refusal)).includes('values.js'),
           'the refused module of the definition on the open page',
         );
         assert.ok(canonical().css.includes(VALUES.second.gap));
         host.write('design/values.js', values(VALUES.second));
-        await until(
-          async () =>
+        await inEach(
+          async (page) =>
             (await page.evaluate(padding)) === VALUES.second.gap &&
             !(await page.evaluate(refusal)).includes('values.js'),
           'the open page with the correction',
@@ -798,7 +1107,24 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         // The edit alone: a deletion could load the page again for it.
         editPage(host, 'second text', true);
         await shows('second text');
+        await inEach(async (page) => {
+          const { rows } = await page.evaluate(READ);
+          const { color, 'margin-left': margin } = rowOf(rows, 'server') ?? {};
+          return color === INK.light && margin === VALUES.second.gap;
+        }, 'the styles of the edited page');
+        const [live, ...others] = lives;
+        await closePages(others);
+        lives = [live];
         row('development', 'edit', started, []);
+        started = performance.now();
+        const byHand = await refuseAndCorrect({
+          host,
+          live,
+          origin: server.origin,
+          shows,
+        });
+        row('development', 'refused edit, correction, reload', started, []);
+        report.modes.at(-1).loadedByHand = byHand;
         started = performance.now();
         // At the same moment, as a refactoring saves them.
         editPage(host, 'third text');
@@ -817,8 +1143,12 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
           () => !canonical().css.includes(ORPHAN),
           'the stylesheet without the module that nothing imports',
         );
+        await closePages(lives);
+        lives = [];
       } finally {
-        await page.close();
+        await Promise.all(
+          lives.map(({ page }) => page.close().catch(() => {})),
+        );
       }
       const pages = await inspect(
         'development, deleted module',
@@ -848,8 +1178,15 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       before = await inspect('production', server.origin, VALUES.first);
       row('production', 'first page', started, before);
       started = performance.now();
-      await followLinks({ browser, origin: server.origin });
+      heard.production.push(
+        ...(await followLinks({
+          browser,
+          origin: server.origin,
+          hostStyles: hostStyles.production,
+        })),
+      );
       row('production', 'dynamic import and lazy route', started, []);
+      await inEngines('production', server.origin, before);
     } finally {
       await server.stop();
     }
@@ -906,28 +1243,65 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         );
       started = performance.now();
       const { registryDigest } = JSON.parse(canonical().artifacts);
-      const seen = [];
-      for (const [name, check, change] of faults({
-        registryDigest,
-        staleCss: before[0].css,
-      })) {
+      const seeFault = async ([name, check, change, observer]) => {
         const broken = await proxy(server.origin, change);
         try {
           const { problems } = await inspectPage({
-            browser,
+            browser:
+              observer == null
+                ? browser
+                : {
+                    ...browser,
+                    beforeScripts: (page, script) =>
+                      browser.beforeScripts(page, observer(script)),
+                  },
             origin: broken.origin,
             route: '/',
             expected: VALUES.second,
             canonical,
+            hostStyles: hostStyles.production,
           });
           assert.ok(
             problems[check].length > 0,
             `${host.name}: ${check} does not see ${name}`,
           );
-          seen.push({ fault: name, check, problem: problems[check][0] });
+          return { fault: name, check, problem: problems[check][0] };
         } finally {
           await broken.stop();
         }
+      };
+      const seen = [];
+      const list = faults({ registryDigest, staleCss: before[0].css });
+      // Four at a time, each with its own proxy and pages.
+      for (let at = 0; at < list.length; at += 4)
+        seen.push(...(await Promise.all(list.slice(at, at + 4).map(seeFault))));
+      const inOverlay = await proxy(server.origin, (kind, text) =>
+        kind === 'html' ? withHead(text, OVERLAY) : text,
+      );
+      try {
+        const { problems } = await inspectPage({
+          browser,
+          origin: inOverlay.origin,
+          route: '/',
+          expected: VALUES.second,
+          canonical,
+          hostStyles: [
+            ...hostStyles.production,
+            ...HOST_STYLES.rsbuild.development,
+          ],
+        });
+        // The write gives an attribute, which is a later change too.
+        const others = problems.policy.filter(
+          (one) =>
+            !/^style attribute, rsbuild-error-overlay > i: left/.test(one),
+        );
+        assert.ok(
+          IN_OVERLAY.every((one) => others.some((text) => one.test(text))) &&
+            others.every((text) => IN_OVERLAY.some((one) => one.test(text))),
+          `the styles in an overlay: ${JSON.stringify(problems.policy)}`,
+        );
+      } finally {
+        await inOverlay.stop();
       }
       row('production', 'each fault is seen', started, []);
       report.modes.at(-1).faults = seen;
@@ -949,6 +1323,12 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       }
     }
   }
+  report.styles = Object.fromEntries(
+    Object.entries(heard).map(([mode, list]) => [
+      mode,
+      countHostStyles(hostStyles[mode], list),
+    ]),
+  );
   report.pass = true;
   return report;
 }
