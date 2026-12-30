@@ -27,7 +27,7 @@ A project from `0.1.0-alpha.1` needs the two parts of this page: first
 | A definition with a field of its own that this version reads | See [the names](#names-that-the-definition-now-reads) | `packages: ['base']` | Another place for it, outside the definition |
 | A recipe called with a computed key | `PMS_INVALID_VARIANT_KEY`, or `PMS_NON_STATIC_VALUE` when no constant gives the key | `const k = 'size'`, then `{ [k]: 'sm' }`, for an axis named `k` | `{ k: 'sm' }`. The key is now the value of the constant, here the axis `size` |
 | A token where a block of declarations belongs. It wrote nothing | `PMS_UNKNOWN_CONDITION`, `conditions.intersection` | `_hover: token('colors.ink')` | `_hover: { color: token('colors.ink') }` |
-| A token where a style belongs. It wrote nothing | `PMS_NON_STATIC_VALUE`, `static-resolution` | `box: token('colors.ink')` | `box: { color: token('colors.ink') }` |
+| A token, a number or `false` where a style belongs. It wrote nothing | `PMS_NON_STATIC_VALUE`, `static-resolution` | `box: token('colors.ink')` | `box: { color: token('colors.ink') }` |
 
 The animation, in a definition:
 
@@ -70,6 +70,7 @@ These compile before and after, with another result.
 | One property has `:disabled` and a state such as `:hover`, `:focus`, `:active`, `:checked`, `:invalid` or `:required` | `:disabled` wins. It lost to each of them | `disabled: { base: 0.4, hover: 0.8 }` |
 | One property has two conditions of one weight, such as `prefers-reduced-motion` and `prefers-color-scheme`, two `@container`, or two attributes | [One order](property-values.md#order-of-conditions). The declared values decided before, so another token value could turn it | Write the value for both: `motion: { base: 0.4, dark: 0.8 }` |
 | `engineOptions.maxRelayDepth` is lower than the longest chain of modules that export the design module again | The styles behind the chain are not compiled. `check` says nothing, and the page throws an error at run time. The option had no effect before | Remove it, or raise it. The default is 16 |
+| A style with a computed name, such as `const n = 'a'` and `create({ [n]: { opacity: 0.5 } })` | The style is `a`, the value of the constant. It was `n`, so `props(styles.n)` now gives nothing, and `check` says nothing. A name known at run time only is refused, `PMS_NON_STATIC_VALUE` | `create({ n: { opacity: 0.5 } })`, or read `styles.a` |
 | A stylesheet of your own names a hashed variable, such as `var(--x1abc)` | The variable is gone when no rule and no `token()` in a page reads its token. An override in a theme alone does not keep it | `token()`, in a file that is compiled |
 | Two sessions, with separate `roots` and outputs, compile the server and the client code | Server code that keeps `token()` in a constant can name a variable that the other stylesheet does not declare | One project whose roots cover both |
 | A stylesheet or a script of your own names a generated animation, or the class that uses it | Other names. They come from the frames, and change when a frame does | Select the resource. Never name a generated one |

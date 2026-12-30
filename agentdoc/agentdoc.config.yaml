@@ -4314,7 +4314,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/release/alpha1.md
     section: install-and-feedback
-    sha256: 42ecc2159602e63abfb1c66b5ba950bfc0943b67030a1c8c0ff06526946a486f
+    sha256: 3f8273b21eab049c968966371b9323286aaf29518b555e6fb2db035fd9f63ae4
     disposition: no-implementation-obligation
     reason: "Defines Alpha channel installation and feedback procedure for agents; it grants no new software capability or registry publication in this migration."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -4416,7 +4416,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/version-changes.md
     section: from-010-alpha2
-    sha256: ea3a42eb105c2fdd608cc6bac938f1d2f7438b69f600ac45130b311569da5de8
+    sha256: 830e9271aaba8976def94130d9edbd596592a3fa4f2a5b6fa36ab69a93cef1cd
     disposition: no-implementation-obligation
     reason: "Tells the agent of a project on 0.1.0-alpha.2 what is refused or changes, and what to write. The pages of each subject state the behavior, and the version-changes suite compiles each refusal with its correction."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

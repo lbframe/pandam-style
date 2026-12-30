@@ -97,8 +97,9 @@ npm install --save-dev --save-exact @pandamstyle/compiler@0.1.0-alpha.3 \
   @pandamstyle/vite@0.1.0-alpha.3 @pandamstyle/agent@0.1.0-alpha.3
 ```
 
-If npm does not have this version, it is a candidate that is not published: stop, and ask
-for its archives. The versions are exact, because `install.plan` accepts no range. The tag `@alpha`
+If npm does not have this version, it is a candidate that is not published. Follow
+the install link of the repository's README instead: it names the guide of the published
+version. When the task names the candidate, ask for its archives. The versions are exact, because `install.plan` accepts no range. The tag `@alpha`
 gives the current Alpha release: with it, keep `--save-exact`, and give the four
 packages one version. Keep them on one version whenever the lockfile changes. Do not rely on bare package
 requests or treat npm's `latest` tag as the stable PandamStyle channel. The
