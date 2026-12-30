@@ -60,7 +60,7 @@ export const MOTION_ROWS = Object.freeze([
 // a rule of `READER_NOTES` or of the grammar.
 // `tools.numeric(type, word)` gives the canonical text of one numeric literal,
 // or null; `tools.isProperty(key)` tells a standard property of the catalog.
-// The third argument of a reader is the property that takes the value.
+// `tools.property` is the property that takes the value.
 
 const words = (value) => String(value).trim().split(/\s+/);
 const mismatch = { rule: 'grammar-mismatch' };
@@ -157,10 +157,10 @@ function readEasing(value, tools) {
  * One easing, or for a transition one for each name of `transitionProperty`
  * (CE-14.1). A style writes one animation, so an animation takes one easing.
  */
-function readEasings(value, tools, property) {
+function readEasings(value, tools) {
   const parts = String(value).split(/,(?![^()]*\))/);
   if (parts.length === 1) return readEasing(value, tools);
-  if (!property.startsWith('transition') || parts.length > MAX_NAMES)
+  if (!tools.property.startsWith('transition') || parts.length > MAX_NAMES)
     return badEasing;
   const list = parts.map((part) => {
     const keyword = part.trim().toLowerCase();
