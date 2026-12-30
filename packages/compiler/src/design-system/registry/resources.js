@@ -14,6 +14,7 @@ import {
   isResourceReference,
   isSystemKind,
 } from '../policy/composite-forms';
+import { isFilePath } from '../policy/url-domains';
 import { digestTypedData } from '../semantics/fingerprints';
 import { tokenPathOf } from '../tokens/ref';
 import {
@@ -168,7 +169,17 @@ function declarationFault(id, declaration) {
 export const usesPrivate = ({ kind, visibility }) =>
   visibility === 'private' || isSystemKind(kind);
 
-export function buildResourceGraph(input, registry) {
+/** The digests of the files that a value names: their bytes are a part of it. */
+function fileDigests({ kind, body }, files) {
+  const list = resourceKinds[kind].files;
+  if (list === undefined || body === null || typeof body !== 'object')
+    return [];
+  return list(body)
+    .filter(isFilePath)
+    .map((file) => files.file(file).sha256 ?? null);
+}
+
+export function buildResourceGraph(input, registry, files) {
   if (input === undefined) return null;
   if (input == null || typeof input !== 'object' || Array.isArray(input)) {
     resourceDefinitionError(Codes.INVALID_RESOURCE, null, [], {
@@ -290,7 +301,10 @@ export function buildResourceGraph(input, registry) {
     pending.delete(node.id);
     const alias = isResourceReference(node.value) ? nodes[node.value[1]] : null;
     node.body = alias == null ? node.value : alias.body;
+    const digests = fileDigests(node, files);
+    if (digests.length > 0) (graph.files ??= []).push(...digests);
     node.digest = digestTypedData({
+      ...(digests.length === 0 ? {} : { files: digests }),
       kind: node.kind,
       visibility: node.visibility,
       value: node.value,

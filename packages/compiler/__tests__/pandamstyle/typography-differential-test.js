@@ -10,7 +10,8 @@
  * classes, rules, priorities, sheet and `props` results as before, in the three
  * style resolution modes, and the same module, types and manifest.
  *
- * The digests were computed by this file on `main` at 1976ac34, which it runs
+ * The digests were computed by this file on `main` at 1976ac34, and once
+ * more on the branch of #67 at 8b57adc2, without CE-06.2, which it runs
  * on unchanged. The styles are seeded combinations of what `main` admits, with
  * the text properties, the font shorthand, a font, a counter style and a content
  * reset of a bundle among them. The version and the digests of the catalog are
@@ -205,6 +206,6 @@ test('the module, the types, the manifest and the sheet are those of main', () =
   expectDigest(
     'artifacts',
     text,
-    '97bcfab96810d5a69f678ff2fe5015f55c9649185f439028dfaa1585985217e9',
+    '5e5c353724efef7d6a107ed0358e8ae36caf9046d4db940849be4910f51ca915',
   );
 });

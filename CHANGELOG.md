@@ -18,8 +18,18 @@
   style on `root` or on HTML elements, `reset: 'base'` adds a small reset, a `fontFace`
   resource declares an installed font that a font token names, and a `counterStyle`
   resource gives a value to `listStyleType`. Each class wins over them, with and without
-  `useCSSLayers`. Files and URLs of fonts are refused for now. A project that declares
-  none of them keeps its output.
+  `useCSSLayers`. A project that declares none of them keeps its output.
+- The definition can name a font file, an image, an `https:` address and a variable of the
+  host (#67). An `asset` resource gives an image to `backgroundImage` and to the layers of a `background` or `mask`, a
+  `fontFace` takes `{ file }` and `{ url }`, and a `variable` resource uses the font of
+  `next/font`. Files are published in `assets/` beside `styles.css`. An address needs its
+  origin in `resourceOrigins`. `build-report.json` has `loads`, what a content policy must
+  allow. Next with Turbopack does not carry files yet and refuses them.
+
+### Vite
+
+- A development page with a `base` other than `/` has the stylesheet at its first load. The
+  adapter wrote the base twice in the link.
 
 ### Cascade
 
@@ -47,6 +57,19 @@
   of a private resource can no longer be confirmed from the stylesheet (#478). In the
   default style resolution a longhand in a frame wins over its shorthand, as in a
   style. A project without keyframes keeps its CSS.
+- Motion and transforms (#64): a definition can approve the direction, the fill, the
+  play state and the composition of an animation, `transitionBehavior`, `translate`,
+  `rotate`, `scale`, `transformOrigin`, `transformStyle`, `perspective`,
+  `perspectiveOrigin` and `backfaceVisibility`; lists of names for
+  `transitionProperty`; literal times; `cubic-bezier()` and `steps()`. A `transform`
+  resource is a list of typed functions. `'none'` is admitted on `animationName`
+  beside a `keyframes` resource and on `transform` beside a `transform` resource, and
+  an entry of `propertyDomains` for `animationName` no longer shuts its resources out.
+  A frame refuses the `animation-*` and `transition-*` properties that CSS ignores
+  there, and an easing token, which Chromium ignores there. The
+  [reference](docs/reference/property-values.md#motion-and-transforms) shows the
+  recommended form for reduced motion. `animationDelay` no longer gives a target
+  warning for an old Firefox. A project that uses none of this keeps its CSS.
 
 ### Hosts
 

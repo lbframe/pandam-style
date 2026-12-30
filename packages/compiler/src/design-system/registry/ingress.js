@@ -26,6 +26,7 @@
 
 import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
 import { RESETS } from '../policy/global-domains';
+import { originsFault } from '../policy/url-domains';
 import { isMarkerName } from '../policy/markers';
 
 const TOKEN_REF = Symbol.for('pandamstyle.tokenRef');
@@ -157,6 +158,14 @@ export function assertCollections(definition) {
   // CE-09.1: a reset is one of a finite list, and an absent field is none.
   if (definition.reset !== undefined && !RESETS.includes(definition.reset))
     throw new PmsError([shapeDiagnostic('reset-name', ['reset'])]);
+  // CE-09.2: the exact origins that a resource can load from.
+  if (
+    definition.resourceOrigins !== undefined &&
+    originsFault(definition.resourceOrigins)
+  )
+    throw new PmsError([
+      shapeDiagnostic('resource-origins', ['resourceOrigins']),
+    ]);
   Object.values(definition.tokens ?? {}).forEach((category, index) => {
     if (category == null)
       throw new PmsError([

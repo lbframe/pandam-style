@@ -41,9 +41,12 @@ const FALLBACK_MESSAGES = {
   'fallback-duplicate': 'A list of fallback values repeats a value.',
   // CE-09.1: a list of families that names a `fontFace` resource.
   'font-resource':
-    'A list of font families names a font that is not a `fontFace` of `resources`.',
+    'A list of font families names a font that is not a `fontFace` or a `variable` of `resources`.',
   'font-member':
     'A list of font families holds 1 to 16 entries: names of families as text, and ["$resource", "<font>"].',
+  // CE-09.2: a page can lack the import that defines the variable.
+  'font-fallback':
+    'A variable of the host needs a family after it in the list, for a page without it.',
 };
 const BRANCH_MESSAGES = {
   unknown: 'A conditional token value uses an undeclared condition.',
@@ -155,10 +158,11 @@ export function tokenBranches({
         const { value, list, path } = arm;
         if (list != null && fonts.isFontList(declaration.category, list)) {
           arm.list = null;
-          arm.value = fonts.familiesOf(list, (reason, member) =>
+          const [text, checked] = fonts.familiesOf(list, (reason, member) =>
             refuse(theme, tokenId, path, reason, null, member),
           );
-          const { unsafe } = inspect(arm.value, 'value');
+          arm.value = text;
+          const { unsafe } = inspect(checked, 'value');
           if (unsafe != null) refuse(theme, tokenId, path, null, unsafe);
           continue;
         }

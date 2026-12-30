@@ -9,6 +9,7 @@ import type {
   ProjectSession,
   PublicationReceipt,
   PublicationTicket,
+  ResourceFiles,
   RevisionIdentity,
 } from './index.js';
 
@@ -22,6 +23,7 @@ export type {
   GeneratedArtifactSet,
   PublicationReceipt,
   PublicationTicket,
+  ResourceFiles,
   RevisionIdentity,
 };
 
@@ -47,6 +49,8 @@ export interface HostBridge {
   ): Promise<AcceptedArtifactResult>;
   releaseAcceptedSnapshot(pin: AcceptedSnapshotPinIdentity): Promise<boolean>;
   acceptedSnapshotRetentionStats(): Promise<AcceptedSnapshotRetentionStats>;
+  /** The files that the host watches beside the definition (CE-09.2). */
+  resourceFiles(): Promise<ResourceFiles>;
 }
 
 export function createHostBridge(project: ProjectSession): HostBridge;

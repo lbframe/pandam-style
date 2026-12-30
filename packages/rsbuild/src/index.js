@@ -313,6 +313,10 @@ export function pandamstyle(options = {}) {
         input.designSystemFile ?? 'design.pandamstyle.js',
       );
       const cssFile = path.join(output, 'styles.css');
+      // The fonts and images of the design system, beside the stylesheet.
+      const assetDirectory = path.join(output, 'assets');
+      const isAsset = (file) =>
+        path.dirname(canonical(file)) === assetDirectory;
       const definitionFile =
         typeof input.definition === 'string'
           ? canonical(path.resolve(root, input.definition))
@@ -385,6 +389,7 @@ export function pandamstyle(options = {}) {
           definition,
           outDir: output,
           designSystemFile: path.basename(designFile),
+          ...(definitionFile === null ? {} : { definitionFile }),
           ...(servesChecks
             ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS }
             : {}),
@@ -427,6 +432,14 @@ export function pandamstyle(options = {}) {
       const sourceFileRootsByDirectory = new Map();
       const sourceDirectoryWatchers = new Map();
       let watchObservedFile = null;
+      // The files that the definition names, missing ones too.
+      let resourcePaths = [];
+      const watchedResourceDirectories = new Set();
+      let watchResourceFiles = null;
+      const followResourceFiles = async () => {
+        resourcePaths = (await host.resourceFiles()).files;
+        watchResourceFiles?.();
+      };
       const emit = (kind, detail = {}) => {
         try {
           input.onEvent?.(Object.freeze({ kind, revision, ...detail }));
@@ -531,6 +544,12 @@ export function pandamstyle(options = {}) {
         }
       };
 
+      // The class of a resource follows the bytes of its file, as its URL does.
+      const addDefinitionDependencies = (context) => {
+        if (definitionFile) context.addDependency(definitionFile);
+        for (const file of resourcePaths) context.addDependency(file);
+      };
+
       async function abort() {
         if (round?.ticket) await host.abortPrepared(round.ticket);
         if (round) round.ticket = null;
@@ -621,6 +640,7 @@ export function pandamstyle(options = {}) {
               devEnvironments = null;
               observedFiles.clear();
               watchedObservedFiles.clear();
+              watchedResourceDirectories.clear();
               sourceFileRootsByDirectory.clear();
               sourceDirectoryWatchers.clear();
               emit('closed');
@@ -717,6 +737,8 @@ export function pandamstyle(options = {}) {
               assertOpen();
             }
             openWatchers();
+            await followResourceFiles();
+            assertOpen();
             await startAgentBridge();
             assertOpen();
             state = 'committed';
@@ -783,12 +805,15 @@ export function pandamstyle(options = {}) {
               );
             }
           }
+          // No revision holds the bytes that a font or an image has now.
+          const resourcesChanged = (await host.resourceFiles()).changed;
           let accepted = null;
           if (
             actualChanged.length ||
             added.length ||
             removed.size ||
             nextDefinition !== undefined ||
+            resourcesChanged ||
             discover ||
             !round
           ) {
@@ -806,6 +831,7 @@ export function pandamstyle(options = {}) {
                 : { definition: nextDefinition }),
             });
             revision = accepted.revision;
+            await followResourceFiles();
             for (const file of removed) {
               observedFiles.delete(file);
               loadedInputs.delete(file);
@@ -895,6 +921,11 @@ export function pandamstyle(options = {}) {
             'The design system changed during compilation.',
           );
         }
+        if ((await host.resourceFiles()).changed)
+          throw fail(
+            Codes.STALE_REVISION,
+            'A font or an image of the design system changed during compilation.',
+          );
       }
 
       async function settle({ stats, isFirstCompile }) {
@@ -1080,6 +1111,13 @@ export function pandamstyle(options = {}) {
           config.optimization.emitOnErrors = false;
           ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         }
+        // A file of its own at any size: `data:` is no source of the design
+        // system, and a content policy would have to name it.
+        config.module ??= {};
+        config.module.rules = [
+          ...(config.module.rules ?? []),
+          { test: isAsset, type: 'asset/resource' },
+        ];
         const destination = canonical(config.output.path);
         distPaths.add(environment.distPath);
         distPaths.add(destination);
@@ -1095,6 +1133,7 @@ export function pandamstyle(options = {}) {
         const virtual = new rspack.experiments.VirtualModulesPlugin(modules);
         let transportedDesign = modules[designFile];
         let transportedCss = modules[cssFile];
+        const transportedAssets = new Set();
         config.plugins ??= [];
         config.plugins.push(virtual, {
           apply(compiler) {
@@ -1119,8 +1158,16 @@ export function pandamstyle(options = {}) {
                 addSourceRootDependency(compilation, sourceRoot);
               if (definitionFile)
                 compilation.fileDependencies.add(definitionFile);
+              for (const file of resourcePaths)
+                compilation.fileDependencies.add(file);
               const set = round?.set ?? lastSet;
               if (set) {
+                // The transform below gives the bytes: a virtual module is text.
+                for (const { file } of set.assets ?? []) {
+                  if (transportedAssets.has(file)) continue;
+                  virtual.writeModule(path.join(output, file), '');
+                  transportedAssets.add(file);
+                }
                 const design = member(set, 'design-module').content;
                 const css = member(set, 'css').content;
                 if (design !== transportedDesign) {
@@ -1176,7 +1223,13 @@ export function pandamstyle(options = {}) {
           const notify = (file) => {
             if (isClosing() || isGenerated(file)) return;
             const owned = covered(file) || observedFiles.has(file);
-            if (!owned && file !== definitionFile && !pendingDiscovery) return;
+            if (
+              !owned &&
+              file !== definitionFile &&
+              !resourcePaths.includes(file) &&
+              !pendingDiscovery
+            )
+              return;
             if (owned) pendingFiles.add(file);
             awaited = true;
             clearTimeout(watchTimer);
@@ -1283,6 +1336,21 @@ export function pandamstyle(options = {}) {
               }),
             );
           };
+          const onResource = (directory) => (_event, name) => {
+            const file = path.join(directory, String(name));
+            if (resourcePaths.includes(file)) notify(file);
+          };
+          watchResourceFiles = () => {
+            for (const directory of new Set(resourcePaths.map(path.dirname))) {
+              if (
+                watchedResourceDirectories.has(directory) ||
+                !fs.existsSync(directory)
+              )
+                continue;
+              watchedResourceDirectories.add(directory);
+              watchers.push(fs.watch(directory, onResource(directory)));
+            }
+          };
           for (const sourceRoot of roots) watchSourceRoot(sourceRoot);
           if (definitionFile)
             watchers.push(
@@ -1314,7 +1382,7 @@ export function pandamstyle(options = {}) {
             const target = environmentRounds.get(context.environment.name);
             for (const sourceRoot of roots)
               addTransformRootDependency(context, sourceRoot);
-            if (definitionFile) context.addDependency(definitionFile);
+            addDefinitionDependencies(context);
             if (!target?.set)
               return lastSet ? member(lastSet, 'css').content : '';
             const css = member(target.set, 'css');
@@ -1332,6 +1400,22 @@ export function pandamstyle(options = {}) {
             };
           }),
       );
+      api.transform({ test: isAsset, order: 'pre', raw: true }, (context) =>
+        enqueue(() => {
+          const target = environmentRounds.get(context.environment.name);
+          const name = path.basename(context.resourcePath);
+          const asset = ((target?.set ?? lastSet)?.assets ?? []).find(
+            ({ file }) => path.posix.basename(file) === name,
+          );
+          if (asset == null)
+            throw fail(
+              Codes.STALE_REVISION,
+              'The stylesheet of this compilation names no such file.',
+              { file: name },
+            );
+          return asset.content;
+        }),
+      );
       api.transform({ test: SOURCE, order: 'pre' }, async (context) =>
         inRound(context, async () => {
           const target = environmentRounds.get(context.environment.name);
@@ -1341,13 +1425,13 @@ export function pandamstyle(options = {}) {
               throw new PmsError(target?.diagnostics?.diagnostics ?? []);
             for (const sourceRoot of roots)
               addTransformRootDependency(context, sourceRoot);
-            if (definitionFile) context.addDependency(definitionFile);
+            addDefinitionDependencies(context);
             return member(target.set, 'design-module').content;
           }
           if (!isLocal(file)) return context.code;
           for (const sourceRoot of roots)
             addTransformRootDependency(context, sourceRoot);
-          if (definitionFile) context.addDependency(definitionFile);
+          addDefinitionDependencies(context);
           if (!target?.validation.ok) {
             if (
               passthroughUncovered &&
@@ -1397,7 +1481,7 @@ export function pandamstyle(options = {}) {
           // Arbitrary virtual wrappers never receive an application exemption.
           for (const sourceRoot of roots)
             addTransformRootDependency(context, sourceRoot);
-          if (definitionFile) context.addDependency(definitionFile);
+          addDefinitionDependencies(context);
           for (const dependency of artifact.dependencies)
             context.addDependency(path.resolve(root, dependency));
           target.inputs.set(file, artifact.sourceDigest);
@@ -1454,6 +1538,11 @@ export function pandamstyle(options = {}) {
             'pandamstyle/styles.css',
             new sources.RawSource(css.content),
           );
+          for (const { file, content } of round.set.assets ?? [])
+            compilation.emitAsset(
+              `pandamstyle/${file}`,
+              new sources.RawSource(content),
+            );
           if (!round.ticket)
             try {
               round.ticket = await host.preparePublication(round.revision);

@@ -406,6 +406,20 @@ export default {
 - In the default style resolution, a longhand in a frame now wins over its
   shorthand, also when it is written first.
 
+## Motion and transforms (CE-08.2)
+
+- Move a written `transform` to a `transform` resource, and `translate`, `rotate`,
+  `scale`, `animation-direction`, `animation-fill-mode` and the others to approved
+  values: [the table](reference/property-values.md#motion-and-transforms).
+- `transform: none` in a rule for `:disabled` or for reduced motion stays
+  `transform: { disabled: 'none' }`. It does not undo `translate`, `rotate` or `scale`.
+- A frame that declares `animation-*` or `transition-*` is refused, except for the
+  easing and the composition. CSS ignored it: move it to the style, or delete it.
+- An easing token in a frame is refused. Approve the easing itself, such as
+  `'cubic-bezier(0, 0, 0.2, 1)'`, for `animationTimingFunction`.
+- List the properties of a transition by their authoring names,
+  `'opacity, backgroundColor'`. A custom property is refused.
+
 ## Rollback expectations
 
 Before each batch, preserve the user's existing changes. Use the repository's

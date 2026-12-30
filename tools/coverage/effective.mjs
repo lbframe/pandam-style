@@ -75,7 +75,7 @@ export const OWNERS = [
     reason: 'css-wide-shorthand',
     owner: 62,
   },
-  property(['transition'], 'transition-property-list', 64),
+  property(['transition'], 'transition-property-list', NO_TICKET),
   // SF-03: invalid CSS of the consumer, which #82 accounts for.
   {
     when: (c) =>

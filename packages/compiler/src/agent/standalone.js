@@ -177,6 +177,7 @@ export async function loadStandaloneConfig({ projectDir, config }) {
 async function sessionConfigOf(loaded, rootDir, { host = false } = {}) {
   try {
     let definition = loaded.definitionObject;
+    let definitionPath = null;
     // No session has these fields, and every definition has the first one.
     if (
       definition == null &&
@@ -186,7 +187,7 @@ async function sessionConfigOf(loaded, rootDir, { host = false } = {}) {
       throw configError('invalid-input', 'config-is-definition', 'config');
     if (definition == null && loaded.definition != null) {
       // Resolved from the config's directory. The file the config names may lie outside the project (a shared design system).
-      const definitionPath = regularFileInside(
+      definitionPath = regularFileInside(
         path.resolve(rootDir, loaded.definition),
         null,
       );
@@ -213,6 +214,8 @@ async function sessionConfigOf(loaded, rootDir, { host = false } = {}) {
       projectId: loaded.projectId ?? rootDir,
       rootDir,
       definition,
+      // The files that a resource names are relative to the definition.
+      ...(definitionPath == null ? {} : { definitionFile: definitionPath }),
       roots: (loaded.roots ?? []).map((root) => path.resolve(rootDir, root)),
       // An absent `outDir` keeps the Project Service default, which is the
       // one `discover` observes (§3.11).

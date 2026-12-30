@@ -211,6 +211,9 @@ async function acquire(owner) {
     ...projectOptions,
     rootDir: owner.root,
     definition,
+    ...(owner.definitionPath == null
+      ? {}
+      : { definitionFile: owner.definitionPath }),
     outDir: owner.outDir,
     designSystemFile: owner.designFile,
   });
@@ -338,22 +341,24 @@ async function refresh(owner) {
 async function refreshInputs(owner) {
   await flushWatcher(owner);
   await resynchronize(owner);
-  if (owner.definitionPath != null) {
-    const hash = digest(fs.readFileSync(owner.definitionPath));
-    if (hash !== owner.definitionDigest) {
-      const definition = await loadDefinition(owner);
-      const current = await owner.project.current();
-      await owner.project.applyChanges({
-        baseRevision: current.revision,
-        mode: 'verified-explicit',
-        changed: [],
-        added: [],
-        removed: [],
-        renamed: [],
-        definition,
-      });
-    }
+  const edited =
+    owner.definitionPath != null &&
+    digest(fs.readFileSync(owner.definitionPath)) !== owner.definitionDigest;
+  // A font or an image of the definition can change without it.
+  if (edited || (await owner.host.resourceFiles()).changed) {
+    const definition = edited ? await loadDefinition(owner) : null;
+    const current = await owner.project.current();
+    await owner.project.applyChanges({
+      baseRevision: current.revision,
+      mode: 'verified-explicit',
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+      ...(edited ? { definition } : {}),
+    });
   }
+  owner.resourcePaths = (await owner.host.resourceFiles()).files;
   await validate(owner);
 }
 
@@ -361,6 +366,26 @@ async function generated(owner) {
   if (same(owner.generated?.revision, owner.revision)) return owner.generated;
   owner.generated = await owner.host.readGeneratedArtifacts(owner.revision);
   return owner.generated;
+}
+
+function transport(target, content) {
+  if (
+    !fs.existsSync(target) ||
+    digest(fs.readFileSync(target)) !== digest(content)
+  )
+    fs.writeFileSync(target, content);
+}
+
+// Every compiler has ended on this revision: none reads an older file.
+function removeOldAssets(owner) {
+  const directory = path.join(owner.hostDir, 'assets');
+  if (!fs.existsSync(directory)) return;
+  const names = (owner.generated?.assets ?? []).map(({ file }) =>
+    path.posix.basename(file),
+  );
+  for (const name of fs.readdirSync(directory))
+    if (!names.includes(name)) fs.rmSync(path.join(directory, name));
+  if (names.length === 0) fs.rmdirSync(directory);
 }
 
 async function materialize(owner) {
@@ -377,12 +402,12 @@ async function materialize(owner) {
     const member = set.files.find((item) => item.kind === kind);
     if (member == null)
       throw new Error(`Missing compiler-owned ${kind} transport.`);
-    const target = path.join(directory, file);
-    if (
-      !fs.existsSync(target) ||
-      digest(fs.readFileSync(target)) !== digest(member.content)
-    )
-      fs.writeFileSync(target, member.content);
+    transport(path.join(directory, file), member.content);
+  }
+  // The stylesheet names its fonts and images relative to itself.
+  for (const { file, content } of set.assets ?? []) {
+    fs.mkdirSync(path.join(directory, 'assets'), { recursive: true });
+    transport(path.join(directory, file), content);
   }
   owner.transportDir = directory;
   return set;
@@ -425,6 +450,8 @@ async function publish(owner) {
   // artifact revision belongs to the compiler's generated-artifact session
   // and may use a different session id.
   owner.publishedRevision = owner.revision;
+  await generated(owner);
+  removeOldAssets(owner);
   event(owner, 'committed', { receipt });
 }
 
@@ -509,6 +536,8 @@ export function createOwner(root, options, dev, distDir) {
     dev,
     designFile,
     designPath: path.resolve(outDir, designFile),
+    // The files that the definition names, missing ones too.
+    resourcePaths: [],
     definitionPath:
       typeof options.definition === 'string'
         ? path.resolve(root, options.definition)
@@ -652,6 +681,8 @@ export function wireCompiler(owner, compiler) {
     for (const file of owner.roots) compilation.contextDependencies.add(file);
     if (owner.definitionPath != null)
       compilation.fileDependencies.add(owner.definitionPath);
+    for (const file of owner.resourcePaths)
+      compilation.fileDependencies.add(file);
     // The client compiler has no entry that holds a page with its layouts.
     if (compiler.name !== 'client')
       compilation.hooks.finishModules.tap('PandamStyle', (modules) =>
@@ -751,6 +782,7 @@ export async function transportSource({
   if (owner.definitionPath != null) addDependency(owner.definitionPath);
   return enqueue(owner, async () => {
     await refresh(owner);
+    for (const resource of owner.resourcePaths) addDependency(resource);
     await materialize(owner);
     if (kind !== 'source') {
       const set = await generated(owner);

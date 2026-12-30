@@ -18,6 +18,7 @@ import {
   resourceKinds,
   DECLARATION_SET_KEY,
 } from '../policy/composite-forms';
+import { ignoredInFrames } from '../policy/motion-domains';
 import { readGlobalRule, subjectOf } from '../policy/global-domains';
 import {
   atRuleOf,
@@ -60,9 +61,11 @@ export function compileResourceRules(
   varsByToken,
   options,
   place = 'rules',
+  tools = null,
 ) {
   const { nodes, order, fonts = [] } = registry.resourceGraph;
   const rules = {};
+  const sources = tools?.sources;
   const claim = globalConflicts();
   const claimFamily = uniqueFamilies();
   for (const id of order) {
@@ -70,14 +73,9 @@ export function compileResourceRules(
     const kind = resourceKinds[node.kind];
     // Its graph target was already checked.
     if (node.body !== node.value) {
-      if (
-        kind.frames ||
-        kind.declares != null ||
-        (kind.named != null && kind.atRule != null)
-      ) {
-        const { cssName, rule, declares } = nodes[node.value[1]];
-        Object.assign(node, { cssName, rule, declares });
-      }
+      // An alias has what its resource gives to a style.
+      const { cssName, rule, declares } = nodes[node.value[1]];
+      if (cssName != null) Object.assign(node, { cssName, rule, declares });
       continue;
     }
     if (kind.declares != null) {
@@ -88,11 +86,21 @@ export function compileResourceRules(
       continue;
     }
     if (kind.atRule != null) {
-      const { name, own, family } = atRuleOf(node, kind);
+      const { name, own, family, loads = [] } = atRuleOf(node, kind, tools);
       if (family != null) claimFamily(node, family);
       if (name != null) node.cssName = name;
       // A font that no token names would load nothing.
-      if (family == null || fonts.includes(id)) Object.assign(rules, own);
+      if (family == null || fonts.includes(id)) {
+        Object.assign(rules, own);
+        sources?.push(...loads);
+      }
+      continue;
+    }
+    if (kind.image != null) {
+      const { fault, text, loads } = kind.image(node.body, tools);
+      if (fault != null) refuseFault(node, fault);
+      node.cssName = text;
+      sources.push(...loads);
       continue;
     }
     const validate = (namespaces, location = [], onNormalized, lower) =>
@@ -188,9 +196,28 @@ export function compileResourceRules(
           });
         }
         offsets.add(at);
-        const { injected } = validate({ frame: styles }, [offset], (own) => {
+        const refuse = (reason, property, hint) =>
+          resourceDefinitionError(
+            Codes.INVALID_RESOURCE,
+            node,
+            node.visibility === 'public' && Object.hasOwn(styles, property)
+              ? [offset, property]
+              : [offset],
+            { reason, property, hint },
+          );
+        const refuseMotion = (property) =>
+          refuse(
+            'keyframe-motion',
+            property,
+            `CSS ignores ${property} in a frame. Declare it in the style that uses the animation.`,
+          );
+        const written = Object.keys(styles).find(ignoredInFrames);
+        if (written != null) refuseMotion(written);
+        validate({ frame: styles }, [offset], (own) => {
           const declared = frameDeclarations(own.frame, options);
           const pairs = declared.flatMap(([key, value]) => {
+            // A declaration set can hold one.
+            if (ignoredInFrames(key)) refuseMotion(key);
             if (value instanceof CompositeValue) return value.declarations;
             if (typeof value !== 'string' && typeof value !== 'number') {
               resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
@@ -198,20 +225,21 @@ export function compileResourceRules(
                 property: key,
               });
             }
+            // Chromium ignores a variable in the easing of a frame.
+            if (
+              key === 'animationTimingFunction' &&
+              String(value).includes('var(')
+            ) {
+              refuse(
+                'keyframe-easing-token',
+                key,
+                'A browser can ignore the variable of a token in the easing of a frame. Approve the easing itself in propertyDomains.animationTimingFunction and write it here.',
+              );
+            }
             return [[key, value]];
           });
           frames.push([at, pairs]);
         });
-        // CSS ignores `animation-name` in a frame: the name would do nothing.
-        if (
-          Object.values(injected).some(({ ltr }) =>
-            ltr.startsWith('@keyframes'),
-          )
-        )
-          resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
-            reason: 'keyframe-animation',
-            hint: 'CSS ignores an animation name in a frame.',
-          });
       }
       Object.assign(node, lowerKeyframes(frames, options));
     } else {

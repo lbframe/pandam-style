@@ -18,6 +18,7 @@ import {
   motionParts,
   spelling,
   splitValue,
+  transitionParts,
 } from './css-equality.mjs';
 
 export const camelKey = (property) =>
@@ -210,15 +211,22 @@ const COMPOSITES = {
       use,
     );
   },
-  transition: (c, value, use) =>
-    splitValue(value, ',').length > 1
-      ? []
-      : recordForms(
-          c,
-          'transition',
-          motion('transition', motionParts(value, 'property')),
-          use,
-        ),
+  // An author writes the names of the properties as in a style. A component
+  // other than the names holds one value: a list inside a token is no form.
+  transition: (c, value, use) => {
+    const { property, ...rest } = transitionParts(value);
+    if (Object.values(rest).some((text) => splitValue(text, ',').length > 1))
+      return [];
+    return recordForms(
+      c,
+      'transition',
+      motion('transition', {
+        property: splitValue(property, ',').map(camelKey).join(', '),
+        ...rest,
+      }),
+      use,
+    );
+  },
 };
 
 const REWRITES = {

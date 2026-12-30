@@ -7,6 +7,7 @@
 
 import { GRID_RESOURCE_KINDS } from './grid-domains.js';
 import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
+import { MOTION_RESOURCE_KINDS } from './motion-domains.js';
 import { GLOBAL_RESOURCE_KINDS } from './global-domains.js';
 import { TYPOGRAPHY_RESOURCE_KINDS } from './typography-domains.js';
 import {
@@ -74,11 +75,11 @@ export const resourceKinds = Object.freeze({
   declarations: { properties: [DECLARATION_SET_KEY] },
   keyframes: {
     properties: ['animationName'],
-    fieldsOf: 'animation',
     frames: true,
+    undo: 'none',
   },
   ...EFFECT_RESOURCE_KINDS,
-  asset: { properties: [], external: true },
+  ...MOTION_RESOURCE_KINDS,
   anchor: { properties: [], external: true },
   // CE-04.2: tracks and areas (policy/grid-domains.js).
   ...GRID_RESOURCE_KINDS,
@@ -136,18 +137,38 @@ export function structuredResourceProperty(property, propertyDomains) {
  * supplies, or null. A diagnostic of a refused value ends with it.
  */
 export function resourceHint(property) {
-  const kind = Object.keys(resourceKinds).find((name) =>
-    resourceKinds[name].properties.includes(property),
-  );
-  return kind == null
+  const kinds = Object.keys(resourceKinds)
+    .filter((name) => resourceKinds[name].properties.includes(property))
+    .map((name) => `"${name}"`);
+  return kinds.length === 0
     ? null
-    : `${property} takes a resource of the kind "${kind}": declare it in \`resources\` and select it with ["${RESOURCE_MARKER}", "<name>"].`;
+    : `${property} takes a resource of the kind ${kinds.join(' or ')}: declare it in \`resources\` and select it with ["${RESOURCE_MARKER}", "<name>"].`;
 }
 
-export function resourceFieldsOf(shorthand) {
-  return Object.values(resourceKinds).find(
-    (kind) => kind.fieldsOf === shorthand,
-  )?.properties;
+/** Whether only a `frames` resource gives the property a name (CE-08.1). */
+export function takesFrames(property) {
+  return resourceKinds.keyframes.properties.includes(property);
+}
+
+/**
+ * The literal that undoes a resource, by property, for the kinds of a graph
+ * that have one (CE-08.2): a definition with such a resource admits it.
+ */
+export function undoLiterals(nodes) {
+  const literals = {};
+  for (const { kind } of Object.values(nodes)) {
+    const { undo, properties } = resourceKinds[kind];
+    if (undo != null) literals[properties[0]] = undo;
+  }
+  return literals;
+}
+
+/** Whether a record has the field, offered or not (CE-08.2). */
+export function recordField(shorthand, key) {
+  return (
+    recordForms.has(shorthand) &&
+    Object.hasOwn(recordForms.get(shorthand).fields, key)
+  );
 }
 
 // A layer can emit only fixed punctuation and ordinary checked declarations.
@@ -385,14 +406,14 @@ const recordForms = new Map([
         'animationDelay',
         'animationTimingFunction',
         'animationIterationCount',
+        'animationName',
+        'animationDirection',
+        'animationFillMode',
+        'animationPlayState',
       ],
       {
         preset: { none: {} },
         resets: [
-          'animationName',
-          'animationDirection',
-          'animationFillMode',
-          'animationPlayState',
           'animationTimeline',
           'animationRangeStart',
           'animationRangeEnd',
@@ -408,11 +429,9 @@ const recordForms = new Map([
         'transitionDuration',
         'transitionDelay',
         'transitionTimingFunction',
+        'transitionBehavior',
       ],
-      {
-        preset: { none: { transitionProperty: 'none' } },
-        resets: ['transitionBehavior'],
-      },
+      { preset: { none: { transitionProperty: 'none' } } },
     ),
   ],
 ]);

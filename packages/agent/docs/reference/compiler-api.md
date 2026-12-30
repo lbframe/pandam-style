@@ -350,6 +350,8 @@ custom output.
 `createProjectSession` is a programmatic compiler SDK, not a project discovery,
 migration, install or benchmark CLI. Its public configuration accepts
 `rootDir`, `definition`, `roots` and optional output/engine settings. The
+paths of [fonts and images](property-values.md#files-addresses-and-host-variables) start from
+the directory of `definitionFile`, else from `rootDir`; each host adapter gives it. The
 revision workflow includes initialization, changes, validation, compilation,
 generated artifacts, diagnostics, audit and lifecycle methods. Consult
 `node_modules/@pandamstyle/compiler/types/index.d.ts` for the exact method and result types

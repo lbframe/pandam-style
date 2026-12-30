@@ -278,7 +278,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 7,
+      catalogVersion: 8,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -358,7 +358,8 @@ describe('the effective property table', () => {
       admitted: 134,
       composite: 21,
       platform: 3,
-      optIn: 168,
+      // The 127 of #65, 13 of CE-08.2 and 41 of CE-06.2.
+      optIn: 181,
     });
   });
 
@@ -587,7 +588,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.2, CE-04.3, CE-05.4, CE-06.1 and CE-06.2 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.2, CE-04.3, CE-05.4, CE-06.1, CE-06.2 and CE-08.2 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -600,9 +601,10 @@ describe('descriptors agree with their other sources', () => {
     // grid rows from CE-04.2, 52 from CE-04.3, 11 opt-in text rows from
     // CE-06.1, 11 opt-in border, outline and table rows from CE-05.1, 7
     // interaction rows from CE-05.3, 17 media and SVG rows from CE-05.4, 8
-    // effect rows from CE-05.2 and 41 typography rows from CE-06.2.
+    // effect rows from CE-05.2, 13 motion and transform rows from CE-08.2 and
+    // 41 typography rows from CE-06.2.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      216,
+      229,
     );
   });
 
@@ -962,7 +964,8 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(326);
+        // The 158 rows with a domain, composite or platform ones, and 181 opt-in.
+        expect(effective).toHaveLength(339);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           134,
         );

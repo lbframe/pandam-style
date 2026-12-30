@@ -192,6 +192,8 @@ const EXPECTED_SCALARS = {
   borderSpacing: ['<length [0,\u221E]>', 1, 2],
   // CE-06.2.
   textDecorationThickness: ['<length-percentage [0,\u221E]>', 1, 1],
+  // CE-08.2.
+  translate: ['<length-percentage>', 1, 1],
 };
 
 // CE-04.3: a scroll margin is a signed length, a scroll padding never

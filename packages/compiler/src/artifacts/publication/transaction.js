@@ -520,7 +520,8 @@ export function recoverPublishedGeneration(outDir) {
  * Read-only accepted-byte handoff owned by the canonical publisher. Bind every
  * requested member, including metadata bytes, to the actual durable receipt.
  * This performs no crash recovery, publication, or semantic reconstruction.
- * Without `memberFiles` it reads every member of the generation.
+ * Without `memberFiles` it checks every member of the generation, where a font or
+ * an image is no text.
  */
 export function readPublishedGenerationMembers(outDir, receipt, memberFiles) {
   const absOut = path.resolve(outDir);
@@ -584,7 +585,7 @@ export function readPublishedGenerationMembers(outDir, receipt, memberFiles) {
       record == null ||
       record.size !== bytes.length ||
       record.digest !== sha256Of(bytes) ||
-      !Buffer.from(content, 'utf8').equals(bytes)
+      (memberFiles != null && !Buffer.from(content, 'utf8').equals(bytes))
     )
       mismatch(
         'canonical member bytes differ from durable publication records',

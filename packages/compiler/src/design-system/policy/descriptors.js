@@ -76,9 +76,10 @@ import { SURFACE_ROWS } from './surface-domains';
 import { INTERACTION_ROWS } from './interaction-domains';
 import { MEDIA_ROWS } from './media-domains';
 import { EFFECT_ROWS } from './effect-domains';
+import { MOTION_ROWS } from './motion-domains';
 import { TYPOGRAPHY_ROWS } from './typography-domains';
 
-export const CATALOG_VERSION = 7;
+export const CATALOG_VERSION = 8;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -611,11 +612,15 @@ const ROWS = [
   ],
 
   // Motion.
-  DURATION('transitionDuration', '<time [0s,\u221E]>#'),
-  DURATION('transitionDelay', '<time>#'),
+  // The single value that a definition can approve, then the list of CSS.
+  DURATION('transitionDuration', '<time [0s,\u221E]> | <time [0s,\u221E]>#'),
+  DURATION('transitionDelay', '<time> | <time>#'),
   EASING('transitionTimingFunction'),
-  DURATION('animationDuration', '[ auto | <time [0s,\u221E]> ]#'),
-  DURATION('animationDelay', '<time>#'),
+  DURATION(
+    'animationDuration',
+    '<time [0s,\u221E]> | [ auto | <time [0s,\u221E]> ]#',
+  ),
+  DURATION('animationDelay', '<time> | <time>#'),
   EASING('animationTimingFunction'),
 
   // Finite literal sets (Alpha 1 `STRUCTURAL`).
@@ -1133,9 +1138,10 @@ const ROWS = [
     { def: {}, std: { values: catalogGrammar(entry.grammar).keywords } },
   ]),
 
-  // CE-06.2: opt-in typography, list and writing-mode rows
+  // CE-08.2 and CE-06.2: opt-in motion and transform rows
+  // (policy/motion-domains.js), then typography, list and writing-mode rows
   // (policy/typography-domains.js).
-  ...TYPOGRAPHY_ROWS.map((entry) => [
+  ...[...MOTION_ROWS, ...TYPOGRAPHY_ROWS].map((entry) => [
     entry.key,
     entry.grammar,
     entry.family,

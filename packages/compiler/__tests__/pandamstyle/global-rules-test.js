@@ -357,6 +357,35 @@ test('a global rule that names an animation publishes its frames, and a counter 
   }
 });
 
+test('a global rule takes a transform and an animation record, and undoes both', () => {
+  const built = build({
+    conditions: {
+      ...base.conditions,
+      reducedMotion: '@media (prefers-reduced-motion: reduce)',
+    },
+    resources: {
+      fade: {
+        kind: 'keyframes',
+        value: { from: { opacity: 0 }, to: { opacity: 1 } },
+      },
+      grow: { kind: 'transform', value: [{ scale: [1.5] }] },
+      dialogs: global(['dialog'], {
+        animationName: { base: ref('fade'), reducedMotion: 'none' },
+        transform: { base: ref('grow'), reducedMotion: 'none' },
+      }),
+    },
+  });
+  const rules = rulesOf(built, ':where(dialog)');
+  expect(rulesOf(built, '@keyframes')).toHaveLength(1);
+  for (const text of [
+    /animation-name:pms-kf-/,
+    /transform:scale\(1\.5\)/,
+    /prefers-reduced-motion.*animation-name:none/s,
+    /prefers-reduced-motion.*transform:none/s,
+  ])
+    expect(rules.filter((rule) => text.test(rule))).toHaveLength(1);
+});
+
 test('the declared targets see the at-rules, the selectors and no invented unit', () => {
   const resolution = compiler.targets.resolveTargets({
     profiles: ['pandamstyle:default@1'],
@@ -568,11 +597,11 @@ test('a refusal has the resource, the path and a closed reason', () => {
     [font({ family: 'serif', faces: [{ src }] }), ['family'], 'font-name'],
     [
       font({ family: 'F', faces: [{ src: [{ url: '/f.woff2' }] }] }),
-      ['faces', '0', 'src', '0'],
-      'font-source',
+      ['faces', '0', 'src', '0', 'url'],
+      'url-scheme',
     ],
     [
-      font({ family: 'F', faces: [{ src: [{ file: './f.woff2' }] }] }),
+      font({ family: 'F', faces: [{ src: [{ name: 'F' }] }] }),
       ['faces', '0', 'src', '0'],
       'font-source',
     ],
@@ -598,9 +627,7 @@ test('a refusal has the resource, the path and a closed reason', () => {
       reason,
       path: [0, 'value', ...path],
     });
-  expect(at(cases[9][0]).message).toContain(
-    'A file or a URL has no pipeline yet',
-  );
+  // The files and the addresses are in `resource-files-test.js`.
   // Disjoint characters are no conflict.
   const halves = font({
     family: 'F',

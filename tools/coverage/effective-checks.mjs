@@ -118,6 +118,14 @@ test('equal CSS is equal, and only equal CSS', () => {
     ['text-decoration-color', 'currentColor'],
     ['text-decoration-thickness', 'auto'],
   ]);
+  // CSS repeats a shorter list of a transition.
+  equal('transition', 'color 1s,top 1s ease', [
+    ['transition-property', 'color,top'],
+    ['transition-duration', '1s'],
+    ['transition-delay', '0s'],
+    ['transition-timing-function', 'ease'],
+    ['transition-behavior', 'normal'],
+  ]);
   // The later declaration wins, as in one rule of CSS.
   equal('top', '2px', [
     ['top', '1px'],
@@ -136,6 +144,14 @@ test('equal CSS is equal, and only equal CSS', () => {
   differs('top', '1px', [['inset', '1px']], {
     added: ['right', 'bottom', 'left'],
   });
+  differs(
+    'transition',
+    'color 1s,top 2s',
+    [['transition', 'color 1s,top 1s']],
+    {
+      different: ['transition-duration'],
+    },
+  );
   differs('width', '1px', [['width', '-1px']], { different: ['width'] });
   differs('content', '"a"', [['content', '"A"']], { different: ['content'] });
   differs('list-style', 'none', [['list-style-type', 'none']], {

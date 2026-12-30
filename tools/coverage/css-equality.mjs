@@ -122,6 +122,7 @@ const INITIAL = {
   'transition-duration': '0ms',
   'transition-delay': '0ms',
   'transition-timing-function': 'ease',
+  'transition-behavior': 'normal',
   'text-decoration-line': 'none',
   'text-decoration-style': 'solid',
   'text-decoration-color': 'currentcolor',
@@ -186,6 +187,29 @@ export function motionParts(value, name) {
     else if (name === 'name' && /^(?:infinite|[\d.]+)$/.test(word))
       put('iteration-count', word);
     else put(name, word);
+  }
+  return out;
+}
+
+const MOTION_INITIAL = {
+  duration: '0s',
+  delay: '0s',
+  'timing-function': 'ease',
+};
+
+/**
+ * One or several transitions as one list for each component. CSS repeats a
+ * shorter list, so a component that is equal everywhere is written once.
+ */
+export function transitionParts(value) {
+  const layers = splitValue(value, ',').map((layer) =>
+    motionParts(layer, 'property'),
+  );
+  const out = { property: layers.map((l) => l.property ?? 'all').join(',') };
+  for (const [part, initial] of Object.entries(MOTION_INITIAL)) {
+    if (layers.every((layer) => layer[part] == null)) continue;
+    const list = layers.map((layer) => layer[part] ?? initial);
+    out[part] = new Set(list).size === 1 ? list[0] : list.join(',');
   }
   return out;
 }
@@ -294,8 +318,7 @@ const SHORTHANDS = {
     ].map((part) => [`animation-${part}`, parts[part]]);
   },
   transition: (value) => {
-    const parts =
-      value === 'none' ? { property: value } : motionParts(value, 'property');
+    const parts = transitionParts(value);
     return ['property', 'duration', 'delay', 'timing-function', 'behavior'].map(
       (part) => [`transition-${part}`, parts[part]],
     );
