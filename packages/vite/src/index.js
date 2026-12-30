@@ -963,8 +963,15 @@ export function pandamstyle(options = {}) {
     eventsReceived([...added, ...removed]);
     const outcome = await enqueue(async () => {
       for (const file of added) await written(path.resolve(root, file));
+      // A recovery at the start puts a file back that the session then reads,
+      // and its event comes later. An agent holds that revision by then.
+      const { revision: held } = await currentState();
       for (const file of [...added]) {
-        if (await alreadyApplied(file)) {
+        if (
+          (await alreadyApplied(file)) ||
+          (owner.hostFailure == null &&
+            (await sessionHolds(held, path.resolve(root, file))))
+        ) {
           added.splice(added.indexOf(file), 1);
           eventsTaken([file]);
         }
