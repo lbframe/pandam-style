@@ -1,0 +1,141 @@
+# Design-system packages
+
+A package shares tokens, themes, conditions, recipes and resources between projects. It
+is input: the project has one definition, one generated module and one set of types, and
+it alone decides what is allowed. The [definition format](definition-format.md) applies in
+a package too.
+
+## Write a package
+
+```js package
+import { definePackage, token } from '@pandamstyle/compiler/config';
+
+export default definePackage({
+  format: 1,
+  url: import.meta.url,
+  needs: { propertyDomains: { isolation: { values: ['isolate'] } } },
+  tokens: {
+    colors: {
+      accent: { value: '#0055ff', visibility: 'public' },
+      raw: { value: '#00aaff', visibility: 'private' },
+    },
+  },
+  conditions: { wide: '@media (min-width: 60rem)' },
+  recipes: {
+    button: { base: { isolation: 'isolate', color: token('colors.accent') } },
+  },
+  resources: {
+    logo: { kind: 'asset', value: { file: './files/logo.svg', svg: true } },
+  },
+});
+```
+
+- The module is an ES module that Node can import, and `@pandamstyle/compiler` is a peer
+  dependency. The name and the version are those of the `package.json` above it.
+- `format` is the version of this format, the integer 1. `url` is always `import.meta.url`.
+- Write your own names, without a prefix. You can refer to no other name.
+- `needs` says what the project must allow: `propertyDomains`, and `reset: 'base'`.
+- The other fields are `tokens`, `themes`, `conditions`, `markers`, `recipes` and
+  `resources`. `patterns`, `resourceOrigins`, `enhancements` and `systemId` belong to the project.
+- A package cannot bring another one. Give it tokens of its own: the project
+  [connects them](#override-a-value).
+
+## Use a package
+
+```js package
+import brand from '@acme/brand';
+
+export default {
+  systemId: 'shop@1',
+  packages: { brand },
+  approvedResources: ['brand.logo'],
+  propertyDomains: { isolation: { values: ['isolate'] } },
+};
+```
+
+The key in `packages` is the prefix. You choose it, and a page shows where a name is from.
+
+| In the package | In the project and its pages |
+| --- | --- |
+| Token `colors.accent` | `token('colors.brand.accent')`: the category stays first |
+| Recipe `button` | `recipes['brand.button']()` |
+| Theme `dark` | `themes['brand.dark']` |
+| Resource `logo`, marker `card` | `['$resource', 'brand.logo']`, `brand.card` |
+| Condition `wide` | `wide`: conditions are shared |
+
+`context` and `query` give these full names. A private name of a package does not exist
+for the project, its pages or another package.
+
+A refusal says what to write. The usual ones, by `context.reason`:
+
+| Reason | Do |
+| --- | --- |
+| `package-needs` | Add the entry of the message to `propertyDomains`, or `reset` |
+| `approval-missing` | Read the resources, then copy `approvedResources` from the message. Each one publishes a file or writes a global rule (`global`, `fontFace`) |
+| `package-name` | A name of yours starts with a prefix. Rename it, or use `overrides` |
+| `condition-conflict` | Two owners give `wide` two texts. Decide in `overrides.conditions` |
+| `package-format` | Install a compiler or a package that fits |
+| `package-twice` | Keep one version. The message has both |
+| `package-json`, `package-url` | Correct the package: it has no valid name and version, or no `import.meta.url` |
+
+A fault inside a package has `context.package`, with its name and version. Install another
+version, or override the value: do not edit `node_modules`.
+
+An address of a package needs its origin in your `resourceOrigins`.
+
+Two projects with the same package are still two systems. `props()` refuses to mix their
+references. An application that shares pages shares the definition.
+
+## Override a value
+
+```js package
+import brand from '@acme/brand';
+import ui from '@acme/ui';
+
+export default {
+  systemId: 'shop@1',
+  packages: { brand, ui },
+  approvedResources: ['brand.logo'],
+  propertyDomains: { isolation: { values: ['isolate'] } },
+  overrides: {
+    tokens: {
+      'colors.brand.accent': { value: '#cc0000' },
+      'colors.ui.accent': { ref: 'colors.brand.accent' },
+    },
+    conditions: { wide: '@media (min-width: 64rem)' },
+  },
+};
+```
+
+`overrides` has `tokens`, `conditions` and `resources`, by full name. Each name must be a
+public one of a package. A token keeps its category and its visibility, a resource its
+kind, and a condition its at-rule or selector.
+A whole group is refused, with the names of its tokens. No recipe or theme is
+replaced: write another recipe, or a theme that `extends` the one of the package. Nothing
+else replaces a name: one written twice is refused.
+
+## Files
+
+A path starts at the module of `url`. It must end inside the directory of the
+`package.json`, after every link is resolved. A link in the package that leaves
+it is refused with `file-outside`. The link that a package manager makes for the package
+itself is allowed. The other rules are those of
+[files](property-values.md#files-addresses-and-host-variables). A font or an image that no
+page uses is not published.
+
+On Next, Turbopack publishes no file of a resource. A package that has some needs webpack.
+
+## Versions and edits
+
+`manifest.json` and `build-report.json` have `packages`: `prefix`, `name`, `version` and a
+`digest` of the data. No file has a path of the machine.
+
+The development servers follow a package that is a link to its sources, as they follow the
+definition: its modules, reached by relative imports, and its files. They follow an installed
+package by its `package.json`: an edit in `node_modules` that keeps the version is not seen.
+Another version starts the session again. `definition` must be the path of a module: the hosts
+cannot load an object again.
+
+`extend.check` and `extend.apply` edit a definition that imports packages by
+`import name from '...'`, with the packages that the server has loaded. Add or remove a package
+by hand. No check edits a package.

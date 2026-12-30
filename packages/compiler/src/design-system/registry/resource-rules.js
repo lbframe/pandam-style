@@ -89,8 +89,14 @@ export function compileResourceRules(
       Object.assign(node, { cssName, declares });
       continue;
     }
+    // CE-10.3: the files of a package start from its own module.
+    const ownPlace = tools?.placeOf?.(id) ?? null;
+    const ownTools =
+      ownPlace === null
+        ? tools
+        : { ...tools, file: (name) => tools.file(name, ownPlace) };
     if (kind.atRule != null) {
-      const { name, own, family, loads = [] } = atRuleOf(node, kind, tools);
+      const { name, own, family, loads = [] } = atRuleOf(node, kind, ownTools);
       if (family != null) claimFamily(node, family);
       if (name != null) node.cssName = name;
       // A font that no token names would load nothing.
@@ -101,7 +107,7 @@ export function compileResourceRules(
       continue;
     }
     if (kind.image != null) {
-      const { fault, text, loads } = kind.image(node.body, tools);
+      const { fault, text, loads } = kind.image(node.body, ownTools);
       if (fault != null) refuseFault(node, fault);
       node.cssName = text;
       sources.push(...loads);

@@ -114,6 +114,7 @@ describe('sources', () => {
       'candidate-target-data-entry.mjs',
       'compat-data.v1.json',
       'config.mjs',
+      'definition-worker.mjs',
       'host.mjs',
       'index.mjs',
       'recognized-properties.v1.json',

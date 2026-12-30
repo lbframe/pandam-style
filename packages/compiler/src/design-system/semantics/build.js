@@ -39,7 +39,7 @@ import {
 import {
   checkPrivateNames,
   checkReferences,
-  privateNameMatcher,
+  privateNameMatchers,
   replacementCycles,
   resolveAddress,
   vocabularyFromShape,
@@ -370,7 +370,7 @@ function validateMetadata(inputs, positions, vocabulary) {
     ]);
   }
 
-  const matcher = privateNameMatcher(vocabulary);
+  const matcherOf = privateNameMatchers(vocabulary);
   const edges = [];
   for (const entity of valid) {
     const report = (rule, field, extra) =>
@@ -378,7 +378,7 @@ function validateMetadata(inputs, positions, vocabulary) {
     const edge = checkReferences(entity, vocabulary, report);
     if (edge != null) edges.push(edge);
     if (entity.visibility === 'public')
-      checkPrivateNames(entity.own, matcher, report);
+      checkPrivateNames(entity.own, matcherOf(entity.address), report);
   }
   for (const cycle of replacementCycles(edges)) {
     const addresses = cycle.map((key) => JSON.parse(key));

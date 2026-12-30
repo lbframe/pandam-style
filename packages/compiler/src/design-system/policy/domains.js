@@ -56,6 +56,7 @@ import { SURFACE_ROWS } from './surface-domains';
 import { readPosition } from './media-domains';
 import { MOTION_READERS, READER_NOTES } from './motion-domains';
 import { TYPOGRAPHY_READERS } from './typography-domains';
+import { RESETS } from './global-domains';
 import { numericConstraint } from './grammar';
 import {
   CSS_ZERO,
@@ -1025,6 +1026,94 @@ export function patternApprovals(registry) {
           member: literal ? 'values' : 'tokens',
           value: literal ? [...values][0] : [...tokens][0],
           patternId,
+          admitted: [],
+        },
+      ),
+    );
+  }
+  return diagnostics;
+}
+
+/**
+ * CE-10.3: what the packages of a definition say that they need, and it does not
+ * admit. One entry for each property has the needs of every package.
+ */
+export function packageApprovals(
+  packages,
+  definition,
+  propertyDomains,
+  tokens,
+) {
+  const diagnostics = [];
+  const properties = effectivePropertiesOf({ propertyDomains });
+  const declared = new Set(
+    Object.values(tokens).map(({ category }) => category),
+  );
+  const wanted = new Map();
+  const identityOf = (prefix) => {
+    const { name, version } = packages.identities.find(
+      (identity) => identity.prefix === prefix,
+    );
+    return { prefix, name, version };
+  };
+  for (const { prefix, needs } of packages.needs) {
+    const read = normalizePropertyDomains(needs.propertyDomains, tokens);
+    diagnostics.push(
+      ...read.diagnostics.map((item) => ({
+        ...item,
+        message: `The needs of the package ${JSON.stringify(prefix)}: ${item.message}`,
+      })),
+    );
+    for (const [property, need] of Object.entries(read.propertyDomains)) {
+      const domain = propertyRow(properties, property)?.domain;
+      const { values, tokens: categories } = (
+        wanted.has(property)
+          ? wanted
+          : wanted.set(property, { by: [], values: [], tokens: [] })
+      ).get(property);
+      const lacks = [
+        ...(need.values ?? [])
+          .filter((value) => domain == null || !hasValue(domain.values, value))
+          .map((value) => [values, value]),
+        ...(need.tokens ?? [])
+          .filter((name) => domain == null || !domain.tokens.includes(name))
+          .map((name) => [categories, name]),
+      ];
+      if (lacks.length > 0) wanted.get(property).by.push(prefix);
+      for (const [members, member] of lacks)
+        if (!hasValue(members, member)) members.push(member);
+    }
+    if (needs.reset !== undefined && needs.reset !== definition.reset)
+      diagnostics.push(
+        domainError(
+          'package-needs',
+          RESETS.includes(needs.reset)
+            ? `The package ${JSON.stringify(prefix)} needs a reset. If the project accepts it, write reset: '${needs.reset}' in the definition.`
+            : `The package ${JSON.stringify(prefix)} needs a reset that this compiler does not have.`,
+          { property: null, member: 'reset', package: identityOf(prefix) },
+        ),
+      );
+  }
+  for (const [property, { by, values, tokens: categories }] of wanted) {
+    if (by.length === 0) continue;
+    const entry =
+      propertyDomains[property] ?? descriptorOf(property).default ?? {};
+    const text = entryText({
+      values: [...(entry.values ?? []), ...values],
+      tokens: [
+        ...(entry.tokens ?? []).filter((category) => declared.has(category)),
+        ...categories,
+      ],
+    });
+    diagnostics.push(
+      domainError(
+        'package-needs',
+        `${by.length === 1 ? 'The package' : 'The packages'} ${by.map((prefix) => JSON.stringify(prefix)).join(' and ')} ${by.length === 1 ? 'needs' : 'need'} values that ${property} does not take. If the project accepts them, write ${property}: ${text} in propertyDomains.`,
+        {
+          property,
+          member: values.length > 0 ? 'values' : 'tokens',
+          value: values.length > 0 ? values[0] : categories[0],
+          package: identityOf(by[0]),
           admitted: [],
         },
       ),

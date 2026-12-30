@@ -54,3 +54,26 @@ export interface HostBridge {
 }
 
 export function createHostBridge(project: ProjectSession): HostBridge;
+
+/**
+ * CE-10.3: the definition of a host whose packages change. Node keeps the
+ * modules that a definition imports, so one that names packages is loaded once
+ * more in a worker. A definition without packages is returned as it is.
+ */
+export interface DefinitionLoader {
+  /** `definition` as the host imported it, with its packages as they are now. */
+  fresh<T>(definition: T): Promise<T>;
+  /** Whether one of `ResourceFiles.packageFiles` moved since the last load. */
+  moved(packageFiles: readonly string[]): boolean;
+}
+/** `file` is the module of the definition. */
+export function createDefinitionLoader(file: string): DefinitionLoader;
+
+/** Calls `onChange` after a change of `packageFiles` or of an installation. */
+export function watchPackages(
+  onChange: () => void,
+  options?: { readonly delayMs?: number },
+): {
+  follow(packageFiles: readonly string[]): void;
+  close(): void;
+};

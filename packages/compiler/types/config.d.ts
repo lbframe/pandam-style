@@ -1,4 +1,4 @@
-import type { Definition } from './index.js';
+import type { Definition, DesignSystemPackage } from './index.js';
 
 export type TokenRef<Path extends string = string> = Readonly<{
   readonly __pandamstyleAuthorToken: unique symbol;
@@ -78,4 +78,6 @@ export function patternStyles<Pattern extends PatternStylesId>(
   patternId: Pattern,
   parameters?: (PatternStylesParameters & OptionalPatternParameters)[Pattern],
 ): Readonly<Record<string, unknown>>;
+/** CE-10.3: the default export of the module of a design-system package. */
+export function definePackage<const T extends DesignSystemPackage>(input: T): T;
 export function defineConfig<const T extends Definition>(config: T): T;

@@ -10,7 +10,11 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Codes, createProjectSession, PmsError } from '@pandamstyle/compiler';
-import { createHostBridge } from '@pandamstyle/compiler/host';
+import {
+  createDefinitionLoader,
+  createHostBridge,
+  watchPackages,
+} from '@pandamstyle/compiler/host';
 import {
   hostError,
   hostFailure,
@@ -110,7 +114,9 @@ async function loadDefinition(owner) {
   let definition = module.default ?? module;
   if (typeof definition === 'function') definition = await definition();
   owner.definitionDigest = hash;
-  return definition;
+  // CE-10.3: the packages of a definition, as they are now.
+  owner.definitionLoader ??= createDefinitionLoader(file);
+  return owner.definitionLoader.fresh(definition);
 }
 
 // The errors that only repeat the diagnostics of an invalid revision.
@@ -172,6 +178,17 @@ async function restartStale(owner) {
 
 function settleLater(owner) {
   void enqueue(owner, () => restartStale(owner)).catch(() => {});
+}
+
+/** The compilation that starts reads the packages again. */
+function restartForPackages(owner) {
+  void enqueue(owner, async () => {
+    if (owner.closeRequested || owner.state !== 'committed') return;
+    const { changed, packageFiles } = await owner.host.resourceFiles();
+    if (!changed && !owner.definitionLoader?.moved(packageFiles)) return;
+    for (const compiler of owner.compilers.keys())
+      compiler.watching?.invalidate();
+  }).catch(() => {});
 }
 
 async function validate(owner) {
@@ -341,11 +358,13 @@ async function refresh(owner) {
 async function refreshInputs(owner) {
   await flushWatcher(owner);
   await resynchronize(owner);
+  const { changed, packageFiles } = await owner.host.resourceFiles();
   const edited =
     owner.definitionPath != null &&
-    digest(fs.readFileSync(owner.definitionPath)) !== owner.definitionDigest;
+    (digest(fs.readFileSync(owner.definitionPath)) !== owner.definitionDigest ||
+      owner.definitionLoader?.moved(packageFiles) === true);
   // A font or an image of the definition can change without it.
-  if (edited || (await owner.host.resourceFiles()).changed) {
+  if (edited || changed) {
     const definition = edited ? await loadDefinition(owner) : null;
     const current = await owner.project.current();
     await owner.project.applyChanges({
@@ -358,7 +377,13 @@ async function refreshInputs(owner) {
       ...(edited ? { definition } : {}),
     });
   }
-  owner.resourcePaths = (await owner.host.resourceFiles()).files;
+  const watched = await owner.host.resourceFiles();
+  owner.resourcePaths = [...watched.files, ...watched.packageFiles];
+  if (owner.dev && watched.packageFiles.length > 0) {
+    // Next does not watch `node_modules`.
+    owner.packageWatcher ??= watchPackages(() => restartForPackages(owner));
+    owner.packageWatcher.follow(owner.resourcePaths);
+  }
   await validate(owner);
 }
 
@@ -473,6 +498,7 @@ async function close(owner) {
       bridgeEvent(owner, details);
     },
     () => owner.watcher?.close(),
+    () => owner.packageWatcher?.close(),
     () => owner.project?.close(),
   ]) {
     try {
@@ -538,6 +564,9 @@ export function createOwner(root, options, dev, distDir) {
     designPath: path.resolve(outDir, designFile),
     // The files that the definition names, missing ones too.
     resourcePaths: [],
+    // CE-10.3: what loads and watches the packages of the definition.
+    definitionLoader: null,
+    packageWatcher: null,
     definitionPath:
       typeof options.definition === 'string'
         ? path.resolve(root, options.definition)

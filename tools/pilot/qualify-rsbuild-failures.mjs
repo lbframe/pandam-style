@@ -32,8 +32,10 @@ export async function qualifyFailures({
     'utf8',
   );
   const wrapped = installed.replace(
-    "import { createHostBridge } from '@pandamstyle/compiler/host';",
-    `import { createHostBridge as publicHostBridge } from '@pandamstyle/compiler/host';
+    "  createHostBridge,\n  watchPackages,\n} from '@pandamstyle/compiler/host';",
+    `  createHostBridge as publicHostBridge,
+  watchPackages,
+} from '@pandamstyle/compiler/host';
 function createHostBridge(project) {
  const bridge = publicHostBridge(project);
  return { ...bridge,

@@ -100,6 +100,15 @@ A recipe of a new shape needs an example in `withPatterns`.
 What a pattern draws has its own test, `pattern-geometry-test.js`: give the CSS written by
 hand, and the rule that must hold.
 
+## A field of a design-system package
+
+A package is input of the definition, so the projections of a system with packages are those
+of the flat definition that has the same names. The system `packages` checks it: its pages
+write the full names, also in the calls of the recipes. A field that a package can have goes
+in `FIELDS` or `PROJECT_FIELDS` of `registry/packages.js`, in `DesignSystemPackage` of
+`types/index.d.ts`, and in the comparison of a flat and a composed system in
+`design-packages-test.js`. `manifest.packages` has the identities, only with packages.
+
 ## What a refusal must do
 
 - It is a diagnostic with a location, whatever the value: a page can write `as never`. A

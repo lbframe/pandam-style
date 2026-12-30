@@ -65,6 +65,7 @@ const EXPECTED = {
       'lib/agent.mjs',
       'lib/agent-client.mjs',
       'lib/candidate-compiler-load-worker.mjs',
+      'lib/definition-worker.mjs',
       'lib/candidate-target-data-entry.mjs',
       'lib/compat-data.v1.json',
       'lib/recognized-properties.v1.json',
@@ -91,7 +92,7 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/agent'),
     slug: 'agent',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|docs\/agent-(?:audit|benchmark|extend|install|migration|recover|repair|use)\.md|docs\/reference\/(?:README|agent-cli|compiler-api|definition-format|layout-patterns|property-values|responsive-recipes)\.md|reference\/(?:alpha1-reference|operations)\.json|skills\/pandamstyle\/SKILL\.md)$/,
+      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|docs\/agent-(?:audit|benchmark|extend|install|migration|recover|repair|use)\.md|docs\/reference\/(?:README|agent-cli|compiler-api|definition-format|layout-patterns|packages|property-values|responsive-recipes)\.md|reference\/(?:alpha1-reference|operations)\.json|skills\/pandamstyle\/SKILL\.md)$/,
     requiredFiles: [
       'README.md',
       'bin/pandamstyle-agent.js',
@@ -124,6 +125,7 @@ const EXPECTED = {
       'docs/reference/compiler-api.md',
       'docs/reference/definition-format.md',
       'docs/reference/layout-patterns.md',
+      'docs/reference/packages.md',
       'docs/reference/property-values.md',
       'docs/reference/responsive-recipes.md',
     ],
@@ -1288,8 +1290,8 @@ const root = process.cwd();
 const require = createRequire(import.meta.url);
 assert.deepEqual(Object.keys(core).sort(), ['ABI_VERSION', 'PmsSelectionError', 'assertAbi', 'defineRecipeSelector', 'defineResponsiveRecipeSelector', 'props']);
 assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes', 'DIAGNOSTICS_RESULT_KIND', 'DIAGNOSTICS_RESULT_SCHEMA_VERSION', 'PmsError', 'createProjectSession']);
-assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'patternStyles', 'token']);
-assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createHostBridge']);
+assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'definePackage', 'patternStyles', 'token']);
+assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createDefinitionLoader', 'createHostBridge', 'watchPackages']);
 const agentExports = Object.keys(agentApi).sort();
 assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.equal(compiler.COMPILER_ABI_VERSION, core.ABI_VERSION);
