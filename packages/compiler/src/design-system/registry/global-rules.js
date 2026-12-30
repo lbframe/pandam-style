@@ -74,10 +74,13 @@ export function atRuleOf(node, kind, tools) {
       hint: 'The compiler can give this name to the variable of a token, which would then refer to itself. Take a name with another start, such as --font-brand.',
     });
   const rule = (ltr) => ({ ltr, rtl: null, priority: 0 });
-  if (kind.named != null) {
+  if (kind.ruleName != null) {
     const [text] = blocks;
     const name = `pms-cs-${digest(text)}`;
-    return { name, own: { [name]: rule(`@${kind.named} ${name}{${text}}`) } };
+    return {
+      name,
+      own: { [name]: rule(`@${kind.ruleName} ${name}{${text}}`) },
+    };
   }
   return {
     family,

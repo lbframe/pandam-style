@@ -24,6 +24,7 @@
 
 const { createHash } = require('crypto');
 const { loadCompiler } = require('./session-helpers');
+const { withUncheckedFields } = require('./pms-helpers');
 const { props } = require('../../../core/src/index.js');
 const { toStyleRef } = require('../../src/artifacts/javascript/refs');
 
@@ -194,12 +195,14 @@ test.each([
 
 test('the module, the types, the manifest and the sheet are those of main', () => {
   const { manifest } = system.snapshot.tooling;
-  const text = JSON.stringify([
-    compiler.generateDesignSystemModule({ designSystem: system }),
-    compiler.generateDesignSystemDeclarations(system.snapshot),
-    manifest,
-    system.renderCss(),
-  ])
+  const text = withUncheckedFields(
+    JSON.stringify([
+      compiler.generateDesignSystemModule({ designSystem: system }),
+      compiler.generateDesignSystemDeclarations(system.snapshot),
+      manifest,
+      system.renderCss(),
+    ]),
+  )
     .replace(/sha256:[0-9a-f]{64}/g, 'digest')
     .replace(/(catalogVersion\\*"?:) ?\d+/g, '$1');
   expect(text).not.toContain('writingMode');

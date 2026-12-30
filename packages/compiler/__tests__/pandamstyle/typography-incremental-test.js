@@ -248,12 +248,14 @@ qualifiedTest(
         await call('query', { rev, text: 'counter' }),
         await call('query', { rev, text: 'content' }),
         await call('query', { rev, text: 'hidden' }),
+        await call('query', { rev, text: 'spacing' }),
       ];
       for (const response of consulted) {
         expect(response.outcome).toBe('success');
         expect(JSON.stringify(response)).not.toMatch(/hidden\w*Sentinel/);
       }
-      expect(JSON.stringify(consulted)).toContain('"section"');
+      // The answers do hold public names.
+      expect(JSON.stringify(consulted)).toContain('"spacing.md"');
 
       const before = fs.readFileSync(project.fixture.src(legacy), 'utf8');
       const change = (text) => ({

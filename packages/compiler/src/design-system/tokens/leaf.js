@@ -17,6 +17,13 @@ export const isScalar = (value) =>
   typeof value === 'string' || typeof value === 'number';
 export const referenceOf = (value) => tokenPathOf(value, 'author');
 
+/** A record of a definition. A token is a value, never a body to read. */
+export const isDefinitionRecord = (value) =>
+  value !== null &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  referenceOf(value) == null;
+
 /** The token leaf predicate of every reader of a definition. */
 export function isTokenLeaf(entry) {
   return (

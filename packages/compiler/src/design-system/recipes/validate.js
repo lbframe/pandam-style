@@ -17,9 +17,8 @@ import {
   refusedValue,
   shownPath,
 } from '../registry/refusals';
+import { isDefinitionRecord } from '../tokens/leaf';
 
-const record = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const scalar = (value) =>
   typeof value === 'string' ||
   typeof value === 'boolean' ||
@@ -96,7 +95,7 @@ export function validateRecipeDefinition(
     ]);
   };
   const object = (value, field, path, compoundIndex) => {
-    if (!record(value))
+    if (!isDefinitionRecord(value))
       fail(
         Codes.INVALID_RECIPE,
         'shape',

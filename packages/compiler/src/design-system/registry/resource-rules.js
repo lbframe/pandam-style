@@ -18,6 +18,7 @@ import {
   resourceKinds,
   DECLARATION_SET_KEY,
 } from '../policy/composite-forms';
+import { isDefinitionRecord } from '../tokens/leaf';
 import { ignoredInFrames } from '../policy/motion-domains';
 import { readGlobalRule, subjectOf } from '../policy/global-domains';
 import {
@@ -31,8 +32,6 @@ import { privacyIn, refusedName, refusedValue } from './refusals';
 import { resourceDefinitionError, usesPrivate } from './resources';
 
 const frameKey = /^(?:from|to|(?:100|[1-9]?\d)(?:\.\d{1,4})?%)$/;
-const record = (value) =>
-  value != null && typeof value === 'object' && !Array.isArray(value);
 
 /** The refused name or value that the policy found, private names hidden. */
 export function refusedIn(registry, context) {
@@ -68,6 +67,11 @@ export function compileResourceRules(
   const sources = tools?.sources;
   const claim = globalConflicts();
   const claimFamily = uniqueFamilies();
+  const refuseBody = (node, value, path = [], facts = {}) =>
+    resourceDefinitionError(Codes.INVALID_RESOURCE, node, path, {
+      ...facts,
+      refused: refusedValue(value, privacyIn(registry)),
+    });
   for (const id of order) {
     const node = nodes[id];
     const kind = resourceKinds[node.kind];
@@ -161,6 +165,8 @@ export function compileResourceRules(
         place === 'reset',
       );
       if (fault != null) refuseFault(node, fault);
+      if (!isDefinitionRecord(style))
+        refuseBody(node, style, ['style'], { reason: 'expected-record' });
       const { injected } = validate(
         { global: style },
         ['style'],
@@ -169,10 +175,11 @@ export function compileResourceRules(
       );
       Object.assign(rules, injected);
     } else if (kind.frames) {
-      if (!record(node.body) || Object.keys(node.body).length === 0) {
-        resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
-          refused: refusedValue(node.body),
-        });
+      if (
+        !isDefinitionRecord(node.body) ||
+        Object.keys(node.body).length === 0
+      ) {
+        refuseBody(node, node.body);
       }
       const frames = [];
       const offsets = new Set();
@@ -189,7 +196,7 @@ export function compileResourceRules(
           !frameKey.test(offset) ||
           at > 100 ||
           offsets.has(at) ||
-          !record(styles)
+          !isDefinitionRecord(styles)
         ) {
           resourceDefinitionError(Codes.INVALID_RESOURCE, node, [{ index }], {
             refused: refusedValue(offset),
@@ -243,18 +250,17 @@ export function compileResourceRules(
       }
       Object.assign(node, lowerKeyframes(frames, options));
     } else {
-      if (kind.properties.includes(DECLARATION_SET_KEY) && !record(node.body)) {
-        resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
-          refused: refusedValue(node.body),
-        });
+      if (
+        kind.properties.includes(DECLARATION_SET_KEY) &&
+        !isDefinitionRecord(node.body)
+      ) {
+        refuseBody(node, node.body);
       }
       if (
         !kind.properties.includes(DECLARATION_SET_KEY) &&
         !Array.isArray(node.body)
       ) {
-        resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
-          refused: refusedValue(node.body),
-        });
+        refuseBody(node, node.body);
       }
       const style = kind.properties.includes(DECLARATION_SET_KEY)
         ? node.body

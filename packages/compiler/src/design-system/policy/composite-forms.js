@@ -34,7 +34,8 @@ const gradientDirections = [
 ];
 const resourceColor = "type ResourceColor = CategoryTokenReference<'colors'>;";
 
-// Registration is shared by the graph, property lowering and public types.
+// Registration is shared by the graph, property lowering and public types. What
+// a new kind must give: docs/architecture/generated-projections.md.
 export const resourceKinds = Object.freeze({
   shadow: {
     properties: ['boxShadow'],
@@ -122,6 +123,23 @@ export function resourceProperties(kind, body, propertyDomains) {
     ),
   ];
   return others.length === 0 ? properties : [...properties, ...others];
+}
+
+/**
+ * Those that a page can select it on. An entry of `propertyDomains` is the whole
+ * domain of its row, so it shuts out a kind that does not share the row
+ * (`approved`). A name with a literal that undoes it (`undo`) stays.
+ */
+export function selectableProperties(kind, body, propertyDomains) {
+  const own = resourceKinds[kind];
+  const all = resourceProperties(kind, body, propertyDomains);
+  if ((own.layers ?? own.lower ?? own.compose) == null && own.undo != null)
+    return all;
+  const isShut = (key) =>
+    propertyDomains != null &&
+    Object.hasOwn(propertyDomains, key) &&
+    own.approved?.includes(key) !== true;
+  return all.some(isShut) ? all.filter((key) => !isShut(key)) : all;
 }
 
 export function structuredResourceProperty(property, propertyDomains) {

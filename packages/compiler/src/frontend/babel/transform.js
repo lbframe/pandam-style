@@ -530,11 +530,18 @@ function transformCreateCall(callPath, ctx, ds) {
         continue;
       }
       if (!prop.isObjectProperty()) continue;
-      const keyNode = prop.node.key;
-      const nsName =
-        keyNode.type === 'Identifier'
-          ? keyNode.name
-          : String(keyNode.value ?? '');
+      const { ok, name: nsName } = staticKeyName(prop, ctx);
+      if (!ok) {
+        reject(
+          ctx,
+          Codes.NON_STATIC_VALUE,
+          'Unresolvable style namespace (computed key).',
+          prop.get('key'),
+          'static-resolution',
+          { problem: 'computed-key' },
+        );
+        continue;
+      }
       if (nsName === '') continue;
       const prev = ctx.currentNs;
       ctx.currentNs = nsName;
@@ -595,6 +602,8 @@ function transformCreateCall(callPath, ctx, ds) {
         ds,
         source,
         (ns, prop, cond, child, atKey) => {
+          if (prop == null)
+            return fullLoc(ctx, authoredValuePath(argPath, [ns]) ?? callPath);
           if (atKey) {
             const key = conditionKeyPath(argPath, [ns, prop, ...(child ?? [])]);
             if (key != null) return fullLoc(ctx, key);
@@ -609,7 +618,15 @@ function transformCreateCall(callPath, ctx, ds) {
               if (node != null) return fullLoc(ctx, node);
             }
           }
-          return locateOrigin(ctx, ns, prop, cond);
+          const origin = locateOrigin(ctx, ns, prop, cond);
+          if (origin.line != null) return origin;
+          // A value without an origin, as a list with a hole.
+          return fullLoc(
+            ctx,
+            authoredValuePath(argPath, [ns, prop]) ??
+              authoredValuePath(argPath, [ns]) ??
+              callPath,
+          );
         },
       ),
     );

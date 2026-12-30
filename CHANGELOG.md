@@ -14,6 +14,18 @@
   Before, the compiler read the name of the constant as the axis. A key without a constant is
   refused at its place.
 
+### Types and diagnostics
+
+- The types and the compiler give one verdict on a style (#74). An extra field in a record
+  or a layer, an empty condition map, and `base` beside `default` are now errors of the
+  types too. The compiler takes `null` on a property that only a resource supplies, such as
+  `mask`, and refuses a token used as a condition block or as a whole style, which wrote
+  nothing. A resource no longer shows a property that `propertyDomains` closes to it. A
+  `$use` that is no reference, a `null` namespace and a computed namespace name have a
+  located diagnostic. A `counterStyle` with a list as its value has one too. The generated
+  types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
+  type is accepted as before.
+
 ### Typography
 
 - Fonts, lists, generated content and writing modes (#66): 42 properties exist once
