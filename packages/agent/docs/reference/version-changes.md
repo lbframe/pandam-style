@@ -29,6 +29,8 @@ A project from `0.1.0-alpha.1` needs the two parts of this page: first
 | A token where a block of declarations belongs. It wrote nothing | `PMS_UNKNOWN_CONDITION`, `conditions.intersection` | `_hover: token('colors.ink')` | `_hover: { color: token('colors.ink') }` |
 | A token, a number or `false` where a style belongs. It wrote nothing | `PMS_NON_STATIC_VALUE`, `static-resolution` | `box: token('colors.ink')` | `box: { color: token('colors.ink') }` |
 | Rsbuild with a build cache on the disk | `PMS_UNSUPPORTED_FEATURE`, `rsbuild.host-contract`, option `performance.buildCache` | `performance: { buildCache: true }`, or a persistent `cache` in `tools.rspack`. The second build failed, and a development server could serve old pages | Remove the option |
+| Rsbuild with a directory in `designSystemFile` | The bundler does not find the module | `designSystemFile: 'sub/design.js'`, imported as `.pandamstyle/design.js`: the directory was dropped without a word | Import `.pandamstyle/sub/design.js`, or write `designSystemFile: 'design.js'` |
+| A `designSystemFile` that leaves `outDir` | `PMS_INVALID_CONFIG`, reason `path-out-of-bounds` | `designSystemFile: '../design.js'`, an absolute path, or a link to another directory | A path in `outDir`, relative to it |
 | Next with Turbopack that asks for the rewrite of `:dir()` or `light-dark()` | `PMS_UNSUPPORTED_FEATURE`, `next.host-contract`, option `experimental.lightningCssFeatures.include` | `include: ['selectors']` | Remove `selectors`, `dir-selector`, `colors` and `light-dark` from the list |
 
 The animation, in a definition:

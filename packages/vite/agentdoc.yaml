@@ -132,14 +132,14 @@ spec:
       source:
         path: docs/reference/component-tests.md
         section: configuration
-        sha256: 393ddd371feb1d27884a04d44990ff8ea2af2ee9ca6a77b90b10cbdfca89d81f
+        sha256: 8cac6b25cadce4dfe5e31e296e93bcb5334e1aa5581c3d9a78f28cceaabd949f
     - id: component-tests-watch-mode
       key: requirement.component-tests-watch-mode
       value: implemented
       source:
         path: docs/reference/component-tests.md
         section: watch-mode
-        sha256: 70e035e05837ec80f9d9edfa215a5405bd0318e4ff28380ab03d743a93c1388f
+        sha256: 32f2462f784d09380f03fc07b6e1a936a1b9cde27c69a98b86433540798d32e1
     - id: component-tests-one-owner-for-one-output-directory
       key: requirement.component-tests-one-owner-for-one-output-directory
       value: implemented

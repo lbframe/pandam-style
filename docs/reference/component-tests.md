@@ -26,6 +26,10 @@ export default {
 `cleanup` of React Testing Library. It stays outside `roots`: a covered file cannot import a
 stylesheet. The first run needs no build before it.
 
+- `package.json` has `"type": "module"`: the configuration and the definition are ES modules.
+- Import `styles.css` from a module. An `@import` or `@use` of it in a CSS or Sass file is not
+  supported in a test.
+
 ## A test
 
 A test file can be below `roots`. This one, `src/button.test.jsx`, imports `Button`, `render`
@@ -55,8 +59,8 @@ Without `css: true` the import gives an empty stylesheet. The classes are the sa
 
 ## Watch mode
 
-A test runs again after a save of its component, of the definition, or of a project module that
-the definition imports. After a refused save it fails with the diagnostic until the correction.
+A test runs again after a save of its component, of the definition, or of a project module, a font
+or an image that the definition names. After a refused save it fails with the diagnostic until the correction.
 
 - When the first run is already refused, Vitest does not know yet what the tests import. After the
   correction, press `r` or save the test.

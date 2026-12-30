@@ -10,9 +10,10 @@ with the text before and after.
 
 - Component tests with Vitest 4.1.11 on Vite 8.3.1 (#79). Vitest starts Vite without updates,
   and `@pandamstyle/vite` then took no save: watch mode kept the old design system, and a
-  refusal stayed after its correction. Both now follow each save, in a workspace too. The
-  compiled copies in the output directory are no longer run as tests. A request after a start
-  that failed names the cause, not a closed session.
+  refusal stayed after its correction. Both now follow each save, and each new, renamed or
+  deleted file, in a workspace too. The compiled copies in the output directory are no longer
+  run as tests. A request after a start that failed names the cause, not a closed session. A
+  reporter or a `vcsProvider` can be a file of the project.
   [Component tests](docs/reference/component-tests.md) has the configuration and the limits.
 - Component tests run beside a development server, and two projects of a workspace can share one
   root (#560). A test run writes no output and reads none. Its module and stylesheet come from the
@@ -24,6 +25,10 @@ with the text before and after.
 
 ### Builds
 
+- `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
+  The page kept the old design system until a save of the definition itself. A save that empties
+  the file first no longer gives a refusal that stays, and a server that closes while it loads
+  the definition no longer waits for ever.
 - A `designSystemFile` that leaves `outDir`, by `..`, an absolute path or a link, is refused with
   `PMS_INVALID_CONFIG` (#561). It could overwrite the module of another project. Rsbuild took the
   last part of the path, without a word: a name in a directory of `outDir` now keeps its directory.
