@@ -12,6 +12,9 @@ The tools in this directory support PandamStyle development and qualification.
   path, variables, edit, and a second build. `tools/pilot/qualify-host-pages.mjs`
   runs it on Vite and Rsbuild, `tools/pms/qualify-next-pages.mjs` on Next. The
   [host matrix](../docs/research/ce-13.1-host-matrix.md) says what each cell proves.
+- `tools/pilot/qualify-vitest.mjs` runs component tests with Vitest on the packed
+  packages: one-shot, watch, refused revisions, isolation, a workspace, and a
+  development server on the same output.
 - `tools/husky/` contains the local commit hooks.
 - `tools/eslint/` contains lint support used by the repository: the header and
   the rules that `.eslintrc.js` turns on. `yarn lint` finds them; a direct call

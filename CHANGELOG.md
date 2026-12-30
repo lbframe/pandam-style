@@ -6,6 +6,15 @@ The sources are the candidate `0.1.0-alpha.3`, which is not published.
 [Changes between versions](docs/reference/version-changes.md) says who has to do something,
 with the text before and after.
 
+### Tests
+
+- Component tests with Vitest 4.1.11 on Vite 8.3.1 (#79). Vitest starts Vite without updates,
+  and `@pandamstyle/vite` then took no save: watch mode kept the old design system, and a
+  refusal stayed after its correction. Both now follow each save, in a workspace too. The
+  compiled copies in the output directory are no longer run as tests. A request after a start
+  that failed names the cause, not a closed session.
+  [Component tests](docs/reference/component-tests.md) has the configuration and the limits.
+
 ### Builds
 
 - `styles.css` declares only the variables of the tokens that something reads (#76): a rule,

@@ -1,0 +1,639 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// CE-13.2: component tests of a React project with Vitest, which reads the
+// `vite.config.js` of the application.
+//
+//   node qualify-vitest.mjs <report.json>
+//
+// It runs as a copy in an external consumer that has the archives, Vite,
+// Vitest, React, React Testing Library and jsdom installed. A test writes what
+// it sees in `task.meta`; a reporter sends that and the state of each run. In
+// watch mode only the first run after a save counts: Vitest starts no other.
+
+import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+const consumer = path.dirname(fileURLToPath(import.meta.url));
+const VITEST = path.join(consumer, 'node_modules/vitest/vitest.mjs');
+const DESIGN = '../.pandamstyle/design.pandamstyle.js';
+const DEADLINE_MS = 60_000;
+
+const REPORTER = `const messages = (errors) => (errors ?? []).map(({ message }) => String(message));
+export default class {
+  onTestRunEnd(modules, unhandled) {
+    process.send({ type: 'run', unhandled: messages(unhandled), files: modules.map((module) => ({
+      project: module.project.name, file: module.relativeModuleId, state: module.state(), errors: messages(module.errors()),
+      tests: [...module.children.allTests()].map((test) => ({
+        name: test.name, state: test.result().state, errors: messages(test.result().errors), seen: test.meta().seen })) })) });
+  }
+  onWatcherStart() { process.send({ type: 'waiting' }); }
+}
+`;
+
+const config = (
+  more = '',
+  plugin = true,
+) => `import react from '@vitejs/plugin-react';
+import { pandamstyle } from '@pandamstyle/vite';
+import { defineConfig } from 'vitest/config';
+export default defineConfig({
+  plugins: [${plugin ? "pandamstyle({ definition: './design/system.js', roots: ['./src'] }), " : ''}react()],
+  test: { environment: 'jsdom', css: true, setupFiles: ['./test/setup.js'], ${more} },
+});
+`;
+
+const FILES = {
+  'package.json': '{"private":true,"type":"module"}\n',
+  'vite.config.js': config(),
+  'test/setup.js': `import '../.pandamstyle/styles.css';
+import { cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
+afterEach(cleanup);
+`,
+  'design/scale.js': "export const gap = '16px';\n",
+  'design/system.js': `import { token } from '@pandamstyle/compiler/config';
+import { gap } from './scale.js';
+const open = (value) => ({ value, visibility: 'public' });
+export default {
+  systemId: 'vitest@1',
+  tokens: {
+    spacing: { sm: open('8px'), md: open(gap) },
+    colors: { ink: open('#0b1120') },
+  },
+  themes: { light: { tokens: {} }, dark: { tokens: { colors: { ink: { value: '#e2e8f0' } } } } },
+  recipes: { button: {
+    base: { color: token('colors.ink') },
+    variants: { size: { sm: { padding: token('spacing.sm') }, md: { padding: token('spacing.md') } } },
+    defaultVariants: { size: 'md' },
+  } },
+};
+`,
+  'src/Button.jsx': `import { props, recipes, themes } from '${DESIGN}';
+export const Button = ({ size, dark }) => (
+  <div data-testid="theme" {...props(dark ? themes.dark : themes.light)}><button {...props(recipes.button({ size }))}>Send</button></div>
+);
+`,
+  'src/Label.tsx': `import { create, props, token } from '${DESIGN}';
+const styles = create({ label: { marginTop: token('spacing.md') } });
+export function Label({ text }: { text: string }) {
+  return <p {...props(styles.label)}>{text}</p>;
+}
+`,
+  'src/button.test.jsx': `import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { manifest, props, recipes, token } from '${DESIGN}';
+import { Button } from './Button.jsx';
+test('the button has its variant', ({ task }) => {
+  render(<Button size="sm" dark />);
+  const { className } = screen.getByRole('button', { name: 'Send' });
+  expect(className).toBe(props(recipes.button({ size: 'sm' })).className);
+  expect(className).not.toBe(props(recipes.button()).className);
+  const variable = token('spacing.md').slice(4, -1);
+  task.meta.seen = {
+    className,
+    theme: screen.getByTestId('theme').className,
+    digest: manifest.registryDigest,
+    gap: getComputedStyle(document.documentElement).getPropertyValue(variable),
+    padding: getComputedStyle(screen.getByRole('button')).padding,
+    small: token('spacing.sm'),
+    rules: [...document.styleSheets].reduce((sum, { cssRules }) => sum + cssRules.length, 0),
+  };
+});
+test('a value outside the variants is refused', () => {
+  expect(() => render(<Button size="huge" />)).toThrow('PMS_INVALID_VARIANT_VALUE');
+});
+`,
+  // Its styles are static: what it compiles to does not import the design system.
+  'src/label.test.tsx': `import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { Label } from './Label.tsx';
+test('the label has its style', ({ task }) => {
+  render(<Label text="Name" />);
+  const { className } = screen.getByText('Name');
+  expect(className).not.toBe('');
+  const css = [...document.styleSheets].flatMap(({ cssRules }) => [...cssRules]).map(({ cssText }) => cssText);
+  task.meta.seen = { className, rule: css.find((rule) => rule.startsWith(\`.\${className}:\`)) };
+});
+`,
+};
+
+const children = new Set();
+function kill(child) {
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // The group is gone.
+  }
+}
+process.on('exit', () => children.forEach(kill));
+
+/** A directory of its own below the consumer, which has the packages. */
+function project(name, changes = {}) {
+  const root = path.join(consumer, 'vitest-cases', name);
+  fs.rmSync(root, { recursive: true, force: true });
+  const file = (relative) => path.join(root, relative);
+  const write = (relative, text) => {
+    fs.mkdirSync(path.dirname(file(relative)), { recursive: true });
+    fs.writeFileSync(file(relative), text);
+  };
+  for (const [relative, text] of Object.entries({ ...FILES, ...changes }))
+    if (text != null) write(relative, text);
+
+  function start(args) {
+    const child = fork(
+      VITEST,
+      [...args, `--reporter=${path.join(consumer, 'vitest-reporter.mjs')}`],
+      {
+        cwd: root,
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      },
+    );
+    children.add(child);
+    const output = [];
+    for (const stream of [child.stdout, child.stderr])
+      stream.on('data', (data) => output.push(String(data)));
+    const events = [];
+    const waiter = { wake() {} };
+    child.on('message', (event) => {
+      events.push(event);
+      waiter.wake();
+    });
+    const closed = new Promise((resolve) =>
+      child.once('close', (status) => {
+        children.delete(child);
+        resolve(status);
+        waiter.wake();
+      }),
+    );
+    // The deadline only ends a check that has failed.
+    async function until(ready, what) {
+      const end = Date.now() + DEADLINE_MS;
+      while (!ready()) {
+        const left = end - Date.now();
+        assert.ok(
+          left > 0 && children.has(child),
+          `${name}: ${what}\n${output.join('').slice(-4000)}`,
+        );
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, left);
+          waiter.wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
+    }
+    return { child, closed, events, until, output: () => output.join('') };
+  }
+
+  return {
+    root,
+    write,
+    read: (relative) => fs.readFileSync(file(relative), 'utf8'),
+    replace(relative, from, to) {
+      const text = this.read(relative);
+      assert.ok(text.includes(from), `${relative} has no ${from}`);
+      write(relative, text.replace(from, to));
+    },
+    /** One `vitest run`: its exit status and its only run. */
+    async once(...args) {
+      const run = start(['run', ...args]);
+      await run.until(() => !children.has(run.child), 'vitest run did not end');
+      const runs = run.events.filter(({ type }) => type === 'run');
+      assert.equal(runs.length, 1, run.output());
+      return { status: await run.closed, ...view(runs[0]) };
+    },
+    /** `vitest --watch`: `after(save)` gives the first run that follows it. */
+    async watch(...args) {
+      const run = start(['--watch', ...args]);
+      let taken = 0;
+      const next = async (what) => {
+        await run.until(
+          () => run.events.slice(taken).some(({ type }) => type === 'waiting'),
+          `Vitest ran no test after ${what}`,
+        );
+        const events = run.events.slice(taken);
+        taken = run.events.length;
+        const runs = events.filter(({ type }) => type === 'run');
+        assert.equal(runs.length, 1, `${what}: ${runs.length} runs`);
+        return view(runs[0]);
+      };
+      return {
+        first: () => next('the start'),
+        after(what, save) {
+          save();
+          return next(what);
+        },
+        async stop() {
+          kill(run.child);
+          await run.closed;
+        },
+      };
+    },
+  };
+}
+
+function view({ files, unhandled }) {
+  assert.deepEqual(unhandled, []);
+  const errors = files.flatMap((file) => [
+    ...file.errors,
+    ...file.tests.flatMap((test) => test.errors),
+  ]);
+  const seen = (file, name) =>
+    files
+      .find(
+        (entry) =>
+          entry.file === file && (name == null || entry.project === name),
+      )
+      ?.tests.find((test) => test.seen)?.seen;
+  return {
+    files: files.map(({ file }) => file).sort(),
+    projects: files.map((entry) => entry.project).sort(),
+    states: files,
+    errors,
+    seen,
+    button: seen('src/button.test.jsx'),
+    label: seen('src/label.test.tsx'),
+  };
+}
+
+const BOTH = ['src/button.test.jsx', 'src/label.test.tsx'];
+function passes(run, files = BOTH) {
+  assert.deepEqual(run.errors, []);
+  assert.deepEqual(run.files, files);
+  if ('status' in run) assert.equal(run.status, 0);
+  return run;
+}
+/** Each file fails with the diagnostic of the compiler, and with no other. */
+function refused(run, files = BOTH, reason = /^PMS_FORBIDDEN_VALUE: /) {
+  assert.deepEqual(run.files, files);
+  assert.ok(run.errors.length >= files.length, 'a refused revision passed');
+  for (const error of run.errors) assert.match(error, reason);
+  if ('status' in run) assert.equal(run.status, 1);
+  return run;
+}
+
+const STATIC = "token('spacing.md')";
+
+const cases = {
+  /** No output yet, an old output, a refused revision, its correction. */
+  async 'one-shot'() {
+    const app = project('one-shot');
+    const first = passes(await app.once());
+    assert.equal(first.button.gap, '16px');
+    assert.match(first.button.small, /^var\(--/);
+    assert.notEqual(first.button.theme, '');
+    // The output now has a compiled copy of each test file.
+    assert.ok(
+      fs.existsSync(path.join(app.root, '.pandamstyle/js/src/button.test.jsx')),
+    );
+    app.write('design/scale.js', "export const gap = '20px';\n");
+    app.replace('src/Label.tsx', STATIC, "token('spacing.sm')");
+    const second = passes(await app.once());
+    assert.equal(second.button.gap, '20px');
+    assert.notEqual(second.button.digest, first.button.digest);
+    assert.notEqual(second.label.className, first.label.className);
+    app.replace('src/Label.tsx', "token('spacing.sm')", "'12px'");
+    refused(await app.once());
+    app.replace('src/Label.tsx', "'12px'", STATIC);
+    assert.equal(
+      passes(await app.once()).label.className,
+      first.label.className,
+    );
+  },
+
+  /** What a test sees of the stylesheet. */
+  async css() {
+    const app = project('css', {
+      // A file that asks for another environment, beside the setup file.
+      'src/node.test.js': `// @vitest-environment node
+import { expect, test } from 'vitest';
+import { props, recipes } from '${DESIGN}';
+test('has no document', () => {
+  expect(typeof document).toBe('undefined');
+  expect(props(recipes.button()).className).not.toBe('');
+});
+`,
+    });
+    const files = [...BOTH, 'src/node.test.js'];
+    const on = passes(await app.once(), files);
+    assert.ok(on.button.rules > 0);
+    // jsdom keeps the variable: it is no browser.
+    assert.match(on.button.padding, /^var\(--/);
+    assert.match(on.label.rule, /margin-top: ?var\(--/);
+    app.replace('vite.config.js', 'css: true, ', '');
+    const off = passes(await app.once(), files);
+    assert.deepEqual(
+      [off.button.rules, off.button.gap, off.button.padding, off.label.rule],
+      [0, '', '', undefined],
+    );
+    assert.equal(off.button.className, on.button.className);
+  },
+
+  async watch() {
+    const app = project('watch');
+    const vitest = await app.watch();
+    try {
+      const first = passes(await vitest.first());
+      const component = passes(
+        await vitest.after('an edit of a component', () =>
+          app.replace('src/Label.tsx', STATIC, "token('spacing.sm')"),
+        ),
+        ['src/label.test.tsx'],
+      );
+      assert.notEqual(component.label.className, first.label.className);
+      assert.match(component.label.rule, /margin-top/);
+      const definition = passes(
+        await vitest.after('an edit of the definition', () =>
+          app.replace('design/system.js', "open('8px')", "open('9px')"),
+        ),
+      );
+      assert.notEqual(definition.button.digest, first.button.digest);
+      assert.equal(definition.button.gap, '16px');
+      const imported = passes(
+        await vitest.after('an edit of a module of the definition', () =>
+          app.write('design/scale.js', "export const gap = '20px';\n"),
+        ),
+      );
+      assert.notEqual(imported.button.digest, definition.button.digest);
+      assert.equal(imported.button.gap, '20px');
+      refused(
+        await vitest.after('a refused component', () =>
+          app.replace('src/Label.tsx', "token('spacing.sm')", "'12px'"),
+        ),
+        ['src/label.test.tsx'],
+      );
+      const corrected = passes(
+        await vitest.after('its correction', () =>
+          app.replace('src/Label.tsx', "'12px'", STATIC),
+        ),
+        ['src/label.test.tsx'],
+      );
+      assert.equal(corrected.label.className, first.label.className);
+      refused(
+        await vitest.after('a refused definition', () =>
+          app.write('design/scale.js', "export const gap = '20 px';\n"),
+        ),
+      );
+      const last = passes(
+        await vitest.after('its correction', () =>
+          app.write('design/scale.js', "export const gap = '16px';\n"),
+        ),
+      );
+      assert.equal(last.button.gap, '16px');
+    } finally {
+      await vitest.stop();
+    }
+  },
+
+  /** A start that is refused: Vitest does not know yet what a test imports. */
+  async 'refused-start'() {
+    const app = project('refused-start', {
+      'src/Label.tsx': FILES['src/Label.tsx'].replace(STATIC, "'12px'"),
+    });
+    const vitest = await app.watch();
+    try {
+      refused(await vitest.first());
+      app.write('src/Label.tsx', FILES['src/Label.tsx']);
+      passes(
+        await vitest.after('a save of the test', () =>
+          app.write('src/label.test.tsx', `${FILES['src/label.test.tsx']}\n`),
+        ),
+        ['src/label.test.tsx'],
+      );
+    } finally {
+      await vitest.stop();
+    }
+  },
+
+  /** Four files that count in one module, with two workers. */
+  async isolation() {
+    const names = ['a', 'b', 'c', 'd'].map((name) => `src/${name}.test.jsx`);
+    const app = project('isolation', {
+      'src/button.test.jsx': null,
+      'src/label.test.tsx': null,
+      'src/count.js': 'export const files = [];\n',
+      ...Object.fromEntries(
+        names.map((name) => [
+          name,
+          `import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { Button } from './Button.jsx';
+import { files } from './count.js';
+test('counts', ({ task }) => {
+  files.push('${name}');
+  render(<Button size="sm" />);
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  task.meta.seen = { files: files.length, worker: process.env.VITEST_POOL_ID, className: screen.getByRole('button').className };
+});
+`,
+        ]),
+      ),
+    });
+    const facts = async (...args) => {
+      const run = passes(await app.once('--maxWorkers=2', ...args), names);
+      const seen = names.map((name) => run.seen(name));
+      assert.equal(
+        new Set(seen.map(({ worker }) => worker)).size,
+        2,
+        'one worker ran everything',
+      );
+      assert.equal(new Set(seen.map(({ className }) => className)).size, 1);
+      return {
+        most: Math.max(...seen.map(({ files }) => files)),
+        className: seen[0].className,
+      };
+    };
+    const on = await facts();
+    assert.equal(on.most, 1, 'two isolated files share a module');
+    // Without isolation the files of a worker share their modules: Vitest's rule.
+    const off = await facts('--no-isolate');
+    assert.ok(off.most > 1);
+    assert.equal(off.className, on.className);
+  },
+
+  /** Two projects, each with its own root, and two on one output directory. */
+  async workspace() {
+    const nested = (name) =>
+      Object.fromEntries(
+        Object.entries(FILES).map(([file, text]) => [`${name}/${file}`, text]),
+      );
+    const app = project('workspace', {
+      ...Object.fromEntries(Object.keys(FILES).map((file) => [file, null])),
+      'package.json': FILES['package.json'],
+      'vitest.config.js':
+        "export default { test: { projects: ['one', 'two'] } };\n",
+      ...nested('one'),
+      ...nested('two'),
+      'one/vite.config.js': config("name: 'one'"),
+      'two/vite.config.js': config("name: 'two'"),
+    });
+    const vitest = await app.watch();
+    try {
+      const first = await vitest.first();
+      assert.deepEqual(first.errors, []);
+      assert.deepEqual(first.projects, ['one', 'one', 'two', 'two']);
+      // A project has its own module and session. Vitest can also run a test of
+      // the other one, since both name the generated module alike.
+      const gaps = { one: '16px', two: '16px' };
+      for (const [name, gap] of [
+        ['one', '20px'],
+        ['two', '24px'],
+      ]) {
+        gaps[name] = gap;
+        const run = await vitest.after(`an edit of project ${name}`, () =>
+          app.write(
+            `${name}/design/scale.js`,
+            `export const gap = '${gap}';\n`,
+          ),
+        );
+        assert.deepEqual(run.errors, []);
+        assert.equal(run.projects.filter((entry) => entry === name).length, 2);
+        for (const other of new Set(run.projects)) {
+          const seen = run.seen('src/button.test.jsx', other);
+          if (seen != null) assert.equal(seen.gap, gaps[other]);
+        }
+        assert.equal(run.seen('src/button.test.jsx', name).gap, gap);
+      }
+    } finally {
+      await vitest.stop();
+    }
+    const shared = project('workspace-shared', {
+      'vite.config.js': config(
+        "projects: [{ extends: true, test: { name: 'one' } }, { extends: true, test: { name: 'two' } }]",
+      ),
+    });
+    const run = await shared.once();
+    assert.equal(run.status, 1);
+    assert.ok(run.errors.length > 0);
+    for (const error of run.errors)
+      assert.match(
+        error,
+        /owns this output directory|project is closing or closed/,
+      );
+    assert.match(run.errors.join('\n'), /owns this output directory/);
+  },
+
+  /** One owner for one output directory: the development server keeps it. */
+  async 'dev-server'() {
+    const app = project('dev-server');
+    const server = await createServer({
+      root: app.root,
+      configFile: path.join(app.root, 'vite.config.js'),
+      logLevel: 'silent',
+      server: { host: '127.0.0.1', port: 0 },
+    });
+    try {
+      await server.listen();
+      const served = async () =>
+        (await server.environments.client.transformRequest('/src/Label.tsx'))
+          .code;
+      const before = [await served(), app.read('.pandamstyle/artifacts.json')];
+      refused(
+        await app.once(),
+        BOTH,
+        /^PMS_INVALID_REVISION: Another process holds this output directory/,
+      );
+      assert.deepEqual(
+        [await served(), app.read('.pandamstyle/artifacts.json')],
+        before,
+      );
+    } finally {
+      await server.close();
+    }
+    passes(await app.once());
+  },
+
+  /** The control: nothing above passes without the plugin. */
+  async 'without-plugin'() {
+    const app = project('without-plugin', {
+      'vite.config.js': config('', false),
+    });
+    const run = await app.once();
+    assert.equal(run.status, 1);
+    assert.ok(run.states.every(({ state }) => state === 'failed'));
+  },
+};
+
+async function main() {
+  const [reportPath, ...only] = process.argv.slice(2);
+  assert.ok(reportPath, 'usage: qualify-vitest.mjs <report.json> [case...]');
+  const report = {
+    documentKind: 'pandamstyle-ce-13.2-vitest-qualification',
+    node: process.version,
+    versions: Object.fromEntries(
+      [
+        'vitest',
+        'vite',
+        '@vitejs/plugin-react',
+        'react',
+        '@testing-library/react',
+        '@testing-library/dom',
+        'jsdom',
+        '@pandamstyle/vite',
+      ].map((name) => [
+        name,
+        JSON.parse(
+          fs.readFileSync(
+            path.join(consumer, 'node_modules', name, 'package.json'),
+            'utf8',
+          ),
+        ).version,
+      ]),
+    ),
+    cases: [],
+  };
+  assert.equal(report.versions.vitest, '4.1.11');
+  assert.equal(report.versions.vite, '8.3.1');
+  fs.writeFileSync(path.join(consumer, 'vitest-reporter.mjs'), REPORTER);
+  const started = performance.now();
+  const queue = Object.entries(cases).filter(
+    ([name]) => only.length === 0 || only.includes(name),
+  );
+  await Promise.all(
+    [1, 2, 3].map(async () => {
+      for (let entry = queue.shift(); entry != null; entry = queue.shift()) {
+        const [name, check] = entry;
+        const from = performance.now();
+        const error = await check().then(
+          () => null,
+          (reason) => reason,
+        );
+        report.cases.push({
+          name,
+          pass: error == null,
+          ms: Math.round(performance.now() - from),
+          ...(error == null ? {} : { error: String(error.stack ?? error) }),
+        });
+        console.log(`${error == null ? 'ok' : 'FAILED'} vitest ${name}`);
+        if (error != null) console.error(error);
+      }
+    }),
+  );
+  report.ms = Math.round(performance.now() - started);
+  report.pass =
+    report.cases.length > 0 && report.cases.every(({ pass }) => pass);
+  fs.writeFileSync(
+    path.resolve(reportPath),
+    `${JSON.stringify(report, null, 2)}\n`,
+  );
+  console.log(
+    `Vitest ${report.versions.vitest}: ${report.cases.length} cases, ${report.ms} ms`,
+  );
+  process.exitCode = report.pass ? 0 : 1;
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

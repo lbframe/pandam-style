@@ -52,6 +52,7 @@ const DX_SUITES = [
   'packages/vite/test/resource-files.test.mjs',
   'packages/vite/test/design-packages.test.mjs',
   'packages/vite/test/definition-imports.test.mjs',
+  'packages/vite/test/without-hmr.test.mjs',
   'packages/vite/test/responsive-recipes.test.mjs',
   'packages/vite/test/agent-owner.test.mjs',
   'packages/vite/test/repair-apply.test.mjs',

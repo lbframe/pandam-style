@@ -29,6 +29,7 @@ permission to widen a peer range.
 | Status | Host configuration | Install integration | Required command/config behavior |
 | --- | --- | --- | --- |
 | Supported and compatibility-qualified | Vite `8.3.1` on Rolldown | `@pandamstyle/vite` | Register `pandamstyle({ definition, roots })` in the Vite plugin list. |
+| Supported and compatibility-qualified for component tests | Vitest `4.1.11` on Vite `8.3.1`, with jsdom | `@pandamstyle/vite` | Vitest reads the configuration above. [Component tests](reference/component-tests.md) has the other versions and the limits. |
 | Supported and compatibility-qualified | Next.js `16.3.8` with webpack | `@pandamstyle/next` | `backend: 'webpack'`; use explicit `next dev --webpack` and `next build --webpack`. |
 | Supported and compatibility-qualified for semantic development | Next.js `16.3.8` with Turbopack | `@pandamstyle/next` | `backend: 'turbopack', publicationMode: 'semantic-dev'`; run dev through `pandamstyle-next dev --turbopack`. |
 | Supported and compatibility-qualified for production build (separate strict mode) | Next.js `16.3.8` with Turbopack | `@pandamstyle/next` | Set `publicationMode: 'strict'`; run `pandamstyle-next build --turbopack`. |
@@ -47,8 +48,8 @@ The supported Next.js projects use the App Router. The Pages Router is not suppo
 
 Other bundlers, other versions, Next custom output modes, a competing Next
 deployment adapter, webpack worker compilation, a build cache of Rsbuild on the
-disk (`performance.buildCache`), and strict Turbopack
-development are unsupported or not qualified. `semantic-dev` is only for the
+disk (`performance.buildCache`), the browser mode and the coverage of Vitest, and strict
+Turbopack development are unsupported or not qualified. `semantic-dev` is only for the
 qualified Turbopack development command; strict production build is a separate
 mode. If the detected setup does not match the table, stop before package/config
 edits and report the mismatch.
