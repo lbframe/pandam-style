@@ -891,7 +891,8 @@ const { gap } = await import(${name});
 import { expect, test } from 'vitest';
 import { recipes } from '${DESIGN}';
 test('has one runtime', ({ task }) => {
-  expect(() => recipes.button({ size: 'huge' })).toThrow(PmsSelectionError);
+  const pick = (size) => recipes.button({ size });
+  expect(() => pick('huge')).toThrow(PmsSelectionError);
   task.meta.seen = { runtime: true };
 });
 `,
