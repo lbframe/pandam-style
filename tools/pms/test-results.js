@@ -41,6 +41,7 @@ const DX_SUITES = [
   'packages/next/test/semantic-dev/host-errors.test.mjs',
   'packages/next/test/semantic-dev/host-failure.test.mjs',
   'packages/next/test/mixed-revisions.test.mjs',
+  'packages/next/test/persistent-cache.test.mjs',
   'packages/next/test/phase-13-react-compiler-qualification.test.mjs',
   'packages/vite/test/dx-runtime.test.mjs',
   'packages/vite/test/rename-pairing.test.mjs',
