@@ -1283,6 +1283,7 @@ export function compileStyles({
   onNormalized = null,
   namedResource = false,
   resourceKind = null,
+  removable = true,
   diagnose = policyDiagnostic,
   options = {},
   lower = lowerAtomicStyles,
@@ -1350,7 +1351,7 @@ export function compileStyles({
           // checked it, so its use has the same verdict.
           namedResource: namedResource || resourceSite != null,
           resourceKind,
-          removable: true,
+          removable,
         });
         if (lowered === null && blockKey == null) return;
         let destination = outNs;
