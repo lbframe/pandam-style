@@ -727,14 +727,13 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       const { page } = live;
       try {
         await waitHydrated(live);
-        // One after the other. The compiler refuses a file that is gone before it
-        // hears of it while another one is edited: docs/research/ce-13.1-host-matrix.md.
+        // At the same moment, as a refactoring saves them.
         editPage(host);
+        deleteExtra(host);
         await until(
           async () => (await page.evaluate(READ)).text === 'second text',
           'the edited page',
         );
-        deleteExtra(host);
         await until(
           () => !canonical().css.includes(DELETED),
           'the stylesheet without the deleted module',

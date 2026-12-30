@@ -741,6 +741,27 @@ const EDITS = {
     const { imports } = model.modules[random.pick(files)];
     imports.splice(random.int(imports.length), 1);
   },
+  'import, remove and delete its file': (model, random) => {
+    const files = pagesOf(model).filter((file) =>
+      model.modules[file].imports.some((to) =>
+        Object.hasOwn(model.modules, to),
+      ),
+    );
+    if (files.length === 0) return false;
+    const from = random.pick(files);
+    const { imports } = model.modules[from];
+    const gone = random.pick(imports);
+    if (gone === from) return false;
+    // Another importer stays now and then: then the project is refused.
+    for (const spec of random.chance(0.8) ? Object.values(model.modules) : [])
+      spec.imports = (spec.imports ?? []).filter((to) => to !== gone);
+    model.modules[from].imports = imports.filter((to) => to !== gone);
+    const behind = model.modules[gone]?.imports ?? [];
+    delete model.modules[gone];
+    // A chain of files goes at once.
+    const next = behind.find((to) => to !== from);
+    if (next !== undefined && random.chance(0.5)) delete model.modules[next];
+  },
   'import, of a missing file': (model, random) => {
     const page = pickPage(model, random);
     if (page == null) return false;
@@ -780,8 +801,9 @@ const EDITS = {
     const files = Object.keys(model.modules).filter(
       (file) => model.modules[file].kind === 'values',
     );
-    if (files.length === 0) return false;
-    model.modules[random.pick(files)].value += 1;
+    if (files.length === 0)
+      model.modules['lib/values.js'] = { kind: 'values', value: 1 };
+    else model.modules[random.pick(files)].value += 1;
   },
   // ------------------------------------------- the files of a resource ---
   'resource file, other bytes': (model, random) =>
@@ -1309,9 +1331,9 @@ async function openProject(
   }
 
   /** Gives the session what the disk and the model have now. */
-  async function submit(before, changes, { mode, overlay = false }) {
+  async function submit(before, changes, { mode, overlay, all = overlay }) {
     const listed = (files) =>
-      random.shuffle(files.filter((file) => isSource(file) || overlay));
+      random.shuffle(files.filter((file) => isSource(file) || all));
     const fields = Object.keys(model.config).filter(
       (field) =>
         JSON.stringify(model.config[field]) !==
@@ -1328,7 +1350,7 @@ async function openProject(
       baseRevision: current,
       mode,
       ...lists,
-      renamed: [],
+      renamed: changes.renamed ?? [],
       ...(overlay
         ? {
             sourceOverlays: [...lists.changed, ...lists.added]
@@ -1393,6 +1415,18 @@ async function openProject(
       const checked = await session.validate(revision);
       if (checked.ok) await session.compile(revision);
       await submit(between, late, { mode });
+    } else if (way === 'removal later' || way === 'removal first') {
+      // All is on the disk. The host tells it in two parts, as a watcher does.
+      const changes = put(render(model));
+      const parts = [
+        { ...changes, removed: [] },
+        { changed: [], added: [], removed: changes.removed },
+      ];
+      if (way === 'removal first') parts.reverse();
+      await submit(before, parts[0], { mode });
+      const checked = await session.validate(revision);
+      if (checked.ok && random.chance(0.7)) await session.compile(revision);
+      await submit(model, parts[1], { mode });
     } else {
       if (way === 'failed publication') failing = random.int(12);
       await submit(before, put(render(model)), {
@@ -1409,6 +1443,29 @@ async function openProject(
   /** What the warm session shows now. */
   const show = () =>
     observe(session, { rootDir, revision, modules: modulesOf() });
+  /** Changes the model and the disk, and says nothing to the session. */
+  function unsaid(fn) {
+    fn(model);
+    makeRoots();
+    put(render(model));
+  }
+  /** Says some of what changed, and shows the session. */
+  async function said(changes, options) {
+    await say(changes, options);
+    return show();
+  }
+  /** Says some of what changed, and compares. */
+  async function tell(changes, options) {
+    await say(changes, options);
+    return check(`told ${JSON.stringify(changes)}`);
+  }
+  async function say(changes, { mode = 'watcher', before = model } = {}) {
+    await submit(
+      before,
+      { changed: [], added: [], removed: [], ...changes },
+      { mode, all: true },
+    );
+  }
   /** Gives the session the files and the definition of `next`. */
   async function bring(next) {
     const before = model;
@@ -1449,8 +1506,11 @@ async function openProject(
       ),
     random,
     reopen,
+    said,
     show,
     step,
+    tell,
+    unsaid,
     get model() {
       return model;
     },
@@ -1484,15 +1544,28 @@ const WAYS = [
   'overlay',
   'during a build',
   'failed publication',
+  'removal later',
+  'removal later',
+  'removal first',
 ];
+/** The edits that move files, and the ways that tell of them in two parts. */
+const MOVES = Object.keys(EDITS).filter((name) =>
+  /^(import|page, (add|delete|rename|a fault)|relay)/.test(name),
+);
+const PARTS = ['removal later', 'removal first'];
 /** `count` random steps on one project. After a refusal, often an undo. */
-async function randomSteps(project, count) {
+async function randomSteps(
+  project,
+  count,
+  { edits = Object.keys(EDITS), ways = WAYS } = {},
+) {
   const { random } = project;
   for (let i = 0; i < count; i++) {
     const way =
-      project.refused && random.chance(0.7) ? 'undo' : random.pick(WAYS);
-    const names = [random.pick(Object.keys(EDITS))];
-    if (way === 'two edits') names.push(random.pick(Object.keys(EDITS)));
+      project.refused && random.chance(0.7) ? 'undo' : random.pick(ways);
+    const names = [random.pick(edits)];
+    if (way === 'two edits' || PARTS.includes(way))
+      names.push(random.pick(edits));
     if ((await project.step(names, way)) === null) i -= 1;
   }
 }
@@ -1500,7 +1573,9 @@ async function randomSteps(project, count) {
 module.exports = {
   CONFIG,
   EDITS,
+  MOVES,
   OPTIONS,
+  PARTS,
   WAYS,
   copyOf,
   createModel,

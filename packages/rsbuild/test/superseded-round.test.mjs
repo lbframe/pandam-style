@@ -60,10 +60,22 @@ export const extra = props(s.b);
 `;
   write('src/extra.js', extra);
   write('src/page.js', page('first', true));
+  // The plugin watches the sources itself, beside the bundler. The test holds
+  // these notices back, to give them in the middle of a round.
+  let notices = null;
+  const { watch } = fs;
+  t.mock.method(fs, 'watch', (directory, listener) => {
+    // The bundler gives no listener here.
+    if (directory !== path.join(root, 'src') || listener === undefined)
+      return watch(directory, listener);
+    return watch(directory, (event, file) => {
+      if (notices === null) listener(event, file);
+      else notices.push({ file, give: () => listener(event, file) });
+    });
+  });
   const events = [];
   // Called when the web compiler has its modules and has not written them.
   let onWebModules = null;
-  let compilers;
   const instance = await createRsbuild({
     cwd: root,
     rsbuildConfig: {
@@ -81,9 +93,6 @@ export const extra = props(s.b);
         {
           name: 'hold-the-web-compiler',
           setup(api) {
-            api.onAfterCreateCompiler(({ compiler }) => {
-              compilers = compiler.compilers;
-            });
             api.processAssets(
               { stage: 'additional', environments: ['web'] },
               async () => {
@@ -116,18 +125,23 @@ export const extra = props(s.b);
       );
   };
   await until(settled, 'the first page');
-  // One change of the project, as a checkout makes it. The plugin tells the
-  // compilers of its own notices 50 ms later. Here it does so when the node
-  // compiler is done and the web one is not: a second round starts, and no
+  // One change of the project, as a checkout makes it. The notices come when the
+  // node compiler is done and the web one is not. A second round starts, and no
   // module is compiled again, because no file differs.
   onWebModules = async () => {
+    await until(
+      () => notices.some(({ file }) => file === 'extra.js'),
+      'the notice of the deletion',
+    );
     const before = events.length;
-    for (const { watching } of compilers) watching.invalidate();
+    for (const { give } of notices) give();
+    notices = null;
     await until(
       () => events.slice(before).some(({ kind }) => kind === 'revision'),
       'the second round',
     );
   };
+  notices = [];
   write('src/page.js', page('second', false));
   fs.rmSync(path.join(root, 'src/extra.js'));
   await until(

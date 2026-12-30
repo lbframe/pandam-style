@@ -25,6 +25,8 @@ const path = require('node:path');
 const { differences, published } = require('./incremental-observe.cjs');
 const {
   EDITS,
+  MOVES,
+  PARTS,
   WAYS,
   copyOf,
   openProject,
@@ -197,6 +199,338 @@ describe('faults that this matrix found', () => {
 });
 
 /**
+ * CE-13.1. An edit saved with the deletion of a file that it no longer needs.
+ * All is on the disk at once, and the host tells the session in parts. Each
+ * answer is that of a cold process on the same files.
+ */
+describe('a file that is gone before the session hears of it', () => {
+  const A = 'src/a.js';
+  const B = 'src/b.tsx';
+  const X = 'src/x.js';
+  const Y = 'lib/y.js';
+  const pageOf = ({ modules }, imports = []) => ({
+    ...copyOf(modules[A]),
+    imports,
+  });
+  /** `a` imports `x`, and `x` imports `y`. `also` changes it before the start. */
+  async function start(seed, mode, also = () => {}) {
+    const project = await openIn('plain', { seed, name: `${mode}${seed}` });
+    await project.edit((model) => {
+      model.modules[Y] = pageOf(model);
+      model.modules[X] = pageOf(model, [Y]);
+      model.modules[A].imports = [X];
+      model.modules[X].styles = [{ opacity: { $token: 'opacities.a' } }];
+      also(model);
+    });
+    return project;
+  }
+  const drop = (model) => {
+    model.modules[A].imports = [];
+    delete model.modules[X];
+  };
+  const accepted = async (project, answer) => {
+    expect((await answer).verdict).toBe('accepted');
+    expect(project.faults).toEqual([]);
+  };
+  const refusedAt = async (project, answer, from) => {
+    const { verdict, warm } = await answer;
+    expect(verdict).toBe('refused');
+    expect(warm.diagnostics.map(({ context }) => context.from)).toEqual(from);
+    expect(project.faults).toEqual([]);
+  };
+
+  describe.each(['watcher', 'verified-explicit'])('%s', (mode) => {
+    test('the edit is told, then the removal', async () => {
+      const project = await start(41, mode);
+      project.unsaid(drop);
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+      await accepted(project, project.tell({ removed: [X] }, { mode }));
+      await accepted(project, project.step(['style, change'], undefined, mode));
+    });
+
+    test('the removal is told, then the edit', async () => {
+      const project = await start(42, mode);
+      project.unsaid(drop);
+      await project.session.validate(
+        (
+          await project.session.applyChanges({
+            baseRevision: (await project.session.current()).revision,
+            mode,
+            changed: [],
+            added: [],
+            removed: [X],
+            renamed: [],
+          })
+        ).revision,
+      );
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+    });
+
+    test('a chain of two files', async () => {
+      const project = await start(43, mode, (model) => {
+        model.modules['src/y.js'] = pageOf(model);
+        model.modules[X].imports = ['src/y.js'];
+      });
+      project.unsaid((model) => {
+        drop(model);
+        delete model.modules['src/y.js'];
+      });
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+      await accepted(
+        project,
+        project.tell({ removed: ['src/y.js'] }, { mode }),
+      );
+      await accepted(project, project.tell({ removed: [X] }, { mode }));
+    });
+
+    test('the file comes back, and nobody says so', async () => {
+      const project = await start(44, mode);
+      const old = copyOf(project.model.modules[X]);
+      project.unsaid(drop);
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+      project.unsaid((model) => {
+        model.modules[X] = old;
+        model.modules[A].styles.pop();
+      });
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+      project.unsaid((model) => {
+        delete model.modules[X];
+      });
+      await accepted(project, project.tell({ removed: [X] }, { mode }));
+      project.unsaid((model) => {
+        model.modules[X] = old;
+        model.modules[A].imports = [X];
+      });
+      await accepted(
+        project,
+        project.tell({ added: [X], changed: [A] }, { mode }),
+      );
+    });
+
+    test('a rename, told in two parts', async () => {
+      const project = await start(45, mode);
+      project.unsaid((model) => {
+        model.modules['src/z.js'] = model.modules[X];
+        delete model.modules[X];
+        model.modules[A].imports = ['src/z.js'];
+      });
+      await accepted(
+        project,
+        project.tell({ changed: [A], added: ['src/z.js'] }, { mode }),
+      );
+      await accepted(project, project.tell({ removed: [X] }, { mode }));
+      project.unsaid((model) => {
+        model.modules['src/w.js'] = model.modules['src/z.js'];
+        delete model.modules['src/z.js'];
+        model.modules[A].imports = ['src/w.js'];
+      });
+      // It is no file of a root until the host says that it is there.
+      await project.said({ changed: [A] }, { mode });
+      const renamed = [{ from: 'src/z.js', to: 'src/w.js' }];
+      await accepted(project, project.tell({ renamed }, { mode }));
+    });
+
+    test('a module that only forwards the design system', async () => {
+      const relay = 'src/way.js';
+      const project = await start(46, mode, (model) => {
+        model.modules[relay] = { kind: 'relay', to: 'lib/system.js' };
+        model.modules[A].design = relay;
+      });
+      project.unsaid((model) => {
+        model.modules[A].design = 'lib/system.js';
+        delete model.modules[relay];
+      });
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+      await accepted(project, project.tell({ removed: [relay] }, { mode }));
+    });
+
+    test('an importer that stays is named, before and after the removal', async () => {
+      const project = await start(47, mode, (model) => {
+        model.modules[B].imports = [X];
+        model.modules['src/deep/c.ts'].imports = [X];
+      });
+      project.unsaid(drop);
+      const from = ['src/deep/c.ts', B].map((file) =>
+        expect.stringMatching(new RegExp(`${file}$`)),
+      );
+      await refusedAt(project, project.tell({ changed: [A] }, { mode }), from);
+      await refusedAt(project, project.tell({ removed: [X] }, { mode }), from);
+      project.unsaid((model) => {
+        model.modules[B].imports = [];
+        model.modules['src/deep/c.ts'].imports = [];
+      });
+      await accepted(
+        project,
+        project.tell({ changed: [B, 'src/deep/c.ts'] }, { mode }),
+      );
+    });
+
+    test('another file answers the import of the one that stays', async () => {
+      const winner = 'src/x.ts';
+      const project = await start(48, mode, (model) => {
+        model.modules[winner] = pageOf(model);
+        model.modules[A].imports = [winner];
+        model.modules[B] = { ...pageOf(model, [X]), bare: true };
+      });
+      project.unsaid((model) => {
+        model.modules[A].imports = [];
+        delete model.modules[winner];
+      });
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+      await accepted(project, project.tell({ removed: [winner] }, { mode }));
+    });
+
+    test('a refused revision between the two', async () => {
+      const project = await start(49, mode);
+      const { styles } = copyOf(project.model.modules[A]);
+      project.unsaid((model) => {
+        drop(model);
+        model.modules[A].styles.push({ color: '#000001' });
+      });
+      expect((await project.tell({ changed: [A] }, { mode })).verdict).toBe(
+        'refused',
+      );
+      expect((await project.tell({ removed: [X] }, { mode })).verdict).toBe(
+        'refused',
+      );
+      project.unsaid((model) => {
+        model.modules[A].styles = styles;
+      });
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+    });
+
+    test('an edit of the definition at the same time', async () => {
+      const project = await start(50, mode);
+      const before = copyOf(project.model);
+      project.unsaid((model) => {
+        drop(model);
+        model.definition.tokens.opacities.a.value = '0.35';
+      });
+      await accepted(project, project.tell({ changed: [A] }, { mode, before }));
+      await accepted(project, project.tell({ removed: [X] }, { mode }));
+    });
+
+    test('a module of the definition that a page imports too', async () => {
+      const project = await openIn('packages', {
+        seed: 52,
+        name: `${mode}52`,
+      });
+      const { url } = Object.values(project.model.definition.packages)[0];
+      const shared = path.posix.join(path.posix.dirname(url.$url), 'tokens.js');
+      await accepted(
+        project,
+        project.edit((model) => {
+          model.modules[A].imports = [shared];
+        }),
+      );
+      const before = copyOf(project.model);
+      project.unsaid((model) => {
+        model.modules[A].imports = [];
+        EDITS['package, remove'](model, {
+          ...project.random,
+          shuffle: (list) => [...list],
+          chance: () => false,
+        });
+      });
+      const changed = Object.keys(project.model.modules);
+      await accepted(project, project.tell({ changed }, { mode, before }));
+      await accepted(project, project.tell({ removed: [shared] }, { mode }));
+    });
+
+    test('an addition that is told after the edit that needs it', async () => {
+      const project = await start(53, mode);
+      project.unsaid((model) => {
+        model.modules['src/0.js'] = pageOf(model);
+        model.modules[A].imports = [X, 'src/0.js'];
+      });
+      await project.session.validate(
+        (
+          await project.session.applyChanges({
+            baseRevision: (await project.session.current()).revision,
+            mode,
+            changed: [A],
+            added: [],
+            removed: [],
+            renamed: [],
+          })
+        ).revision,
+      );
+      await accepted(project, project.tell({ added: ['src/0.js'] }, { mode }));
+    });
+
+    test('a file with a fault of syntax', async () => {
+      const project = await start(54, mode);
+      const text = { kind: 'text', text: 'export const = ;\n' };
+      expect(
+        (
+          await project.edit((model) => {
+            model.modules[X] = text;
+          })
+        ).verdict,
+      ).toBe('refused');
+      project.unsaid(drop);
+      await accepted(project, project.tell({ changed: [A] }, { mode }));
+      await accepted(project, project.tell({ removed: [X] }, { mode }));
+    });
+
+    const asRoot = process.getuid?.() === 0;
+    (asRoot ? test.skip : test)('a file that cannot be read', async () => {
+      const project = await start(56, mode);
+      const file = path.join(project.rootDir, X);
+      fs.chmodSync(file, 0o000);
+      const told = await project.said({ changed: [X] }, { mode });
+      expect(told.ok).toBe(false);
+      expect(told.diagnostics.map(({ context }) => context)).toEqual([
+        expect.objectContaining({
+          from: expect.stringMatching(/src\/x\.js$/),
+          request: '<unparseable>',
+        }),
+      ]);
+      fs.chmodSync(file, 0o644);
+      await accepted(project, project.tell({ changed: [X] }, { mode }));
+    });
+
+    test('a file that is there and is no module any more', async () => {
+      const project = await start(55, mode);
+      const file = path.join(project.rootDir, X);
+      const outside = path.join(work, `${mode}-outside.js`);
+      fs.renameSync(file, outside);
+      fs.symlinkSync(outside, file);
+      project.unsaid((model) => {
+        model.modules[A].styles.pop();
+      });
+      const told = await project.said({ changed: [A] }, { mode });
+      expect(told.ok).toBe(false);
+      expect(told.diagnostics.map(({ context }) => context.from)).toEqual([
+        expect.stringMatching(/src\/a\.js$/),
+      ]);
+      fs.rmSync(file);
+      fs.renameSync(outside, file);
+      await accepted(project, project.tell({ changed: [X] }, { mode }));
+    });
+
+    test('a file that is a root itself', async () => {
+      const project = await start(51, mode, (model) => {
+        model.config.roots = ['src/a.js', 'src/b.tsx'];
+        model.modules['lib/z.js'] = pageOf(model);
+        model.modules[B].imports = ['lib/z.js'];
+      });
+      const old = copyOf(project.model.modules[B]);
+      project.unsaid((model) => {
+        delete model.modules[B];
+      });
+      expect((await project.tell({ removed: [B] }, { mode })).verdict).toBe(
+        'refused',
+      );
+      project.unsaid((model) => {
+        model.modules[B] = old;
+      });
+      await accepted(project, project.tell({ added: [B] }, { mode }));
+    });
+  });
+});
+
+/**
  * Makes the writes of this process below `root` fail: those from the call
  * `from` on, or that one alone. A full disk takes a part of a file.
  */
@@ -353,14 +687,20 @@ describe('edits', () => {
     expect(ways.filter((way) => !done(`way: ${way}`))).toEqual([]);
   });
 
-  test(`random steps, seeds ${SEEDS.join()}`, async () => {
+  test.each([
+    ['random steps', {}],
+    ['random files, told in two parts', { edits: MOVES, ways: PARTS }],
+  ])(`%s, seeds ${SEEDS.join()}`, async (_, choice) => {
     const projects = [];
     await Promise.all(
       SEEDS.map(async (seed) => {
-        const project = await openIn(SYSTEMS[seed % SYSTEMS.length], { seed });
+        const project = await openIn(SYSTEMS[seed % SYSTEMS.length], {
+          seed,
+          name: `p${seed}${choice.ways === PARTS ? 'f' : ''}`,
+        });
         projects.push(project);
         await project.check('first');
-        await randomSteps(project, STEPS);
+        await randomSteps(project, STEPS, choice);
       }),
     );
     await run(projects);

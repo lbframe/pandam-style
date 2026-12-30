@@ -36,6 +36,10 @@ with the text before and after.
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
   the old one, such as a font token that goes from `Ac` to `BB`.
+- An edit can be saved together with the deletion of the file that it imported (#78). A
+  development server could publish the deleted rule once more, then refuse each edit with
+  "Covered file could not be read" until a restart. A module that still imports the file is
+  now named in the refusal.
 - `next build` on webpack keeps its cache between two runs. A page is now compiled again
   after an edit of a module that the definition imports. Before, it could keep classes that
   the new stylesheet does not have.
