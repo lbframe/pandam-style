@@ -230,7 +230,7 @@ describe('CSS capability consultation', () => {
       fs.writeFileSync(
         project.fixture.src(file),
         header +
-          "export const styles = create({ box: { fontFamily: token('fontFamilies.base'), border: '0', backdropFilter: 'none' } });",
+          "export const styles = create({ box: { fontFamily: token('fontFamilies.base'), border: '0', resize: 'none' } });",
       );
       const definition = project.definition();
       definition.tokens.fontFamilies.base.visibility = 'private';
@@ -244,7 +244,7 @@ describe('CSS capability consultation', () => {
       for (const [property, kind] of [
         ['fontFamily', 'project-vocabulary'],
         ['border', 'composition'],
-        ['backdropFilter', 'compiler-capability'],
+        ['resize', 'compiler-capability'],
       ]) {
         expect(verdict.result.document.diagnostics).toContainEqual(
           expect.objectContaining({

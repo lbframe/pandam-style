@@ -5,11 +5,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { compileStyles, lowerKeyframes } from '../../engine/lowering/styles';
+import {
+  compileStyles,
+  frameDeclarations,
+  lowerKeyframes,
+} from '../../engine/lowering/styles';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
 import { globalLowering } from '../../engine/lowering/globals';
 import { Codes } from '../../protocol/diagnostics';
-import { resourceKinds, DECLARATION_SET_KEY } from '../policy/composite-forms';
+import {
+  resourceHint,
+  resourceKinds,
+  DECLARATION_SET_KEY,
+} from '../policy/composite-forms';
 import { readGlobalRule, subjectOf } from '../policy/global-domains';
 import {
   atRuleOf,
@@ -40,6 +48,12 @@ export function refusedIn(registry, context) {
     : undefined;
 }
 
+/**
+ * The rules of the definition itself: global rules, fonts and counter styles.
+ * Each other resource is only checked. A `keyframes` gets its name and its rule
+ * here, and `compileStyles` emits the rule with the styles that name it, so an
+ * animation that nothing uses adds nothing to the stylesheet.
+ */
 export function compileResourceRules(
   registry,
   varsByToken,
@@ -55,8 +69,10 @@ export function compileResourceRules(
     const kind = resourceKinds[node.kind];
     // Its graph target was already checked.
     if (node.body !== node.value) {
-      if (kind.named != null && kind.atRule != null)
-        node.cssName = nodes[node.value[1]].cssName;
+      if (kind.frames || (kind.named != null && kind.atRule != null)) {
+        const { cssName, rule } = nodes[node.value[1]];
+        Object.assign(node, { cssName, rule });
+      }
       continue;
     }
     if (kind.atRule != null) {
@@ -104,6 +120,9 @@ export function compileResourceRules(
               reason: context?.reason ?? rule,
               property: context?.property,
               refused: refusedIn(registry, context),
+              ...(rule === 'supported-properties.not-admitted'
+                ? { hint: resourceHint(context.property) }
+                : {}),
             },
           );
         },
@@ -157,8 +176,9 @@ export function compileResourceRules(
           });
         }
         offsets.add(at);
-        validate({ frame: styles }, [offset], ({ frame }) => {
-          const pairs = Object.entries(frame).flatMap(([key, value]) => {
+        const { injected } = validate({ frame: styles }, [offset], (own) => {
+          const declared = frameDeclarations(own.frame, options);
+          const pairs = declared.flatMap(([key, value]) => {
             if (value instanceof CompositeValue) return value.declarations;
             if (typeof value !== 'string' && typeof value !== 'number') {
               resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
@@ -170,8 +190,18 @@ export function compileResourceRules(
           });
           frames.push([at, pairs]);
         });
+        // CSS ignores `animation-name` in a frame: the name would do nothing.
+        if (
+          Object.values(injected).some(({ ltr }) =>
+            ltr.startsWith('@keyframes'),
+          )
+        )
+          resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
+            reason: 'keyframe-animation',
+            hint: 'CSS ignores an animation name in a frame.',
+          });
       }
-      rules[node.cssName] = lowerKeyframes(node.cssName, frames, options);
+      Object.assign(node, lowerKeyframes(frames, options));
     } else {
       if (kind.properties.includes(DECLARATION_SET_KEY) && !record(node.body)) {
         resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {

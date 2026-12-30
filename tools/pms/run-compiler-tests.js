@@ -72,6 +72,7 @@ const IN_BAND_SUITES = [
   'repair-operations-test.js',
   'focus-treatment-test.js',
   'global-rules-cascade-test.js',
+  'keyframes-test.js',
   'scroll-geometry-test.js',
   'selectors-test.js',
 ].map((name) => `${SUITES}/pandamstyle/${name}`);

@@ -39,6 +39,7 @@ import {
 import { count } from '../../observability/metrics';
 import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
+import { resourceHint } from './composite-forms';
 import { unsafeValueClass } from './value-safety';
 import { readGridLines, unresolvedGridNames } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
@@ -452,6 +453,13 @@ function approvableValue(descriptor, value) {
     return { stored: value };
   }
   if (grammar.opaque.length > 0 && !standard.closed) {
+    // CE-08.1: no entry can name a rule that the compiler does not emit.
+    if (grammar.opaque.some((branch) => branch.includes('<keyframes-name>'))) {
+      return {
+        rule: 'grammar-unsupported',
+        message: `${shown} cannot be approved for ${property}: no \`@keyframes\` rule has this name. ${resourceHint(property)} That needs no entry here.`,
+      };
+    }
     return {
       rule: 'grammar-unsupported',
       // #498: a system color is a color as any other, and a color is a token.

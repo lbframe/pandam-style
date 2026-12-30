@@ -25,7 +25,7 @@ reason why nothing does.
 
 - Caught, **shown** by a proof: **41 of 928 (4.4 %)**
 - Caught, shown or reasoned: **114 of 928 (12.3 %)**
-- Not caught by a guardrail: 814 of 928 (87.7 %). For 436 of them, the commit of the correction changed a test that is still in the tree. That test sees the same fault again, but not its class, so it is not in a rate.
+- Not caught by a guardrail: 814 of 928 (87.7 %). For 437 of them, the commit of the correction changed a test that is still in the tree. That test sees the same fault again, but not its class, so it is not in a rate.
 
 | Found | Breakages | Caught |
 | --- | --- | --- |
@@ -90,8 +90,8 @@ reason why nothing does.
 
 | Nothing catches it | Entries | Reason |
 | --- | --- | --- |
-| behaviour | 227 | The code did what its author meant, and that was wrong. Only a test of this one behaviour sees it. |
-| open | 155 | The fault is still on main and needs a decision or a change of the product. A check would be red until then. |
+| behaviour | 228 | The code did what its author meant, and that was wrong. Only a test of this one behaviour sees it. |
+| open | 154 | The fault is still on main and needs a decision or a change of the product. A check would be red until then. |
 | checker | 129 | A check or a test gave a false verdict. Only a counter-example written for that check shows it. |
 | frozen | 113 | The code is in benchmarks/agentic, whose evaluation rules are frozen. |
 | timing | 56 | A test or a host that depends on when things happen. A rule against each fixed delay would need about 50 exceptions today. |

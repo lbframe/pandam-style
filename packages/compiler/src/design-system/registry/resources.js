@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { createHash } from 'node:crypto';
 import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
 import { count } from '../../observability/metrics';
 import {
@@ -288,13 +287,6 @@ export function buildResourceGraph(input, registry) {
     pending.delete(node.id);
     const alias = isResourceReference(node.value) ? nodes[node.value[1]] : null;
     node.body = alias == null ? node.value : alias.body;
-    if (resourceKinds[node.kind].frames) {
-      const hash = createHash('sha256').update(
-        JSON.stringify([registry.systemId, node.id]),
-      );
-      node.cssName =
-        alias?.cssName ?? `pms-kf-${hash.digest('hex').slice(0, 20)}`;
-    }
     node.digest = digestTypedData({
       kind: node.kind,
       visibility: node.visibility,

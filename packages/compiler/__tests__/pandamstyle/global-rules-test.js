@@ -330,6 +330,33 @@ test('equal counter styles share one name, which a page and a global rule can us
   );
 });
 
+test('a global rule that names an animation publishes its frames, and a counter style only itself', () => {
+  const resources = {
+    fade: {
+      kind: 'keyframes',
+      value: { from: { opacity: 0 }, to: { opacity: 1 } },
+    },
+    again: { kind: 'keyframes', value: ref('fade') },
+    steps,
+    lists: global(['ul'], { listStyleType: ref('steps') }),
+  };
+  expect(rulesOf(build({ resources }), '@keyframes')).toEqual([]);
+  for (const name of ['fade', 'again']) {
+    const built = build({
+      resources: {
+        ...resources,
+        dialogs: global(['dialog'], { animationName: ref(name) }),
+      },
+    });
+    const [frames, ...others] = rulesOf(built, '@keyframes');
+    expect(others).toEqual([]);
+    const [, used] = /^@keyframes (pms-kf-[0-9a-f]{20})\{/.exec(frames);
+    expect(rulesOf(built, `animation-name:${used}`)).toHaveLength(1);
+    expect(rulesOf(built, '@counter-style')).toHaveLength(1);
+    expect(sheet(built.injected, true)).toContain(frames);
+  }
+});
+
 test('the declared targets see the at-rules, the selectors and no invented unit', () => {
   const resolution = compiler.targets.resolveTargets({
     profiles: ['pandamstyle:default@1'],

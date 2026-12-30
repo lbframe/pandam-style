@@ -48,7 +48,7 @@ function candidateReference(response) {
 
 test.each([
   [
-    'backdropFilter',
+    'resize',
     'canonical-property',
     'compiler-capability',
     'established',
@@ -65,6 +65,16 @@ test.each([
     'unknown',
     'discover',
   ],
+  // CE-08.1: a resource of the design system gives these their value.
+  ...['animationName', 'backdropFilter'].map((property) => [
+    property,
+    'system-resource',
+    null,
+    'unknown',
+    'system-resource-required',
+    'unknown',
+    'discover',
+  ]),
   [
     'behavior',
     'incompatible-runtime-requirement',

@@ -231,7 +231,7 @@ const PAGES = {
     next: ['report'],
   },
   'PMS_UNSUPPORTED_PROPERTY/supported-properties.not-admitted': {
-    source: box("backdropFilter: 'none'"),
+    source: box("resize: 'none'"),
     cause: 'compiler-capability',
     reason: 'property-outside-compiler-profile',
     fixes: ['unknown not-applicable requires-compiler-capability'],

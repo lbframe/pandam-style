@@ -823,11 +823,12 @@ const ROWS = [
     ['underline'],
     ['none', 'overline', 'line-through'],
   ),
+  // CE-08.1: a name needs its `@keyframes` rule, so only a resource gives one.
   SET(
     'animationName',
     '[ none | <keyframes-name> ]#',
     'keyframes',
-    ['spin', 'pulse'],
+    [],
     ['none'],
   ),
   SET(
@@ -1348,7 +1349,7 @@ const OPAQUE_VALUES = {
   filter: ['grayscale(1)'],
   transform: ['translateY(1px)'],
   textDecorationLine: ['underline', 'overline', 'line-through'],
-  animationName: ['spin', 'pulse', 'none'],
+  animationName: ['none'],
   alignSelf: [
     'flex-start',
     'baseline',

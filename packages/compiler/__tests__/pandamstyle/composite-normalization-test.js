@@ -588,24 +588,24 @@ test.each([
 
 // Native output from #154, excluding the three corrected logical starts.
 test.each([
-  [{}, '3ff58f56349cc2a0c5fd09bb163f5a6ebd1e64797981113d8fa2d4c04db9694e'],
+  [{}, '0064d26a607862bdd452d61db3d64cd9a715c938c1b303b7a209297598efa010'],
   [
     { styleResolution: 'application-order' },
-    'a7b7a2773e462a14be233a2c948c2e7e48117edb8dda2a01bcb1e80db019f1d1',
+    'c48fd4c4fe8da06a966782b8f4fc9392a7452ef1fa3d90e21f68d3d2dfb36507',
   ],
   [
     { styleResolution: 'legacy-expand-shorthands' },
-    'fa021c3b4a13de87644d88a66a180526ed14e9b25a6106f4a0ff6d8e62b183fe',
+    'dc29914ba7f2ed94d15552379632c36f60b9ef7538874026a5288f3364e65af5',
   ],
   [
     {
       styleResolution: 'legacy-expand-shorthands',
       enableLogicalStylesPolyfill: true,
     },
-    '67741b63675b5ad27e8422f750634cf168cacfe35814538f1f16d3823ff74afe',
+    'd451995831a8a9fbf225a380846207561144d9e93da5a3f5dc6c207be44e1c57',
   ],
 ])(
-  'class, conflict slot, CSS and priority for 206 default values in %j',
+  'class, conflict slot, CSS and priority for 204 default values in %j',
   (options, expected) => {
     const values = {
       colors: '#123456',
@@ -664,7 +664,7 @@ test.each([
         output.push([key, compiled.n, injected]);
       }
     }
-    expect(output).toHaveLength(options.styleResolution == null ? 203 : 206);
+    expect(output).toHaveLength(options.styleResolution == null ? 201 : 204);
     expect(
       createHash('sha256').update(JSON.stringify(output)).digest('hex'),
     ).toBe(expected);

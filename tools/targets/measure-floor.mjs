@@ -27,7 +27,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { REPO, collectFeatureUses } from './corpus-features.mjs';
+import { REPO, WORKLOADS, collectFeatureUses } from './corpus-features.mjs';
 import { isMain } from '../pms/is-main.mjs';
 
 const require = createRequire(
@@ -406,7 +406,7 @@ export function profileRecord(result) {
       corpusAccounting: fileDigest(
         'tests/core-evolution/corpus/accounting.v1.json',
       ),
-      workloads: fileDigest('benchmarks/core-evolution/workloads.v1.json'),
+      workloads: fileDigest(WORKLOADS),
       browserslist: require('browserslist/package.json').version,
       caniuseLite: require('caniuse-lite/package.json').version,
     },

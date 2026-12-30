@@ -198,12 +198,11 @@ describe('pandamstyle: rejets de politique (sans TypeScript)', () => {
         overflow: 'hidden',
         borderWidth: '1px',
         borderStyle: 'solid',
-        animationName: 'spin',
         animationDuration: token('durations.fast'),
       },
     });
     expect(ds.renderCss()).toContain('height:100%');
-    expect(ds.renderCss()).toContain('animation-name:spin');
+    expect(ds.renderCss()).toContain('animation-duration:var(');
 
     try {
       ds.create({ control: { height: '17px' } });

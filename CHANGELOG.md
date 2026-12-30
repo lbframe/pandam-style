@@ -25,6 +25,19 @@
   changes where the declared values chose the other one. Every other style keeps its
   CSS. The generated types gain ` | null` once.
 
+### Animation
+
+- Animation names (#63): `animationName` takes only a `keyframes` resource. The names
+  `spin` and `pulse`, which no stylesheet defined, are refused in a style, a recipe, an
+  `animation` tuple and `propertyDomains`. Declare the frames and select them, as the
+  [migration guide](docs/agent-migration.md#animation-names-ce-081) shows.
+  An `@keyframes` rule is now in the stylesheet only when a published style names it,
+  and two equal animations are one rule. Its name comes from its frames, so the names
+  and the classes that use them change once, and again when a frame is edited. The name
+  of a private resource can no longer be confirmed from the stylesheet (#478). In the
+  default style resolution a longhand in a frame wins over its shorthand, as in a
+  style. A project without keyframes keeps its CSS.
+
 ### Hosts
 
 - Next.js with webpack (#518): the pages have the stylesheet also when no root covers

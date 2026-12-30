@@ -12,6 +12,7 @@ import {
 } from '../../protocol/diagnostics';
 import { PROPERTY_SPECIFICITY_ONLY } from '../policy/layout-domains';
 import { conditionHint } from '../policy/condition-names';
+import { resourceHint } from '../policy/composite-forms';
 import { addressKey, canonicalAddress } from '../semantics/schema';
 import { namedMessage, refusedName } from './refusals';
 import { resourceMessage } from './resources';
@@ -221,7 +222,10 @@ export function recipeStyleDiagnostic(code, policyRule, site, facts) {
         ? `${message} Use ${facts.replacement} here.`
         : policyRule === 'conditions.intersection'
           ? (message + ' ' + conditionHint(facts?.reason)).trim()
-          : message,
+          : policyRule === 'supported-properties.not-admitted' &&
+              resourceHint(site.property) != null
+            ? `${message} ${resourceHint(site.property)}`
+            : message,
     ...site,
     ...facts,
     ...(code === Codes.UNKNOWN_TOKEN ? { token: null } : {}),
