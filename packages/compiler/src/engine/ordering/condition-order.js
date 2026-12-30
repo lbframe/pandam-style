@@ -44,7 +44,7 @@ const UNCONDITIONAL_RULE = /^\.[\w-]+\{/;
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** A function of a text that remembers a limited number of answers. */
-function bounded(read) {
+export function bounded(read) {
   const known = new Map();
   return (text, ...rest) => {
     let answer = known.get(text);

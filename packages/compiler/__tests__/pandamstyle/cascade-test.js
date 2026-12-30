@@ -1000,7 +1000,9 @@ test('a sort reads each rule once, and the next sort reads none again', () => {
   const reads = (run) => measure(run).counters.css_rules_read ?? 0;
   expect(rules.length).toBeGreaterThan(20);
   expect(reads(() => [...rules].sort(compare))).toBe(rules.length);
-  expect(reads(() => [...rules].reverse().sort(compare))).toBe(0);
+  expect(
+    reads(() => [...rules].reverse().sort(compiler.createRuleComparator())),
+  ).toBe(0);
   // Another text under the same identity is another rule.
   const [key, style, priority] = rules[0];
   const text = style.ltr;

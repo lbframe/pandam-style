@@ -443,12 +443,13 @@ test('the number of parsed queries does not grow with the declarations', () => {
     ['30rem', '48rem'],
     ['30rem', '48rem', '900px'],
   ]) {
-    // Once for the design system and once for the sort of the stylesheet.
+    // Once for the design system and once for the sort of the stylesheet, which
+    // the next sorts of the process keep.
     for (const outer of [null, '@media (min-height: 1px)']) {
+      const queries = units.length + (outer == null ? 0 : 1);
+      expect(parsed(units, 2, outer)).toBeLessThanOrEqual(2 * queries);
       const count = parsed(units, 2, outer);
-      expect(count).toBeLessThanOrEqual(
-        2 * (units.length + (outer == null ? 0 : 1)),
-      );
+      expect(count).toBeLessThanOrEqual(queries);
       expect(parsed(units, 40, outer)).toBe(count);
     }
   }

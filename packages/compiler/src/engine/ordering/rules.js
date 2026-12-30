@@ -11,7 +11,7 @@
  * @flow strict
  */
 
-import { createConditionOrder } from './condition-order';
+import { bounded, createConditionOrder } from './condition-order';
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
 import { count } from '../../observability/metrics';
@@ -629,69 +629,64 @@ type RuleFacts = $ReadOnly<{
   conditions: null | (() => mixed),
 }>;
 
+// What the comparator reads depends on the text of a rule only, so it is kept from
+// one sort to the next, and from one edit to the next: a limited number of queries
+// and chains, and the facts of a rule as long as the rule itself. A query can occur
+// in many chains, and each declaration can have another class for the same chain.
+const spanOfQuery: (query: string) => WidthSpan | null = bounded(readWidthSpan);
+const widthOfChain: (
+  chain: string,
+  preludes: Array<string>,
+) => WidthSortKey | null = bounded((_chain, preludes) =>
+  widthSpanForChain(preludes, spanOfQuery),
+);
+const conditionOrder = createConditionOrder({
+  preludesOf: atRulePreludes,
+  readSpan: spanOfQuery,
+  compareSpans,
+});
+const knownRules: WeakMap<Rule[1], RuleFacts> = new WeakMap();
+
+function getWidthSortKey(rule: string): WidthSortKey | null {
+  if (rule[0] !== '@') {
+    return null;
+  }
+  const preludes = atRulePreludes(rule);
+  const key = widthOfChain(preludes.join('{'), preludes);
+  if (key != null && !key.nested) {
+    const { span } = key.widths[0];
+    if (span.kind === 'range' || !span.ordered) {
+      // A state is in the selector, not the at-rule chain. An atomic rule
+      // under one @media repeats its class twice, before adding any state.
+      const start = rule.indexOf('{') + 1;
+      const selector = rule.slice(start, rule.indexOf('{', start));
+      const atomic = /(\.[\w-]+)\1(?![\w-])/.exec(selector);
+      if (atomic != null && atomic[0] !== selector)
+        return { ...key, nested: true };
+    }
+  }
+  return orderedWidthKey(key);
+}
+
+function factsOf(style: Rule[1]): RuleFacts {
+  const rule = style.ltr;
+  let facts = knownRules.get(style);
+  if (facts === undefined || facts.rule !== rule) {
+    count('css_rules_read');
+    const block = rule.slice(rule.lastIndexOf('{'));
+    facts = {
+      rule,
+      block,
+      property: declaredPropertyName(block),
+      width: getWidthSortKey(rule),
+      conditions: conditionOrder.factsOf(rule),
+    };
+    knownRules.set(style, facts);
+  }
+  return facts;
+}
+
 function createRuleComparator(): (first: Rule, second: Rule) => number {
-  // Cache by chain and by query. A query can occur in many chains, and each
-  // declaration can generate a different class for the very same chain.
-  const widthSortKeys: Map<string, WidthSortKey | null> = new Map();
-  const spans: Map<string, WidthSpan | null> = new Map();
-  const read = (query: string): WidthSpan | null => {
-    let span = spans.get(query);
-    if (span === undefined) {
-      span = readWidthSpan(query);
-      spans.set(query, span);
-    }
-    return span;
-  };
-  const getWidthSortKey = (rule: string): WidthSortKey | null => {
-    if (rule[0] !== '@') {
-      return null;
-    }
-    const preludes = atRulePreludes(rule);
-    const chain = preludes.join('{');
-    let key = widthSortKeys.get(chain);
-    if (key === undefined) {
-      key = widthSpanForChain(preludes, read);
-      widthSortKeys.set(chain, key);
-    }
-    if (key != null && !key.nested) {
-      const { span } = key.widths[0];
-      if (span.kind === 'range' || !span.ordered) {
-        // A state is in the selector, not the at-rule chain. An atomic rule
-        // under one @media repeats its class twice, before adding any state.
-        const start = rule.indexOf('{') + 1;
-        const selector = rule.slice(start, rule.indexOf('{', start));
-        const atomic = /(\.[\w-]+)\1(?![\w-])/.exec(selector);
-        if (atomic != null && atomic[0] !== selector)
-          return { ...key, nested: true };
-      }
-    }
-    return orderedWidthKey(key);
-  };
-  const conditionOrder = createConditionOrder({
-    preludesOf: atRulePreludes,
-    readSpan: read,
-    compareSpans,
-  });
-  // A rule takes part in many comparisons, of one sort or of many edits. What
-  // they read of its text is kept as long as the rule itself.
-  const known: WeakMap<Rule[1], RuleFacts> = new WeakMap();
-  const factsOf = (style: Rule[1]): RuleFacts => {
-    const rule = style.ltr;
-    let facts = known.get(style);
-    if (facts === undefined || facts.rule !== rule) {
-      count('css_rules_read');
-      const block = rule.slice(rule.lastIndexOf('{'));
-      facts = {
-        rule,
-        block,
-        property: declaredPropertyName(block),
-        width: getWidthSortKey(rule),
-        conditions: conditionOrder.factsOf(rule),
-      };
-      known.set(style, facts);
-    }
-    return facts;
-  };
   return (
     [, first, firstPriority]: Rule,
     [, second, secondPriority]: Rule,
