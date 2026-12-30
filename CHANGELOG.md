@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Vite (#506): `vite build --watch` builds again after an edit, after a refused edit
+  and after its correction. It failed every build after the first one with
+  `PMS_SESSION_CLOSED`. A build of several environments prints each finding once,
+  also without `builder.sharedPlugins`.
+
 ## 0.1.0-alpha.2
 
 ### Tokens and themes

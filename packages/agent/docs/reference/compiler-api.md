@@ -261,6 +261,12 @@ comes later for the same change makes no second revision. Files outside the sour
 a file again if it changed while the server started. With `server.watch: null` Vite
 watches nothing, and the adapter compares nothing.
 
+After the start, Vite's watcher drops a save of a file that comes less than 50 ms
+after another save of the same file. Vite itself then keeps the older text of the
+module, and the page keeps the stylesheet of the first save. The adapter gets no
+event, so `hostFailure` stays `null`. Reloading the page changes nothing: save the
+file again. Write a file once, or leave 100 ms between two writes.
+
 ### Host failures
 
 The development owners of Vite, Rsbuild and Next report in `hostFailure` of
@@ -292,6 +298,13 @@ compilation that the next one replaces is not one either.
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
 completed build removes the owner.
+
+`vite build --watch` keeps one session, and its owner, until the watch ends. Each
+build reads all the sources and the definition again, also a source that no module
+imports. A refused edit fails its build and leaves the output of the last accepted
+one. The correction starts the next build. To watch several environments, set
+`builder.sharedPlugins: true`: without it each environment has its own session,
+and the second one is refused with `output-owned`.
 
 An overlapping Vite or Rsbuild process for the same output receives
 `output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read

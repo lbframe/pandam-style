@@ -7,7 +7,7 @@
 
 /**
  * #499: a build prints its warnings and counts its notes, and its report is the
- * same from any directory. Each build is the command of Vite.
+ * same from any directory. #506: once for all the environments of the build.
  */
 
 import assert from 'node:assert/strict';
@@ -34,7 +34,7 @@ export const ${name} = [
 ];
 `;
 
-function project(t, { wrap = 'balance', enhancements = [] } = {}) {
+function project(t, { wrap = 'balance', enhancements = [], config = '' } = {}) {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'pms-vite-findings-')),
   );
@@ -65,20 +65,24 @@ function project(t, { wrap = 'balance', enhancements = [] } = {}) {
     `import { pandamstyle } from '@pandamstyle/vite';
 export default { root: import.meta.dirname, plugins: [
   pandamstyle({ definition: './ds.js', roots: ['src/a.js', 'src/b.js'], agent: false }),
-] };`,
+], ${config} };`,
   );
   /** The lines that PandamStyle printed for a build started in `cwd`. */
-  const build = async (cwd = root) => {
-    const { stdout, stderr } = await run(
-      process.execPath,
+  const build = (cwd = root) =>
+    node(
       [
         path.join(modules, 'vite/bin/vite.js'),
         'build',
         '--config',
         path.join(root, 'vite.config.js'),
       ],
-      { cwd, env: { ...process.env, NO_COLOR: '1' } },
+      cwd,
     );
+  const node = async (args, cwd = root) => {
+    const { stdout, stderr } = await run(process.execPath, args, {
+      cwd,
+      env: { ...process.env, NO_COLOR: '1' },
+    });
     return `${stdout}\n${stderr}`
       .split('\n')
       .filter((line) => /PMS_|PandamStyle/.test(line));
@@ -90,7 +94,7 @@ export default { root: import.meta.dirname, plugins: [
         'utf8',
       ),
     );
-  return { root, build, report };
+  return { root, build, node, report };
 }
 
 test('a build with no warning prints nothing', async (t) => {
@@ -120,6 +124,40 @@ test('a build prints each warning once with its code, file and line, and counts 
     lines.join('\n'),
   );
   assert.equal(report().targets.enforcement, 'advisory');
+});
+
+const FINDINGS = { wrap: 'pretty', enhancements: ['property:text-wrap'] };
+
+for (const sharedPlugins of [false, true])
+  test(`a build of two environments prints each finding once, sharedPlugins: ${sharedPlugins}`, async (t) => {
+    const { root, build } = project(t, {
+      ...FINDINGS,
+      config: `builder: { sharedPlugins: ${sharedPlugins} }, environments: {
+  client: { build: { outDir: 'dist/client' } },
+  ssr: { build: { outDir: 'dist/server', rolldownOptions: { input: 'src/b.js' } } },
+}`,
+    });
+    const lines = await build();
+    for (const output of ['client', 'server'])
+      assert.ok(fs.existsSync(path.join(root, 'dist', output)), output);
+    assert.equal(lines.length, 3, lines.join('\n'));
+    assert.equal(new Set(lines).size, 3, lines.join('\n'));
+  });
+
+test('two builds in one process both print their findings', async (t) => {
+  const { node } = project(t, FINDINGS);
+  const lines = await node([
+    '--input-type=module',
+    '--eval',
+    `import { build, createBuilder } from 'vite';
+const config = {};
+await build(config);
+await build(config);
+for (let count = 0; count < 2; count += 1)
+  await (await createBuilder({ builder: {} })).buildApp();`,
+  ]);
+  assert.equal(lines.length, 4 * 3, lines.join('\n'));
+  assert.equal(new Set(lines).size, 3, lines.join('\n'));
 });
 
 test('the paths of the build report start at the project root from any directory', async (t) => {

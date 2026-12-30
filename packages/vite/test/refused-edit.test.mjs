@@ -7,7 +7,8 @@
 
 /**
  * #496: what an author reads after a refused edit is the cause of the refusal,
- * in the log of the server and in the page.
+ * in the log of the server and in the page. #506: two quick saves end on the
+ * last one.
  */
 
 import assert from 'node:assert/strict';
@@ -37,7 +38,7 @@ const DANGLING =
   'PMS_UNKNOWN_TOKEN: A token references an undeclared token. ' +
   'Refused: token "colors.nowhere", at token "colors.bad".';
 
-async function open(t) {
+async function open(t, before = []) {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'pms-vite-refused-')),
   );
@@ -74,6 +75,7 @@ async function open(t) {
     },
     server: { host: '127.0.0.1', port: 0 },
     plugins: [
+      ...before,
       pandamstyle({ definition: './ds.js', roots: ['src'], agent: false }),
     ],
   });
@@ -176,7 +178,14 @@ async function open(t) {
     if (text == null) fs.rmSync(file(relative));
     else write(relative, text);
   };
-  return { root, save, refused, corrected };
+  /** The colour of the stylesheet that the open page was last told to load. */
+  const told = async () => {
+    const last = messages.findLast(
+      ({ event }) => event === 'pandamstyle:css-update',
+    );
+    return last && (await get(last.data.href)).text;
+  };
+  return { file, server, pageCss, told, until, root, save, refused, corrected };
 }
 
 test('a refused source gives its own cause, then the next one, until it is correct', async (t) => {
@@ -213,4 +222,48 @@ test('a module asked for the first time gives the cause that is in another file'
   ]);
   await save('src/c.js', null);
   await corrected('#123456');
+});
+
+// Vite's watcher drops a save that follows another one within 50 ms, so this
+// test announces both by itself. The first definition saves the next one, and
+// does not load before that second save has reached the plugins.
+test('a save that comes while another one is taken is the one of the page', async (t) => {
+  let announced = null;
+  const { file, server, pageCss, told, until } = await open(t, [
+    {
+      name: 'sees-each-save',
+      enforce: 'pre',
+      handleHotUpdate: () => announced?.(),
+    },
+  ]);
+  server.watcher.unwatch(file('ds.js'));
+  const save = (text) => {
+    fs.writeFileSync(file('ds.js'), text);
+    server.watcher.emit('change', file('ds.js'));
+  };
+  const nextAnnounced = () => new Promise((resolve) => (announced = resolve));
+  t.after(() => delete globalThis.saveNext);
+  for (const [first, ink, more] of [
+    ['#111111', '#222222'],
+    ['#333333', '#444444', "bad: { ref: 'colors.nowhere' },"],
+  ]) {
+    let saves = 0;
+    globalThis.saveNext = async () => {
+      saves += 1;
+      const reached = nextAnnounced();
+      save(definition(ink));
+      await reached;
+      // The plugin after that one has the event before the next turn.
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    save(
+      definition(first, more).replace(
+        /^export default (.*);\n$/s,
+        'export default async () => { await globalThis.saveNext(); return $1; };\n',
+      ),
+    );
+    await until(async () => (await told())?.includes(ink), ink);
+    assert.equal(saves, 1);
+    assert.ok((await pageCss()).includes(ink));
+  }
 });
