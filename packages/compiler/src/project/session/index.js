@@ -1031,6 +1031,8 @@ export function createProjectSession(config, isolatedInputs) {
   // and a negative result is never stale.
   let dirListings = new Map();
   let resolutionKeys = new Map();
+  // The path of the generated module under which those keys were last probed.
+  let probedModulePath = null;
 
   // The cached answer to "which files are under this root" moved into the
   // coverage graph at Phase D (`state.coverageGraph.rootFiles`), because it is
@@ -1354,16 +1356,22 @@ export function createProjectSession(config, isolatedInputs) {
    * and that is correct rather than an omission: a resolution answer is a
    * function of existence, so rewriting a file that already resolved cannot
    * change any answer.
+   *
+   * The generated module is no file of a mutation: the configuration names it,
+   * so another name for it retargets the keys of both names.
    */
   function resolutionScopeFor(active) {
+    const names = [probedModulePath, state.generatedModulePath];
+    probedModulePath = state.generatedModulePath;
     const mode = active.dirtyInputMode;
     if (mode !== 'verified-explicit' && mode !== 'watcher') return null;
     if (active.fullDiscoveryReason != null) return null;
     const paths = active.mutationTouched;
     if (paths == null) return null;
-    const scope = affectedResolutionKeys(
-      existenceChangedPaths(active.mutation),
-    );
+    const scope = affectedResolutionKeys([
+      ...existenceChangedPaths(active.mutation),
+      ...(names[0] === names[1] ? [] : names),
+    ]);
     count('resolution_keys_scoped', scope.size);
     return scope;
   }

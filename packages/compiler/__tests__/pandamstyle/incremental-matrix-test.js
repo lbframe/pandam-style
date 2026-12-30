@@ -73,4 +73,17 @@ describe('faults that this matrix found', () => {
     );
     expect(project.faults).toEqual([]);
   });
+
+  test('the configuration alone repairs the name of the design module', async () => {
+    const project = await openIn('plain', { seed: 15 });
+    const name = (file) => (model) => {
+      model.config.designSystemFile = file;
+      // A page that asks for one name, whatever the configuration says.
+      model.modules['src/a.js'].design = 'out/design.js';
+    };
+    expect((await project.edit(name('theme.js'))).verdict).toBe('refused');
+    const { verdict } = await project.edit(name('design.js'), 'watcher');
+    expect(verdict).toBe('accepted');
+    expect(project.faults).toEqual([]);
+  });
 });
