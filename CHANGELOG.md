@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Hosts
+
+- Next.js with webpack (#518): the pages have the stylesheet also when no root covers
+  the root layout. The adapter adds the import to each `layout.js`, `.jsx`, `.ts` or
+  `.tsx` in `app` or `src/app`, and does not compile or check a layout outside the
+  roots. A page that uses PandamStyle styles without such a layout, for example in the
+  Pages Router, now stops the build with `PMS_UNSUPPORTED_FEATURE`, unless the project
+  imports the published `styles.css` itself. Before, both passed without a stylesheet
+  and without a message. A project whose roots cover `app` keeps its output.
+
 ## 0.1.0-alpha.2
 
 ### Tokens and themes

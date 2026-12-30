@@ -76,11 +76,11 @@ edits and report the mismatch.
    and use only that directory as the root. Do not include the general app source
    tree just to activate the adapter; keep existing CSS imports and styling code
    outside the covered roots until those files intentionally adopt PandamStyle.
-   Next.js with webpack is an exception: a root MUST cover the `app` directory that
-   holds the root layout. The adapter adds the stylesheet there, and without it the
-   pages have no style and no message says so
-   ([#518](https://github.com/lbframe/pandam-style/issues/518)). If the compiler refuses
-   existing code in that directory, stop and report it.
+   This is also valid for Next.js with webpack, except with `0.1.0-alpha.2` and
+   earlier: there, a root MUST cover the `app` directory that holds the root layout.
+   Without it the pages have no style and no message says so
+   ([#518](https://github.com/lbframe/pandam-style/issues/518)). If the compiler of
+   such a version refuses existing code in that directory, stop and report it.
 5. Update only the script/config entry needed to launch the selected qualified
    host mode. Preserve existing script names and behavior where possible.
 
@@ -142,7 +142,10 @@ export default withPandamStyle({
 ```
 
 The roots above are examples; include only directories that exist, and keep `./app`
-for webpack. The generated module of Next.js is `.pandamstyle/design.js`; the other
+for webpack with `0.1.0-alpha.2` and earlier. The adapter adds the stylesheet to each
+`layout.js`, `.jsx`, `.ts` or `.tsx` in `app` or `src/app`, and changes nothing else in
+a layout outside the roots. The build stops when a page uses PandamStyle styles and no
+such layout is above it, as in the Pages Router. The generated module of Next.js is `.pandamstyle/design.js`; the other
 hosts write `.pandamstyle/design.pandamstyle.js`, the name in the page examples.
 Start and
 build with the explicit `--webpack` flag. For Turbopack semantic development,

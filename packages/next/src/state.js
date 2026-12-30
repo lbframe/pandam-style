@@ -41,6 +41,15 @@ const within = (parent, file) => {
   );
 };
 
+/** A layout of the App Router: the adapter delivers the stylesheet there. */
+export const isLayout = (owner, file) =>
+  /^(src\/)?app\/(?:.*\/)?layout\.[jt]sx?$/.test(
+    path.relative(owner.root, file).split(path.sep).join('/'),
+  );
+
+const stylesheetImport = (owner) =>
+  `\nimport ${JSON.stringify(path.join(owner.transportDir, 'styles.css'))};\n`;
+
 function event(owner, type, details = {}) {
   owner.options.onEvent?.(
     Object.freeze({
@@ -540,6 +549,66 @@ function compilationRefused(owner, errors) {
   refused(owner, 'host-compilation', cause);
 }
 
+// A compiled module has no effect on a page without the stylesheet when it calls
+// `props` or holds a custom property of the stylesheet.
+function needsStylesheet({ javascript, css }) {
+  return (
+    /["']@pandamstyle\/core["']/.test(javascript) ||
+    [...javascript.matchAll(/var\((--[\w-]+)/g)].some(([, name]) =>
+      css.some(({ content }) => content.includes(`${name}:`)),
+    )
+  );
+}
+
+// The pages of Next. `global-error` and `global-not-found` replace the layouts
+// of the project: their entries have never had the stylesheet.
+const PAGE_ENTRY =
+  /^(?:app\/(?!_global-error\/|_not-found\/)(?:.*\/)?page|pages\/(?!api(?:\/|$)|_document$).+)$/;
+
+/** The pages of a server compilation with covered styles and no stylesheet. */
+function pagesWithoutStylesheet(owner, compilation) {
+  const stylesheets = [owner.hostDir, owner.outDir].map((directory) =>
+    path.join(directory, 'styles.css'),
+  );
+  const { moduleGraph } = compilation;
+  return [...compilation.entries]
+    .filter(([name, { dependencies, includeDependencies }]) => {
+      if (!PAGE_ENTRY.test(name)) return false;
+      const reached = new Set(
+        [...dependencies, ...includeDependencies].map((dependency) =>
+          moduleGraph.getModule(dependency),
+        ),
+      );
+      let styled = false;
+      // A set also gives the members that are added while it is read.
+      for (const module of reached) {
+        if (module == null) continue;
+        if (stylesheets.includes(module.resource)) return false;
+        styled ||= module.buildInfo?.pandamstyleStyled === true;
+        for (const connection of moduleGraph.getOutgoingConnections(module))
+          reached.add(connection.module);
+      }
+      return styled;
+    })
+    .map(([name]) => name)
+    .sort();
+}
+
+// #518: such a page is served without a rule, and nothing else says so.
+function refuseMissingStylesheet(owner, compilation, modules) {
+  // A page that is not complete already has its own error.
+  if (compilation.errors.length > 0) return;
+  for (const module of modules) if (module.getNumberOfErrors() > 0) return;
+  const pages = pagesWithoutStylesheet(owner, compilation);
+  if (pages.length === 0) return;
+  compilation.errors.push(
+    unsupported(
+      `The PandamStyle stylesheet does not reach ${pages.join(', ')}. With webpack, the adapter adds it to the App Router layouts: layout.js, layout.jsx, layout.ts or layout.tsx in app or src/app. Put a root layout with one of these names above each page that uses PandamStyle styles.`,
+      { reason: 'stylesheet-not-delivered', pages },
+    ),
+  );
+}
+
 export function wireCompiler(owner, compiler) {
   const record = {
     revision: null,
@@ -577,6 +646,11 @@ export function wireCompiler(owner, compiler) {
     for (const file of owner.roots) compilation.contextDependencies.add(file);
     if (owner.definitionPath != null)
       compilation.fileDependencies.add(owner.definitionPath);
+    // The client compiler has no entry that holds a page with its layouts.
+    if (compiler.name !== 'client')
+      compilation.hooks.finishModules.tap('PandamStyle', (modules) =>
+        refuseMissingStylesheet(owner, compilation, modules),
+      );
   });
   compiler.hooks.done.tapPromise('PandamStyle', (stats) =>
     enqueue(owner, async () => {
@@ -653,12 +727,20 @@ export async function transportSource({
   addDependency,
   addContextDependency,
   withSourceMap = false,
+  inputMap,
 }) {
   const owner = owners.get(id);
   if (owner == null)
     throw unsupported(
       'PandamStyle loader has no service owner. Worker/process transport is unavailable for this configuration.',
     );
+  // A layout outside the roots: its text is not read and only gets the import.
+  // Without a first valid revision there is no stylesheet yet, and the
+  // compilation is refused already.
+  if (kind === 'layout')
+    return owner.transportDir == null
+      ? { code: source, map: inputMap, cacheable: false }
+      : { code: source + stylesheetImport(owner), map: inputMap };
   for (const root of owner.roots) addContextDependency(root);
   if (owner.definitionPath != null) addDependency(owner.definitionPath);
   return enqueue(owner, async () => {
@@ -752,12 +834,12 @@ export async function transportSource({
       file: relative,
       sourceDigest: artifact.sourceDigest,
     });
-    const cssImport = /^(src\/)?app\/(?:.*\/)?layout\.[jt]sx?$/.test(relative)
-      ? `\nimport ${JSON.stringify(path.join(owner.transportDir, 'styles.css'))};\n`
-      : '';
+    const cssImport = isLayout(owner, file) ? stylesheetImport(owner) : '';
+    const styled = needsStylesheet(artifact);
     return withSourceMap
       ? {
           code: artifact.javascript + cssImport,
+          styled,
           map:
             artifact.sourceMap == null
               ? null

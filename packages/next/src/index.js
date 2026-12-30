@@ -9,7 +9,12 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { assertReactCompilerQualification } from './react-compiler-contract.js';
-import { armDevStopFence, createOwner, wireCompiler } from './state.js';
+import {
+  armDevStopFence,
+  createOwner,
+  isLayout,
+  wireCompiler,
+} from './state.js';
 import { recordRefusal, unsupported } from './host-error.js';
 import { configureTurbopack } from './turbopack-config.js';
 import { validateTurbopackAgent } from './agent-options.js';
@@ -307,6 +312,14 @@ function configure(options) {
             path.basename(file) === 'styles.css';
           result.module.rules.push(sdkRule('css', { test: isStylesheet }));
           excludeFromTargetLoaders(result, isStylesheet);
+          // Last, so that the other rules keep their index: webpack puts it in
+          // the identity of a module.
+          result.module.rules.push(
+            sdkRule('layout', {
+              test: (file) => isLayout(owner, file),
+              exclude: [...owner.roots, /[\\/]node_modules[\\/]/],
+            }),
+          );
           result.plugins.push(
             new webpackContext.webpack.NormalModuleReplacementPlugin(
               /\.[cm]?[jt]sx?$/,
