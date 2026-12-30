@@ -393,8 +393,11 @@ in its context when only a resource gives the property a value, such as
 `animationName` and `backgroundImage`. The message names the kind to declare, the
 reason is `system-resource-required` and the next step is `discover`. In an
 approval of `animationName`, a name is `property-domains.grammar-unsupported` with
-the same sentence. An animation name in a frame is `PMS_INVALID_RESOURCE` with the
-reason `keyframe-animation`.
+the same sentence. CE-08.2: a property that CSS ignores in a frame, an animation name
+included, is `PMS_INVALID_RESOURCE` with the reason `keyframe-motion`, and an easing
+token in a frame has the reason `keyframe-easing-token`. A field of a record whose
+row is not admitted has the refusal of its row. A wrong list of a `transform` resource
+has the reason `transform-count`, `transform-function` or `transform-arguments`.
 
 CE-02.2 value and ownership refusals retain the protocol version.
 
