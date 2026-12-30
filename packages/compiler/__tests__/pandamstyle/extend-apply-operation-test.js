@@ -722,6 +722,31 @@ qualifiedTest(
       vocabulary: null,
     });
     expect(invalid.checked.result.diagnostics.total).toBeGreaterThan(0);
+
+    // CE-08.1: no definition can approve or write a name without its rule.
+    for (const [field, code] of [
+      [
+        "propertyDomains: { animationName: { values: ['spin'] } },",
+        'PMS_INVALID_PROPERTY_DOMAIN',
+      ],
+      [
+        "turning: { base: { animationName: 'spin' } },",
+        'PMS_UNSUPPORTED_PROPERTY',
+      ],
+    ]) {
+      const recipe = field.startsWith('turning');
+      const named = await check(
+        recipe
+          ? withStatus().replace('  recipes: {', `  recipes: {\n    ${field}`)
+          : withStatus().replace('  recipes: {', `  ${field}\n  recipes: {`),
+        project,
+        input,
+      );
+      expect(named.checked.failure.reason).toBe('candidate-invalid');
+      expect(named.checked.result.diagnostics.entries).toEqual([
+        expect.objectContaining({ code }),
+      ]);
+    }
     expect(hashTree(project.root)).toEqual(tree);
   },
 );

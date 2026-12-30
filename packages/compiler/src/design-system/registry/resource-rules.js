@@ -5,10 +5,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { compileStyles, lowerKeyframes } from '../../engine/lowering/styles';
+import {
+  compileStyles,
+  frameDeclarations,
+  lowerKeyframes,
+} from '../../engine/lowering/styles';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
 import { Codes } from '../../protocol/diagnostics';
-import { resourceKinds, DECLARATION_SET_KEY } from '../policy/composite-forms';
+import {
+  resourceHint,
+  resourceKinds,
+  DECLARATION_SET_KEY,
+} from '../policy/composite-forms';
 import { privacyIn, refusedName, refusedValue } from './refusals';
 import { resourceDefinitionError } from './resources';
 
@@ -32,13 +40,24 @@ export function refusedIn(registry, context) {
     : undefined;
 }
 
-export function compileResourceRules(registry, varsByToken, options) {
+/**
+ * Checks each resource, and gives each `keyframes` its name and its rule. The
+ * rule is emitted with the styles that name it (`compileStyles`), so a
+ * resource that nothing uses adds nothing to the stylesheet.
+ */
+export function compileResources(registry, varsByToken, options) {
   const { nodes, order } = registry.resourceGraph;
-  const rules = {};
   for (const id of order) {
     const node = nodes[id];
     const kind = resourceKinds[node.kind];
-    if (node.body !== node.value) continue; // Its graph target was already checked.
+    if (node.body !== node.value) {
+      // Its graph target was already checked.
+      if (kind.frames) {
+        const { cssName, rule } = nodes[node.value[1]];
+        Object.assign(node, { cssName, rule });
+      }
+      continue;
+    }
     const validate = (namespaces, location = [], onNormalized) =>
       compileStyles({
         registry,
@@ -74,6 +93,9 @@ export function compileResourceRules(registry, varsByToken, options) {
               reason: context?.reason ?? rule,
               property: context?.property,
               refused: refusedIn(registry, context),
+              ...(rule === 'supported-properties.not-admitted'
+                ? { hint: resourceHint(context.property) }
+                : {}),
             },
           );
         },
@@ -113,8 +135,9 @@ export function compileResourceRules(registry, varsByToken, options) {
           });
         }
         offsets.add(at);
-        validate({ frame: styles }, [offset], ({ frame }) => {
-          const pairs = Object.entries(frame).flatMap(([key, value]) => {
+        const { injected } = validate({ frame: styles }, [offset], (own) => {
+          const declared = frameDeclarations(own.frame, options);
+          const pairs = declared.flatMap(([key, value]) => {
             if (value instanceof CompositeValue) return value.declarations;
             if (typeof value !== 'string' && typeof value !== 'number') {
               resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
@@ -126,8 +149,18 @@ export function compileResourceRules(registry, varsByToken, options) {
           });
           frames.push([at, pairs]);
         });
+        // CSS ignores `animation-name` in a frame: the name would do nothing.
+        if (
+          Object.values(injected).some(({ ltr }) =>
+            ltr.startsWith('@keyframes'),
+          )
+        )
+          resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
+            reason: 'keyframe-animation',
+            hint: 'CSS ignores an animation name in a frame.',
+          });
       }
-      rules[node.cssName] = lowerKeyframes(node.cssName, frames, options);
+      Object.assign(node, lowerKeyframes(frames, options));
     } else {
       if (kind.properties.includes(DECLARATION_SET_KEY) && !record(node.body)) {
         resourceDefinitionError(Codes.INVALID_RESOURCE, node, [], {
@@ -148,5 +181,4 @@ export function compileResourceRules(registry, varsByToken, options) {
       validate({ resource: style });
     }
   }
-  return rules;
 }

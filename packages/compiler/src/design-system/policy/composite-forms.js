@@ -120,6 +120,19 @@ export function structuredResourceProperty(property, propertyDomains) {
   );
 }
 
+/**
+ * How a definition gives a value to a property that a kind of resource
+ * supplies, or null. A diagnostic of a refused value ends with it.
+ */
+export function resourceHint(property) {
+  const kind = Object.keys(resourceKinds).find((name) =>
+    resourceKinds[name].properties.includes(property),
+  );
+  return kind == null
+    ? null
+    : `${property} takes a resource of the kind "${kind}": declare it in \`resources\` and select it with ["${RESOURCE_MARKER}", "<name>"].`;
+}
+
 export function resourceFieldsOf(shorthand) {
   return Object.values(resourceKinds).find(
     (kind) => kind.fieldsOf === shorthand,

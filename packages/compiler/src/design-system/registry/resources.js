@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { createHash } from 'node:crypto';
 import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
 import { count } from '../../observability/metrics';
 import {
@@ -101,7 +100,7 @@ export function resourceDefinitionError(
   code,
   node,
   path,
-  { refused, property, ...facts } = {},
+  { refused, property, hint = null, ...facts } = {},
 ) {
   const known = node == null || !hiddenNodes.has(node);
   const shown = known ? shownPath(path) : hiddenPath(node.value, path);
@@ -111,11 +110,16 @@ export function resourceDefinitionError(
       phase: 'registry',
       source: 'design-system',
       rule: 'definition.resources',
-      message: namedMessage(resourceMessage(code), {
-        refused: known ? refused : undefined,
-        path: node == null ? ['resources'] : shown,
-        owner: node == null ? null : refusedName('resource', node.id, !known),
-      }),
+      message: namedMessage(
+        known && hint != null
+          ? `${resourceMessage(code)} ${hint}`
+          : resourceMessage(code),
+        {
+          refused: known ? refused : undefined,
+          path: node == null ? ['resources'] : shown,
+          owner: node == null ? null : refusedName('resource', node.id, !known),
+        },
+      ),
       context: {
         field: 'resources',
         resource: node == null ? null : publicAddress(node),
@@ -274,13 +278,6 @@ export function buildResourceGraph(input, registry) {
     pending.delete(node.id);
     const alias = isResourceReference(node.value) ? nodes[node.value[1]] : null;
     node.body = alias == null ? node.value : alias.body;
-    if (resourceKinds[node.kind].frames) {
-      const hash = createHash('sha256').update(
-        JSON.stringify([registry.systemId, node.id]),
-      );
-      node.cssName =
-        alias?.cssName ?? `pms-kf-${hash.digest('hex').slice(0, 20)}`;
-    }
     node.digest = digestTypedData({
       kind: node.kind,
       visibility: node.visibility,

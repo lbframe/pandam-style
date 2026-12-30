@@ -353,11 +353,12 @@ describe('the effective property table', () => {
       expect(row.origin).toBe('default');
       expect(row.contexts).toEqual(['element']);
     }
+    // CE-08.1: only a resource gives a value to animationName.
     expect(counts).toEqual({
-      admitted: 135,
+      admitted: 134,
       composite: 21,
       platform: 3,
-      optIn: 126,
+      optIn: 127,
     });
   });
 
@@ -954,16 +955,16 @@ describe('CSS shorthand expansion warnings', () => {
         propertyValidationMode: 'throw',
       };
       for (const [system, sampleCount] of [
-        [defaults, 327],
+        [defaults, 325],
         // CE-05.4: `none` on `fill` and on `stroke`.
-        [approved, 758],
+        [approved, 755],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
         expect(effective).toHaveLength(285);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
-          135,
+          134,
         );
         const cases = effective.flatMap(({ key, domain }) =>
           domain == null ? [] : samples(domain).map((value) => [key, value]),
@@ -1141,8 +1142,13 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
       }[property];
       for (const value of probesOf(property)) {
         // CE-07.3: `null` removes a declaration of an admitted property.
+        // CE-08.1: animationName has no value that is not a resource.
         let expected =
-          value === null ? null : ce022Outcome(ds.registry, property, value);
+          property === 'animationName'
+            ? ['PMS_UNSUPPORTED_PROPERTY', 'supported-properties.not-admitted']
+            : value === null
+              ? null
+              : ce022Outcome(ds.registry, property, value);
         if (addedCategory != null && expected?.[1] === 'structural-domain') {
           const tokenId = compiler.tokenPathOf(value, 'author');
           const entry = ds.registry.tokens[tokenId];

@@ -258,14 +258,7 @@ function openSystem(compiler, definition) {
     systemId: 'effective-coverage',
     ...definition,
   });
-  const css = design.renderCss();
-  return {
-    design,
-    variables: customProperties(css),
-    frames: new Set(
-      [...css.matchAll(/@keyframes ([\w-]+)/g)].map(([, name]) => name),
-    ),
-  };
+  return { design, variables: customProperties(design.renderCss()) };
 }
 
 /** The rules of one style, or the first diagnostic of its refusal. */
@@ -276,7 +269,17 @@ function compileStyle(compiler, { design }, style) {
       varsByToken: design.varsByToken,
       namespaces: { n: style },
     });
-    return { injected, css: compiler.renderCss(injected) };
+    // The rule of an animation comes with the style that names it. Its frames
+    // are not declarations of the design.
+    const isFrames = ([, { ltr }]) => ltr.startsWith('@keyframes');
+    const rules = Object.entries(injected);
+    return {
+      injected,
+      css: compiler.renderCss(
+        Object.fromEntries(rules.filter((rule) => !isFrames(rule))),
+      ),
+      frames: new Set(rules.filter(isFrames).map(([name]) => name)),
+    };
   } catch (error) {
     if (!Array.isArray(error.diagnostics)) throw error;
     return { refusal: error.diagnostics[0].code };
@@ -284,11 +287,11 @@ function compileStyle(compiler, { design }, style) {
 }
 
 /** Whether the emitted CSS says what the design says, under a named rule. */
-function equalToDesign(compiler, item, candidate, system, css) {
+function equalToDesign(compiler, item, candidate, system, { css, frames }) {
   const emitted = emittedDeclarations(css, system.variables).map(
     ([name, value]) => [
       name,
-      name === 'animation-name' && system.frames.has(value)
+      name === 'animation-name' && frames.has(value)
         ? candidate.style.animation[0].animationName[1]
         : value,
     ],
@@ -352,10 +355,18 @@ function measureCases(compiler, cases) {
       const system =
         Object.keys(candidate.approve).length === 0 ? plain : approved;
       compiled += 1;
-      const { injected, css } = compileStyle(compiler, system, candidate.style);
-      if (css == null || !equalToDesign(compiler, item, candidate, system, css))
+      const style = compileStyle(compiler, system, candidate.style);
+      if (
+        style.css == null ||
+        !equalToDesign(compiler, item, candidate, system, style)
+      )
         continue;
-      const targets = targetFindings(compiler, resolution, system, injected);
+      const targets = targetFindings(
+        compiler,
+        resolution,
+        system,
+        style.injected,
+      );
       return {
         ...row,
         result: candidate.result,

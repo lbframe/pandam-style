@@ -949,6 +949,8 @@ test('definitions without a condition map give the bytes of the base commit', ()
   // and the digest of the property catalog change with every new row.
   // `renderCss` did not have the order of the stylesheet then (#504), so its text
   // is put together here from the rules, as it was.
+  // CE-08.1: without the domain of `animationName` in the types and the manifest,
+  // both digests are the same.
   const inPriorityOrder = (injected) =>
     Object.entries(injected)
       .sort(([, a], [, b]) => (a.priority ?? 0) - (b.priority ?? 0))
@@ -989,7 +991,7 @@ test('definitions without a condition map give the bytes of the base commit', ()
       );
     }
   expect(hash.digest('hex')).toBe(
-    '539ba4282d74acc93398ce0d2c09a458624d07ebb082b86713f0af5dc43ddde0',
+    '19b3f6e6efa48859e3f8ea5ec765566bc4f9f70c0837abd8afdb61379c612674',
   );
 });
 

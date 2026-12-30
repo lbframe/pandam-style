@@ -12,6 +12,7 @@
  * No parallel CSS emission: every rule comes out of the engine.
  */
 
+import { createHash } from 'node:crypto';
 import {
   createRuleComparator,
   lowerAtomicStyles,
@@ -36,6 +37,7 @@ import {
   lowerResourceLayers,
   lowerShadowLayer,
   resourceFieldsOf,
+  resourceHint,
   resourceKinds,
   structuredResourceProperty,
   tupleComponentIndex,
@@ -50,6 +52,7 @@ import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-dom
 import { mixedWidthFinder } from '../../design-system/policy/width-units';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import dashify from '../atomic/utils/dashify';
+import getPriority from '../ordering/property-priorities';
 import transformValue from '../atomic/utils/transform-value';
 import generateLtr from '../atomic/direction/generate-ltr';
 import {
@@ -468,10 +471,14 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       }),
     );
   }
+  // CE-08.1: a property that only a resource supplies is no gap of the compiler.
+  const hint = platform == null ? resourceHint(property) : null;
   const disposition =
     platform != null
       ? 'scoped-platform-extension'
-      : (recognized?.disposition ?? null);
+      : hint != null
+        ? 'system-resource'
+        : (recognized?.disposition ?? null);
   const rule =
     (disposition == null ? null : UNSUPPORTED_RULES[disposition]) ??
     'supported-properties.unrecognized';
@@ -494,7 +501,7 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
       message:
         property === 'all'
           ? ALL_NOTE
-          : `Property not covered by the profile: ${property}.`,
+          : `Property not covered by the profile: ${property}.${hint == null ? '' : ` ${hint}`}`,
       source: where,
       context,
     };
@@ -760,8 +767,9 @@ function checkDeclaration(input) {
     const node = resourceUse(input, value, property, []);
     if (node == null) return null;
     if (node.cssName != null) {
-      if (row?.origin === 'default') return node.cssName;
-      return checkValue(input);
+      if (row?.origin !== 'default') return checkValue(input);
+      input.onKeyframes?.(node);
+      return node.cssName;
     }
     return checkDeclaration({
       ...input,
@@ -906,7 +914,12 @@ function checkDeclaration(input) {
       resourceFieldsOf(property)?.includes(key);
     for (const key of Object.keys(fields)) {
       if (!Object.hasOwn(form.fields, key) && !suppliesResource(key))
-        fail(['0', key], `unknown component ${key}`);
+        fail(
+          ['0', key],
+          resourceFieldsOf(property)?.includes(key)
+            ? resourceHint(key).slice(0, -1)
+            : `unknown component ${key}`,
+        );
     }
     for (const [field, keys] of Object.entries(form.fields)) {
       for (const key of keys) {
@@ -1293,6 +1306,12 @@ export function compileStyles({
   const mixedWidths = [];
   const findMixed = mixedWidthFinder(registry.conditions);
   const systemId = registry.systemId;
+  // The `@keyframes` rules that the namespaces name, by name (CE-08.1).
+  const keyframes = new Map();
+  const onKeyframes =
+    registry.resourceGraph == null
+      ? null
+      : ({ cssName, rule }) => keyframes.set(cssName, rule);
   const policyStart = process.hrtime.bigint();
 
   for (const nsName of Object.keys(namespaces)) {
@@ -1346,6 +1365,7 @@ export function compileStyles({
           diagnostics,
           onToken,
           onResource,
+          onKeyframes,
           // A declaration set may hold a structure inline: the definition
           // checked it, so its use has the same verdict.
           namedResource: namedResource || resourceSite != null,
@@ -1516,12 +1536,58 @@ export function compileStyles({
       Number(process.hrtime.bigint() - policyStart) - lowerNs,
     );
   }
-  return { compiled, injected, classPaths, mixedWidths };
+  return {
+    compiled,
+    injected:
+      keyframes.size === 0 ? injected : withKeyframes(injected, keyframes),
+    classPaths,
+    mixedWidths,
+  };
 }
 
-export function lowerKeyframes(name, frames, options) {
+/**
+ * The rules with the `@keyframes` that one of them names. A name travels with
+ * its rule: whoever publishes the class publishes the animation, and nobody
+ * else does. A name that a later declaration replaced is in no rule.
+ */
+function withKeyframes(injected, keyframes) {
+  const rules = Object.values(injected);
+  const used = [...keyframes].filter(([name]) =>
+    rules.some(({ ltr }) => ltr.includes(name)),
+  );
+  return { ...injected, ...Object.fromEntries(used) };
+}
+
+/**
+ * The declarations of one frame in the order in which the classes of a style
+ * apply, since a frame has no classes and its last declaration wins. The two
+ * modes that apply a style as it is written keep the written order.
+ */
+export function frameDeclarations(frame, { styleResolution } = {}) {
+  const entries = Object.entries(frame);
+  if ((styleResolution ?? 'property-specificity') !== 'property-specificity')
+    return entries;
+  const places = new Map(
+    entries.map(([key]) => {
+      const css = dashify(key);
+      return [key, { css, priority: getPriority(css) }];
+    }),
+  );
+  return entries.sort(([keyA], [keyB]) => {
+    const [a, b] = [places.get(keyA), places.get(keyB)];
+    return a.priority - b.priority || a.css.localeCompare(b.css);
+  });
+}
+
+/**
+ * The name and the rule of `[offset, declarations]` frames. The name is a
+ * digest of the emitted frames: equal animations share one rule, and the name
+ * says nothing of the resource.
+ */
+export function lowerKeyframes(frames, options) {
   const engineOptions = normalizeEngineOptions(options);
-  const framesCss = frames
+  const framesCss = [...frames]
+    .sort(([a], [b]) => a - b)
     .map(([offset, declarations]) => {
       const body = declarations
         .map(([key, value]) =>
@@ -1534,7 +1600,16 @@ export function lowerKeyframes(name, frames, options) {
       return `${offset}%{${body}}`;
     })
     .join('');
-  return { ltr: `@keyframes ${name}{${framesCss}}`, rtl: null, priority: 0 };
+  const digest = createHash('sha256').update(framesCss).digest('hex');
+  const cssName = `pms-kf-${digest.slice(0, 20)}`;
+  return {
+    cssName,
+    rule: {
+      ltr: `@keyframes ${cssName}{${framesCss}}`,
+      rtl: null,
+      priority: 0,
+    },
+  };
 }
 
 /** Collects injectable rules in the order of the stylesheet -> CSS text. */
