@@ -479,9 +479,10 @@ describe('an override disables every branch it does not restate', () => {
     // lines only), the 11 text rows, the 7 border, outline
     // and table rows of CE-05.1, the 7 interaction rows, the 14 media and
     // SVG rows that list values, the 8 effect rows, the 11 motion and transform
-    // rows that list values and the 40 typography rows that list keywords.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(295);
-    expect(cases.length).toBeGreaterThan(295);
+    // rows that list values, the 40 typography rows that list keywords and
+    // the 6 rows of CE-14.1.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(301);
+    expect(cases.length).toBeGreaterThan(301);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

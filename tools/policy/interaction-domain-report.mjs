@@ -39,8 +39,11 @@ export const GROUPS = [
   ['pointing', ['cursor', 'pointerEvents', 'touchAction']],
   ['selection', ['userSelect']],
   ['controls', ['resize', 'appearance', 'fieldSizing']],
-  ['control colors', ['accentColor', 'caretColor', 'colorScheme']],
-  ['platform', ['WebkitAppRegion']],
+  [
+    'control colors',
+    ['accentColor', 'caretColor', 'colorScheme', 'forcedColorAdjust'],
+  ],
+  ['platform', ['WebkitAppRegion', 'WebkitFontSmoothing']],
 ];
 
 const syntax = new Map();

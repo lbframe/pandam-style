@@ -164,6 +164,7 @@ describe('the opt-in rows', () => {
   const ROWS = [
     ['objectFit', 'cover', 'fill'],
     ['objectPosition', 'top left', 'left top'],
+    ['imageRendering', 'pixelated', 'auto'],
     ['clipRule', 'evenodd', 'nonzero'],
     ['fillRule', 'nonzero', 'evenodd'],
     ['shapeOutside', 'none', 'auto'],
@@ -178,6 +179,7 @@ describe('the opt-in rows', () => {
     ['strokeLinejoin', 'bevel', 'miter'],
     ['strokeMiterlimit', 2, 3],
     ['vectorEffect', 'non-scaling-stroke', 'none'],
+    ['dominantBaseline', 'middle', 'central'],
     ['paintOrder', 'markers stroke', 'stroke markers'],
   ];
   const plain = build(null, { resources: undefined });
@@ -212,6 +214,8 @@ describe('the opt-in rows', () => {
 
   test.each([
     ['objectFit', 'stretch'],
+    ['imageRendering', 'optimizeSpeed'],
+    ['dominantBaseline', 'no-change'],
     ['clipRule', 'winding'],
     ['shapeMargin', '-1px'],
     ['shapeImageThreshold', 1.5],

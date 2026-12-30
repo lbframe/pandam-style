@@ -39,6 +39,9 @@ const APPROVED = {
   outlineOffset: { values: ['0', '2px', '-2px'], tokens: ['spacing'] },
   borderCollapse: { values: ['collapse', 'separate'] },
   borderSpacing: { values: ['0', '4px'], tokens: ['spacing'] },
+  columnRuleWidth: { values: ['2px', 'thin'], tokens: ['borderWidths'] },
+  columnRuleStyle: { values: ['none', 'solid', 'dashed'] },
+  columnRuleColor: { values: ['transparent'], tokens: ['colors'] },
   borderImageSource: { values: ['none'] },
   borderImageSlice: { values: [0, 1, '30%'] },
   borderImageWidth: { values: ['auto', 2, '4px', '10%'] },
@@ -235,6 +238,30 @@ describe('declarations', () => {
         [3000, `&{${css}:${variable(id)}}`],
       ]);
     }
+  });
+
+  test('tokens of the line between two columns', () => {
+    for (const [property, id] of [
+      ['columnRuleWidth', 'borderWidths.w'],
+      ['columnRuleColor', 'colors.c'],
+    ])
+      expect(rules({ [property]: token(id) })).toEqual([
+        [
+          3000,
+          `&{${property.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`)}:${system.varsByToken[id]}}`,
+        ],
+      ]);
+    expect(
+      facts(
+        refusals(() =>
+          compile({ n: { columnRuleColor: token('borderWidths.w') } }, {}),
+        ),
+      ),
+    ).toEqual([
+      expect.stringContaining(
+        'PMS_INVALID_TOKEN_CATEGORY category-strict columnRuleColor',
+      ),
+    ]);
   });
 
   test.each([
@@ -441,6 +468,10 @@ describe('refusals of the definition', () => {
     ['borderCollapse', 'hidden', 'grammar-mismatch'],
     ['borderSpacing', '-1px', 'out-of-bounds'],
     ['borderSpacing', 'auto', 'grammar-mismatch'],
+    ['columnRuleWidth', '-1px', 'out-of-bounds'],
+    ['columnRuleWidth', '10%', 'unit-not-applicable'],
+    ['columnRuleStyle', 'auto', 'grammar-mismatch'],
+    ['columnRuleColor', 'red', 'grammar-unsupported'],
     ['borderImageSlice', -1, 'out-of-bounds'],
     ['borderImageSlice', 'fill', 'grammar-mismatch'],
     ['borderImageWidth', '-1px', 'out-of-bounds'],

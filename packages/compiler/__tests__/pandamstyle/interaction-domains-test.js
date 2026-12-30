@@ -29,6 +29,7 @@ const APPROVED = {
   appearance: { values: ['none', 'auto', 'textfield', 'menulist-button'] },
   accentColor: { values: ['auto'], tokens: ['colors'] },
   colorScheme: { values: ['normal', 'light dark', 'only light'] },
+  forcedColorAdjust: { values: ['auto', 'none'] },
   fieldSizing: { values: ['fixed', 'content'] },
 };
 const ROWS = Object.keys(APPROVED);
@@ -277,6 +278,7 @@ describe('refusals', () => {
     ['appearance', 'button', 'grammar-unsupported'],
     ['appearance', 'base-select', 'grammar-unsupported'],
     ['colorScheme', 'sepia', 'grammar-unsupported'],
+    ['forcedColorAdjust', 'preserve-parent-color', 'grammar-mismatch'],
     ['fieldSizing', 'auto', 'grammar-mismatch'],
     ['accentColor', 'red', 'grammar-unsupported'],
     ['WebkitAppRegion', 'auto', 'grammar-mismatch'],
