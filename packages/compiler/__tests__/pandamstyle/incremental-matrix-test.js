@@ -18,7 +18,7 @@ jest.autoMockOff();
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { openProject } = require('./incremental-matrix');
+const { copyOf, openProject } = require('./incremental-matrix');
 
 jest.setTimeout(120000);
 
@@ -104,5 +104,24 @@ describe('faults that this matrix found', () => {
     for (const locale of ['C', 'et_EE.UTF-8'])
       cold.push((await project.cold({ locale })).published['styles.css']);
     expect(cold[1]).toBe(cold[0]);
+  });
+
+  test('the record of a file has the import that brings it now', async () => {
+    const project = await openIn('plain', { seed: 13 });
+    const by = (kind) => (model) => {
+      model.modules['lib/way.js'] =
+        kind === 'relay'
+          ? { kind, to: 'lib/more.js' }
+          : { ...copyOf(model.modules['src/a.js']), imports: ['lib/more.js'] };
+      model.modules['src/a.js'].imports = ['lib/way.js'];
+      model.modules['lib/more.js'] ??= {
+        ...copyOf(model.modules['src/b.tsx']),
+        imports: [],
+      };
+      model.config.auditPolicy = 'inline';
+    };
+    await project.edit(by('page'));
+    expect((await project.edit(by('relay'))).verdict).toBe('accepted');
+    expect(project.faults).toEqual([]);
   });
 });

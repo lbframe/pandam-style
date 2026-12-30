@@ -3316,6 +3316,12 @@ export function createProjectSession(config, isolatedInputs) {
         }
       }
       const entryStart = timing ? perfNow() : 0;
+      // Another import can bring the same bytes: the origin is not of the file.
+      if (fileState.contribution.coverage.origin !== origin)
+        fileState.contribution.coverage = {
+          ...fileState.contribution.coverage,
+          origin,
+        };
       for (const rule of fileState.contribution.rules) allRules.push(rule);
       coverage.push(fileState.contribution.coverage);
       analysed.push(file);
