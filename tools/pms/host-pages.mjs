@@ -210,6 +210,22 @@ const READ = () => {
   };
 };
 
+// Both run in the open page: a value of the definition, and what the host shows
+// over the page, which is in a tree of its own.
+const OPEN_PAGE = {
+  padding: () =>
+    getComputedStyle(document.querySelector('#page') ?? document.body)
+      .paddingTop,
+  refusal: () => {
+    const textOf = (root) =>
+      [...root.querySelectorAll('*')]
+        .filter(({ shadowRoot }) => shadowRoot != null)
+        .map(({ shadowRoot }) => shadowRoot.textContent + textOf(shadowRoot))
+        .join('\n');
+    return textOf(document);
+  },
+};
+
 // Runs in the page: each variable that a matching rule or a kept constant
 // reads, and whether the element has a value for it.
 const VARIABLES = () => {
@@ -741,6 +757,31 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
             async () => (await page.evaluate(READ)).text === text,
             `the open page with the ${text}`,
           );
+        // A module that only the definition imports, and no source.
+        const { padding, refusal } = OPEN_PAGE;
+        host.write('design/values.js', values(VALUES.second));
+        await until(
+          async () => (await page.evaluate(padding)) === VALUES.second.gap,
+          'the open page with the edit of a module of the definition',
+        );
+        row('development', 'edit of a module of the definition', started, []);
+        started = performance.now();
+        // The page says which file is refused, and keeps what it has.
+        host.write('design/values.js', `${values(VALUES.first)}}\n`);
+        await until(
+          async () => (await page.evaluate(refusal)).includes('values.js'),
+          'the refused module of the definition on the open page',
+        );
+        assert.ok(canonical().css.includes(VALUES.second.gap));
+        host.write('design/values.js', values(VALUES.second));
+        await until(
+          async () =>
+            (await page.evaluate(padding)) === VALUES.second.gap &&
+            !(await page.evaluate(refusal)).includes('values.js'),
+          'the open page with the correction',
+        );
+        row('development', 'refused edit of that module', started, []);
+        started = performance.now();
         // The edit alone: a deletion could load the page again for it.
         editPage(host, 'second text', true);
         await shows('second text');
@@ -769,7 +810,7 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       const pages = await inspect(
         'development, deleted module',
         server.origin,
-        VALUES.first,
+        VALUES.second,
       );
       for (const { css, html } of pages)
         assert.ok(
