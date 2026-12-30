@@ -3440,7 +3440,7 @@ reviewedOverrides:
       - path: packages/vite/src/index.js
         sha256: 07b5f6e6298af5da3657d0773083a2577a47f0c679e95168436368d799652100
       - path: packages/vite/test/first-scan.test.mjs
-        sha256: f09b4c6914de84dc7790894d9a872d40832d6b5fea94be4868c70cf6df41b3b7
+        sha256: 25cd657563d217869cc7adc708ff8bcbfea7c75ef65327722aaeb8ac88184367
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
