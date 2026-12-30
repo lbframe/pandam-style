@@ -763,6 +763,11 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
               (await page.evaluate(OPEN_PAGE.hydrated)),
             `the open page with the ${text}`,
           );
+        // A host can still load the last page again for the step before.
+        const reopen = async () => {
+          await page.close();
+          page = await openPage();
+        };
         // A module that only the definition imports, and no source.
         const { padding, refusal } = OPEN_PAGE;
         host.write('design/values.js', values(VALUES.second));
@@ -771,6 +776,7 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
           'the open page with the edit of a module of the definition',
         );
         row('development', 'edit of a module of the definition', started, []);
+        await reopen();
         started = performance.now();
         // The page says which file is refused, and keeps what it has.
         host.write('design/values.js', `${values(VALUES.first)}}\n`);
@@ -787,9 +793,7 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
           'the open page with the correction',
         );
         row('development', 'refused edit of that module', started, []);
-        // That one can still load again for the correction.
-        await page.close();
-        page = await openPage();
+        await reopen();
         started = performance.now();
         // The edit alone: a deletion could load the page again for it.
         editPage(host, 'second text', true);
