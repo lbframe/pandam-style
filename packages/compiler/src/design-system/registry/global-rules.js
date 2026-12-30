@@ -13,6 +13,11 @@
 
 import { createHash } from 'node:crypto';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
+import {
+  LOGICAL_FLOAT_END_VAR,
+  LOGICAL_FLOAT_START_VAR,
+} from '../../engine/atomic/preprocess-rules/legacy-expand-shorthands';
+import { defaultOptions } from '../../engine/ordering/defaults';
 import { Codes } from '../../protocol/diagnostics';
 import { isResourceReference } from '../policy/composite-forms';
 import { fontFamilyOf, hostVariableOf } from '../policy/global-domains';
@@ -27,14 +32,36 @@ export function refuseFault(node, { path, reason, value, hint }) {
   });
 }
 
+const HASH_LIMIT = 2 ** 32;
+
+/** Whether the compiler can write a variable of this name: the prefix and a hash. */
+function isCompilerVariable(name, prefix = defaultOptions.classNamePrefix) {
+  if ([LOGICAL_FLOAT_START_VAR, LOGICAL_FLOAT_END_VAR].includes(name))
+    return true;
+  if (!name.startsWith(`--${prefix}`)) return false;
+  const hash = name.slice(2 + prefix.length);
+  const value = parseInt(hash, 36);
+  return value >= 0 && value < HASH_LIMIT && value.toString(36) === hash;
+}
+
 /**
  * The at-rules of a resource by key, `own`. `name` is the one that a style
  * uses: a digest of the text that the stylesheet shows, so equal resources
  * share a rule and the name says nothing of the resource.
  */
 export function atRuleOf(node, kind, tools) {
-  const { fault, blocks, family, loads } = kind.atRule(node.body, tools);
+  const { fault, blocks, family, loads, variable } = kind.atRule(
+    node.body,
+    tools,
+  );
   if (fault != null) refuseFault(node, fault);
+  if (variable != null && isCompilerVariable(variable, tools.classNamePrefix))
+    refuseFault(node, {
+      path: ['name'],
+      reason: 'variable-reserved',
+      value: variable,
+      hint: 'The compiler can give this name to the variable of a token, which would then refer to itself. Take a name with another start, such as --font-brand.',
+    });
   const digest = (text) =>
     createHash('sha256').update(text).digest('hex').slice(0, 20);
   const rule = (ltr) => ({ ltr, rtl: null, priority: 0 });

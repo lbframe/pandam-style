@@ -15,11 +15,15 @@
   `next/font`. Files are published in `assets/` beside `styles.css`. An address needs its
   origin in `resourceOrigins`. `build-report.json` has `loads`, what a content policy must
   allow. Next with Turbopack does not carry files yet and refuses them.
+- A string never changes the rule around it (#538). Without `useCSSLayers`, an attribute value of a
+  condition or an address with `::` or `{` broke the rule. An SVG file can start with a doctype
+  that has no internal subset. A `variable` cannot take a name that the compiler gives to tokens.
 
 ### Vite
 
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
+- The development server serves the stylesheet and its files for `GET` and `HEAD` only (#538).
 
 ### Cascade
 

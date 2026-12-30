@@ -1063,7 +1063,7 @@ with Turbopack refuses a definition with a file that a style uses: give it an ad
 
 **An SVG** is an image and also a document. As an image it runs no script and loads
 nothing. Opened at its own address it is a page of your site, with its scripts. Write `svg: true`
-beside `file` or `url` for one that you trust.
+beside `file` or `url` for one that you trust. Its doctype has no internal subset (`[ ... ]`).
 
 **An address.** `{ url }` starts with `https://`, and its exact origin is in `resourceOrigins`. It has
 no user, no password and no fragment, and is written as the URL standard gives it. The compiler
@@ -1071,7 +1071,8 @@ opens no address, so it does not know whether the file is there. `data:` is refu
 the reason `url-data`: name the file.
 
 **A variable** that the host defines, such as the one of `next/font` in an App Router project.
-`name` is exact and `type` is `fontFamily`. It is used only in the list of families of a token, with
+`name` is exact and `type` is `fontFamily`. A name that the compiler can give to a token, the class
+prefix and a hash such as `--x1abc2d`, is refused. It is used only in the list of families of a token, with
 at least one family after it: the stylesheet has `var(--font-brand, serif)`, so a page without the
 import gets the next family. Give the same name to `localFont({ src, variable: '--font-brand' })`,
 and put its class on the root element of the layout, `<html className={brand.variable}>`: tokens
@@ -1090,4 +1091,5 @@ is written.
 | `file-context` | The build has no project to read a file from |
 | `url-scheme`, `url-data`, `url-credentials`, `url-form` | An address that is not a plain `https:` one |
 | `url-origin`, `resource-origins` | The origin is not in the list, or the list has something else than exact origins |
+| `variable-reserved` | The compiler can give this name to a token |
 | `variable-name`, `font-fallback` | Not the name of a custom property, or no family after it |

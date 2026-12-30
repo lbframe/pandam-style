@@ -12,6 +12,7 @@
  */
 
 import { bounded, createConditionOrder } from './condition-order';
+import { withoutStrings } from './rule-text';
 import { GLOBAL_SUBJECT } from './state-order';
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
@@ -51,17 +52,25 @@ type CSSRulesOptions = $ReadOnly<{
 
 type CSSRulesConfig = boolean | CSSRulesOptions;
 
+function usesLogicalFloat(text: string): boolean {
+  if (
+    !text.includes(LOGICAL_FLOAT_START_VAR) &&
+    !text.includes(LOGICAL_FLOAT_END_VAR)
+  )
+    return false;
+  const marks = withoutStrings(text);
+  return (
+    marks.includes(LOGICAL_FLOAT_START_VAR) ||
+    marks.includes(LOGICAL_FLOAT_END_VAR)
+  );
+}
+
 function getLogicalFloatVars(rules: Array<Rule>): string {
-  const hasLogicalFloat = rules.some(([, { ltr, rtl }]) => {
-    const ltrStr = String(ltr);
-    const rtlStr = rtl ? String(rtl) : '';
-    return (
-      ltrStr.includes(LOGICAL_FLOAT_START_VAR) ||
-      ltrStr.includes(LOGICAL_FLOAT_END_VAR) ||
-      rtlStr.includes(LOGICAL_FLOAT_START_VAR) ||
-      rtlStr.includes(LOGICAL_FLOAT_END_VAR)
-    );
-  });
+  const hasLogicalFloat = rules.some(
+    ([, { ltr, rtl }]) =>
+      usesLogicalFloat(String(ltr)) ||
+      (rtl ? usesLogicalFloat(String(rtl)) : false),
+  );
 
   return hasLogicalFloat
     ? `:root, [dir="ltr"] {
@@ -255,11 +264,11 @@ export function readWidthSpan(prelude: string): WidthSpan | null {
 
 // The leading at-rule preludes of a rule, outermost first, e.g.
 // `@supports (x){@media (y){.a{…}}}` -> ['@supports (x)', '@media (y)'].
-function atRulePreludes(rule: string): Array<string> {
+function atRulePreludes(rule: string, marks: string): Array<string> {
   const preludes = [];
   let index = 0;
   while (rule[index] === '@') {
-    const brace = rule.indexOf('{', index);
+    const brace = marks.indexOf('{', index);
     if (brace === -1) {
       break;
     }
@@ -358,8 +367,11 @@ export function mixedWidthWinner(
 // Breakpoints are ordered within a property, so the property has to be
 // compared without its value — two breakpoints for the same property differ
 // in value by definition, and comparing that first would preempt the order.
-function declaredPropertyName(rule: string): string {
-  const declaration = rule.slice(rule.lastIndexOf('{') + 1);
+function declaredPropertyName(
+  rule: string,
+  marks: string = withoutStrings(rule),
+): string {
+  const declaration = marks.slice(marks.lastIndexOf('{') + 1);
   const colon = declaration.indexOf(':');
   return colon === -1 ? declaration : declaration.slice(0, colon);
 }
@@ -648,19 +660,19 @@ const conditionOrder = createConditionOrder({
 });
 const knownRules: WeakMap<Rule[1], RuleFacts> = new WeakMap();
 
-function getWidthSortKey(rule: string): WidthSortKey | null {
+function getWidthSortKey(rule: string, marks: string): WidthSortKey | null {
   if (rule[0] !== '@') {
     return null;
   }
-  const preludes = atRulePreludes(rule);
+  const preludes = atRulePreludes(rule, marks);
   const key = widthOfChain(preludes.join('{'), preludes);
   if (key != null && !key.nested) {
     const { span } = key.widths[0];
     if (span.kind === 'range' || !span.ordered) {
       // A state is in the selector, not the at-rule chain. An atomic rule
       // under one @media repeats its class twice, before adding any state.
-      const start = rule.indexOf('{') + 1;
-      const selector = rule.slice(start, rule.indexOf('{', start));
+      const start = marks.indexOf('{') + 1;
+      const selector = marks.slice(start, marks.indexOf('{', start));
       const atomic =
         GLOBAL_SUBJECT.exec(selector) ?? /(\.[\w-]+)\1(?![\w-])/.exec(selector);
       if (atomic != null && atomic[0] !== selector)
@@ -675,13 +687,13 @@ function factsOf(style: Rule[1]): RuleFacts {
   let facts = knownRules.get(style);
   if (facts === undefined || facts.rule !== rule) {
     count('css_rules_read');
-    const block = rule.slice(rule.lastIndexOf('{'));
+    const marks = withoutStrings(rule);
     facts = {
       rule,
-      block,
-      property: declaredPropertyName(block),
-      width: getWidthSortKey(rule),
-      conditions: conditionOrder.factsOf(rule),
+      block: rule.slice(marks.lastIndexOf('{')),
+      property: declaredPropertyName(rule, marks),
+      width: getWidthSortKey(rule, marks),
+      conditions: conditionOrder.factsOf(rule, marks),
     };
     knownRules.set(style, facts);
   }
@@ -729,11 +741,12 @@ function rewriteSelectors(
   prefix: string,
 ): string {
   const ladder = ':not(#\\#)'.repeat(index);
+  const marks = withoutStrings(css);
   let start = 0;
   let result = '';
   for (const group of groups) {
     const original = group.join(', ');
-    const offset = css.indexOf(original + '{', start);
+    const offset = marks.indexOf(withoutStrings(original) + '{', start);
     if (offset < 0) throw new Error('Missing emitted selector group');
     result += css.slice(start, offset);
     result += group
@@ -746,6 +759,18 @@ function rewriteSelectors(
     start = offset + original.length;
   }
   return result + css.slice(start);
+}
+
+const THEME_SELECTOR = /\.([a-zA-Z0-9]+), \.[a-zA-Z0-9]+:root/g;
+
+function repeatThemeClass(rule: string): string {
+  if (!rule.includes(':root')) return rule;
+  const marks = withoutStrings(rule);
+  return rule.replace(THEME_SELECTOR, (selector, name, offset) =>
+    marks.startsWith(selector, offset)
+      ? `.${name}.${name}, .${name}.${name}:root`
+      : selector,
+  );
 }
 
 /** One rule's final text for one layer group. The body of `collectRules`. */
@@ -790,16 +815,8 @@ function transformRuleEntry(
   // if so, turn it into .xtrlmmh.xtrlmmh, .xtrlmmh.xtrlmmh:root
   // This is to ensure the themes always have precedence over the
   // default variable values
-  ltrRule = ltrRule.replace(
-    /\.([a-zA-Z0-9]+), \.([a-zA-Z0-9]+):root/g,
-    '.$1.$1, .$1.$1:root',
-  );
-  if (rtlRule) {
-    rtlRule = rtlRule.replace(
-      /\.([a-zA-Z0-9]+), \.([a-zA-Z0-9]+):root/g,
-      '.$1.$1, .$1.$1:root',
-    );
-  }
+  ltrRule = repeatThemeClass(ltrRule);
+  rtlRule = rtlRule && repeatThemeClass(rtlRule);
 
   return rtlRule
     ? [
@@ -878,8 +895,8 @@ function addAncestorSelector(
     return `${ancestorSelector} ${selector}`;
   }
 
-  const lastAtRule = selector.lastIndexOf('@');
-  const atRuleBracketIndex = selector.indexOf('{', lastAtRule);
+  const marks = withoutStrings(selector);
+  const atRuleBracketIndex = marks.indexOf('{', marks.lastIndexOf('@'));
   const mediaQueryPart = selector.slice(0, atRuleBracketIndex + 1);
   const rest = selector.slice(atRuleBracketIndex + 1);
   return `${mediaQueryPart}${ancestorSelector} ${rest}`;
@@ -901,11 +918,12 @@ function addSpecificityLevel(selector: string, index: number): string {
 
   // A pseudo-element in @supports selector(...) belongs to the query.
   // Search for the specificity insertion point only inside the selector.
-  const brace = selector.lastIndexOf('{');
+  const marks = withoutStrings(selector);
+  const brace = marks.lastIndexOf('{');
   const start = selector.startsWith('@')
-    ? selector.lastIndexOf('{', brace - 1) + 1
+    ? marks.lastIndexOf('{', brace - 1) + 1
     : 0;
-  const element = selector.indexOf('::', start);
+  const element = marks.indexOf('::', start);
   const lastOpenCurly = element >= 0 ? element : brace;
   const beforeCurly = selector.slice(0, lastOpenCurly);
   const afterCurly = selector.slice(lastOpenCurly);

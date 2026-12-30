@@ -74,6 +74,8 @@ const READ = [
   'fontFamily',
   'listStyleType',
   'cursor',
+  'backgroundImage',
+  'content',
 ];
 
 /** The computed values of every `[data-read]` element, and of `pseudo` on it. */
@@ -545,4 +547,68 @@ test('fonts, counters, pseudo-elements and the direction of the root reach the b
       [cursor, cursor],
       [cursor, cursor],
     ]);
+}, 120000);
+
+// #538: an address, a symbol, the value of an attribute and a text are strings.
+test('no string of a rule changes its selector, its order or its value', () => {
+  const ref = (name) => ['$resource', name];
+  const at = 'https://cdn.example.com/a?x=';
+  const system = compiler.buildDesignSystem({
+    ...definition,
+    conditions: {
+      wide: '@media (min-width: 100px)',
+      wider: '@media (min-width: 200px)',
+      marked: '[data-mark="::a"]',
+      before: '::before',
+    },
+    resourceOrigins: ['https://cdn.example.com'],
+    resources: Object.fromEntries(
+      ['{1}', '::before', '}z{', '{0::}'].map((mark, index) => [
+        `x${index}`,
+        { kind: 'asset', value: { url: at + mark } },
+      ]),
+    ),
+  });
+  const { compiled, injected } = system.create({
+    one: { backgroundImage: ref('x0') },
+    widths: {
+      backgroundImage: { base: ref('x2'), wide: ref('x1'), wider: ref('x3') },
+    },
+    marked: {
+      color: { default: token('colors.red'), marked: token('colors.green') },
+    },
+  });
+  const on = (name) => `<p class="${system.props(compiled[name]).className}"`;
+  const url = (mark) => `url("${at}${mark}")`;
+  const rules = { ...system.injected, ...injected };
+  for (const [name, mark] of [
+    ['one', '{1}'],
+    ['widths', '{0::}'],
+  ])
+    expect(
+      both(rules, `${on(name)} data-read>x</p>`, { field: 'backgroundImage' }),
+    ).toEqual([[url(mark)], [url(mark)]]);
+  expect(
+    both(rules, `${on('marked')} data-mark="::a" data-read>x</p>`),
+  ).toEqual([[GREEN], [GREEN]]);
+  // A text in `content`, in the rules that a lowering gives.
+  const texts = ['}::after{', '.a, .b:root', '@media{x', "it's {", '\\"{::'];
+  for (const text of texts) {
+    const string = `"${text}"`;
+    const rule = (ltr, priority) => ({ ltr, rtl: null, priority });
+    const own = {
+      xa: rule('.xa::before{content:"no"}', 8000),
+      xb: rule(
+        `@media (min-width: 100px){.xa.xa::before{content:${string}}}`,
+        8200,
+      ),
+    };
+    expect([
+      text,
+      both(own, '<p class="xa" data-read>x</p>', {
+        field: 'content',
+        pseudo: '::before',
+      }),
+    ]).toEqual([text, [[string], [string]]]);
+  }
 }, 120000);
