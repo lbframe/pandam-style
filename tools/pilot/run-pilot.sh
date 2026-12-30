@@ -235,7 +235,8 @@ PAGES_DIR="${WORK_DIR}/pages"
 mkdir -p "${PAGES_DIR}"
 cd "${PAGES_DIR}"
 echo '{"private":true,"type":"module"}' > package.json
-npm install --save-exact --no-audit --no-fund --loglevel=error \
+# npm 10 of Node 22 crashes on the peers of Vitest 4.1.11, also without PandamStyle.
+npx --yes npm@11.20.0 install --save-exact --no-audit --no-fund --loglevel=error \
   "${PACK_DIR}"/*.tgz vite@8.3.1 @vitejs/plugin-react@6.1.1 \
   react@19.2.0 react-dom@19.2.0 playwright-core@1.56.1 \
   vitest@4.1.11 @testing-library/react@16.3.3 @testing-library/dom@10.4.2 jsdom@28.1.0 \
