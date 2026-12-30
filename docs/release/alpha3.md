@@ -52,9 +52,9 @@ output has:
 - `report.json`: the result of each check.
 
 The record has no time and no path. Two runs on one commit, from two directories, give
-the same archives and the same record when Node.js, npm and zlib are the same. Another zlib
-can compress the same files to other bytes: then the digest of an archive differs, and those
-of its files do not.
+the same archives and the same record when Node.js, npm, zlib and the `umask` are the
+same. Another zlib or `umask` gives an archive with other bytes: then the digest of the
+archive differs, and those of its files do not.
 
 ### Check them
 

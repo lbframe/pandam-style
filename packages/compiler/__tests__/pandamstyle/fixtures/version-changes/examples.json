@@ -826,6 +826,109 @@
       }
     },
     {
+      "id": "style-number",
+      "title": "a number or `false` where a style belongs",
+      "baseline": "alpha2",
+      "guide": [
+        "`false`"
+      ],
+      "before": {
+        "page": [
+          "create({ box: false, other: 1 })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_NON_STATIC_VALUE",
+          "rule": "static-resolution"
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: {} })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "id": "computed-style-name",
+      "title": "a computed style name, read by the name of its constant",
+      "baseline": "alpha2",
+      "guide": [
+        "create({ [n]: { opacity: 0.5 } })"
+      ],
+      "before": {
+        "page": [
+          "create({ [n]: { opacity: 0.5 }, a: { opacity: 1 } })"
+        ],
+        "prelude": "const n = 'a';",
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "opacity:.5",
+            "opacity:1"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "opacity:1"
+          ],
+          "cssNotContains": [
+            "opacity:.5"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ n: { opacity: 0.5 }, a: { opacity: 1 } })"
+        ],
+        "prelude": "",
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "computed-style-name-dynamic",
+      "title": "a style name that is known at run time only",
+      "baseline": "alpha2",
+      "guide": [],
+      "before": {
+        "page": [
+          "(n) => create({ [n]: { opacity: 0.5 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_NON_STATIC_VALUE",
+          "rule": null
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ n: { opacity: 0.5 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      }
+    },
+    {
       "id": "disabled-hover",
       "title": "`:disabled` with a state of the pointer",
       "baseline": "alpha2",
