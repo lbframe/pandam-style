@@ -21,7 +21,10 @@ const PART =
 const COMBINATOR = /^\s*[>~+]?\s*$/;
 const NOTHING = { own: [], related: [] };
 
-/** The selectors of a rule, one list, without the class of the rule. */
+/** What a global rule has instead of a class (`engine/lowering/globals.js`). */
+export const GLOBAL_SUBJECT = /^:where\([^()]*\)/;
+
+/** The selectors of a rule, one list, without the class or elements of the rule. */
 export function selectorOf(rule) {
   let start = 0;
   while (rule[start] === '@') start = rule.indexOf('{', start) + 1;
@@ -33,7 +36,7 @@ export function selectorOf(rule) {
     .split(block)
     .slice(0, -1)
     .join(', ');
-  const own = /\.[\w-]+/.exec(selector)?.[0];
+  const own = (GLOBAL_SUBJECT.exec(selector) ?? /\.[\w-]+/.exec(selector))?.[0];
   return own === undefined ? selector : selector.split(own).join('');
 }
 

@@ -12,6 +12,7 @@ import {
   resourceKinds,
   resourceProperties,
   isResourceReference,
+  isSystemKind,
 } from '../policy/composite-forms';
 import { digestTypedData } from '../semantics/fingerprints';
 import { tokenPathOf } from '../tokens/ref';
@@ -70,7 +71,11 @@ export function resourceLookup(
     return { code: Codes.INVALID_RESOURCE };
   }
   const node = graph?.nodes[value[1]];
-  if (node == null || (role === 'consumer' && node.visibility === 'private')) {
+  if (
+    node == null ||
+    (role === 'consumer' &&
+      (node.visibility === 'private' || isSystemKind(node.kind)))
+  ) {
     return { code: Codes.MISSING_RESOURCE };
   }
   if (!allowPrivate && node.visibility === 'private') {
@@ -159,6 +164,10 @@ function declarationFault(id, declaration) {
     : { reason: 'field', refused: refusedValue(unknown) };
 }
 
+/** A resource that no consumer can select may use what is private. */
+export const usesPrivate = ({ kind, visibility }) =>
+  visibility === 'private' || isSystemKind(kind);
+
 export function buildResourceGraph(input, registry) {
   if (input === undefined) return null;
   if (input == null || typeof input !== 'object' || Array.isArray(input)) {
@@ -214,7 +223,7 @@ export function buildResourceGraph(input, registry) {
     if (node.digest !== undefined) return;
     pending.add(node.id);
     stack.push(node);
-    const allowPrivate = node.visibility === 'private';
+    const allowPrivate = usesPrivate(node);
     const seen = new Set();
     function walk(value, path) {
       const tokenId = tokenPathOf(value, 'author');
@@ -291,7 +300,7 @@ export function buildResourceGraph(input, registry) {
       ),
     });
     graph.order.push(node.id);
-    if (node.visibility === 'public') {
+    if (node.visibility === 'public' && !isSystemKind(node.kind)) {
       graph.public[node.id] = {
         kind: node.kind,
         properties: resourceProperties(

@@ -11,6 +11,22 @@
   ],
   "reviews": [
     {
+      "path": "css.at-rules.counter-style.symbols",
+      "engines": [
+        "chrome",
+        "chrome_android",
+        "edge",
+        "firefox",
+        "firefox_android",
+        "webview_android"
+      ],
+      "note": "fc059749fb3156fe",
+      "partial": true,
+      "disposition": "restricts",
+      "missing": "The engine does not take an <image> as a symbol.",
+      "rationale": "The grammar of a counterStyle resource takes strings only, so no emitted rule has an image. An image added later needs a new review."
+    },
+    {
       "path": "css.properties.border-bottom-left-radius",
       "engines": ["firefox"],
       "note": "6e5e7748fa152faf",

@@ -71,6 +71,7 @@ const IN_BAND_SUITES = [
   'repair-apply-operation-test.js',
   'repair-operations-test.js',
   'focus-treatment-test.js',
+  'global-rules-cascade-test.js',
   'keyframes-test.js',
   'motion-render-test.js',
   'scroll-geometry-test.js',
