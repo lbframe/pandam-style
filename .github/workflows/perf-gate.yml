@@ -195,7 +195,7 @@ jobs:
           const fs = require('node:fs');
           const record = JSON.parse(
             fs.readFileSync(
-              'harness/benchmarks/core-evolution/workloads.v1.json',
+              'harness/benchmarks/core-evolution/workloads.v2.json',
               'utf8',
             ),
           );

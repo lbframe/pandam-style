@@ -26,7 +26,7 @@ import {
   BENCH,
 } from './lib.mjs';
 
-export const WORKLOADS_FILE = path.join(BENCH, 'workloads.v1.json');
+export const WORKLOADS_FILE = path.join(BENCH, 'workloads.v2.json');
 
 export const PACKAGE_JSON = `${JSON.stringify(
   { private: true, type: 'module' },

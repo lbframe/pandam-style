@@ -227,7 +227,7 @@ async function main() {
           '--porcelain',
           '--',
           'tools/baselines',
-          'benchmarks/core-evolution/workloads.v1.json',
+          path.relative(REPO, WORKLOADS_FILE),
           'benchmarks/core-evolution/workloads',
         ],
         {

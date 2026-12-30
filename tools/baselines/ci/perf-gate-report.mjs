@@ -42,8 +42,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { judge, prepareGate } from '../budgets.mjs';
-import { BENCH, fileSha256, readJson } from '../lib.mjs';
+import { fileSha256, readJson } from '../lib.mjs';
 import { metricsFor, summarizeRun } from '../summarize.mjs';
+import { WORKLOADS_FILE } from '../workloads.mjs';
 
 const RAW_KIND = 'pandamstyle-ce003-raw-results';
 const GATE_KIND = 'pandamstyle-ce003-gate';
@@ -758,8 +759,7 @@ function validateLedger(schema, context) {
 // ------------------------------------------------------------------- report
 
 function main() {
-  const recordFile = path.join(BENCH, 'workloads.v1.json');
-  const record = readJson(recordFile);
+  const record = readJson(WORKLOADS_FILE);
   const request = readRequest(record);
   const red = request.errors.map((error) => `request: ${error}`);
   const out = ['## CE-00.3 perf gate', '', '```', text('refs.txt') ?? ''];
@@ -782,7 +782,7 @@ function main() {
     if (schema.blocks.every((block) => block.mode === 'warmup'))
       red.push('no measured block was requested');
     checked = validateLedger(schema, {
-      recordSha256: fileSha256(recordFile),
+      recordSha256: fileSha256(WORKLOADS_FILE),
       prepared: budgets.prepared,
     });
     red.push(...checked.errors);

@@ -827,11 +827,15 @@ add(
     return gateIn(dir);
   },
 );
+// A superseded version of another workload fails earlier: the control does not
+// reproduce the outputs that it froze.
+const workloadsOf = (n) =>
+  readJson(path.join(REPO, budgetsPath(n))).baseline.workloads.sha256;
 for (const n of CHAIN)
   add(
     'provenance',
     `superseded v${n} passed while v${NEXT} is in force`,
-    'not-release',
+    workloadsOf(n) === workloadsOf(VERSION) ? 'not-release' : 'fail',
     () => {
       const dir = clone(`next-older-v${n}`);
       honestNext(dir);

@@ -215,7 +215,8 @@ about agent task success.
 
 ## Measurement methodology
 
-[`workloads.v1.json`](workloads.v1.json) freezes the inputs. Each workload has a
+[`workloads.v2.json`](workloads.v2.json) freezes the inputs. Budget versions 1 to
+4 were measured with [`workloads.v1.json`](workloads.v1.json). Each workload has a
 content digest, and the tooling refuses to materialize a project with any other
 digest.
 
@@ -249,8 +250,7 @@ in its `excluded` record with the reason:
   [`workloads.v1.json`](workloads.v1.json).
 - Version 1 and its results stay committed, unchanged. Results of the two
   versions are never pooled.
-- `tools/targets` and `tools/policy` compile version 2. The harness and the gate
-  still measure version 1, the workload of the budgets in force.
+- The harness, `tools/targets` and `tools/policy` compile version 2.
 
 Both versions, compiled by Alpha 1 and by `main` at `2afb2ee7`:
 
@@ -586,6 +586,22 @@ unchanged: the gate verifies the chain from version 4 back to version 1.
 | c1000 `session.maxRssBytes`  | median    | 393,282,560 (factor 1.10)   | 411,446,374 (factor 1.15)   |
 | c10000 `full.maxRssBytes`    | min       | 1,142,872,473 (factor 1.10) | 1,201,429,913 (factor 1.15) |
 | c10000 `session.maxRssBytes` | min       | 1,347,615,948 (factor 1.10) | 1,415,117,209 (factor 1.15) |
+
+- **Version 5 (prepared, not in force):**
+  [`budget-policy.v5.json`](budget-policy.v5.json) replaces the workload by
+  [version 2 of `ce-corpus`](#version-2-of-ce-corpus) and changes no limit: all
+  110 limits of version 4 are carried, byte for byte.
+  - **Missing:** `budgets.v5.json` and its evidence. A changed workload needs a
+    new baseline: two admissible runs of the final plan with `alpha1` and
+    `alpha1-replay`, on the measurement host, with the harness of this commit.
+    Nothing was measured for it yet.
+  - **Until then**, version 4 stays in force and is bound to
+    `workloads.v1.json`, so the gate refuses every run of this harness. The
+    `workloads` check of `validate-records.mjs` fails on purpose, and so do the
+    cases of `gate-regression.mjs` that expect the version 4 runs to pass. The
+    harness and version 5 must reach `main` together.
+  - **Then:** `budgets.mjs freeze --policy budget-policy.v5.json` with the two
+    runs, and the gate on both runs with `alpha1-replay` as candidate.
 
 - **Timing and runtime (paired ratios):** for each round, the candidate sample
   is divided by the adjacent `alpha1` sample. A budget passes when the upper
