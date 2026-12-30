@@ -607,13 +607,9 @@ function warnMissingStylesheet(owner, compilation, modules) {
   for (const module of modules) if (module.getNumberOfErrors() > 0) return;
   const pages = pagesWithoutStylesheet(owner, compilation);
   if (pages.length === 0) return;
-  const published = path
-    .relative(owner.root, path.join(owner.outDir, 'styles.css'))
-    .split(path.sep)
-    .join('/');
   compilation.warnings.push(
     unsupported(
-      `The PandamStyle stylesheet was not found on these pages: ${pages.join(', ')}. If they use PandamStyle styles, put them below an app layout (layout.js, .jsx, .ts or .tsx), or import the published ${published} in pages/_app. If the project already loads it another way, ignore this warning.`,
+      `The PandamStyle stylesheet was not found on these pages: ${pages.join(', ')}. If they use PandamStyle styles, put them below an app layout (layout.js, .jsx, .ts or .tsx): the adapter adds it only there. If the project already loads it another way, ignore this warning.`,
       { reason: 'stylesheet-not-found', pages },
     ),
   );
