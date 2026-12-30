@@ -5,6 +5,10 @@ Qualified: Vitest `4.1.11` on Vite `8.3.1`, with `@vitejs/plugin-react` `6.1.1`,
 `28.1.0`, on Node `22.22.0`. Not qualified: another version, the browser mode, coverage, another
 DOM library, and Vitest beside Next or Rsbuild.
 
+npm 10, which comes with Node 22, cannot install Vitest `4.1.11`, with or without PandamStyle: it stops
+with `Cannot read properties of null (reading 'edgesOut')`. Install with npm 11
+(checked: `11.20.0`), or set `legacy-peer-deps=true` in `.npmrc`.
+
 ## Configuration
 
 Vitest reads the Vite configuration of the application. Keep `pandamstyle()` as it is and add
