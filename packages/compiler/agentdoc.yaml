@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 1fbd810e4b4be19f74d127a782c714c8caf627bbe8a4567b7d37a33451b5cc6f
+        sha256: 7cb1afd04f4d3c38e6e02a78fea48cee540f20433f9868303a7d7dfd85668925
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
