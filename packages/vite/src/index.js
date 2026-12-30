@@ -423,9 +423,10 @@ export function pandamstyle(options = {}) {
     clientHot.send(event, data);
   }
 
+  // A page keeps what it has until the definition loads, and loads again then.
   function emitReload() {
     const clientHot = server?.environments?.client?.hot;
-    if (clientHot == null) return;
+    if (clientHot == null || definitionFault != null) return;
     clientHot.send({ type: 'full-reload' });
   }
 
