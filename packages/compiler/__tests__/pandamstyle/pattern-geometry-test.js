@@ -20,7 +20,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const { loadCompiler } = require('./session-helpers');
 const { PATTERNS, definitionOf, open } = require('./pattern-fixture.cjs');
 const { props } = require('../../../core/src/index.js');
@@ -46,8 +47,41 @@ const base = definitionOf(PATTERNS, {
     objectFit: { values: ['cover'] },
     gridColumn: { values: ['auto', 'span 2', '1 / -1'] },
     alignSelf: { values: ['flex-start', 'stretch'] },
+    justifySelf: { values: ['stretch'] },
   },
 });
+
+// Two values of a pattern, or a pattern and nothing, as the variants of a
+// responsive recipe (#68). One style of a static page could not hold both.
+const inRecipe = (id, parameters) => compiler.patternStyles(id, parameters);
+const PAIRS = {
+  bleed: [{}, inRecipe('bleed', { inline: token('spacing.m') })],
+  divider: [
+    inRecipe('divider', { thickness: token('borderWidths.thick') }),
+    inRecipe('divider', {
+      orientation: 'vertical',
+      color: token('colors.line'),
+    }),
+  ],
+  visuallyHidden: [inRecipe('visuallyHidden'), {}],
+  skipLink: [inRecipe('visuallyHidden', { when: 'unfocused' }), {}],
+  float: [
+    inRecipe('float'),
+    inRecipe('float', {
+      placement: 'bottom-start',
+      offsetInline: token('spacing.s'),
+    }),
+  ],
+  container: [
+    inRecipe('container', { size: token('sizes.page') }),
+    inRecipe('container', {
+      size: token('sizes.wide'),
+      gutter: token('spacing.m'),
+    }),
+  ],
+  queryContainer: [{}, inRecipe('queryContainer', { name: 'card' })],
+  linkOverlay: [{}, inRecipe('linkOverlay')],
+};
 const definition = {
   ...base,
   tokens: {
@@ -63,6 +97,12 @@ const definition = {
       value: [{ repeat: 'auto-fit', tracks: [{ min: '90px', max: '1fr' }] }],
     },
   },
+  recipes: Object.fromEntries(
+    Object.entries(PAIRS).map(([id, [narrow, wide]]) => [
+      id,
+      { responsive: ['wide'], variants: { kind: { narrow, wide } } },
+    ]),
+  ),
 };
 const system = compiler.buildDesignSystem(definition);
 const s = token('spacing.s');
@@ -75,6 +115,8 @@ const pattern = (id, parameters) => ({ id, parameters });
 function classesOf(parts) {
   return props(
     parts.map((part) => {
+      if (part.recipe != null)
+        return system.recipes[part.recipe]({ kind: part.kind });
       const { compiled } = system.create({
         x:
           part.id == null
@@ -391,6 +433,174 @@ add(
   'overlay',
 );
 
+// A text with `above` is over the link, so a pointer reaches its characters.
+add(
+  'linkOverlay with a text to copy',
+  {
+    root: [
+      [pattern('linkOverlay', { part: 'root' })],
+      'position:relative;isolation:isolate',
+    ],
+    link: [
+      [pattern('linkOverlay')],
+      '',
+      null,
+      '::before{content:"";position:absolute;inset:0}',
+    ],
+    above: [
+      [pattern('linkOverlay', { part: 'above' })],
+      'position:relative;z-index:1',
+    ],
+  },
+  ({ root, link, above }) =>
+    `<div m p class="${root}" style="inline-size:260px"><a m x href="#copy" class="${link}">Main</a><p m>covered</p><p m class="${above}">to copy</p></div>`,
+  'copied',
+);
+
+// --- A container or a line that a centred parent leaves without a width ----
+const QUERY = 'container-type:inline-size;container-name:card';
+const query = pattern('queryContainer', { name: 'card' });
+const IN_ROW = 'display:flex;flex-direction:row;justify-content:flex-start';
+const IN_COLUMN =
+  'display:flex;flex-direction:column;justify-content:flex-start';
+for (const [name, parent, own, ownCss, holds] of [
+  [
+    'inline',
+    [[pattern('inline')], `${IN_ROW};align-items:center`],
+    {},
+    '',
+    ['inline', 0],
+  ],
+  [
+    'inline, flex: 1',
+    [[pattern('inline')], `${IN_ROW};align-items:center`],
+    { flex: 1 },
+    ';flex:1',
+    'fullInline',
+  ],
+  [
+    'inline, a width',
+    [[pattern('inline')], `${IN_ROW};align-items:center`],
+    { inlineSize: '100%' },
+    ';inline-size:100%',
+    'fullInline',
+  ],
+  [
+    'centred stack',
+    [
+      [pattern('stack', { align: 'center' })],
+      `${IN_COLUMN};align-items:center`,
+    ],
+    {},
+    '',
+    ['inline', 0],
+  ],
+  [
+    'centred stack, flex: 1',
+    [
+      [pattern('stack', { align: 'center' })],
+      `${IN_COLUMN};align-items:center`,
+    ],
+    { flex: 1 },
+    ';flex:1',
+    ['inline', 0],
+  ],
+  [
+    'centred stack, a width',
+    [
+      [pattern('stack', { align: 'center' })],
+      `${IN_COLUMN};align-items:center`,
+    ],
+    { inlineSize: '100%' },
+    ';inline-size:100%',
+    'fullInline',
+  ],
+  [
+    'stack',
+    [[pattern('stack')], `${IN_COLUMN};align-items:stretch`],
+    {},
+    '',
+    'fullInline',
+  ],
+  [
+    'grid cell',
+    [
+      [pattern('grid', { columns: 1 })],
+      'display:grid;align-items:stretch;grid-template-columns:repeat(1, minmax(0, 1fr))',
+    ],
+    {},
+    '',
+    'fullInline',
+  ],
+  ['block', [[pattern('box')], 'box-sizing:border-box'], {}, '', 'fullInline'],
+])
+  add(
+    `queryContainer in ${name}`,
+    { p: parent, a: [[query, own], `${QUERY}${ownCss}`] },
+    ({ p, a }) =>
+      `<div m p class="${p}" style="inline-size:240px"><div m x class="${a}">${WORDS}</div></div>`,
+    holds,
+  );
+for (const tag of ['hr', 'div role="separator"'])
+  for (const [name, own, css, holds] of [
+    ['', {}, '', ['inline', 0]],
+    [
+      ', stretched',
+      { justifySelf: 'stretch' },
+      ';justify-self:stretch',
+      'fullInline',
+    ],
+  ])
+    add(
+      `divider in a centred grid${name}, ${tag}`,
+      { a: [[pattern('divider'), own], `${HORIZONTAL}${css}`] },
+      ({ a }) =>
+        `<div m p style="display:grid;justify-items:center;inline-size:200px"><i m>one</i><${tag} m x class="${a}">${tag === 'hr' ? '' : '</div>'}<i m>two</i></div>`,
+      holds,
+    );
+
+// --- Patterns in a responsive recipe ---------------------------------------
+const LINE = 'margin:0;align-self:stretch;border:0 solid';
+const SELECTED = {
+  bleed: ['', 'margin-inline:calc(var(--m) * -1)'],
+  divider: [
+    `${LINE};border-block-start-width:5px`,
+    `${LINE} rgb(200, 0, 0);border-inline-start-width:1px`,
+  ],
+  visuallyHidden: [HIDDEN, ''],
+  skipLink: [`&:not(:focus-within){${HIDDEN}}`, ''],
+  float: [
+    `${FLOAT};inset-block-start:0;inset-inline-end:0`,
+    `${FLOAT};inset-block-end:0;inset-inline-start:7px`,
+  ],
+  container: [
+    'box-sizing:border-box;inline-size:100%;max-inline-size:300px;margin-inline:auto',
+    'box-sizing:border-box;inline-size:100%;max-inline-size:420px;margin-inline:auto;padding-inline:var(--m)',
+  ],
+  queryContainer: ['', QUERY],
+  linkOverlay: ['', '&::before{content:"";position:absolute;inset:0}'],
+};
+// Both orders: a rule of the wide window must also leave when it is the base.
+for (const [id, [narrow, wide]] of Object.entries(SELECTED))
+  for (const [order, kind, below, from] of [
+    ['', { base: 'narrow', wide: 'wide' }, narrow, wide],
+    [' turned', { base: 'wide', wide: 'narrow' }, wide, narrow],
+    [' in the wide window', { wide: 'wide' }, '', wide],
+  ])
+    add(
+      `recipe of ${id}${order}`,
+      {
+        a: [
+          [{ recipe: id, kind }],
+          '',
+          null,
+          `@media not all and (min-width: 48rem){&{${below}}}${WIDE}{&{${from}}}`,
+        ],
+      },
+      ({ a }) =>
+        `<div m style="position:relative;display:flex;inline-size:460px;block-size:90px;padding-inline:40px"><i m>before</i><a m href="#r" class="${a}">${WORDS}</a><i m>after</i></div>`,
+    );
+
 // --- What the reference says to write -------------------------------------
 const ITEMS = '<i m>one</i><i m>two words</i><i m>3</i>';
 const FLEX = 'display:flex;justify-content:flex-start';
@@ -578,6 +788,7 @@ function inPage(VALUES_, HOLDS) {
       near(inline.start, inline.end) &&
       (inline.size >= 299 || near(inline.size, inline.outer)),
     fullInline: ({ inline }) => near(inline.start, 0) && near(inline.end, 0),
+    inline: ({ inline }, _node, _parent, size) => near(inline.size, size),
     fullBlock: ({ block }) =>
       near(block.start, 0) && near(block.end, 0) && block.size >= 50,
     atEnd: ({ inline }) => near(inline.end, 0) && inline.start > 50,
@@ -675,6 +886,23 @@ function inPage(VALUES_, HOLDS) {
       );
     },
   };
+  checks.copied = (_box, node, parent) => {
+    const at = (text) => {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = range.getBoundingClientRect();
+      const point = [box.left + box.width / 2, box.top + box.height / 2];
+      const caret = document.caretRangeFromPoint(...point);
+      return [document.elementFromPoint(...point), caret.startContainer];
+    };
+    const [covered, above] = parent.querySelectorAll('p');
+    const [hitAbove, caretAbove] = at(above);
+    return (
+      at(covered)[0] === node &&
+      hitAbove === above &&
+      caretAbove === above.firstChild
+    );
+  };
   for (const scene of document.querySelectorAll('.scene')) {
     const { name, mode } = scene.dataset;
     const at = `${name} [${mode}${scene.dataset.theme === '' ? '' : ' theme'}]`;
@@ -748,7 +976,8 @@ function pageOf() {
       if (extra != null)
         css.push(
           extra.startsWith('@')
-            ? extra.replace('&', `.${name_}`)
+            ? // A nested `&` stays: the browser reads it.
+              extra.replaceAll('&{', `.${name_}{`)
             : `.${name_}${extra}`,
         );
     }
@@ -766,27 +995,33 @@ document.getElementById('out').textContent = 'RESULT' + JSON.stringify(out) + 'E
 </script>`;
 }
 
-test('each pattern renders as the CSS written by hand, and keeps its rule', () => {
+test('each pattern renders as the CSS written by hand, and keeps its rule', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-pattern-geometry-'));
   try {
     const file = path.join(dir, 'page.html');
     fs.writeFileSync(file, pageOf());
     const totals = { compared: 0, held: 0 };
-    for (const size of WINDOWS) {
-      const { stdout, stderr } = spawnSync(
-        BROWSER,
-        [
-          '--headless',
-          '--disable-gpu',
-          '--no-first-run',
-          `--user-data-dir=${path.join(dir, 'profile')}`,
-          `--window-size=${size}`,
-          '--virtual-time-budget=5000',
-          '--dump-dom',
-          `file://${file}`,
-        ],
-        { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 },
-      );
+    const run = promisify(execFile);
+    const outputs = await Promise.all(
+      WINDOWS.map((size, index) =>
+        run(
+          BROWSER,
+          [
+            '--headless',
+            '--disable-gpu',
+            '--no-first-run',
+            `--user-data-dir=${path.join(dir, `profile${index}`)}`,
+            `--window-size=${size}`,
+            '--virtual-time-budget=5000',
+            '--dump-dom',
+            `file://${file}`,
+          ],
+          { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 },
+        ),
+      ),
+    );
+    for (const [index, { stdout, stderr }] of outputs.entries()) {
+      const size = WINDOWS[index];
       const text = /RESULT(\{.*\})END<\/pre>/s.exec(stdout)?.[1];
       if (text == null) throw new Error(`no result: ${stderr.slice(-800)}`);
       const { compared, held, failures } = JSON.parse(

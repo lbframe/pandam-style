@@ -64,10 +64,10 @@ test('a definition without the list, or with an empty one, has the five', () => 
     c.generateDesignSystemDeclarations(system.snapshot),
   ]);
   expect(outputs[1]).toEqual(outputs[0]);
-  // Computed on `main` at 353f2ecc with the same definition.
+  // Computed at 8461ebb2, before the list, with the same definition.
   expect(
     createHash('sha256').update(JSON.stringify(outputs[0])).digest('hex'),
-  ).toBe('2b2cdc9ea10f889a0c160ecdf9701b1944b27becd94d7804eb3675288e000c10');
+  ).toBe('27be3674a3c4cf78e13f757832920073ca8016acc6954611dd0a16a9f2656e7d');
 });
 
 test('the list is a set: its order and nothing else is free', () => {
@@ -511,18 +511,9 @@ test('a token in place of a default stays one plain value', async () => {
   }
 });
 
-test('an edit of the list is a cold build, and a used pattern cannot leave it', async () => {
-  const line =
-    "export const line = patterns.divider({ orientation: 'vertical' });\n";
-  const other =
-    "export const row = patterns.inline({ gap: token('spacing.s') });\n";
-  const fixture = openPage([other]);
-  const of = (patterns, change = {}) => ({
-    ...definitionOf(PATTERNS, change),
-    patterns,
-    recipes: {},
-  });
-  const session = fixture.openPublicSession({ definition: of([]) });
+/** A session that follows edits, and compares each one with a cold build. */
+async function editing(fixture, first) {
+  const session = fixture.openPublicSession({ definition: first });
   let { revision } = await session.initialize();
   await session.compile(revision);
   const publish = async (definition, lines) => {
@@ -542,14 +533,29 @@ test('an edit of the list is a cold build, and a used pattern cannot leave it', 
     fs.copyFileSync(fixture.src(PAGE), clean.src(PAGE));
     const cold = clean.openPublicSession({ definition });
     try {
-      const first = await cold.initialize();
-      await cold.validate(first.revision);
-      await cold.compile(first.revision);
+      const { revision: only } = await cold.initialize();
+      await cold.validate(only);
+      await cold.compile(only);
       expect(filesOf(fixture.outDir)).toEqual(filesOf(clean.outDir));
     } finally {
       await cold.close();
     }
   };
+  return { accept, publish, session };
+}
+
+test('an edit of the list is a cold build, and a used pattern cannot leave it', async () => {
+  const line =
+    "export const line = patterns.divider({ orientation: 'vertical' });\n";
+  const other =
+    "export const row = patterns.inline({ gap: token('spacing.s') });\n";
+  const fixture = openPage([other]);
+  const of = (patterns, change = {}) => ({
+    ...definitionOf(PATTERNS, change),
+    patterns,
+    recipes: {},
+  });
+  const { accept, publish, session } = await editing(fixture, of([]));
   try {
     const without = filesOf(fixture.outDir);
     await accept(of(['divider']));
@@ -586,6 +592,100 @@ test('an edit of the list is a cold build, and a used pattern cannot leave it', 
     await session.close();
   }
 }, 120000);
+
+test('an edit of a pattern in a responsive recipe is a cold build', async () => {
+  const thick = token('borderWidths.thick');
+  const imported =
+    "import { recipes } from '../generated/design.pandamstyle';\n";
+  const lines = [
+    imported,
+    "export const rule = recipes.rule({ side: { base: 'on', wide: 'off' } });\n",
+  ];
+  const fixed = [
+    imported,
+    "export const rule = recipes.rule({ side: 'on' });\n",
+  ];
+  const own =
+    "export const own = patterns.divider({ orientation: 'vertical' });\n";
+  const of = (responsive, parameters, patterns = []) => ({
+    ...definitionOf(PATTERNS),
+    patterns,
+    recipes: {
+      rule: {
+        ...(responsive == null ? {} : { responsive }),
+        variants: {
+          side: {
+            on: c.patternStyles('divider', parameters),
+            off: c.patternStyles('bleed', { inline: s }),
+          },
+        },
+      },
+    },
+  });
+  const fixture = openPage(fixed);
+  const { accept, publish, session } = await editing(fixture, of(null, {}));
+  try {
+    const first = filesOf(fixture.outDir);
+    const sheets = new Set([first.join()]);
+    for (const [definition, page] of [
+      [of(['wide'], {})],
+      [of(['wide'], {}), lines],
+      [of(['wide'], { thickness: thick })],
+      [of(['wide'], { orientation: { narrow: 'vertical' } })],
+      [of(['wide'], {}, ['divider']), [...lines, own]],
+    ]) {
+      await accept(definition, page);
+      sheets.add(filesOf(fixture.outDir).join());
+    }
+    expect(sheets.size).toBe(6);
+    // The page still selects by width, and still calls the pattern.
+    const kept = filesOf(fixture.outDir);
+    const refusal = await publish(of(null, {}));
+    expect(linesOf(refusal.diagnostics)).toEqual([3, 4]);
+    expect(filesOf(fixture.outDir)).toEqual(kept);
+    await accept(of(null, {}), fixed);
+    expect(filesOf(fixture.outDir)).toEqual(first);
+  } finally {
+    await session.close();
+  }
+}, 120000);
+
+test('the reference names the properties that need an approval', () => {
+  const page = fs.readFileSync(
+    path.join(__dirname, '../../../../docs/reference/layout-patterns.md'),
+    'utf8',
+  );
+  const system = build(definitionOf([]));
+  const refused = {
+    flexWrap: 'wrap',
+    objectFit: 'cover',
+    gridColumn: '1 / -1',
+  };
+  expect(page).toContain(
+    `${Object.keys(refused)
+      .map((name) => `\`${name}\``)
+      .join(', ')
+      .replace(/, (?=[^,]*$)/, ' and ')} exist once`,
+  );
+  for (const [property, value] of Object.entries({
+    ...refused,
+    justifySelf: 'stretch',
+  })) {
+    const [refusal] = refusalsOf(() =>
+      system.create({ x: { [property]: value } }),
+    );
+    expect(refusal.context.property).toBe(property);
+    expect(refusal.message).toContain(property);
+  }
+  expect(
+    refusalsOf(() =>
+      system.create({
+        x: { flex: 1, flexShrink: 0, overflow: 'hidden', width: '100%' },
+        y: { blockSize: 'auto', marginInline: 'auto' },
+      }),
+    ),
+  ).toEqual([]);
+});
 
 test('an edit of the list or of a queried name changes the unit of that pattern', async () => {
   const fixture = openPage([

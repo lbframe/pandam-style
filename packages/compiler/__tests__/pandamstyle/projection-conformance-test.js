@@ -24,7 +24,9 @@ const {
   HIDDEN,
   buildAll,
   checkTypes,
+  callSource,
   compare,
+  compareCalls,
   compareForms,
   compilerVerdict,
   contractGaps,
@@ -43,7 +45,12 @@ const {
   sdkFormOf,
 } = require('./projection-forms');
 const { definitionWith, openAgentProject } = require('./agent-helpers');
-const { DIFFERENCES, KIND_EXAMPLES, ORIGIN } = require('./projection-contract');
+const {
+  CALL_DIFFERENCES,
+  DIFFERENCES,
+  KIND_EXAMPLES,
+  ORIGIN,
+} = require('./projection-contract');
 const {
   differential,
   loadCompiler,
@@ -138,28 +145,56 @@ describe('one verdict on every fact', () => {
     600000,
   );
 
-  test('a page can write every other exported type', () => {
-    const { snapshot } = systemOf('resources').system;
-    const design = compiler.generateDesignSystemDeclarations(snapshot);
-    const page = exportedPage(design, snapshot.tooling.manifest);
-    const text = page.lines.join('\n');
-    // A new exported type needs a line in `exportedPage`.
-    expect(
-      exportedTypes(design).filter(
-        (id) => !new RegExp(`\\b${id}\\b`).test(text),
-      ),
-    ).toEqual([]);
-    for (const exactOptionalPropertyTypes of [false, true]) {
-      const { messages, faults } = checkTypes([{ design, ...page }], {
-        typescript,
-        exactOptionalPropertyTypes,
-      });
-      expect(faults).toEqual([]);
-      expect(
-        [...messages[0]].map(([line, why]) => [page.lines[line], why]),
-      ).toEqual([]);
+  test('patterns and selections of recipes have one verdict too', () => {
+    const { accepted, faults, partings, refusals, unused } = compareCalls(
+      (WIDE ?? ['plain', 'patterns']).map(systemOf),
+      CALL_DIFFERENCES,
+    );
+    expect(faults).toEqual([]);
+    expect(partings.slice(0, 20)).toEqual([]);
+    expect(unused).toEqual([]);
+    expect(accepted.length).toBeGreaterThan(100);
+    expect(refusals.length).toBeGreaterThan(300);
+    for (const { call, refusal } of refusals) {
+      const said = JSON.stringify(refusal);
+      expect([callSource(call), said.includes('raw error')]).toEqual([
+        callSource(call),
+        false,
+      ]);
+      // A private name is there only when the page wrote it.
+      if (!callSource(call).includes(HIDDEN))
+        expect([callSource(call), said.includes(HIDDEN)]).toEqual([
+          callSource(call),
+          false,
+        ]);
     }
-  });
+  }, 120000);
+
+  test.each(['resources', 'patterns'])(
+    'a page can write every other exported type of `%s`',
+    (name) => {
+      const { snapshot } = systemOf(name).system;
+      const design = compiler.generateDesignSystemDeclarations(snapshot);
+      const page = exportedPage(design, snapshot.tooling.manifest);
+      const text = page.lines.join('\n');
+      // A new exported type needs a line in `exportedPage`.
+      expect(
+        exportedTypes(design).filter(
+          (id) => !new RegExp(`\\b${id}\\b`).test(text),
+        ),
+      ).toEqual([]);
+      for (const exactOptionalPropertyTypes of [false, true]) {
+        const { messages, faults } = checkTypes([{ design, ...page }], {
+          typescript,
+          exactOptionalPropertyTypes,
+        });
+        expect(faults).toEqual([]);
+        expect(
+          [...messages[0]].map(([line, why]) => [page.lines[line], why]),
+        ).toEqual([]);
+      }
+    },
+  );
 
   test('every value that a refusal offers is accepted', () => {
     const wrong = [];
@@ -277,11 +312,14 @@ describe('the contract of an extension', () => {
   });
 
   test('the parameters of the patterns are those of the SDK', () => {
-    const { patterns } = systemOf('plain').system.snapshot.tooling.manifest;
+    // A system with all of them: the five, and the ones that it names.
+    const { patterns } = systemOf('patterns').system.snapshot.tooling.manifest;
+    expect(Object.keys(patterns)).toEqual([
+      ...compiler.PATTERN_IDS,
+      ...compiler.OPTIONAL_PATTERN_IDS,
+    ]);
     const lines = Object.entries(patterns).flatMap(([id, { parameters }]) => [
-      `same<keyof PatternStylesParameters[${JSON.stringify(id)}], ${Object.keys(
-        parameters,
-      )
+      `same<keyof Known[${JSON.stringify(id)}], ${Object.keys(parameters)
         .map((name) => JSON.stringify(name))
         .join(' | ')}>(true);`,
     ]);
@@ -289,16 +327,28 @@ describe('the contract of an extension', () => {
       `same<PatternStylesId, ${Object.keys(patterns)
         .map((id) => JSON.stringify(id))
         .join(' | ')}>(true);`,
+      `same<OptionalPatternId, ${compiler.OPTIONAL_PATTERN_IDS.map((id) =>
+        JSON.stringify(id),
+      ).join(' | ')}>(true);`,
     );
+    // Each call that a page can write, in a recipe.
+    const { accepted: calls } = compareCalls([systemOf('patterns')]);
+    for (const { of, id, options } of calls)
+      if (of === 'patterns')
+        lines.push(
+          `patternStyles(${JSON.stringify(id)}, ${sourceOf(options)});`,
+        );
     const { messages, faults } = checkTypes([
       {
         header:
-          "import type { PatternStylesId, PatternStylesParameters } from '@pandamstyle/compiler/config'; declare const same: <A, B>(value: [A] extends [B] ? ([B] extends [A] ? true : false) : false) => void;",
+          "import { patternStyles, token, type OptionalPatternId, type OptionalPatternParameters, type PatternStylesId, type PatternStylesParameters } from '@pandamstyle/compiler/config'; type Known = PatternStylesParameters & OptionalPatternParameters; declare const same: <A, B>(value: [A] extends [B] ? ([B] extends [A] ? true : false) : false) => void;",
         lines,
       },
     ]);
     expect(faults).toEqual([]);
-    expect([...messages[0].values()]).toEqual([]);
+    expect([...messages[0]].map(([line, why]) => [lines[line], why])).toEqual(
+      [],
+    );
   });
 });
 
@@ -363,7 +413,7 @@ describe('what a consumer output holds', () => {
       ]);
   });
 
-  test.each(['resources', 'private'])(
+  test.each(['resources', 'private', 'patterns'])(
     'an agent learns no private name of `%s`',
     async (name) => {
       const own = definitions()[name];
@@ -373,6 +423,15 @@ describe('what a consumer output holds', () => {
             valid.tokens[category] = { ...tokens, ...valid.tokens[category] };
           valid.resourceOrigins = own.resourceOrigins;
           valid.resources = own.resources;
+          valid.recipes = { ...own.recipes, ...valid.recipes };
+          if (own.patterns == null) return;
+          valid.patterns = own.patterns;
+          valid.markers = [...(valid.markers ?? []), ...(own.markers ?? [])];
+          valid.conditions = { ...own.conditions, ...valid.conditions };
+          valid.propertyDomains = {
+            ...valid.propertyDomains,
+            ...own.propertyDomains,
+          };
         }),
         prepare: ({ project: root }) => writeExampleFiles(root),
       });
@@ -385,6 +444,8 @@ describe('what a consumer output holds', () => {
           ...Object.keys(own.tokens),
           'One',
           'image',
+          ...Object.keys(own.recipes),
+          ...(own.patterns ?? []),
         ];
         const answers = [];
         for (const text of texts)
@@ -410,6 +471,15 @@ describe('what a consumer output holds', () => {
               id,
               false,
             ]);
+        // The first two questions hold the word itself, but no whole name.
+        const secret = new RegExp(`\\.${HIDDEN}|${HIDDEN}[A-Z]`);
+        shown.forEach((text, index) => {
+          expect(text).not.toMatch(secret);
+          if (index > 1) expect(text).not.toContain(HIDDEN);
+        });
+        if (own.patterns != null)
+          for (const name of ['stepped', 'steppedCard', ...own.patterns])
+            expect(shown.some((text) => text.includes(name))).toBe(true);
       } finally {
         await project.close();
       }

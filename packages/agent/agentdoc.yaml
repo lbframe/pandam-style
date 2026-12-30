@@ -76,14 +76,14 @@ spec:
       source:
         path: docs/reference/layout-patterns.md
         section: patterns-that-the-definition-adds
-        sha256: fe97163edb6c3425e5db75d1dbfb1fc9bc61db5f4c4622d11cc20e96f8efffb6
+        sha256: 6ad26d3ba760b185f6ea24fd2e9f16e2340226e091b1e3d7559a16acd059cff5
     - id: reference-layouts-without-pattern
       key: requirement.reference-layouts-without-pattern
       value: implemented
       source:
         path: docs/reference/layout-patterns.md
         section: layouts-that-need-no-pattern
-        sha256: 34a634fd5495fd48b9202deca05381ad3835e4f856c85c7e15dab98d9fd91b6f
+        sha256: dec15e6ebcd7c123dcf7ccdd285f6b3beb55b0fc0439554e8aca723b8e74eb00
     - id: reference-declaration-bundles
       key: requirement.reference-declaration-bundles
       value: implemented

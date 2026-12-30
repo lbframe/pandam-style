@@ -154,7 +154,23 @@ const DIFFERENCES = [
   },
 ];
 
+/**
+ * The same for the calls of `patterns` and `recipes`. `problems` are those that
+ * the refusal of the compiler names.
+ */
+const CALL_DIFFERENCES = [
+  {
+    surface: 'types',
+    side: 'wider',
+    of: 'patterns',
+    problems: ['conflicting-base-entries', 'empty-condition-map'],
+    reason:
+      'A parameter takes `PmsResponsive`, which a page also writes by name: a map whose arms are optional has the type of an empty one.',
+  },
+];
+
 module.exports = {
+  CALL_DIFFERENCES,
   CATEGORY_SAMPLES,
   DIFFERENCES,
   KIND_EXAMPLES,

@@ -42,22 +42,23 @@ propertyDomains: {
   The definition needs `isolation: 'isolate'`, the condition `before: '::before'`, the
   resource `empty: { kind: 'content', value: [''] }` and the token `zIndices.above`, 1.
 - `queryContainer` fills a block, a grid cell and a `stack`. In `patterns.inline()`, or where
-  items are centred, its width is 0: give it `flex: 1` or a width.
+  items are centred, its width is 0: give it a width, or `flex: 1` in a row.
 - `float` needs a parent with a position. Its content stays on one line. An offset moves
   it to the inside, a negative token to the outside.
 - `bleed` takes one length that is not negative. An element with a stated width moves and
   does not grow. A parent without that padding lets it overflow.
 - `divider` draws a border, which forced colours keep. For a vertical one add
   `aria-orientation="vertical"`. It needs a flex or grid parent to have a height. A grid that centres its
-  items gives a horizontal one no width: add `justifySelf: 'stretch'`.
+  items gives a horizontal one no width: approve and add `justifySelf: 'stretch'`.
 - A `min-width` in a container condition is physical. In vertical writing, write
   `min-inline-size`.
 
-`patternStyles()` takes all of them in a recipe, without the list.
+`patternStyles()` takes all of them in a recipe, without the list. In a recipe with
+`responsive`, a page can select one pattern or another by width.
 
 ## Layouts that need no pattern
 
-`flexWrap`, `objectFit`, `gridColumn` and other properties of this table exist once
+`flexWrap`, `objectFit` and `gridColumn` exist once
 `propertyDomains` approves the value; the refusal in the page names the property.
 
 | Layout | Write |

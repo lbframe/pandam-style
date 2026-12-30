@@ -40,6 +40,7 @@ export {
   PATTERN_IDS,
   PATTERN_CATALOG,
 } from '../../packages/compiler/src/design-system/patterns/compile.js';
+export { OPTIONAL_PATTERN_IDS } from '../../packages/compiler/src/design-system/patterns/optional.js';
 export {
   beginGeneration,
   digestOfTree,
