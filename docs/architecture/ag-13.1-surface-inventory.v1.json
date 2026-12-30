@@ -1197,7 +1197,7 @@
       "location": "packages/vite/src/index.js (`reportFindings`)",
       "function": "States what a valid build found, which was only in `build-report.json` or nowhere.",
       "workflow": "build on Vite: an agent reads the output of the command that it ran",
-      "evidence": "#499: a target warning passed in silence. test: packages/vite/test/build-findings.test.mjs",
+      "evidence": "#499: a target warning passed in silence. #506: once for each finding of a build, whatever the number of its environments. test: packages/vite/test/build-findings.test.mjs",
       "ships": [
         "output @pandamstyle/vite src/index.js config.logger.info 1"
       ],

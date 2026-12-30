@@ -11,9 +11,10 @@
   change. `:disabled` now wins over `:hover`, `:focus`, `:focus-visible` and `:active`:
   a style changes where one property has both states, and `disabled: { base, active }`
   still gives the combination a value. Two conditions of equal weight on one property,
-  such as `prefers-contrast` and `forced-colors`, or two `@container`, have a fixed
-  order: a style changes where the declared values chose the other one. Every other
-  style keeps its CSS. The generated types gain ` | null` once.
+  such as `prefers-contrast` and `forced-colors`, two `@container`, or
+  `:hover:not(:disabled)` and `:active:not(:disabled)`, have a fixed order: a style
+  changes where the declared values chose the other one. Every other style keeps its
+  CSS. The generated types gain ` | null` once.
 
 ### Animation
 
@@ -40,6 +41,10 @@
   stylesheet another way, and it never stops a build. Before, no message said so. The
   supported Next.js projects use the App Router; the Pages Router is not supported
   (#523).
+- Vite (#506): `vite build --watch` builds again after an edit, after a refused edit
+  and after its correction. It failed every build after the first one with
+  `PMS_SESSION_CLOSED`. A build of several environments prints each finding once,
+  also without `builder.sharedPlugins`.
 
 ## 0.1.0-alpha.2
 

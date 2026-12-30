@@ -119,6 +119,29 @@ test.each([
   }
 });
 
+test('a null in a keyframe is refused at its property', () => {
+  for (const [property, frames, at] of [
+    ['color', { from: { color: null }, to: { color: 'red' } }, 'from'],
+    ['opacity', { from: { opacity: 0 }, to: { opacity: null } }, 'to'],
+  ])
+    expect(
+      refused(() =>
+        compiler.buildDesignSystem({
+          ...definition,
+          resources: { fade: { kind: 'keyframes', value: frames } },
+        }),
+      ),
+    ).toMatchObject({
+      code: 'PMS_INVALID_RESOURCE',
+      message: expect.stringContaining(`null, at ${at}.${property} of`),
+      context: {
+        reason: 'null-value',
+        property,
+        path: [0, 'value', at, property],
+      },
+    });
+});
+
 function refused(run) {
   try {
     run();

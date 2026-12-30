@@ -313,7 +313,13 @@ pseudo-classes, `@media`, `@container`, an attribute such as
   wins over `prefers-contrast`. A larger minimum wins, and a smaller maximum.
 - Two `@container` conditions follow the same rule for sizes: a height, then a width.
   `style()` wins over a size, and `scroll-state()` over both.
-- Two `@supports`, two attributes, or two pseudo-classes of one weight, take the
+- A guard does not change the order of the states: `:active:not(:disabled)` wins over
+  `:hover:not(:disabled)`. When two selectors have one weight, the states that must
+  hold on the element decide, the heaviest first, then those of another element, as in
+  `:has(:active)`. A state inside `:not()` does not count. A list counts as its
+  heaviest state. The specificity of CSS stays: `:hover:not(:disabled)` wins over a bare
+  `:active`, so write the same guard on each state.
+- Two `@supports`, two attributes, or two selectors with the same states, take the
   alphabetical order of their CSS text: the later one wins.
 - Two widths that cannot be compared, such as the list `(min-width: 48rem), print` or a
   width in `cm`, take the alphabetical order of their CSS text too.
@@ -386,6 +392,8 @@ A page writes `token('sizes.page')`. It cannot write a list itself.
 - The compiler puts each value after the first under an `@supports` that declares it.
   Two declarations of one custom property would never fall back: a browser accepts any
   text there, and an unknown value then gives the inherited or the initial value.
+- A list in `shadows` is tested as a `box-shadow`. A later value with `inset` or a
+  spread length passes that test, so it has no fallback in `textShadow`.
 - The browser targets require the first value. The others are optional: where a browser
   lacks one, the build reports `PMS_TARGET_ENHANCEMENT_DEGRADED`.
 

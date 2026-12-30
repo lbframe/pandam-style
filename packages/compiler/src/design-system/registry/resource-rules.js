@@ -67,6 +67,8 @@ export function compileResources(registry, varsByToken, options) {
         allowPrivateTokens: node.visibility === 'private',
         namedResource: true,
         resourceKind: kind.frames ? null : node.kind,
+        // A frame has no earlier declaration to remove.
+        removable: !kind.frames,
         options: kind.frames
           ? options
           : { ...options, styleResolution: 'property-specificity' },

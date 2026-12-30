@@ -134,15 +134,15 @@ function namespaces(mode) {
 test.each([
   [
     'property-specificity',
-    'e467d32869907c57cfb6e34eb1414a01e1d0c9ff421e688f9af96ceefb78a8b2',
+    'f091fbd3ce05e2ee568a4ab0cff24aa9091aea83368fbb417f07a2b364d811c2',
   ],
   [
     'application-order',
-    '38f1e6b3d83ce1b45b17c3b2cc0ea817272ddb9d3980080ab180461704d7018b',
+    '77c1590b3cf8c002ba3b420e1523ddd86a624159704ef10c829da403b47a6c58',
   ],
   [
     'legacy-expand-shorthands',
-    '426fabc6007a1109f69911f6c38f6ec64b8cbc2f1b44acb71b3eb46d6581663f',
+    '49ab0927a5ce9973b0f25703318c00bb83a312284eab7b1087dfa289d6e30321',
   ],
 ])('%s output is the one of main', (styleResolution, expected) => {
   const result = compiler.compileStyles({
