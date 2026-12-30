@@ -510,7 +510,7 @@ export const GLOBAL_RESOURCE_KINDS = Object.freeze({
   // CE-09.2: an image by name, and a custom property of the host.
   asset: {
     properties: ['backgroundImage'],
-    approved: ['borderImageSource'],
+    approved: ['borderImageSource', 'listStyleImage'],
     image: checked(readAsset),
     files: ({ file }) => [file],
   },

@@ -299,6 +299,7 @@ keywords have one spelling, in the order of CSS; a refusal gives it.
 | `textTransform`, `textRendering`, `textAlignLast`, `lineBreak` | the CSS keywords |
 | `tabSize`, `wordSpacing` | a number or length of 0 or more; `normal` or a length |
 | `listStyleType`, `listStylePosition` | a counter style of CSS or `none`; `inside`, `outside` |
+| `listStyleImage` | `none`, and then `asset` resources |
 | `quotes` | `auto`, `none` |
 | `content` | `normal`, `none` |
 | `counterReset`, `counterIncrement`, `counterSet` | `none` |
@@ -361,7 +362,8 @@ recipes: {
 - **Content.** The parts are a text, `{ counter, style }`, `{ counters, separator, style }`,
   `{ quote }` (`open`, `close`, `no-open`, `no-close`) and `{ attr }`: a `data-*` name,
   `'aria-label'`, `cite`, `datetime`, `href`, `lang` or `title`. A `style` is a counter style of
-  CSS or a `counterStyle` resource. A page writes no text. Images are not admitted yet.
+  CSS or a `counterStyle` resource. `{ image }` is an `asset` resource, such as
+  `{ image: ['$resource', 'logo'] }`, drawn at its own size. A page writes no text.
 - **Text** keeps every character as text. Refused: control characters except a new line, half
   of a character, the invisible characters that open or close a direction, `</`, `<!`, and
   more than 512 characters. The text is in the stylesheet, also that of a private
@@ -819,7 +821,7 @@ resources: {
 | `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
 | `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
 | `counterStyle` | [A counter style](#global-rules-reset-fonts-and-counters) | `listStyleType` |
-| `asset` | [An image file or address](#files-addresses-and-host-variables) | `backgroundImage`, `borderImageSource` where the system approves it, and the `image` of a layer |
+| `asset` | [An image file or address](#files-addresses-and-host-variables) | `backgroundImage`, `borderImageSource` and `listStyleImage` where the system approves them, and the `image` of a layer or of `content` |
 | `fontFeatures`, `fontVariations` | [`[tag, number]` pairs](#fonts-lists-generated-content-and-writing-modes) | `fontFeatureSettings`, `fontVariationSettings` respectively |
 | `counter`, `counterGroup` | `{ start, step }`; a list of counters | `counterReset`, `counterIncrement`, `counterSet` |
 | `quotes`, `content` | Pairs of marks; a list of parts | `quotes`, `content` respectively |
@@ -1155,7 +1157,7 @@ export default {
 ```
 
 A page writes `backgroundImage: ['$resource', 'banner']`. In the definition, the `image` of a
-layer of a `background` or `mask` resource takes the same reference.
+layer of a `background` or `mask` resource, or of a part of `content`, takes the same reference.
 
 **A file.** `{ file: './images/hero.avif' }` in an `asset`, or in the `src` of a font. The
 path starts from the module of the definition, or from the root of the project when the

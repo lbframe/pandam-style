@@ -250,11 +250,16 @@ const REWRITES = {
           }),
         ];
   },
-  // Nothing in PandamStyle sets the image of a list yet, so it stays initial.
   'list-style': (c, value) =>
     splitValue(value).length > 1
       ? []
-      : [longhands({ listStyleType: value, listStylePosition: 'outside' })],
+      : [
+          longhands({
+            listStyleType: value,
+            listStylePosition: 'outside',
+            listStyleImage: 'none',
+          }),
+        ],
 };
 
 function longhands(style) {

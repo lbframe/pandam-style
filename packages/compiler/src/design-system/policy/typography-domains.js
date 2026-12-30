@@ -101,6 +101,8 @@ export const TYPOGRAPHY_ROWS = Object.freeze([
   ...rows('lists-generated-content', {
     listStyleType: ['none', ...COUNTER_STYLES].join(' | '),
     listStylePosition: 'inside | outside',
+    // An `asset` resource is the image (CE-09.2).
+    listStyleImage: 'none',
     content: 'normal | none',
   }),
   ...rows('counters-quotes', {
@@ -368,7 +370,7 @@ const ATTRIBUTE =
 
 /**
  * The parts of `content` besides a string, by the field that names one, with the
- * other fields that each takes. An image belongs here (CE-09.2).
+ * other fields that each takes.
  */
 const CONTENT_PARTS = {
   counter: {
@@ -400,6 +402,11 @@ const CONTENT_PARTS = {
         tools.refuse([...path, 'attr'], 'attribute-name');
       return `attr(${String(attr)})`;
     },
+  },
+  image: {
+    fields: [],
+    read: ({ image }, path, tools) =>
+      tools.resource(image, 'asset', [...path, 'image'])?.cssName,
   },
 };
 const MAX_PARTS = 32;

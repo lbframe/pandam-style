@@ -20,6 +20,7 @@ const compiler = loadCompiler();
 const { token } = compiler;
 const open = (value) => ({ value, visibility: 'public' });
 const ref = (name) => ['$resource', name];
+const CDN = 'https://cdn.example.com';
 const HIDDEN = 'hiddenTypographySentinel';
 const MODES = [
   'property-specificity',
@@ -36,6 +37,7 @@ const build = (extra, options) =>
         colors: { ink: open('#123456') },
       },
       conditions: { before: '::before', hover: ':hover' },
+      resourceOrigins: [CDN],
       ...extra,
     },
     options,
@@ -94,6 +96,7 @@ const ROWS = {
   textEmphasisPosition: ['over', 'under right'],
   listStyleType: ['none', 'disc', 'lower-roman', 'cjk-decimal'],
   listStylePosition: ['inside'],
+  listStyleImage: ['none'],
   content: ['none', 'normal'],
   counterReset: ['none'],
   counterIncrement: ['none'],
@@ -264,7 +267,13 @@ test('no row takes text that would leave its value', () => {
 
 // ----------------------------------------------------------- the resources ---
 
+const image = (name, more) => ({
+  kind: 'asset',
+  value: { url: `${CDN}/${name}` },
+  ...more,
+});
 const COUNTERS = {
+  mark: image('mark.png'),
   section: { kind: 'counter', value: {} },
   figure: { kind: 'counter', value: { start: 4, step: -2 } },
   stars: {
@@ -315,6 +324,13 @@ const VALUES = [
     'attr(data-label) attr(href)',
   ],
   ['content', ['\u2197', { alt: '' }], 'content', '"\u2197" / ""'],
+  ['content', [{ image: ref('mark') }], 'content', `url("${CDN}/mark.png")`],
+  [
+    'content',
+    ['a ', { image: ref('mark') }, { image: ref('mark') }, { alt: 'b' }],
+    'content',
+    `"a " url("${CDN}/mark.png") url("${CDN}/mark.png") / "b"`,
+  ],
   [
     'content',
     [{ counter: ref('section') }, '. '],
@@ -379,6 +395,7 @@ test('a counter has one name in each property, and no other counter has it', () 
   const other = compiler.buildDesignSystem({
     systemId: 'another',
     tokens: {},
+    resourceOrigins: [CDN],
     resources: COUNTERS,
   });
   expect(nameOf(other, 'section')).not.toBe(name);
@@ -396,6 +413,32 @@ test('a counter has one name in each property, and no other counter has it', () 
     },
   });
   expect(nameOf(alias, 'same')).toBe(name);
+});
+
+test('an image of a list needs an approved row', () => {
+  const use = { a: { listStyleImage: ref('mark') } };
+  const closed = build({ resources: COUNTERS });
+  expect(refusalOf(() => closed.create(use)).code).toMatch(/^PMS_/);
+  expect(
+    closed.snapshot.tooling.manifest.properties.byProperty.listStyleImage,
+  ).toBeUndefined();
+  const system = build({
+    resources: COUNTERS,
+    ...approve('listStyleImage', 'none'),
+  });
+  expect(rulesOf(system, use.a)).toEqual([
+    `.x{list-style-image:url("${CDN}/mark.png")}`,
+  ]);
+  for (const wrong of ['section', 'stars', 'undeclared'])
+    expect(
+      refusalOf(() => system.create({ a: { listStyleImage: ref(wrong) } }))
+        .code,
+    ).toMatch(/^PMS_(?:RESOURCE_KIND|MISSING_RESOURCE)$/);
+  expect(
+    refusalOf(() =>
+      system.create({ a: { listStyleImage: `url("${CDN}/mark.png")` } }),
+    ).code,
+  ).toMatch(/^PMS_/);
 });
 
 test('a counter style keeps its resource beside approved keywords', () => {
@@ -491,6 +534,9 @@ test.each([
   ['content', [{ attr: 'data-X' }], 'attribute-name', '[0].attr'],
   ['content', [{ attr: 'onclick' }], 'attribute-name', '[0].attr'],
   ['content', [{ counter: 'section' }], 'counter-reference', '[0].counter'],
+  ['content', [{ image: `${CDN}/a.png` }], 'asset-reference', '[0].image'],
+  ['content', [{ image: { file: 'a.png' } }], 'asset-reference', '[0].image'],
+  ['content', [{ image: ref('mark'), alt: 'x' }], 'content-part', '[0]'],
   [
     'content',
     [{ counter: ref('section'), style: 'x' }],
@@ -517,6 +563,9 @@ test.each([
 test.each([
   ['content', [{ counter: ref('missing') }], 'PMS_MISSING_RESOURCE'],
   ['content', [{ counter: ref('stars') }], 'PMS_RESOURCE_KIND'],
+  ['content', [{ counter: ref('mark') }], 'PMS_RESOURCE_KIND'],
+  ['content', [{ image: ref('missing') }], 'PMS_MISSING_RESOURCE'],
+  ['content', [{ image: ref('stars') }], 'PMS_RESOURCE_KIND'],
   [
     'content',
     [{ counter: ref('section'), style: ref('figure') }],

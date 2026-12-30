@@ -16,7 +16,8 @@
  * values of the element, of `::before` and of `::marker`. The font is the one
  * of `feature-font.js`: a width says which feature or axis is on.
  *
- * `PMS_TYPOGRAPHY_CASES` widens the seeded combinations (60 by default).
+ * `PMS_TYPOGRAPHY_CASES` widens the seeded combinations (60 by default), and
+ * `PMS_TYPOGRAPHY_SEED` chooses others.
  */
 
 'use strict';
@@ -305,7 +306,7 @@ const fixedCases = REQUESTS.flatMap((style) => [
 ]);
 
 function seededCases(count) {
-  let seed = 0x66;
+  let seed = Number(process.env.PMS_TYPOGRAPHY_SEED ?? 0x66);
   const pick = (list) => {
     seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
     return list[(seed >>> 8) % list.length];
@@ -506,4 +507,106 @@ test('the font answers each feature, each axis and each width by a number', () =
     px(on + 75),
     px(on - 75),
   ]);
+}, 90000);
+
+// An image of 24 by 12 pixels, as the file that a build publishes.
+const DOT =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12" fill="#c80000"/></svg>';
+const DOT_URL = `data:image/svg+xml;base64,${Buffer.from(DOT).toString('base64')}`;
+
+test('a transform, an image, a text and a feature meet in one rule', () => {
+  const file = { name: 'assets/dot.svg', type: 'svg', sha256: '0'.repeat(64) };
+  const style = {
+    transform: ref('move'),
+    backgroundImage: ref('dot'),
+    listStyleImage: ref('dot'),
+    fontFeatureSettings: ref('tags'),
+    counterIncrement: ref('section'),
+    content: { before: ref('badge') },
+  };
+  const crossed = compiler.buildDesignSystem(
+    {
+      systemId: 'ce062-crossed',
+      tokens: {},
+      conditions: { before: '::before' },
+      propertyDomains: { listStyleImage: { values: ['none'] } },
+      resources: {
+        dot: { kind: 'asset', value: { file: 'dot.svg', svg: true } },
+        move: {
+          kind: 'transform',
+          value: [{ translateX: '30px' }, { rotate: '90deg' }],
+        },
+        tags: STRUCTURES.tags[1],
+        section: { kind: 'counter', value: { step: 4 } },
+        badge: {
+          kind: 'content',
+          value: [
+            { image: ref('dot') },
+            ' ',
+            { counter: ref('section') },
+            { attr: 'data-label' },
+            { alt: 'new' },
+          ],
+        },
+        terms: { kind: 'global', value: { elements: ['dd'], style } },
+      },
+      recipes: { box: { base: style } },
+    },
+    {},
+    { files: { file: () => file } },
+  );
+  const { compiled, injected } = crossed.create({ box: style });
+  const rules = Object.entries({ ...crossed.injected, ...injected }).map(
+    ([key, { priority, ...rule }]) => [key, rule, priority],
+  );
+  const markup = (page, recipe) =>
+    `<ul><li class="${page}" data-label="a">fi 1</li><li class="${recipe}" data-label="b">fi 2</li></ul><dl><dd data-label="c">fi 3</dd></dl>`;
+  const own = markup(
+    crossed.props(compiled.box).className,
+    crossed.props(crossed.recipes.box()).className,
+  );
+  const plain = `li,dd{transform:translateX(30px) rotate(90deg);background-image:url("${DOT_URL}");list-style-image:url("${DOT_URL}");font-feature-settings:"ss01","cv05","kern" off;counter-increment:s 4}
+li::before,dd::before{content:url("${DOT_URL}") " " counter(s) attr(data-label) / "new"}`;
+  const sheets = [true, false].map((useLayers) => {
+    const css = compiler.processStylexRules(rules, { useLayers });
+    // Each of the three has its declarations, and one file is in all of them.
+    expect(css.split(`url("./${file.name}")`).length).toBeGreaterThan(6);
+    return css.replaceAll(`./${file.name}`, DOT_URL);
+  });
+  const data = JSON.stringify({
+    pages: [
+      [plain, markup('', '')],
+      ['', markup('', '')],
+      ...sheets.map((css) => [css, own]),
+    ],
+  }).replaceAll('<', '\\u003c');
+  const [expected, bare, ...found] = inBrowser(
+    `<!doctype html><meta charset="utf-8"><style>${FEATURE_FONT_FACE}
+@layer fixture{body{margin:0;font:20px/30px PmsFeature}dd{display:list-item}}</style><style id="own"></style><img src="${DOT_URL}"><div id="host">0</div><script>
+const data=${data};
+function read(){
+  const names=text=>text.replace(/pms-cn-[0-9a-f]+/g,'s');
+  const rect=({x,y,width,height})=>[x,y,width,height].map(v=>Math.round(v*100)/100).join(',');
+  return JSON.stringify(data.pages.map(([css,markup])=>{
+    document.getElementById('own').textContent=css;
+    const host=document.getElementById('host');host.innerHTML=markup;
+    return [...host.querySelectorAll('li,dd')].map(element=>{
+      const style=getComputedStyle(element);
+      const range=document.createRange();range.selectNodeContents(element);
+      return [rect(element.getBoundingClientRect()),rect(range.getBoundingClientRect()),
+        ...['transform','backgroundImage','listStyleImage','fontFeatureSettings','counterIncrement'].map(name=>names(style[name])),
+        names(getComputedStyle(element,'::before').content)];
+    });
+  }));
+}
+</script>`,
+  );
+  expect(expected).toHaveLength(3);
+  expect(found).toEqual([expected, expected]);
+  for (const [index, scene] of expected.entries()) {
+    expect(scene[7]).toMatch(/^url\(.*\) " " counter\(s\) .*\/ "new"$/);
+    // Every part of the request changes its element.
+    for (let part = 0; part < scene.length; part += 1)
+      expect([part, scene[part] === bare[index][part]]).toEqual([part, false]);
+  }
 }, 90000);

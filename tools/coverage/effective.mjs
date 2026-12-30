@@ -104,7 +104,6 @@ const ownerOf = (item) => {
 // What a documented lowering or rewrite may differ in. `missing` longhands must
 // be initial in the design, and unknown to the compiler: nothing can set them.
 const RULES = {
-  'shorthand-as-longhands': { missing: ['list-style-image'] },
   'prefixed-form-written-by-compiler': { added: ['user-select'] },
 };
 // Longhands that the compiler writes beside a value, whatever the page asks:

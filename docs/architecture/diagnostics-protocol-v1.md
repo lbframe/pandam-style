@@ -402,7 +402,8 @@ has the reason `transform-count`, `transform-function` or `transform-arguments`.
 CE-06.2: a font, counter, quotes or content resource is `PMS_INVALID_RESOURCE` with
 one of these reasons and the path of the part: `tag`, `tag-pair`, `tag-count`,
 `tag-duplicate`, `quote-pair`, `quote-count`, `text`, `content-part`,
-`content-count`, `attribute-name`, `counter-reference`, `counter-style`,
+`content-count`, `attribute-name`, `counter-reference`,
+`asset-reference`, `counter-style`,
 `counter-entry`, `counter-count`, `counter-duplicate`, `keyword`,
 `expected-number`, `integer` and `stretch-range`. A text is never repeated for a
 private resource.

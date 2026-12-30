@@ -621,7 +621,9 @@ export type ContentPart =
       style?: CounterStyleName;
     }>
   | Readonly<{ quote: 'open' | 'close' | 'no-open' | 'no-close' }>
-  | Readonly<{ attr: string }>;
+  | Readonly<{ attr: string }>
+  /** An `asset` resource. */
+  | Readonly<{ image: ResourceReference }>;
 export type FontFace = Readonly<{
   src: readonly [FontSource, ...FontSource[]];
   /** One weight, or the first and the last one of a variable font. */

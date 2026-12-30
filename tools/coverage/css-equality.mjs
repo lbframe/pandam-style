@@ -129,6 +129,7 @@ const INITIAL = {
   'text-decoration-thickness': 'auto',
   'list-style-type': 'disc',
   'list-style-position': 'outside',
+  'list-style-image': 'none',
 };
 const initialOf = (longhand) =>
   INITIAL[longhand] ??

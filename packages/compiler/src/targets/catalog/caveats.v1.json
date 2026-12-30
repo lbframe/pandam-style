@@ -1548,6 +1548,20 @@
       "rationale": "With `inside`, a block that is the first child of an item shares the line of the marker. Recorded restriction."
     },
     {
+      "path": "css.properties.list-style-image",
+      "engines": ["firefox"],
+      "note": "c283c5ebe17bdb6e",
+      "disposition": "irrelevant",
+      "rationale": "Before Firefox 86 the property took only the URL of an image. The compiler writes `none` or a `url()`."
+    },
+    {
+      "path": "css.properties.list-style-image",
+      "engines": ["firefox_android"],
+      "note": "8b47f649fa5110fc",
+      "disposition": "irrelevant",
+      "rationale": "Before Firefox for Android 86 the property took only the URL of an image. The compiler writes `none` or a `url()`."
+    },
+    {
       "path": "css.properties.animation-delay",
       "engines": ["firefox"],
       "note": "3b33ae2d48b5d52b",
