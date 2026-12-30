@@ -20,6 +20,8 @@
 - `coverage.json` names the import that brings a file now, and a refusal no longer says that
   a file of an earlier revision was analysed. The message for a root that does not exist
   has the path in the project, not the absolute one.
+- Two modules that import each other keep their source digest when the file that brings them
+  is deleted and comes back.
 - The memory of a session no longer grows with each new value of a token.
 - [Identities and incremental builds](docs/architecture/incremental-identity.md) says what
   each identity covers, and how to find the canonical stylesheet from the one of a host.

@@ -2908,6 +2908,8 @@ export function createProjectSession(config, isolatedInputs) {
         // state was retired during the break. It needs a semantic view even
         // when the graph retained the node's summary.
         if (fileState.dsView == null) active.dirty.add(file);
+        // No summary is built for such a node, so its bytes are read here.
+        fileState.sourceHash ??= scanEntryFor(file).hash;
         if (fileState.contribution == null) active.invalid.add(file);
       }
       refreshDesignSystemViews(closure.covered, store);

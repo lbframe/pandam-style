@@ -689,9 +689,12 @@ const EDITS = {
     page.imports.push(random.pick(Object.keys(model.modules)));
   },
   'import, remove': (model, random) => {
-    const page = pickPage(model, random);
-    if (page == null || page.imports.length === 0) return false;
-    page.imports.splice(random.int(page.imports.length), 1);
+    const files = pagesOf(model).filter(
+      (file) => model.modules[file].imports.length > 0,
+    );
+    if (files.length === 0) return false;
+    const { imports } = model.modules[random.pick(files)];
+    imports.splice(random.int(imports.length), 1);
   },
   'import, of a missing file': (model, random) => {
     const page = pickPage(model, random);
@@ -847,19 +850,14 @@ const EDITS = {
     if (text === undefined) delete model.files[manifest];
     else model.files[manifest] = text;
   },
-  'package, a good package.json': (model) => {
-    // It says the same again, or it is there again.
-    let moved = false;
-    for (const [prefix, entry] of Object.entries(
-      model.definition.packages ?? {},
-    )) {
-      if (entry?.url?.$url === undefined) continue;
-      const file = `${homeOf(entry)}/package.json`;
-      const text = filesOf(entry, `@acme/${prefix}`)[file];
-      moved ||= model.files[file] !== text;
-      model.files[file] = text;
-    }
-    return moved ? undefined : false;
+  'package, a good package.json': (model, random) => {
+    // After a broken one, or it says the same in other bytes.
+    const [entry, manifest] = pickPackage(model, random);
+    if (entry === null) return false;
+    const { packages } = model.definition;
+    const prefix = Object.keys(packages).find((key) => packages[key] === entry);
+    const text = filesOf(entry, `@acme/${prefix}`)[manifest];
+    model.files[manifest] = model.files[manifest] === text ? `${text}\n` : text;
   },
   'package, linked or installed': (model, random) => {
     const { packages = {} } = model.definition;
