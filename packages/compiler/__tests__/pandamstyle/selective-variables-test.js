@@ -20,6 +20,7 @@ const {
   makeProject,
   publish,
 } = require('./selective-cases');
+const { randomOf } = require('./incremental-matrix');
 
 const { token } = compiler;
 const CASES = Number(process.env.PMS_SELECTIVE_CASES ?? 12);
@@ -36,6 +37,12 @@ function selected(css, namesInCode) {
   root.walkDecls(({ prop, value }) => {
     if (!prop.startsWith('--')) note(value);
   });
+  for (let size = -1; size !== read.size; ) {
+    size = read.size;
+    root.walkDecls(({ prop, value }) => {
+      if (read.has(prop)) note(value);
+    });
+  }
   const live = {};
   root.walkDecls((node) => {
     if (!node.prop.startsWith('--') || !read.has(node.prop)) return;
@@ -75,7 +82,8 @@ test.each([false, true])(
     let removed = 0;
     for (let seed = 1; seed <= CASES; seed++) {
       const project = makeProject(seed);
-      const { css, code } = await publish(project, { useCSSLayers });
+      const { css, code, others } = await publish(project, { useCSSLayers });
+      expect(others).toEqual([css, css]);
       const full = complete(project, useCSSLayers);
       const names = code.match(/--[A-Za-z_][\w-]*/g) ?? [];
       const found = declared(css);
@@ -93,6 +101,107 @@ test.each([false, true])(
   },
   60000,
 );
+
+// The full aggregation and the state of a session are two ways to one text. Each
+// step changes files, the definition and the code, rebuilds or not, and is
+// published or taken back.
+test('the state of a session gives the full selection after each step', () => {
+  const names = Array.from({ length: 9 }, (_, i) => `--t${i}`);
+  for (let seed = 1; seed <= 40; seed++) {
+    const { int, chance, pick } = randomOf(seed);
+    const variables = (selector, values) => ({
+      selector,
+      level: 0,
+      atRule: '',
+      declarations: Object.entries(values).map(([k, v]) => `${k}:${v};`),
+    });
+    const declaring = (key, selector, values, priority) => {
+      const parts = variables(selector, values);
+      const ltr = `${selector}{${parts.declarations.join('')}}`;
+      return [key, { ltr, rtl: null, variables: parts }, priority];
+    };
+    // A value reads a variable with a lower number.
+    const valueOf = (i) =>
+      i > 0 && chance(0.4) ? `var(--t${int(i)})` : `${int(99)}px`;
+    const values = (some) =>
+      Object.fromEntries(
+        names.flatMap((name, i) => (some(i) ? [[name, valueOf(i)]] : [])),
+      );
+    // The text of a class follows from its name.
+    const atom = (i) => [
+      `x${i}`,
+      {
+        ltr: `.x${i}{padding:var(--t${i % 9})}`,
+        rtl: i % 5 === 0 ? `.x${i}{margin:var(--t${(i + 4) % 9})}` : null,
+      },
+      3000,
+    ];
+    const design = () => [
+      declaring(
+        'g',
+        ':root, .g',
+        values(() => true),
+        0.1,
+      ),
+      declaring(
+        'n',
+        '.n, .n:root',
+        { '--t0': '0', ...values(() => chance(0.5)) },
+        0.5,
+      ),
+      ...(chance(0.5)
+        ? [
+            [
+              'k',
+              {
+                ltr: `@keyframes k${int(9)}{0%{gap:var(${pick(names)})}}`,
+                rtl: null,
+              },
+              0,
+            ],
+          ]
+        : []),
+    ];
+    const file = () => Array.from({ length: int(3) }, () => atom(int(18)));
+    const state = compiler.createCssState({ useLayers: false });
+    let input = { files: new Map(), design: design(), code: new Set() };
+    let published = input;
+    for (let step = 0; step < 25; step++) {
+      input = { ...published };
+      if (chance(0.7)) {
+        input.files = new Map(input.files);
+        if (chance(0.3)) input.files.delete(`f${int(4)}`);
+        else input.files.set(`f${int(4)}`, file());
+      }
+      if (chance(0.3)) input.design = design();
+      if (chance(0.3)) input.code = new Set(chance(0.5) ? [pick(names)] : []);
+      state.apply({
+        fileRules: input.files,
+        designSystemRules: input.design,
+        variablesInCode: input.code,
+        fallback: chance(0.3) ? 'test' : null,
+      });
+      const { css } = state.serialize();
+      const rules = [...input.design, ...[...input.files.values()].flat()];
+      expect(css).toBe(
+        compiler.processStylexRules(rules, {
+          useLayers: false,
+          liveVariables: compiler.liveVariablesOf(rules, input.code),
+        }),
+      );
+      const whole = compiler.processStylexRules(rules, { useLayers: false });
+      expect({ seed, step, found: declared(css) }).toEqual({
+        seed,
+        step,
+        found: selected(whole, input.code),
+      });
+      if (chance(0.6)) {
+        state.commit();
+        published = input;
+      }
+    }
+  }
+});
 
 // Each token has the name of its reader, and nothing else reads it.
 const READERS = {
@@ -185,8 +294,12 @@ const s = create({
   b: { boxShadow: ['$resource', 'lift'], animationName: ['$resource', 'grow'] },
 });
 export const kept = token('spacing.constant');
-export const text = \`calc(\${token('spacing.template')} * 2)\`;
 export const all = [props(s.a), props(s.b), props(patterns.stack({ gap: token('spacing.pattern') }))];
+`;
+// Two pages keep a token: the names of each one count.
+const OTHER = `
+import { token } from '../out/design.js';
+export const text = \`calc(\${token('spacing.template')} * 2)\`;
 `;
 
 describe('what reads a variable', () => {
@@ -194,7 +307,10 @@ describe('what reads a variable', () => {
   let system;
   const variable = (id) => system.varsByToken[id].slice(4, -1);
   beforeAll(async () => {
-    css = (await publish({ definition, source: PAGE })).css;
+    const project = { definition, source: PAGE, other: OTHER };
+    const { others, ...published } = await publish(project);
+    css = published.css;
+    expect(others).toEqual([css, css]);
     system = compiler.buildDesignSystem(definition);
   });
 
@@ -266,6 +382,13 @@ describe('the pure selection', () => {
     );
     expect(from(['--a'], chain)).toEqual(['--a', '--b', '--c']);
     expect(from(['--c'], chain)).toEqual(['--c']);
+    // The order in which they are declared does not matter.
+    expect(
+      from(
+        ['--a'],
+        rule('--c:var(--d);', '--b:var(--c);', '--a:var(--b);', '--d:1px;'),
+      ),
+    ).toEqual(['--a', '--b', '--c', '--d']);
     expect(
       from(['--a'], rule('--a:1px;', '--b:2px;'), rule('--a:var(--b);')),
     ).toEqual(['--a', '--b']);

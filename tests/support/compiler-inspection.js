@@ -221,6 +221,7 @@ export {
   logicalFloatVars,
   lowerAtomicStyles,
   liveVariables,
+  liveVariablesOf,
   lowerTokenVariables,
   normalizeEngineOptions,
   processStylexRules,

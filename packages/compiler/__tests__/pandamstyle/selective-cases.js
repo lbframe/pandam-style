@@ -188,31 +188,48 @@ function makeProject(seed) {
   return { seed, definition, styles, kept, gap, source, random };
 }
 
-/** Builds a project in its own directory, and gives what it published. */
-async function publish({ definition, source }, config = {}) {
+/**
+ * Builds a project in its own directory, and gives what it published. `others`
+ * are the stylesheet that a host reads before the publication, and the one of a
+ * full build.
+ */
+async function publish({ definition, source, other }, config = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-selective-'));
   fs.mkdirSync(path.join(root, 'src'));
   fs.writeFileSync(path.join(root, 'src/page.js'), source);
-  const session = compiler.createPublicProjectSession({
+  if (other !== undefined)
+    fs.writeFileSync(path.join(root, 'src/other.js'), other);
+  const options = {
     rootDir: root,
     definition,
     roots: ['src'],
     outDir: path.join(root, 'out'),
     designSystemFile: 'design.js',
     ...config,
-  });
+  };
+  const onDisk = () =>
+    fs.readFileSync(path.join(root, 'out/styles.css'), 'utf8');
+  const session = compiler.createPublicProjectSession(options);
+  let published;
   try {
     const { revision } = await session.initialize();
     const checked = await session.validate(revision);
     if (!checked.ok) throw new Error(JSON.stringify(checked.diagnostics[0]));
+    const page = await session.readArtifact(revision, 'src/page.js');
     await session.compile(revision);
-    const { javascript } = await session.readArtifact(revision, 'src/page.js');
-    const css = fs.readFileSync(path.join(root, 'out/styles.css'), 'utf8');
-    return { css, code: javascript };
+    published = {
+      css: onDisk(),
+      code: page.javascript,
+      others: [page.css[0].content],
+    };
   } finally {
     await session.close();
-    fs.rmSync(root, { recursive: true });
+    if (published === undefined) fs.rmSync(root, { recursive: true });
   }
+  compiler.buildProject({ ...options, roots: [path.join(root, 'src')] });
+  published.others.push(onDisk());
+  fs.rmSync(root, { recursive: true });
+  return published;
 }
 
 /**
