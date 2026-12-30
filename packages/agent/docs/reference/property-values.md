@@ -68,6 +68,9 @@ A stylesheet that the compiler did not write can still win over it:
   loses to a longhand of PandamStyle.
 - An `!important` rule wins in both cases.
 
+[Global rules and the reset](#global-rules-reset-fonts-and-counters) are weaker than
+every class. Their section says how the CSS of others meets them.
+
 ### Typed scalar tokens
 
 Typed scalar tokens are written by the definition author. A page selects a
@@ -616,6 +619,8 @@ resources: {
 | `areas` | Rows of area names | `gridTemplateAreas` |
 | `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
 | `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple. A `propertyDomains` entry for `animationName` [shuts them out](#resources-and-property-domains) |
+| `counterStyle` | [A counter style](#global-rules-reset-fonts-and-counters) | `listStyleType` |
+| `global`, `fontFace` | [Rules and fonts of the system](#global-rules-reset-fonts-and-counters) | None. Only the definition uses them |
 
 Shadow lengths use zero or a `spacing` token with a single length in every
 theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
@@ -797,3 +802,103 @@ Shadow lengths stay tokens or zero. No field takes a URL.
   `clip: 'text'` with a transparent `color` then shows in the system color.
 - For right-to-left pages, select a mirrored resource under a `:dir(rtl)`
   condition: CSS positions are physical.
+
+### Global rules, reset, fonts and counters
+
+Only the definition writes CSS that is not on a class. A page, a recipe and a pattern
+have no way to do it.
+
+```js
+import { token } from '@pandamstyle/compiler/config';
+
+export default {
+  systemId: 'global-rules-example@1',
+  reset: 'base',
+  tokens: {
+    colors: { ink: { value: '#111' }, link: { value: '#0645ad' } },
+    fontFamilies: {
+      body: { value: [['$resource', 'inter'], 'system-ui', 'sans-serif'] },
+    },
+  },
+  conditions: { hover: ':hover' },
+  resources: {
+    page: {
+      kind: 'global',
+      value: {
+        elements: ['root'],
+        style: { color: token('colors.ink'), fontFamily: token('fontFamilies.body') },
+      },
+    },
+    links: {
+      kind: 'global',
+      value: {
+        elements: ['a'],
+        style: { color: { base: token('colors.link'), hover: token('colors.ink') } },
+      },
+    },
+    inter: {
+      kind: 'fontFace',
+      value: {
+        family: 'Inter',
+        faces: [{ src: [{ local: 'Inter' }], weight: [100, 900], display: 'swap' }],
+      },
+    },
+    arrows: {
+      kind: 'counterStyle',
+      value: { system: 'cyclic', symbols: ['→'], suffix: ' ' },
+    },
+  },
+};
+```
+
+**`global`.** `elements` is a list of `root` and of names of HTML elements. It takes no
+class, id, attribute, `*` or combinator. A state or a pseudo-element is a declared
+condition in `style`, which takes what the style of a recipe takes, private tokens
+included. Two global rules cannot give one element the same property under the same
+condition: the refusal has the reason `global-conflict` and names both. Their order in the
+definition changes nothing.
+
+**`reset`.** `'base'` is the only value. Without the field there is no reset. It sets:
+
+| Elements | Declarations |
+| --- | --- |
+| Every element, `::before`, `::after` | `box-sizing: border-box` |
+| `body`, headings, `p`, `blockquote`, `figure`, `pre`, `dl`, `dd`, `ul`, `ol`, `menu` | `margin: 0` |
+| `img`, `svg`, `video`, `canvas` | `display: block; max-width: 100%` |
+| `img`, `video` | `height: auto` |
+| `button`, `input`, `select`, `textarea` | The font, line height and letter spacing are inherited |
+
+**Order.** The reset is the weakest, then the global rules, then each class, whatever its
+property or condition, with and without `useCSSLayers`. Between two global rules, the
+[weights of conditions](#order-of-conditions) decide. They have no specificity, so a bare
+`:active` wins over `:hover:not(:disabled)`, unlike in a class. Inheritance is weaker than every
+rule: a color on `root` does not reach a link that has a global color of its own. A theme
+changes a token below its element, so a color that `root` sets keeps the value of the root.
+`revert` in a class gives the value of the browser, not that of the reset.
+
+The CSS of another library meets them like this:
+
+| Rule of the other library | With `useCSSLayers` | Without |
+| --- | --- | --- |
+| Outside every layer | Wins over the reset, the global rules and the classes | An element selector wins over the reset and the global rules. Against a class its specificity decides |
+| In a layer declared before ours | Loses | Loses |
+| In a layer declared after ours | Wins | Loses |
+
+The compiler does not order the layers of others. To put such a layer below, write
+`@layer vendor;` before the stylesheet of PandamStyle.
+
+**`fontFace`.** One family and its faces. `src` is required; `weight` is a number or a
+range, `style` is `normal`, `italic` or `oblique`, `display` a keyword of `font-display`,
+`unicodeRange` a list such as `['U+0-FF', 'U+20AC']`. A token of `fontFamilies`, in the base
+or in a theme, names the font in its list of families, and only then the faces are in the
+stylesheet. `src` takes `{ local: '<name>' }` only: a file or a URL is refused with the
+reason `font-source`. One family is one resource, and two faces that match the same
+characters are refused.
+
+**`counterStyle`.** `system` with `symbols`, or with `additiveSymbols` for `additive`, and
+optional `prefix`, `suffix`, `negative`, `range`, `pad` and `fallback`. A page writes
+`listStyleType: ['$resource', 'arrows']`. The property has no other value yet.
+
+The names of `global` and `fontFace` resources are not in the vocabulary. The
+stylesheet shows the elements and declarations, the family, the names of local fonts and
+the symbols, and the value of a font token shows its families.

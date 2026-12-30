@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 9d4ea2dfa1d1bf119c9c77ba620642151b08dc5f0b4d6a53dc9787bf53d0d8d8
+        sha256: a99df7b3b07f08dc823cd622a2e0baed4e388ae493a5df194af57764ec86acd0
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -370,7 +370,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: a5540076928614713d7c8a4ecf0ec88338bfe33629f35dd48aeea32d2ff52ff8
+        sha256: 33da212fff65d63ef272b5ff2705f078af885076060ede2300bfab881dd86eda
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
@@ -447,14 +447,14 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 3f6aafbadb95e6dd451537364e8809d5f2c544b5ee73d6ea66262ebbe9780bcd
+        sha256: 184758c00534c9a73d3cfef3c135d10ba67dfbc8cb3dcdcbf03963c42d0965ee
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: ea464f5a4425b6c8779b63e3bd067d4f366762649bc09ecea43d0c5e825522da
+        sha256: 5a19bc341f8c9835de3b789d633b3c3518ad3e6f1eddf459a4b9ad69bcc789f9
   context:
     docs:
       - docs/reference/compiler-api.md

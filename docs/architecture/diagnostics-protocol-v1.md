@@ -432,8 +432,9 @@ the base value.
 CE-07.3 list refusals of a token use `PMS_FORBIDDEN_VALUE` and
 `definition.tokens.fallback`. The reason is `fallback-count`,
 `fallback-member`, `fallback-value` or `fallback-duplicate`, and
-`context.componentPath` holds the index in the list. A value that is not safe
-CSS keeps its `value-safety.*` rule, with the same index. `null` in a style is
+`context.componentPath` holds the index in the list. A list of `fontFamilies` that
+names a font (CE-09.1) has the reasons `font-resource` and `font-member`. A value
+that is not safe CSS keeps its `value-safety.*` rule, with the same index. `null` in a style is
 a removal; the reason `null-value` stays for a composite component and for
 `undefined`.
 
