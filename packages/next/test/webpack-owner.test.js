@@ -441,6 +441,286 @@ qualification('Next client minification', () => {
   });
 });
 
+// #518: a page keeps its styles whether a root covers its layout or not.
+qualification('the stylesheet of a Next webpack page', () => {
+  const box = (display, design = '../.pandamstyle/design.js') => `
+import { create, props } from '${design}';
+const styles = create({ box: { display: '${display}' } });
+export default function Box() { return <p {...props(styles.box)}>box</p>; }
+`;
+  const page = (file) => `
+import Box from '${file}';
+export default function Page() { return <Box />; }
+`;
+  const rule = (display) => new RegExp(`\\{display:\\s*${display}\\}`);
+  let project;
+  let hosts;
+
+  beforeEach(() => {
+    hosts = [];
+    project = prepare();
+    fs.rmSync(path.join(project.root, 'app'), { recursive: true });
+  });
+
+  afterEach(async () => {
+    await Promise.all(hosts.map((host) => host.cleanup()));
+    fs.rmSync(project.tmp, { force: true, recursive: true });
+  });
+
+  const write = (files) => {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(project.root, file)), {
+        recursive: true,
+      });
+      project.write(file, text);
+    }
+  };
+  const start = async (mode, roots, env = {}) => {
+    const host = await launch(project, mode, {
+      env: {
+        PMS_FIXTURE_AGENT: 'false',
+        PMS_FIXTURE_LAYOUTS: '1',
+        PMS_FIXTURE_ROOTS: roots,
+        ...env,
+      },
+    });
+    hosts.push(host);
+    return host;
+  };
+  // The files of PandamStyle that each layout imports, and what it compiled.
+  const layouts = (host) =>
+    Object.fromEntries(
+      host
+        .events()
+        .filter(({ type }) => type === 'layout-module')
+        .map(({ file, source }) => [
+          file,
+          source.match(/\.pandamstyle-next-host\/[^'"]*/g),
+        ]),
+    );
+  const compiled = (host) =>
+    host
+      .events()
+      .filter(({ type }) => type === 'transform')
+      .map(({ file }) => file);
+  const oneStylesheet = [
+    expect.stringMatching(/^\.pandamstyle-next-host\/\w+\/styles\.css$/),
+  ];
+  const hrefs = (html) =>
+    [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(
+      ([, href]) => href,
+    );
+  // The rules that a production page links, from the files that Next serves.
+  const builtRules = (name) => {
+    const dist = path.join(project.root, '.next');
+    const pages = fs
+      .readdirSync(path.join(dist, 'server'), { recursive: true })
+      .filter((file) => path.basename(file) === name);
+    expect(pages).toHaveLength(1);
+    return hrefs(fs.readFileSync(path.join(dist, 'server', pages[0]), 'utf8'))
+      .map((href) =>
+        fs.readFileSync(
+          path.join(dist, href.replace('/_next/', '').split('?')[0]),
+          'utf8',
+        ),
+      )
+      .join('\n');
+  };
+
+  // The compiler would refuse the inline style of a covered layout.
+  const layout = `
+export default function Layout({ children }) {
+  return <html><body style={{ margin: Number('7') }}>{children}</body></html>;
+}
+`;
+
+  test.each([
+    ['app', './ui', { 'ui/box.jsx': box('inline-flex') }, '../ui/box'],
+    [
+      'src/app',
+      './src/ui',
+      { 'src/ui/box.jsx': box('inline-flex', '../../.pandamstyle/design.js') },
+      '../ui/box',
+    ],
+  ])(
+    'a build delivers it through a layout in %s that no root covers',
+    async (directory, roots, files, request) => {
+      write({
+        ...files,
+        [`${directory}/layout.jsx`]: layout,
+        [`${directory}/page.jsx`]: page(request),
+      });
+      const host = await start('build', roots);
+      expect((await host.exited).code).toBe(0);
+      expect(builtRules('index.html')).toMatch(rule('inline-flex'));
+      expect(layouts(host)).toEqual({
+        [`${directory}/layout.jsx`]: oneStylesheet,
+      });
+      expect(new Set(compiled(host))).toEqual(new Set(Object.keys(files)));
+    },
+  );
+
+  test('a build imports it once in each covered layout', async () => {
+    write({
+      'app/layout.jsx': `
+export default function Layout({ children }) { return <html><body>{children}</body></html>; }
+`,
+      'app/box.jsx': box('inline-flex'),
+      'app/page.jsx': page('./box'),
+      'app/nested/layout.jsx': `
+export default function Layout({ children }) { return <div>{children}</div>; }
+`,
+      'app/nested/page.jsx': page('../box'),
+    });
+    const host = await start('build', './app');
+    expect((await host.exited).code).toBe(0);
+    for (const name of ['index.html', 'nested.html'])
+      expect(builtRules(name).match(/\{display:\s*inline-flex\}/g)).toEqual([
+        expect.any(String),
+      ]);
+    expect(layouts(host)).toEqual({
+      'app/layout.jsx': oneStylesheet,
+      'app/nested/layout.jsx': oneStylesheet,
+    });
+    expect(compiled(host)).toEqual(
+      expect.arrayContaining(['app/layout.jsx', 'app/nested/layout.jsx']),
+    );
+  });
+
+  test('dev delivers it, and each edit, through a layout that no root covers', async () => {
+    write({
+      'ui/box.jsx': box('nonsense'),
+      'app/layout.jsx': layout,
+      'app/page.jsx': page('../ui/box'),
+    });
+    const host = await start('dev', './ui');
+    const origin = `http://127.0.0.1:${await host.ready()}`;
+    const served = async () => {
+      const response = await fetch(origin);
+      const html = await response.text();
+      if (response.status !== 200) return '';
+      const files = await Promise.all(
+        hrefs(html).map(async (href) =>
+          (await fetch(new URL(href, origin))).text(),
+        ),
+      );
+      return files.join('\n');
+    };
+    const until = async (expected) => {
+      let rules;
+      for (let tries = 0; tries < 200; tries += 1) {
+        rules = await served();
+        if (expected.test(rules)) return rules;
+        await delay(100);
+      }
+      throw new Error(`no ${expected} in ${rules}: ${host.output()}`);
+    };
+    // Without a first valid revision there is no stylesheet to import yet.
+    expect((await fetch(origin)).status).toBe(500);
+    expect(host.output()).toContain('PMS_FORBIDDEN_VALUE');
+    expect(host.output()).not.toContain('styles.css');
+    for (const display of ['inline-flex', 'inline-block']) {
+      write({ 'ui/box.jsx': box(display) });
+      await until(rule(display));
+    }
+    expect(new Set(compiled(host))).toEqual(new Set(['ui/box.jsx']));
+  });
+
+  describe('without a layout that can import it', () => {
+    const warning = (pages) =>
+      `PMS_UNSUPPORTED_FEATURE: The PandamStyle stylesheet was not found on these pages: ${pages}. `;
+
+    beforeEach(() =>
+      write({
+        'ui/box.jsx': box('inline-flex'),
+        'ui/index.js': `
+export { default as Box } from './box.jsx';
+export const size = 4;
+`,
+        'ui/ink.js': `
+import { token } from '../.pandamstyle/design.js';
+export const ink = token('colors.text');
+`,
+        'ui/styles.js': `
+import { create } from '../.pandamstyle/design.js';
+export const styles = create({ box: { display: 'inline-flex' } });
+`,
+        // It uses no style: the graph also holds the unused imports.
+        'pages/barrel.jsx': `
+import { size } from '../ui';
+export default function Page() { return <p>{size}</p>; }
+`,
+        'pages/create.jsx': `
+import { props } from '@pandamstyle/core';
+import { styles } from '../ui/styles';
+export default function Page() { return <p {...props(styles.box)}>create</p>; }
+`,
+        'pages/index.jsx': page('../ui/box'),
+        'pages/ink.jsx': `
+import { ink } from '../ui/ink';
+export default function Page() { return <p style={{ color: ink }}>ink</p>; }
+`,
+        'pages/plain.jsx': `
+export default function Page() { return <p>plain</p>; }
+`,
+        'pages/recipe.jsx': `
+import { props, recipes } from '../.pandamstyle/design.js';
+export default function Page() { return <p {...props(recipes.bare())}>recipe</p>; }
+`,
+        'pages/api/box.jsx': `
+import Box from '../../ui/box';
+export default function handler(request, response) { response.json(Box.name); }
+`,
+      }),
+    );
+
+    test('a build names the pages in a warning, also from the cache of webpack', async () => {
+      // Next puts this key in the version of the cache of webpack. In a container
+      // it does not keep the key that it makes, so each build has a new cache.
+      const key = Buffer.alloc(32, 1).toString('base64');
+      const build = async () => {
+        const host = await start('build', './ui', {
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: key,
+        });
+        expect((await host.exited).code).toBe(0);
+        expect(host.events().some(({ type }) => type === 'committed')).toBe(
+          true,
+        );
+        return host;
+      };
+      const pages =
+        'pages/barrel, pages/create, pages/index, pages/ink, pages/recipe';
+      expect((await build()).output()).toContain(warning(pages));
+      const cached = await build();
+      expect(compiled(cached)).toEqual([]);
+      expect(cached.output()).toContain(warning(pages));
+      // No warning when the project imports the published file itself.
+      write({
+        'pages/_app.jsx': `
+import '../.pandamstyle/styles.css';
+export default function App({ Component, pageProps }) { return <Component {...pageProps} />; }
+`,
+      });
+      expect((await build()).output()).not.toContain('PMS_');
+    });
+
+    test('dev names the pages in a warning and serves them all', async () => {
+      const host = await start('dev', './ui');
+      const origin = `http://127.0.0.1:${await host.ready()}`;
+      const status = async (name) => (await fetch(`${origin}/${name}`)).status;
+      expect(await status('barrel')).toBe(200);
+      await host.until(() => host.output().includes(warning('pages/barrel')));
+      expect(await status('')).toBe(200);
+      await host.until(() =>
+        host.output().includes(warning('pages/barrel, pages/index')),
+      );
+      for (const name of ['plain', 'barrel', ''])
+        expect(await status(name)).toBe(200);
+      await host.wait('committed');
+    });
+  });
+});
+
 qualification('direct Next webpack owner', () => {
   // Loaded while the suite is defined, because `agent-helpers.js` registers a
   // hook. A skipped suite needs neither these nor the inspection bundle.

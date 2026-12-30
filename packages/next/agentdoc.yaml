@@ -27,14 +27,14 @@ spec:
       source:
         path: docs/agent-install.md
         section: qualified-hosts
-        sha256: b20ad7198b9539ad05d023f5e3343925db456cd5ba1f3e81ab051a5e32ff4d57
+        sha256: 7915246a6a0a7a25f459cc4feaec1cca80d28ebf478929789367623fa5313d88
     - id: agent-install-allowed-actions
       key: requirement.agent-install-allowed-actions
       value: implemented
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: 9e271f70d26b89d782f097a979a737ec2300b95fc3420b544d5a829cdfc47cbd
+        sha256: 2f784820dd7558c2a6cbecaf33db05fb1b007fc50d6456b3a00d5515a32b2134
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented

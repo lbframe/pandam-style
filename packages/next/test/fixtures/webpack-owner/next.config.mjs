@@ -37,7 +37,7 @@ async function hold(hook, compiler) {
 export default withPandamStyle({
   backend: 'webpack',
   definition: './definition.mjs',
-  roots: ['./app'],
+  roots: (process.env.PMS_FIXTURE_ROOTS ?? './app').split(','),
   ...(agent == null ? {} : { agent: JSON.parse(agent) }),
   onEvent(event) {
     const at = process.hrtime.bigint().toString();
@@ -84,6 +84,18 @@ export default withPandamStyle({
           { name: 'OwnerFixture', stage: -1000 },
           () => hold('before', compiler.name),
         );
+        if (process.env.PMS_FIXTURE_LAYOUTS === '1' && config.name === 'server')
+          compiler.hooks.thisCompilation.tap('OwnerFixture', (compilation) =>
+            compilation.hooks.finishModules.tap('OwnerFixture', (modules) => {
+              for (const module of modules)
+                if (/\/layout\.jsx$/.test(module.resource))
+                  log({
+                    type: 'layout-module',
+                    file: path.relative(root, module.resource),
+                    source: module.originalSource()?.source() ?? null,
+                  });
+            }),
+          );
         compiler.hooks.done.tapPromise(
           { name: 'OwnerFixture', stage: -1000 },
           async (stats) => {

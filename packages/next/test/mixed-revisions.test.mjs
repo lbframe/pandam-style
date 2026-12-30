@@ -99,6 +99,7 @@ function compiler(name, restarts) {
       errors.length = 0;
       await hooks.beforeCompile.call();
       hooks.thisCompilation.call({
+        hooks: { finishModules: { tap() {} } },
         errors,
         contextDependencies: new Set(),
         fileDependencies: new Set(),
