@@ -29,6 +29,10 @@ const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
 let definitionLoadId = 0;
+// The environments of one `vite build --app` print together what they found,
+// although each can have its own plugin instance and session.
+const appFindings = new WeakMap();
+const noFindings = () => ({ environments: new Set(), lines: new Set() });
 
 const BUILD_GRANTS = ['consult', 'materialize-audit'];
 const DEV_GRANTS = [
@@ -616,18 +620,58 @@ export function pandamstyle(options = {}) {
     return result;
   }
 
-  // What a build that passes has to say, once for all its environments.
-  function reportFindings(record, { diagnostics }) {
-    if (record.findingsReported) return;
-    record.findingsReported = true;
-    for (const item of diagnostics)
-      if (item.severity === 'warning')
-        config.logger.warn(new PmsError([item]).message);
+  // What a build that passes has to say, once for all its environments. An
+  // environment that comes back builds again, in watch mode, and says it again.
+  function reportFindings(environment, { diagnostics }) {
+    const { environments, lines } =
+      appFindings.get(environment) ?? owner.findings;
+    if (environments.has(environment)) {
+      environments.clear();
+      lines.clear();
+    }
+    environments.add(environment);
+    const isNew = (line) => !lines.has(line) && lines.add(line);
+    for (const item of diagnostics) {
+      if (item.severity !== 'warning') continue;
+      const line = new PmsError([item]).message;
+      if (isNew(line)) config.logger.warn(line);
+    }
     const notes = diagnostics.filter(({ severity }) => severity === 'info');
-    if (notes.length > 0)
-      config.logger.info(
-        `PandamStyle: ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}. Run \`pandamstyle-agent check --owner standalone\` to read ${notes.length === 1 ? 'it' : 'them'}.`,
-      );
+    if (notes.length === 0) return;
+    const line = `PandamStyle: ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}. Run \`pandamstyle-agent check --owner standalone\` to read ${notes.length === 1 ? 'it' : 'them'}.`;
+    if (isNew(line)) config.logger.info(line);
+  }
+
+  // A watch build starts again: the session reads every source again, since the
+  // stylesheet also holds sources that no module of the build imports. The
+  // caller holds the queue.
+  async function takeSavedChanges() {
+    buildError = null;
+    if (preparedTicket != null) {
+      // The build before this one failed after it had prepared its files.
+      const ticket = preparedTicket;
+      preparedTicket = null;
+      await owner.host.abortPrepared(ticket);
+    }
+    const { revision: current } = await currentState();
+    const bytes =
+      definitionPath == null ? null : await fsp.readFile(definitionPath);
+    const edited = bytes != null && !bytes.equals(owner.definitionBytes);
+    const accepted = await owner.session.applyChanges({
+      baseRevision: current,
+      mode: 'full-discovery',
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+      forceFullDiscovery: true,
+      ...(edited
+        ? { definition: await loadDefinition(userOptions.definition, root) }
+        : {}),
+    });
+    if (edited) owner.definitionBytes = bytes;
+    revision = accepted.revision;
+    generatedArtifacts = null;
   }
 
   async function sourceArtifact(code, file, fileRelative) {
@@ -1378,6 +1422,7 @@ export function pandamstyle(options = {}) {
             await record.session.close();
             checkClose();
             record.session = newSession(definition);
+            record.definitionBytes = bytes;
             record.host = createHostBridge(record.session);
           }
         }
@@ -1560,6 +1605,15 @@ export function pandamstyle(options = {}) {
     enforce: 'pre',
     [PROJECT]: sessionConfig,
 
+    buildApp: {
+      order: 'pre',
+      async handler({ environments }) {
+        const findings = noFindings();
+        for (const environment of Object.values(environments))
+          appFindings.set(environment, findings);
+      },
+    },
+
     async configResolved(resolvedConfig) {
       if (
         owner != null &&
@@ -1728,7 +1782,7 @@ export function pandamstyle(options = {}) {
         startCheck: null,
         startupOpen: false,
         devStart: null,
-        findingsReported: false,
+        findings: noFindings(),
       };
     },
 
@@ -1743,9 +1797,18 @@ export function pandamstyle(options = {}) {
           return;
         }
       }
+      const rebuilds = this.meta.watchMode && owner?.state === 'committed';
+      // First, so that a build that fails here still starts again.
+      if (config.command === 'build' && this.meta.watchMode)
+        for (const file of [
+          ...sourcesOnDisk().files.keys(),
+          ...(definitionPath == null ? [] : [definitionPath]),
+        ])
+          this.addWatchFile(file);
       await readyForRequest();
-      if (config.command === 'build')
-        reportFindings(owner, await validateCurrent());
+      if (config.command !== 'build') return;
+      if (rebuilds) await enqueue(takeSavedChanges);
+      reportFindings(this.environment, await validateCurrent());
     },
 
     resolveId(source, importer) {
@@ -2083,6 +2146,8 @@ export function pandamstyle(options = {}) {
     },
 
     async closeBundle() {
+      // The session lives as long as the watch.
+      if (config?.command === 'build' && this.meta.watchMode) return;
       if (
         config?.command === 'build' &&
         !sharedBuildEnvironmentClosed(this.environment?.name)
@@ -2090,6 +2155,11 @@ export function pandamstyle(options = {}) {
         return;
       }
       await closeProject();
+    },
+
+    async closeWatcher() {
+      if (sharedBuildEnvironmentClosed(this.environment?.name))
+        await closeProject();
     },
 
     async closeServer() {
