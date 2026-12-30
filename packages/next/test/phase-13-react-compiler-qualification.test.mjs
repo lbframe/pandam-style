@@ -77,6 +77,9 @@ function fixture() {
     close() {},
   };
   owner.host = {
+    async resourceFiles() {
+      return { files: [], changed: false };
+    },
     async readGeneratedArtifacts() {
       return {
         revision,
