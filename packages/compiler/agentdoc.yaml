@@ -27,7 +27,7 @@ spec:
       source:
         path: docs/CONSTRAINTS.md
         section: publication-and-integrations
-        sha256: 9d7d3a29be34b74116aa6e1c4be8127bd70937a7afa2297e17a9ecc0c02fd012
+        sha256: 3edb8ae171e4f393f3186fe65438eb44b8f2117631b5fd369e062438388ab3c3
     - id: constraints-provenance-and-qualification
       key: requirement.constraints-provenance-and-qualification
       value: implemented

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Builds
+
+- An edit always reaches the stylesheet (#75). A development session could keep the old
+  `styles.css` when the new text of a rule had the same length and the same short digest as
+  the old one, such as a font token that goes from `Ab` to `BA`.
+- `next build` on webpack keeps its cache between two runs. A page is now compiled again
+  after an edit of a module that the definition imports. Before, it could keep classes that
+  the new stylesheet does not have.
+- `engineOptions.maxRelayDepth` now has an effect on the compiled page. The compiler always
+  followed 16 re-exporting modules. A project that sets a lower number, and has a longer
+  chain, must raise it: styles behind that chain are no longer compiled.
+- A correction of `designSystemFile` alone is enough. A session could still refuse the
+  imports of the right name until it read the whole project again.
+- The order of the rules no longer follows the locale of the machine. An English machine
+  keeps its output.
+- `coverage.json` names the import that brings a file now, and a refusal no longer says that
+  a file of an earlier revision was analysed. The message for a root that does not exist
+  has the path in the project, not the absolute one.
+- The memory of a session no longer grows with each new value of a token.
+- [Identities and incremental builds](docs/architecture/incremental-identity.md) says what
+  each identity covers, and how to find the canonical stylesheet from the one of a host.
+
 ### Layout patterns
 
 - A definition can add seven patterns (#69): `patterns: ['container', 'queryContainer',

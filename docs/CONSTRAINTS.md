@@ -37,6 +37,10 @@ commits would invalidate a revision's authority. Review lifecycle and adapter
 changes against [ADR 0006](architecture/adr/0006-single-project-authority.md),
 [ADR 0010](architecture/adr/0010-host-adapter-isolation.md) and public SDK types.
 
+A warm session and a new process publish the same bytes for the same files.
+[Identities and incremental builds](architecture/incremental-identity.md) has the
+exceptions and what each input changes.
+
 ## Provenance and qualification
 
 Retain required attribution and license notices; do not ship donor archives or
