@@ -81,6 +81,12 @@ export const INTERACTION_ROWS = Object.freeze([
     family: 'color-adaptation',
     opaqueValues: SCHEMES,
   },
+  {
+    // CE-14.1. `preserve-parent-color` is in no pinned support statement.
+    key: 'forcedColorAdjust',
+    grammar: 'auto | none',
+    family: 'color-adaptation',
+  },
   { key: 'fieldSizing', grammar: 'fixed | content', family: 'form-controls' },
 ]);
 

@@ -1078,9 +1078,13 @@ const ROWS = [
     {
       def: {},
       std: {
-        values: catalogGrammar(entry.grammar).keywords,
-        tokens: entry.tokens,
+        values: [
+          ...catalogGrammar(entry.grammar).keywords,
+          ...(entry.colors ? COLOR_VALUES : NONE),
+        ],
+        tokens: entry.colors ? ['colors'] : entry.tokens,
       },
+      opaqueValues: entry.colors ? COLOR_VALUES : NONE,
       ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
       ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
     },
