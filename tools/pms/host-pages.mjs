@@ -20,6 +20,11 @@ import http from 'node:http';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
+import {
+  HOST_STYLES,
+  countHostStyles,
+  observeStyles,
+} from './style-policy.mjs';
 
 /** The public base path of every host. */
 export const BASE = '/sub/app';
@@ -41,7 +46,7 @@ export const VALUES = {
 const values = ({ gap, active }) =>
   `export const gap = '${gap}';\nexport const active = '${active}';\n`;
 
-const pageSource = (design, { text, extra }) => `import {
+const pageSource = (design, { text, extra, refused }) => `import {
   __pandamstyle, create, props, themes, token,
 } from '../.pandamstyle/${design}';
 import Client from './Client.jsx';
@@ -52,7 +57,7 @@ const styles = create({
   text: {
     color: token('colors.ink'),
     marginInlineStart: { base: token('spacing.gap'), rtl: token('spacing.turned') },
-    display: { base: 'block', active: 'flex' },
+    display: { base: 'block', active: 'flex' },${refused ? "\n    boxSizing: 'nonsense'," : ''}
   },
   brand: { color: token('colors.brand.accent'), backgroundColor: token('colors.paired') },
 });
@@ -157,8 +162,8 @@ export default function Hydrated() {
 }
 
 /** The edit of a page: another text, and with or without `Extra.jsx`. */
-const editPage = (host, text, extra = false) =>
-  host.write('src/Page.jsx', pageSource(host.design, { text, extra }));
+const editPage = (host, text, extra = false, refused = false) =>
+  host.write('src/Page.jsx', pageSource(host.design, { text, extra, refused }));
 const remove = (host, file) => fs.rmSync(path.join(host.root, file));
 
 /** An answer that no later try changes. */
@@ -226,9 +231,10 @@ const VARIABLES = () => {
         ? rulesOf(rule.cssRules ?? [])
         : [[rule.selectorText, rule.style.cssText]];
     });
-  const rules = [...document.styleSheets].flatMap((sheet) =>
-    rulesOf(sheet.cssRules),
-  );
+  // The rules of another origin cannot be read, and `policy` reports the sheet.
+  const rules = [...document.styleSheets]
+    .filter(({ href }) => !href || new URL(href).origin === location.origin)
+    .flatMap((sheet) => rulesOf(sheet.cssRules));
   const scan = (element, text) => {
     for (const [, name] of text.matchAll(/var\(\s*(--[\w-]+)/g)) {
       names.add(name);
@@ -250,8 +256,14 @@ async function open(browser, url, { javaScript = true } = {}) {
   const answers = [];
   const errors = [];
   const reads = [];
+  const styles = await observeStyles({
+    page,
+    beforeScripts: browser.beforeScripts,
+  });
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    // A refusal of the policy has its own check, whatever its level.
+    if (!styles.refuses(message.text()) && message.type() === 'error')
+      errors.push(message.text());
   });
   page.on('pageerror', (error) => errors.push(String(error?.message ?? error)));
   page.on('response', (response) => {
@@ -282,6 +294,7 @@ async function open(browser, url, { javaScript = true } = {}) {
     page,
     answers,
     errors,
+    styles,
     async settle() {
       await Promise.all(reads);
     },
@@ -374,7 +387,8 @@ const expectedStyles = (route, { gap }) =>
 
 /**
  * One route, without and with JavaScript. The problems are by check:
- * `firstPage`, `console`, `identity`, `variables`, `basePath`, `classes`.
+ * `firstPage`, `console`, `identity`, `variables`, `basePath`, `classes`,
+ * `policy`. `hostStyles` are those of the host itself.
  */
 export async function inspectPage({
   browser,
@@ -382,12 +396,16 @@ export async function inspectPage({
   route,
   expected,
   canonical,
+  hostStyles,
 }) {
   const url = origin + BASE + (route === '/' ? '' : route);
   const problems = {};
   const plain = await open(browser, url, { javaScript: false });
   const served = await plain.page.evaluate(READ);
   await plain.settle();
+  problems.policy = (await plain.styles.served()).map(
+    (one) => `without JavaScript: ${one}`,
+  );
   await plain.page.close();
   const live = await open(browser, url);
   try {
@@ -490,6 +508,7 @@ export async function inspectPage({
           );
       }
     if (read.size === 0) problems.variables.push('the page reads no variable');
+    problems.policy.push(...(await live.styles.problems(until, hostStyles)));
     return {
       route,
       problems,
@@ -502,6 +521,7 @@ export async function inspectPage({
         css: identities.map(({ keeps }) => keeps),
       },
       variables: read.size,
+      heard: live.styles.heard,
       elements: Object.keys(served.rows).length,
     };
   } finally {
@@ -519,7 +539,7 @@ const assertClean = (name, { route, problems }) => {
 };
 
 /** A click loads the chunk of a dynamic import, then the lazy route. */
-async function followLinks({ browser, origin }) {
+async function followLinks({ browser, origin, hostStyles }) {
   const live = await open(browser, origin + BASE);
   const { page, answers, errors, settle } = live;
   try {
@@ -564,6 +584,7 @@ async function followLinks({ browser, origin }) {
     assert.equal(await style('#lazy', 'color'), INK.light);
     await settle();
     assert.deepEqual(errors, []);
+    assert.deepEqual(await live.styles.problems(until, hostStyles), []);
     assert.deepEqual(
       answers
         .filter(({ url }) => url.startsWith(origin))
@@ -574,9 +595,64 @@ async function followLinks({ browser, origin }) {
         .map(({ url }) => url),
       [],
     );
+    return live.styles.heard;
   } finally {
     await page.close();
   }
+}
+
+const POLICY_HEADER = 'content-security-policy';
+
+/** Runs in the page: whether the host shows an error in it, or in its place. */
+const SHOWS_ERROR = () =>
+  document.readyState === 'complete' &&
+  (document.scripts.length === 0 ||
+    document.querySelector(
+      'vite-error-overlay, rsbuild-error-overlay, nextjs-portal',
+    ) != null);
+
+/**
+ * An edit that the compiler refuses, a page that loads during it, the
+ * correction, then a reload.
+ */
+async function refuseAndCorrect({ host, live, origin, shows }) {
+  const { page, errors } = live;
+  const status = () => fetch(origin + BASE).then((answer) => answer.status);
+  const before = errors.length;
+  editPage(host, 'refused text', true, true);
+  // An answer 500, or the last good page and the refusal in its console.
+  await until(
+    async () =>
+      errors.slice(before).some((text) => text.includes('PMS_')) ||
+      (await status()) >= 500,
+    'the refusal of the edit',
+  );
+  // The watcher of Vite tells one of two changes that a file has within 50 ms,
+  // with or without PandamStyle, so the second one comes after that.
+  const { mtimeMs } = fs.statSync(path.join(host.root, 'src/Page.jsx'));
+  await until(() => Date.now() - mtimeMs > 200, 'an older save');
+  await page.reload();
+  await until(() => page.evaluate(SHOWS_ERROR), 'the error of the host');
+  editPage(host, 'corrected text', true);
+  await until(async () => (await status()) === 200, 'the corrected page');
+  // A bare answer 500 has no client that could load the page again.
+  await until(async () => {
+    if (await page.evaluate(() => document.scripts.length > 0)) return true;
+    await page.goto(origin + BASE);
+    return false;
+  }, 'a page of the host');
+  const right = () =>
+    until(async () => {
+      const { rows } = await page.evaluate(READ);
+      const { color, 'margin-left': margin } = rowOf(rows, 'server') ?? {};
+      return color === INK.light && margin === VALUES.first.gap;
+    }, 'the styles of the corrected page');
+  await shows('corrected text');
+  await right();
+  await page.reload();
+  await waitHydrated(live);
+  await shows('corrected text');
+  await right();
 }
 
 /** The same site with one answer changed. */
@@ -593,7 +669,11 @@ async function proxy(origin, change) {
         : /text\/css/.test(type)
           ? 'css'
           : null;
-      response.writeHead(answer.status, { 'content-type': type });
+      const policy = change('policy', answer.headers.get(POLICY_HEADER) ?? '');
+      response.writeHead(answer.status, {
+        'content-type': type,
+        ...(policy === '' ? {} : { [POLICY_HEADER]: policy }),
+      });
       response.end(kind ? change(kind, bytes.toString('utf8')) : bytes);
     } catch (error) {
       response.writeHead(502);
@@ -611,9 +691,10 @@ async function proxy(origin, change) {
   };
 }
 
+const withHead = (html, added) => html.replace('</head>', `${added}</head>`);
 const LINK = /<link[^>]*rel="stylesheet"[^>]*>/g;
 
-/** Each fault, and the check that must see it. */
+/** Each fault, the check that must see it, and maybe a change of the observer. */
 const faults = ({ registryDigest, staleCss }) => [
   [
     'a stylesheet link removed',
@@ -650,6 +731,74 @@ const faults = ({ registryDigest, staleCss }) => [
       kind === 'html' ? text.replace('>theme<', '>another<') : text,
   ],
   [
+    'a style element in the page',
+    'policy',
+    (kind, text) =>
+      kind === 'html' ? withHead(text, '<style>p { top: 0 }</style>') : text,
+  ],
+  [
+    'a style element that a script adds',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<script>document.head.append(document.createElement("style"))</script>',
+          )
+        : text,
+  ],
+  [
+    'a style attribute in the page',
+    'policy',
+    (kind, text) =>
+      kind === 'html' ? text.replace('id="brand"', '$& style="top: 0"') : text,
+  ],
+  [
+    'a write to the style of an element, which the policy lets pass',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<script>document.documentElement.style.top = 0</script>',
+          )
+        : text,
+  ],
+  [
+    'a sheet that a script makes',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<script>document.adoptedStyleSheets.push(new CSSStyleSheet())</script>',
+          )
+        : text,
+  ],
+  [
+    'a stylesheet of another origin',
+    'policy',
+    (kind, text) =>
+      kind === 'html'
+        ? withHead(
+            text,
+            '<link rel="stylesheet" href="http://styles.invalid/a.css">',
+          )
+        : text,
+  ],
+  [
+    'an event that is not heard',
+    'policy',
+    (kind, text) => text,
+    // The observer without its listener.
+    (script) => script.replace("'securitypolicyviolation'", "'nothing'"),
+  ],
+  [
+    'a page without the policy',
+    'policy',
+    (kind, text) => (kind === 'policy' ? '' : text),
+  ],
+  [
     'a digest changed',
     'identity',
     (kind, text) =>
@@ -680,7 +829,10 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       'utf8',
     ),
   });
+  const hostStyles = HOST_STYLES[host.name];
+  const heard = { development: [], production: [] };
   const inspect = async (name, origin, expected) => {
+    const mode = name.startsWith('development') ? 'development' : 'production';
     const pages = [];
     for (const route of ['/', '/lazy']) {
       const page = await inspectPage({
@@ -689,8 +841,10 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         route,
         expected,
         canonical,
+        hostStyles: hostStyles[mode],
       });
       assertClean(name, page);
+      heard[mode].push(...page.heard);
       pages.push(page);
     }
     return pages;
@@ -729,7 +883,13 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         await inspect('development', server.origin, VALUES.first),
       );
       started = performance.now();
-      await followLinks({ browser, origin: server.origin });
+      heard.development.push(
+        ...(await followLinks({
+          browser,
+          origin: server.origin,
+          hostStyles: hostStyles.development,
+        })),
+      );
       row('development', 'dynamic import and lazy route', started, []);
       started = performance.now();
       const live = await open(browser, server.origin + BASE);
@@ -745,6 +905,9 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         editPage(host, 'second text', true);
         await shows('second text');
         row('development', 'edit', started, []);
+        started = performance.now();
+        await refuseAndCorrect({ host, live, origin: server.origin, shows });
+        row('development', 'refused edit, correction, reload', started, []);
         started = performance.now();
         // At the same moment, as a refactoring saves them.
         editPage(host, 'third text');
@@ -763,6 +926,11 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
           () => !canonical().css.includes(ORPHAN),
           'the stylesheet without the module that nothing imports',
         );
+        assert.deepEqual(
+          await live.styles.problems(until, hostStyles.development),
+          [],
+        );
+        heard.development.push(...live.styles.heard);
       } finally {
         await page.close();
       }
@@ -794,7 +962,13 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       before = await inspect('production', server.origin, VALUES.first);
       row('production', 'first page', started, before);
       started = performance.now();
-      await followLinks({ browser, origin: server.origin });
+      heard.production.push(
+        ...(await followLinks({
+          browser,
+          origin: server.origin,
+          hostStyles: hostStyles.production,
+        })),
+      );
       row('production', 'dynamic import and lazy route', started, []);
     } finally {
       await server.stop();
@@ -852,29 +1026,38 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
         );
       started = performance.now();
       const { registryDigest } = JSON.parse(canonical().artifacts);
-      const seen = [];
-      for (const [name, check, change] of faults({
-        registryDigest,
-        staleCss: before[0].css,
-      })) {
+      const seeFault = async ([name, check, change, observer]) => {
         const broken = await proxy(server.origin, change);
         try {
           const { problems } = await inspectPage({
-            browser,
+            browser:
+              observer == null
+                ? browser
+                : {
+                    ...browser,
+                    beforeScripts: (page, script) =>
+                      browser.beforeScripts(page, observer(script)),
+                  },
             origin: broken.origin,
             route: '/',
             expected: VALUES.second,
             canonical,
+            hostStyles: hostStyles.production,
           });
           assert.ok(
             problems[check].length > 0,
             `${host.name}: ${check} does not see ${name}`,
           );
-          seen.push({ fault: name, check, problem: problems[check][0] });
+          return { fault: name, check, problem: problems[check][0] };
         } finally {
           await broken.stop();
         }
-      }
+      };
+      const seen = [];
+      const list = faults({ registryDigest, staleCss: before[0].css });
+      // Four at a time, each with its own proxy and pages.
+      for (let at = 0; at < list.length; at += 4)
+        seen.push(...(await Promise.all(list.slice(at, at + 4).map(seeFault))));
       row('production', 'each fault is seen', started, []);
       report.modes.at(-1).faults = seen;
     } finally {
@@ -895,6 +1078,12 @@ export async function qualifyHostPages({ host, browser, log = () => {} }) {
       }
     }
   }
+  report.styles = Object.fromEntries(
+    Object.entries(heard).map(([mode, list]) => [
+      mode,
+      countHostStyles(hostStyles[mode], list),
+    ]),
+  );
   report.pass = true;
   return report;
 }

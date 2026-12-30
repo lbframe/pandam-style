@@ -26,6 +26,7 @@ const { qualifyBrowser } = require('../pms/browser');
 const STAGED = [
   'tools/pilot/qualify-host-pages.mjs',
   'tools/pms/host-pages.mjs',
+  'tools/pms/style-policy.mjs',
   'tools/pms/host-css-identity.mjs',
   'tools/pms/css-equivalence.cjs',
 ];

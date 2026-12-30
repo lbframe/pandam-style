@@ -1,0 +1,409 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// CE-13.4 (#81): the strict policy of styles, and what a page does with styles.
+//
+// `OBSERVE` runs in the page before its first script. It tells each violation
+// event, each `style` element and attribute, each write of a sheet and each
+// write to `element.style`, with the script that did it. A write to
+// `element.style` is no violation: the policy lets scripts use it.
+
+/** No nonce, no hash and no exception. It says nothing of scripts and fonts. */
+export const STYLE_POLICY =
+  "style-src 'self'; style-src-attr 'none'; style-src-elem 'self'";
+
+/** Marks the styles that the check itself adds, to see that they are heard. */
+const CONTROL = 'pms-control';
+
+/* Runs in the page, alone: it can use nothing of this module. */
+const OBSERVE = () => {
+  const nameOf = (node) => {
+    if (!(node instanceof Element)) return String(node?.nodeName ?? node);
+    const root = node.getRootNode();
+    const own = node.localName + (node.id ? `#${node.id}` : '');
+    return root instanceof ShadowRoot ? `${nameOf(root.host)} > ${own}` : own;
+  };
+  // The frames of the scripts of the page, the nearest one first.
+  const caller = () =>
+    (new Error().stack ?? '')
+      .split('\n')
+      .filter((line) => /https?:|webpack-internal:/.test(line))
+      .slice(0, 6)
+      .map((line) => line.trim().replace(/^at /, ''))
+      .join(' < ');
+  // Kept by the tab, at once: a page that loads again has lost its own memory.
+  const tell = (one) => {
+    const next = Number(sessionStorage.getItem('pms-style') ?? 0);
+    sessionStorage.setItem(`pms-style-${next}`, JSON.stringify(one));
+    sessionStorage.setItem('pms-style', String(next + 1));
+  };
+  const page = String(Math.random());
+  // Each page of the project has this element, also when no script runs.
+  addEventListener('DOMContentLoaded', () => {
+    if (document.querySelector('#page') == null) tell({ errorPage: page });
+  });
+  const add = (kind, where, what, by = caller()) =>
+    tell({
+      kind,
+      where: nameOf(where),
+      what: String(what ?? '').slice(0, 160),
+      by,
+      page,
+    });
+
+  addEventListener(
+    'securitypolicyviolation',
+    (event) => {
+      const at = event.composedPath()[0];
+      const what =
+        at instanceof Element
+          ? at.localName === 'link'
+            ? at.href
+            : at.getAttribute('style') || at.textContent
+          : event.sample;
+      add(
+        `violation ${event.effectiveDirective}`,
+        at,
+        `${event.blockedURI} ${what}`,
+        `${event.sourceFile}:${event.lineNumber}`,
+      );
+    },
+    true,
+  );
+
+  const look = (node) => {
+    if (!(node instanceof Element)) return;
+    for (const one of [node, ...node.querySelectorAll('style, [style]')]) {
+      if (one.localName === 'style')
+        add('style element', one, one.textContent, '');
+      if (one.hasAttribute('style'))
+        add('style attribute', one, one.getAttribute('style'), '');
+    }
+  };
+  const watch = (root) =>
+    new MutationObserver((records) => {
+      for (const { type, target, addedNodes } of records)
+        if (type === 'childList') addedNodes.forEach(look);
+        else if (target.hasAttribute('style'))
+          add('style attribute', target, target.getAttribute('style'), '');
+    }).observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+  watch(document);
+  const { attachShadow } = Element.prototype;
+  Element.prototype.attachShadow = function (...options) {
+    const root = attachShadow.apply(this, options);
+    watch(root);
+    return root;
+  };
+
+  // `element.style`, and the style of a rule: the names of the properties are no
+  // accessors in each engine, so the object that the page gets is another one.
+  const proxies = new WeakMap();
+  const watched = (owner, style) => {
+    if (!proxies.has(style))
+      proxies.set(
+        style,
+        new Proxy(style, {
+          get(target, name) {
+            const value = Reflect.get(target, name, target);
+            if (typeof value !== 'function') return value;
+            return (...values) => {
+              if (/^(set|remove)Property$/.test(name))
+                add('style write', owner, `${name} ${values.join(' ')}`);
+              return value.apply(target, values);
+            };
+          },
+          set(target, name, value) {
+            add('style write', owner, `${String(name)} ${value}`);
+            return Reflect.set(target, name, value, target);
+          },
+        }),
+      );
+    return proxies.get(style);
+  };
+  for (const name of [
+    'HTMLElement',
+    'SVGElement',
+    'MathMLElement',
+    'CSSStyleRule',
+  ]) {
+    const type = window[name]?.prototype;
+    const own = type && Object.getOwnPropertyDescriptor(type, 'style');
+    if (!own?.get) continue;
+    Object.defineProperty(type, 'style', {
+      ...own,
+      get() {
+        return watched(this, own.get.call(this));
+      },
+      set(value) {
+        add('style write', this, value);
+        own.set.call(this, value);
+      },
+    });
+  }
+
+  for (const [type, names] of [
+    [CSSStyleSheet, ['insertRule', 'addRule', 'replace', 'replaceSync']],
+    [CSSGroupingRule, ['insertRule']],
+  ])
+    for (const name of names) {
+      const own = type.prototype[name];
+      if (own == null) continue;
+      type.prototype[name] = function (...values) {
+        add('sheet write', this.ownerNode, `${name} ${values.join(' ')}`);
+        return own.apply(this, values);
+      };
+    }
+  // A sheet that a page adopts comes from this constructor and no other place.
+  window.CSSStyleSheet = new Proxy(CSSStyleSheet, {
+    construct(target, values, type) {
+      add('sheet write', null, 'new CSSStyleSheet');
+      return Reflect.construct(target, values, type);
+    },
+  });
+};
+
+/** Runs in the page: three styles that the policy refuses. */
+const CONTROLS = (name) => {
+  const style = document.createElement('style');
+  style.textContent = `:root { --${name}: element }`;
+  const attribute = document.createElement('i');
+  attribute.id = name;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `https://${name}.invalid/${name}.css`;
+  document.head.append(style, link);
+  document.body.append(attribute);
+  attribute.setAttribute('style', `--${name}: attribute`);
+};
+
+/** Runs in the page: what the tab keeps of all its pages. */
+const KEPT = () =>
+  Array.from({ length: Number(sessionStorage.getItem('pms-style')) }, (_, at) =>
+    JSON.parse(sessionStorage.getItem(`pms-style-${at}`)),
+  );
+
+/** Runs in the page: what it has now, and which control it applies. */
+const NOW = (name) => {
+  const read = (element) =>
+    element && getComputedStyle(element).getPropertyValue(`--${name}`).trim();
+  return {
+    applied: [
+      read(document.documentElement),
+      read(document.getElementById(name)),
+    ].filter(Boolean),
+    adopted: document.adoptedStyleSheets?.length ?? 0,
+    foreign: [...document.styleSheets]
+      .map(({ href }) => href)
+      .filter((href) => !href || new URL(href).origin !== location.origin),
+  };
+};
+
+/** A message of the console about the policy, in Chrome, Firefox or WebKit. */
+const isPolicyMessage = (text) =>
+  /content[- ]security[- ]policy|refused to (apply|load) .*style/i.test(text);
+
+const CONTROL_RULES = [
+  ['style element', 'style-src-elem', /element/],
+  ['style attribute', 'style-src-attr', /attribute/],
+  ['stylesheet of another origin', 'style-src-elem', /\.invalid/],
+];
+const isControl = ({ where, what }) =>
+  what.includes(CONTROL) || where.includes(CONTROL);
+const isViolation = ({ kind }) => kind.startsWith('violation ');
+
+/**
+ * What the hosts do with styles for their own use, by host and mode. `where` is
+ * the element, `what` its text and `by` the nearest frame of the script. Anything
+ * else that a page does is a fault.
+ */
+const OVERLAY = /^(violation style-src-elem|style element)$/;
+const NEXT_DEVTOOLS = 'the development tools of Next';
+const NEXT_ANNOUNCER = {
+  who: 'the route announcer of Next',
+  kind: /^style (write|attribute)$/,
+  where: /^(div#__next-route-announcer__|next-route-announcer.*)$/,
+};
+const NEXT = {
+  development: [
+    {
+      who: `${NEXT_DEVTOOLS}: the styles of the shadow root`,
+      kind: OVERLAY,
+      where: /^nextjs-portal > style$/,
+    },
+    {
+      who: `${NEXT_DEVTOOLS}: the font`,
+      kind: OVERLAY,
+      where: /^style$/,
+      what: /^(inline )?@font-face\{font-family:'__nextjs-Geist'/,
+    },
+    {
+      who: `${NEXT_DEVTOOLS}: writes to its elements`,
+      kind: /^style write$/,
+      where: /./,
+      by: /next[/_]dist[/_]compiled[/_]next-devtools[/_]index/,
+    },
+    {
+      who: `${NEXT_DEVTOOLS}: the attributes that these writes give`,
+      kind: /^style attribute$/,
+      where: /^(script|nextjs-portal( > .*)?)$/,
+    },
+    {
+      who: `${NEXT_DEVTOOLS}: no scroll of the page below an open dialog`,
+      kind: /^style attribute$/,
+      where: /^body$/,
+      what: /^(overflow: hidden;|padding-right: [\d.]+px;|\s)*$/,
+    },
+    NEXT_ANNOUNCER,
+  ],
+  production: [NEXT_ANNOUNCER],
+};
+// It has nothing of the project, and no script of PandamStyle.
+NEXT.development.push({
+  who: 'the error page of Next, in the place of the page',
+  errorPage: true,
+  kind: /./,
+  where: /./,
+  by: /^(?!.*pandamstyle)/i,
+});
+export const HOST_STYLES = {
+  vite: {
+    development: [
+      {
+        who: 'the error overlay of Vite, in its shadow root',
+        kind: OVERLAY,
+        where: /^vite-error-overlay > style$/,
+      },
+    ],
+    production: [],
+  },
+  rsbuild: {
+    development: [
+      {
+        who: 'the error overlay of Rsbuild, in its shadow root',
+        kind: OVERLAY,
+        where: /^rsbuild-error-overlay > style$/,
+      },
+    ],
+    production: [],
+  },
+  'next-webpack': NEXT,
+  'next-turbopack': NEXT,
+};
+
+const isOf = (one, { kind, where, what, by, errorPage = false }) =>
+  (!errorPage || one.errorPage === true) &&
+  kind.test(one.kind) &&
+  where.test(one.where) &&
+  (what == null || what.test(one.what)) &&
+  (by == null || by.test(one.by.split(' < ')[0]));
+
+const line = ({ kind, where, what, by }) =>
+  `${kind}, ${where}: ${what.replace(/\s+/g, ' ')} (${by})`;
+
+/**
+ * Observes a page, from before its first script. `problems` adds the styles of
+ * `CONTROLS` at its end: a page without the policy, or an event that is not
+ * heard, is a problem of its own. `known` are the entries of `HOST_STYLES`.
+ */
+export async function observeStyles({ page, beforeScripts }) {
+  const heard = [];
+  const refusals = [];
+  const read = async () => {
+    const kept = await page.evaluate(KEPT);
+    const errorPages = new Set(kept.map(({ errorPage }) => errorPage));
+    heard.length = 0;
+    for (const one of kept)
+      if (one.errorPage == null)
+        heard.push({ ...one, errorPage: errorPages.has(one.page) });
+  };
+  await beforeScripts(page, `(${OBSERVE})();`);
+  return {
+    heard,
+    /** Whether a message of the console is about the policy. It is kept. */
+    refuses(text) {
+      const refused = isPolicyMessage(text);
+      if (refused) refusals.push(text);
+      return refused;
+    },
+    /** Of a page that runs no script: its elements, and its console. */
+    async served() {
+      const styles = await page.evaluate(() =>
+        [...document.querySelectorAll('style, [style]')].map((node) =>
+          node.outerHTML.slice(0, 160),
+        ),
+      );
+      return [...styles.map((one) => `served: ${one}`), ...refusals];
+    },
+    async problems(until, known = []) {
+      let now;
+      let missing;
+      const unheard = async (from) => {
+        await read();
+        return [
+          ...CONTROL_RULES.filter(
+            ([, directive, what]) =>
+              !heard
+                .slice(from)
+                .some(
+                  (one) =>
+                    isControl(one) &&
+                    one.kind === `violation ${directive}` &&
+                    what.test(one.what),
+                ),
+          ).map(([name]) => `no event for a refused ${name}`),
+          ...(refusals.length > heard.filter(isViolation).length
+            ? [`a refusal in the console without an event: ${refusals.at(-1)}`]
+            : []),
+        ];
+      };
+      // A host can still load the page again. Its next document is read then.
+      await until(async () => {
+        now = await page.evaluate(NOW, CONTROL);
+        await read();
+        const from = heard.length;
+        await page.evaluate(CONTROLS, CONTROL);
+        await until(
+          async () => (await unheard(from)).length === 0,
+          'the controls',
+          2000,
+        ).catch(() => {});
+        missing = await unheard(from);
+        return page.evaluate(
+          (name) => document.getElementById(name) != null,
+          CONTROL,
+        );
+      }, 'a page that stays');
+      const { adopted, foreign } = now;
+      const problems = foreign.map((href) => `a sheet of no file: ${href}`);
+      if (adopted > 0) problems.push(`${adopted} adopted sheets`);
+      problems.push(...missing);
+      const { applied } = await page.evaluate(NOW, CONTROL);
+      problems.push(...applied.map((one) => `a refused ${one} is applied`));
+      return [
+        ...problems,
+        ...heard
+          .filter((one) => !isControl(one))
+          .filter((one) => !known.some((entry) => isOf(one, entry)))
+          .map(line),
+      ];
+    },
+  };
+}
+
+/** How often each entry of a host was seen. */
+export const countHostStyles = (known, heard) =>
+  known.map((entry) => ({
+    who: entry.who,
+    violations: heard.filter((one) => isOf(one, entry) && isViolation(one))
+      .length,
+    others: heard.filter((one) => isOf(one, entry) && !isViolation(one)).length,
+  }));
