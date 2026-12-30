@@ -19,6 +19,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { withPandamStyle } from '../../src/index.js';
 import { assertReactCompilerQualification } from '../../src/react-compiler-contract.js';
+import { keepCssFeatures } from '../../src/turbopack-config.js';
 import {
   createOwner,
   finishProduction,
@@ -364,6 +365,13 @@ test('a refusal of the Next configuration reaches the named file, apart from the
       pandamConfig(strict, '{ turbopack: { rules: { a: 1 } } }'),
       { option: 'turbopack.rules' },
     ],
+    [
+      pandamConfig(
+        strict,
+        '{ experimental: { lightningCssFeatures: { include: ["selectors"] } } }',
+      ),
+      { option: 'experimental.lightningCssFeatures.include' },
+    ],
   ]) {
     const { root, run } = consumer(t, { config });
     const file = path.join(root, 'record.json');
@@ -392,6 +400,24 @@ test('a refusal of the Next configuration reaches the named file, apart from the
       [],
     );
   }
+});
+
+// CE-13.1. The pages of tools/pms/qualify-next-pages.mjs show what it changes.
+test('Turbopack leaves the direction and the color schemes of the stylesheet', () => {
+  const kept = ['dir-selector', 'light-dark'];
+  assert.deepEqual(keepCssFeatures({}).lightningCssFeatures, { exclude: kept });
+  const experimental = {
+    cpus: 2,
+    lightningCssFeatures: { include: ['nesting'], exclude: ['light-dark'] },
+  };
+  assert.deepEqual(keepCssFeatures({ experimental }), {
+    cpus: 2,
+    lightningCssFeatures: {
+      include: ['nesting'],
+      exclude: ['light-dark', 'dir-selector'],
+    },
+  });
+  assert.deepEqual(experimental.lightningCssFeatures.exclude, ['light-dark']);
 });
 
 test('a refusal of the coordinator reaches the record with its details', (t) => {
