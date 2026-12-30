@@ -80,6 +80,7 @@ const IN_BAND_SUITES = [
   'scroll-geometry-test.js',
   'selective-render-test.js',
   'selectors-test.js',
+  'session-without-publication-test.js',
   'typography-render-test.js',
 ].map((name) => `${SUITES}/pandamstyle/${name}`);
 

@@ -685,3 +685,28 @@ test(
     }
   },
 );
+
+test(
+  'a designSystemFile that leaves outDir stops the build',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    await assert.rejects(
+      async () => {
+        const run = await host(fixture, 'production', {
+          options: { designSystemFile: '../src/design.js' },
+        });
+        run.restoreSignals();
+        await run.instance.build();
+      },
+      (error) => {
+        assert.deepEqual(error.diagnostics?.[0].context, {
+          reason: 'path-out-of-bounds',
+          field: 'designSystemFile',
+        });
+        return true;
+      },
+    );
+    assert.equal(await leaseCount(fixture), 0);
+  },
+);

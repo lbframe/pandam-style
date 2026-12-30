@@ -399,7 +399,6 @@ export function pandamstyle(options = {}) {
           ...sessionConfig(root),
           definition,
           outDir: output,
-          designSystemFile: path.basename(designFile),
           ...(definitionFile === null ? {} : { definitionFile }),
           ...(servesChecks
             ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS }

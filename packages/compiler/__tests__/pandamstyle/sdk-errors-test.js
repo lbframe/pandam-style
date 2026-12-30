@@ -82,6 +82,12 @@ describe('session configuration', () => {
     ['a rootDir that is no string', { rootDir: 5 }, 'rootDir', 'malformed'],
     ['an outDir that is no string', { outDir: 5 }, 'outDir', 'malformed'],
     [
+      'a designSystemFile that is no string',
+      { designSystemFile: 5 },
+      'designSystemFile',
+      'malformed',
+    ],
+    [
       'retention that is no object',
       { acceptedSnapshotRetention: 5 },
       'acceptedSnapshotRetention',
@@ -118,6 +124,76 @@ describe('session configuration', () => {
     }
   });
 
+  // #561: the module of another owner was written past its lease.
+  test('refuses a designSystemFile that leaves outDir, without its path', async () => {
+    const fixture = openProject('valid');
+    const { project, outDir } = fixture;
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.mkdirSync(path.join(project, 'elsewhere'));
+    fs.writeFileSync(path.join(project, 'elsewhere/design.js'), 'kept');
+    fs.symlinkSync('../elsewhere', path.join(outDir, 'link'), 'dir');
+    fs.symlinkSync(
+      '../elsewhere/design.js',
+      path.join(outDir, 'linked.js'),
+      'file',
+    );
+    const context = { reason: 'path-out-of-bounds', field: 'designSystemFile' };
+    try {
+      for (const designSystemFile of [
+        '../elsewhere/design.js',
+        'a/../../elsewhere/design.js',
+        path.join(project, 'elsewhere/design.js'),
+        path.join(outDir, 'design.js'),
+        'link/design.js',
+        'linked.js',
+        '.',
+        '',
+      ]) {
+        const error = await expectRefusal(
+          () => fixture.openPublicSession({ designSystemFile }),
+          'PMS_INVALID_CONFIG',
+          context,
+        );
+        expect(JSON.stringify(error.diagnostics)).not.toContain(project);
+      }
+      const session = fixture.openPublicSession({
+        designSystemFile: '..a/design.js',
+      });
+      const { revision } = await session.initialize();
+      const config = { designSystemFile: '../elsewhere/design.js' };
+      await expectRefusal(
+        () => session.applyChanges(transaction(revision, { config })),
+        'PMS_INVALID_CONFIG',
+        context,
+      );
+      expect((await session.current()).revision).toEqual(revision);
+      await session.close();
+      expect(
+        fs.readFileSync(path.join(project, 'elsewhere/design.js'), 'utf8'),
+      ).toBe('kept');
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  test('knows two kinds of publication', async () => {
+    const fixture = openProject('valid');
+    try {
+      for (const publication of ['zz', false, ['none']])
+        await expectRefusal(
+          () => fixture.openPublicSession({ publication }),
+          'PMS_INVALID_CONFIG',
+          {
+            reason: 'unknown-value',
+            field: 'publication',
+            admitted: ['output', 'none'],
+          },
+        );
+    } finally {
+      fs.rmSync(fixture.project, { recursive: true, force: true });
+    }
+  });
+
   test('a change of the configuration is refused before it opens a revision', async () => {
     await withSession(async (project, revision) => {
       const admitted = ['reference', 'inline'];
@@ -135,6 +211,10 @@ describe('session configuration', () => {
         ],
         [{ outDir: 5 }, { reason: 'malformed', field: 'outDir' }],
         [{ projectId: 'z' }, { reason: 'identity-change', field: 'projectId' }],
+        [
+          { publication: 'none' },
+          { reason: 'identity-change', field: 'publication' },
+        ],
         [
           { auditPolicy: 'zz' },
           { reason: 'unknown-value', field: 'auditPolicy', admitted },

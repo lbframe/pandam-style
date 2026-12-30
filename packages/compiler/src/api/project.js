@@ -214,6 +214,34 @@ function resolveRoots(input, rootDir, outDir) {
   return roots;
 }
 
+// The generated module belongs to the output directory: its lease and its undo
+// copies cover nothing outside of it (#561). The name is joined to `outDir`.
+function checkDesignSystemFile(file, outDir) {
+  requireConfigPath('designSystemFile', file);
+  if (file == null) return;
+  const target = canonicalPath(path.join(outDir, file));
+  if (path.isAbsolute(file) || target === outDir || !isWithin(outDir, target))
+    throw configRefusal(
+      'designSystemFile',
+      'path-out-of-bounds',
+      'designSystemFile must be a path in outDir, relative to it.',
+    );
+}
+
+/** `none`: the session answers from memory, and holds and writes no output. */
+const PUBLICATIONS = Object.freeze(['output', 'none']);
+
+function resolvePublication(name) {
+  if (name == null) return 'output';
+  if (PUBLICATIONS.includes(name)) return name;
+  throw configRefusal(
+    'publication',
+    'unknown-value',
+    `unknown publication; expected one of ${PUBLICATIONS.join(', ')}.`,
+    { admitted: [...PUBLICATIONS] },
+  );
+}
+
 function resolveConfig(config = {}) {
   requireConfigObject(config);
   for (const field of ['rootDir', 'outDir', 'definitionFile'])
@@ -225,11 +253,13 @@ function resolveConfig(config = {}) {
     path.resolve(rootDir, config.outDir ?? '.pandamstyle'),
   );
   const roots = resolveRoots(config.roots ?? [], rootDir, outDir);
+  checkDesignSystemFile(config.designSystemFile, outDir);
   return {
     ...withoutDefinition(config),
     projectId,
     rootDir,
     outDir,
+    publication: resolvePublication(config.publication),
     roots,
     definition,
     engineOptions: checkEngineOptions(
@@ -282,14 +312,14 @@ function resolveMutationPaths(mutation, rootDir, outDir) {
 function resolveConfigChanges(changes, normalized) {
   if (changes == null) return undefined;
   requireConfigObject(changes);
-  for (const key of ['projectId', 'rootDir', 'outDir']) {
+  for (const key of ['projectId', 'rootDir', 'outDir', 'publication']) {
     if (changes[key] === undefined) continue;
-    if (key !== 'projectId' && typeof changes[key] !== 'string')
+    const isPath = key === 'rootDir' || key === 'outDir';
+    if (isPath && typeof changes[key] !== 'string')
       throw configRefusal(key, 'malformed', `${key} must be a path string.`);
-    const value =
-      key === 'projectId'
-        ? changes[key]
-        : canonicalPath(path.resolve(normalized.rootDir, changes[key]));
+    const value = isPath
+      ? canonicalPath(path.resolve(normalized.rootDir, changes[key]))
+      : changes[key];
     if (value !== normalized[key]) {
       throw configRefusal(
         key,
@@ -302,6 +332,7 @@ function resolveConfigChanges(changes, normalized) {
     changes.roots === undefined
       ? undefined
       : resolveRoots(changes.roots, normalized.rootDir, normalized.outDir);
+  checkDesignSystemFile(changes.designSystemFile, normalized.outDir);
   // The session would refuse these after it opened a revision.
   checkSessionPolicies(changes);
   const definition = ownDefinitionOf(changes);
@@ -591,6 +622,16 @@ export function createProjectSession(config) {
         { reason: 'session-closed' },
       );
   };
+  const publishes = normalized.publication === 'output';
+  const requirePublication = (operation) => {
+    requireOpen();
+    if (!publishes)
+      throw lifecycleError(
+        Codes.INVALID_REVISION,
+        `${operation} is refused: this session has publication 'none'.`,
+        { reason: 'publication-disabled' },
+      );
+  };
   const requireInitialized = (operation) => {
     requireOpen();
     if (!initialized || implementation == null) {
@@ -727,8 +768,12 @@ export function createProjectSession(config) {
     }
     initializeAttempted = true;
     try {
-      await acquirePublisherLease();
-      const recovered = recoverPublishedGeneration(normalized.outDir);
+      // Without publication the output is another session's: its lease, its
+      // files and an interrupted publication of it are neither held nor read.
+      if (publishes) await acquirePublisherLease();
+      const recovered = publishes
+        ? recoverPublishedGeneration(normalized.outDir)
+        : null;
       implementation = createSynchronousSession({
         ...normalized,
         // Snapshot retention is bounded by the public project's rootDir. A
@@ -834,6 +879,7 @@ export function createProjectSession(config) {
   }
 
   async function compile(expectedRevision, options = {}) {
+    requirePublication('compile()');
     requireRevision(expectedRevision, 'compile()');
     if (
       validated == null ||
@@ -1032,6 +1078,7 @@ export function createProjectSession(config) {
   }
 
   async function requestFullAudit(expectedRevision) {
+    requirePublication('requestFullAudit()');
     requireValidated(expectedRevision, 'requestFullAudit()', true);
     return immutableCopy({
       ...implementation.requestFullAudit({ revisionId }),
@@ -1313,6 +1360,7 @@ export function createProjectSession(config) {
   }
 
   async function preparePublication(expectedRevision) {
+    requirePublication('preparePublication()');
     requireRevision(expectedRevision, 'preparePublication()');
     if (
       validated == null ||
@@ -1358,7 +1406,7 @@ export function createProjectSession(config) {
   }
 
   async function commitPrepared(inputTicket) {
-    requireOpen();
+    requirePublication('commitPrepared()');
     const ticket = snapshotTicket(inputTicket);
     if (
       ticket?.projectId !== project.projectId ||
@@ -2092,7 +2140,8 @@ export function createProjectSession(config) {
   });
 
   return Object.freeze({
-    [AGENT_SESSION_HOOKS]: agentHooks,
+    // An agent is sent to the owner of an output, which this session is not.
+    ...(publishes ? { [AGENT_SESSION_HOOKS]: agentHooks } : {}),
     projectId: project.projectId,
     sessionId: session.sessionId,
     initialize: () => enqueue(initialize),

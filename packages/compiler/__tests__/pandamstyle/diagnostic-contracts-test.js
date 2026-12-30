@@ -1794,6 +1794,13 @@ describe('gaps and failures that no source edit repairs', () => {
       await rejection(() => project.session.validate({ projectId: 'x' })),
       { cause: 'request', next: ['fix-request'] },
     );
+    const quiet = project.fixture.openPublicSession({ publication: 'none' });
+    const { revision } = await quiet.initialize();
+    expectSession(await rejection(() => quiet.compile(revision)), {
+      cause: 'request',
+      next: ['fix-request'],
+    });
+    await quiet.close();
     await project.close();
     expectSession(await rejection(async () => project.session.validate(rev)), {
       cause: 'stale-state',
