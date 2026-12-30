@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 80baebc70cbd221a431d0b0ac556728018a8611cacb07246a14663c7a2de19a2
+        sha256: 9d4ea2dfa1d1bf119c9c77ba620642151b08dc5f0b4d6a53dc9787bf53d0d8d8
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -370,14 +370,14 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: c8da9ca1b978d7e5ab8f0c7c6e4f8488fe3118e697af046510c4c05c15d9d34f
+        sha256: a5540076928614713d7c8a4ecf0ec88338bfe33629f35dd48aeea32d2ff52ff8
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: a98ffcae722528e1a6eb0a5f5df179cb39393cc4dc9bc711a22c07fa5aa0d4f2
+        sha256: 3ae22ce4bb928d6c3e314cbcf4790afa184f19eb636889b30581ff6017070d3b
     - id: authoring-layout-patterns
       key: requirement.authoring-layout-patterns
       value: implemented
@@ -433,7 +433,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: themes
-        sha256: 10dbae4631bacd2bbf1d3a62f8b34f77248c809e81e04e53df2451ba06de858d
+        sha256: cbf38ab4bab3f9a0a5f021d7f612630627c9d4cf14a4ecbb6b4d6324463dc786
     - id: design-system-validation-boundary
       key: requirement.design-system-validation-boundary
       value: implemented
@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: fb860030b39fd2eb6bc794c6e9e0d5b66630f426a57b24139d86e4239bfeb47d
+        sha256: 9797329d4bd9955dec9fd951de040ce7725d4292bac84bb51ce561080b3ea4d5
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented

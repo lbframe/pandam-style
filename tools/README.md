@@ -44,6 +44,8 @@ The tools in this directory support PandamStyle development and qualification.
 - `tools/policy/selector-inventory.mjs` prints the CE-07.2 selector table of a
   built checkout, and `selector-differential.mjs --base <built base>` compares
   the rules of styles without markers with that base.
+  `cascade-differential.mjs --base <built base>` (CE-07.3) compares whole
+  stylesheets, and lets only `:disabled` and conditions of equal weight move.
 - `tools/policy/` also contains the CE-02.1 and CE-02.2 property-descriptor tools:
   `build-recognized.mjs` regenerates the recognized property names
   (`packages/compiler/src/design-system/policy/recognized.v1.json`) from the

@@ -32,6 +32,44 @@ Use `ref` for token aliases. Values refuse `var()`, `url()`, comments, escapes,
 rule delimiters and `!important`. Numeric tokens must fit the property in every
 theme. A `-4px` spacing token works on margins and offsets.
 
+### Removals and CSS-wide keywords
+
+`null` removes a declaration. In the last style of `props`, in a recipe variant or in a
+declaration set, `marginLeft: null` takes away what an earlier one declared for
+`marginLeft` under the same condition, and declares nothing. The cascade then decides:
+a `margin` of the element, inheritance, or the browser.
+
+- `{ hover: null }` removes only the `hover` arm of the property.
+- In `application-order` and `legacy-expand-shorthands`, `margin: null` also removes
+  the longhands that `margin` expands to.
+- A property that the style could not declare, a component of a composite and
+  `undefined` are refused.
+
+`inherit`, `initial`, `unset` and `revert` are declarations: they win and lose as any
+other value, and each property has to approve them. Two values are never approved.
+
+- `revert-layer`: its result would change between native and lowered layers, and with
+  the other rules of the project.
+- `all`: it would reset what every other class of the element declares, in an order that
+  no conflict rule describes. Write `null`, or a keyword on one property.
+
+### Importance and the CSS of others
+
+No style, token, condition or resource can hold `!important`, and the compiler never
+emits it. The refusal has the reason `important`. Important declarations reverse the
+order of the cascade layers: a shorthand would win over its longhands and a base value
+over its states, and only where layers are native.
+
+A stylesheet that the compiler did not write can still win over it:
+
+- With `useCSSLayers`, a rule outside every layer wins, whatever its selector. Put it
+  in a layer that comes before those of PandamStyle.
+- Without layers, the more specific selector wins. A single class of another stylesheet
+  loses to a longhand of PandamStyle.
+- An `!important` rule wins in both cases.
+
+### Typed scalar tokens
+
 Typed scalar tokens are written by the definition author. A page selects a
 public token or an approved literal or keyword from its property domain.
 
@@ -244,9 +282,10 @@ one wins for a property. Their weight does. From light to heavy: `@supports`, th
 pseudo-classes, `@media`, `@container`, an attribute such as
 `[aria-disabled="true"]`, a pseudo-element.
 
-- Common pseudo-classes, from light to heavy: `:disabled`, `:checked`, `:invalid`,
-  `:hover`, `:focus-within`, `:focus`, `:focus-visible`, `:active`. So `:active` wins
-  over `:disabled`, also when `disabled` is written last.
+- Common pseudo-classes, from light to heavy: `:checked`, `:invalid`, `:hover`,
+  `:focus-within`, `:focus`, `:focus-visible`, `:active`, `:disabled`. So `disabled`
+  wins over each state of a pointer or a keyboard, and `[aria-disabled="true"]` does
+  too. To give the combination a value, write `disabled: { base, active }`.
 - Two media conditions have the same weight. For widths in `px`, `rem` or `em`, the
   larger `min-width` wins, and the smaller `max-width`. A `max-width` wins over a
   `min-width`. `(width >= 48rem)` is a `min-width`, and `(width > 48rem)` wins over it.
@@ -255,7 +294,8 @@ pseudo-classes, `@media`, `@container`, an attribute such as
   `medium` at `30rem` on a wide screen.
 - A range in `rem` or `em`, such as `(30rem <= width <= 48rem)`, wins over a
   single end. The same holds for a range in `px` inside shared conditions.
-  Of two nested ranges, the larger lower end wins, then the smaller upper end.
+  Of two ranges in one unit, the larger lower end wins, then the smaller upper end.
+  `not (max-width: 30px)` is a lower end.
   Without nesting, a range in `px` wins over a range in `rem` or `em`, and an
   `em` lower end wins over an equal `rem` lower end before the upper end is checked.
 - `1rem` and `1em` count as `16px`, the default of browsers. A reader can set another
@@ -265,14 +305,22 @@ pseudo-classes, `@media`, `@container`, an attribute such as
   meets on one property. Write both widths in one unit.
 - A media condition without a width, such as `prefers-contrast`, wins over a query of
   one width, also when both are inside the same condition.
-- No order is defined for `prefers-contrast` with `forced-colors`, for two attributes,
-  two `@container` or two `@supports`, for two queries in `px` with both ends or with
-  `not` outside nesting, for two widths under different conditions, for lists such as
-  `(min-width: 48rem), print`, or for widths in other units.
-  The winner can change with the declared values.
+- Two media conditions without a width take the order of what they ask, from light to
+  heavy: a height, a ratio or a resolution, `orientation`, hover and pointer, `update`,
+  `scripting`, `display-mode`, `color-gamut`, `dynamic-range`, `prefers-reduced-data`,
+  `prefers-color-scheme`, `prefers-reduced-transparency`, `prefers-reduced-motion`,
+  `prefers-contrast`, `inverted-colors`, `forced-colors`, `print`. So `forced-colors`
+  wins over `prefers-contrast`. A larger minimum wins, and a smaller maximum.
+- Two `@container` conditions follow the same rule for sizes: a height, then a width.
+  `style()` wins over a size, and `scroll-state()` over both.
+- Two `@supports`, two attributes, or two pseudo-classes of one weight, take the
+  alphabetical order of their CSS text: the later one wins.
+- Two widths that cannot be compared, such as the list `(min-width: 48rem), print` or a
+  width in `cm`, take the alphabetical order of their CSS text too.
+- The declared value never decides between two conditions.
 
 The weights of nested conditions add up, so a nested condition wins over each of its
-parts. Write the value for both conditions inside one of them:
+parts, and `hover: { active }` wins over `disabled`. Write the value for both conditions inside one of them:
 
 ```js fragment:definition
 conditions: {
@@ -286,7 +334,7 @@ conditions: {
 recipes: {
   key: {
     base: {
-      opacity: { active: 0.8, disabled: { base: 0.5, active: 0.5 } },
+      opacity: { active: 0.8, disabled: { base: 0.5, active: 0.4 } },
       padding: {
         base: token('spacing.sm'),
         medium: { base: token('spacing.md'), wide: token('spacing.sm') },
@@ -305,6 +353,41 @@ recipes: {
 
 `wide` needs no arm of its own, because `medium` always matches with it.
 `forcedColors` needs one: it can match without `moreContrast`.
+
+### Fallback values
+
+The `value` of a token can be a list of 2 to 8 values. The browser uses the last one
+that it knows. Write the value that every browser knows first.
+
+```js
+export default {
+  systemId: 'acme-ui@1',
+  conditions: { wide: '@media (min-width: 48rem)' },
+  tokens: {
+    sizes: { page: { value: ['100vh', '100dvh'], visibility: 'public' } },
+    colors: {
+      accent: {
+        value: { default: ['#3b5bdb', 'oklch(0.55 0.2 264)'], wide: '#2b3a55' },
+        visibility: 'public',
+      },
+    },
+  },
+};
+```
+
+A page writes `token('sizes.page')`. It cannot write a list itself.
+
+- A list stands where one value can: in `tokens`, in a theme, or in an arm. The
+  conditions around it decide first, so `wide` wins over both values of `default`.
+- It holds strings and numbers. A reference, a condition, a CSS-wide keyword and a
+  repeated value are refused with the place in the list. So is a list in
+  `fontFamilies`: a font stack is already one.
+- Every value passes the checks of the property that uses the token.
+- The compiler puts each value after the first under an `@supports` that declares it.
+  Two declarations of one custom property would never fall back: a browser accepts any
+  text there, and an unknown value then gives the inherited or the initial value.
+- The browser targets require the first value. The others are optional: where a browser
+  lacks one, the build reports `PMS_TARGET_ENHANCEMENT_DEGRADED`.
 
 ### Conditional token values
 

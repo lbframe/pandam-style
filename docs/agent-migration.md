@@ -240,8 +240,9 @@ the design module or its declarations changes.
   count are unchanged. The `property:user-select` exception is removed from
   Safari, iOS Safari and `nonBinding`, and the method sentence names
   `transformed-with-proof` as acceptable.
-- `alternative-value` enhancement fallbacks are still refused; their emission
-  moved to CE-07.3 (#62), and `context.deferredTo` is now `"CE-07.3"`.
+- `alternative-value` enhancement fallbacks are still refused. The ordered
+  [value of a token](reference/property-values.md#fallback-values) takes their place
+  (CE-07.3, #62).
 - A host's delivered CSS must be declaration-equivalent to `styles.css`: the
   same rules, conditions, selector sets and declarations in the same order.
   Minification is allowed; dropping or rewriting declarations is not. The
@@ -361,6 +362,20 @@ when a diagnostic points at a component.
   Declare the name in `markers` and apply `markers.<name>` to the other element.
 - Replace a group or peer rule of a stylesheet, such as `.card:hover .title`,
   with `{ marker: 'card', relation: 'ancestor', selector: ':hover' }`.
+
+## Cascade order and fallback values (CE-07.3)
+
+- `:disabled` now wins over `:hover`, `:focus-within`, `:focus`, `:focus-visible`
+  and `:active`. A style changes where one property has `disabled` and such a state.
+  If the old result was wanted, write `disabled: { base, active }`.
+- Two conditions of equal weight on one property now have
+  [one order](reference/property-values.md#order-of-conditions). Before, the
+  declared value chose the winner, so another token value could turn it.
+- Other styles keep their CSS. Classes do not change.
+- Replace two declarations of one property, `height: 100vh; height: 100dvh`, with a
+  token whose value is a [list](reference/property-values.md#fallback-values).
+- Remove `!important`. The order above and `null` give the same results, except
+  against a stylesheet that is not generated. Report such a use.
 
 ## Rollback expectations
 
