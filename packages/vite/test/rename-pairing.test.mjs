@@ -123,4 +123,20 @@ test('a moved file reaches the compiler as one rename, not as a removal and an a
       },
     ],
   );
+
+  // The event of a file that the session holds already opens no revision: an
+  // agent would find its own refused as stale. The new file proves that the
+  // event was read.
+  const renamed = path.join(root, 'src/Renamed.js');
+  const source = await fs.readFile(renamed, 'utf8');
+  writeFileSync(path.join(root, 'src/New.js'), `${source}// new\n`);
+  server.watcher.emit('add', renamed);
+  for (const end = Date.now() + 8000; transactions.length === 1; ) {
+    assert.ok(Date.now() < end, 'timed out waiting for the new file');
+    await delay(20);
+  }
+  assert.deepEqual(
+    transactions.slice(1).map(({ added }) => added),
+    [['src/New.js']],
+  );
 });
