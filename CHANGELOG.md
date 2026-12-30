@@ -8,10 +8,12 @@
   the root layout. The adapter adds the import to each `layout.js`, `.jsx`, `.ts` or
   `.tsx` in `app` or `src/app`, and does not compile or check a layout outside the
   roots. A project whose roots cover `app` keeps its output. For the pages where the
-  adapter does not find the stylesheet, for example in the Pages Router, a warning with
-  the code `PMS_UNSUPPORTED_FEATURE` names them, in build and in development. It can also
-  name a page that only imports a module with styles and does not use them, or that loads
-  the stylesheet another way, and it never stops a build. Before, no message said so.
+  adapter does not find the stylesheet, a warning with the code
+  `PMS_UNSUPPORTED_FEATURE` names them, in build and in development. It can also name a
+  page that only imports a module with styles and does not use them, or that loads the
+  stylesheet another way, and it never stops a build. Before, no message said so. The
+  supported Next.js projects use the App Router; the Pages Router is not supported
+  (#523).
 
 ## 0.1.0-alpha.2
 

@@ -43,6 +43,8 @@ Check the installed Node version against each package's declared `engines`
 before editing. The engine field is a package requirement; it does not widen the
 qualified host/version combinations in this table.
 
+The supported Next.js projects use the App Router. The Pages Router is not supported.
+
 Other bundlers, other versions, Next custom output modes, a competing Next
 deployment adapter, webpack worker compilation, and strict Turbopack
 development are unsupported or not qualified. `semantic-dev` is only for the
@@ -144,7 +146,7 @@ export default withPandamStyle({
 The roots above are examples; include only directories that exist, and keep `./app`
 for webpack with `0.1.0-alpha.2` and earlier. The adapter adds the stylesheet to each
 `layout.js`, `.jsx`, `.ts` or `.tsx` in `app` or `src/app`, and changes nothing else in
-a layout outside the roots. It does not deliver the stylesheet in the Pages Router
+a layout outside the roots. The Pages Router is not supported
 ([#523](https://github.com/lbframe/pandam-style/issues/523)): put the pages that use
 PandamStyle styles below such a layout. A warning names the pages where the adapter did
 not find the stylesheet. It does not stop the build, and it can also name a page that
