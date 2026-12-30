@@ -111,7 +111,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: a99df7b3b07f08dc823cd622a2e0baed4e388ae493a5df194af57764ec86acd0
+        sha256: 3140f8f010fc29b095b98881cc26a97e5bca157d0ebddb38c5031522a5526ffc
     - id: generated-design-system-abi-v1-runtime-references
       key: requirement.generated-design-system-abi-v1-runtime-references
       value: implemented
