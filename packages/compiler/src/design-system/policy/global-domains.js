@@ -20,8 +20,16 @@
  * in no vocabulary, and a consumer that names it gets the answer for an
  * undeclared name.
  *
- * It has no import, so the compat-data generator reads the same names.
+ * Files, addresses and host variables are those of `url-domains.js`. The
+ * compat-data generator reads the same names, so nothing here has a side effect.
  */
+
+import {
+  HOST_VARIABLE,
+  HOST_VARIABLE_TYPES,
+  URL_FIELDS,
+  urlSource,
+} from './url-domains.js';
 
 class Fault extends Error {
   constructor(path, reason, value, hint = null) {
@@ -33,16 +41,16 @@ const refuse = (path, reason, value, hint) => {
   throw new Fault(path, reason, value, hint);
 };
 /** A checked reading: what `read` gives, or the `fault` that it refuses with. */
-const checked = (read) => (value) => {
+export const checked = (read) => (value, tools) => {
   try {
-    return read(value);
+    return read(value, tools);
   } catch (fault) {
     if (!(fault instanceof Fault)) throw fault;
     return { fault };
   }
 };
 
-function recordOf(value, path, known, required) {
+export function recordOf(value, path, known, required) {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
     refuse(path, 'expected-record', value);
   const other = Object.keys(value).find((key) => !known.includes(key));
@@ -66,7 +74,7 @@ function wordOf(value, path, words) {
   return value;
 }
 
-function integerOf(value, path, min, max) {
+export function integerOf(value, path, min, max) {
   if (!Number.isInteger(value) || value < min || value > max)
     refuse(path, 'integer', value, `It takes an integer of ${min} to ${max}.`);
   return value;
@@ -167,32 +175,53 @@ function fontNameOf(value, path) {
   return value;
 }
 
-/**
- * The sources that a face can load from, by the field that names one. Files and
- * URLs belong here (CE-09.2), with the policy of their protocol.
- */
-const FONT_SOURCES = {
-  local: (name, path) => `local(${quoted(fontNameOf(name, path))})`,
-};
+/** Whether a record has one field of `fields`, and no other but `also`. */
+function namesOne(value, fields, also = []) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    return false;
+  const keys = Object.keys(value).filter((key) => !also.includes(key));
+  return keys.length === 1 && fields.includes(keys[0]);
+}
+
 const MAX_SOURCES = 16;
 
-function sourceOf(value, path) {
-  const names = Object.keys(FONT_SOURCES);
-  const keys =
-    value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? Object.keys(value)
-      : [];
-  if (keys.length !== 1 || !names.includes(keys[0]))
+function sourceOf(value, path, tools) {
+  if (!namesOne(value, ['local', ...URL_FIELDS]))
     refuse(
       path,
       'font-source',
-      value,
-      'A source is { local: "<name of an installed font>" }. A file or a URL has no pipeline yet.',
+      undefined,
+      'A source is { local: "<name of an installed font>" }, { file: "<path from the definition>" } or { url: "https://..." }.',
     );
-  return FONT_SOURCES[keys[0]](value[keys[0]], [...path, keys[0]]);
+  if (value.local !== undefined)
+    return `local(${quoted(fontNameOf(value.local, [...path, 'local']))})`;
+  const { text, load } = urlSource(value, path, 'font', refuse, tools);
+  tools.loads.push(load);
+  return text;
 }
 
-const WEIGHT = [1, 1000];
+/** One integer of 1 to 1,000, or the first and the last one. */
+const rangeOf =
+  (css, reason, unit = '') =>
+  (value, path) => {
+    const range = Array.isArray(value) ? Array.from(value) : [value, value];
+    if (range.length !== 2) refuse(path, reason, value);
+    range.forEach((end, index) =>
+      integerOf(
+        end,
+        Array.isArray(value) ? [...path, String(index)] : path,
+        1,
+        1000,
+      ),
+    );
+    if (range[0] > range[1]) refuse(path, reason, value);
+    const ends = range[0] === range[1] ? [range[0]] : range;
+    return {
+      css,
+      text: ends.map((end) => `${end}${unit}`).join(' '),
+      spans: [range],
+    };
+  };
 const LAST_CHARACTER = 0x10ffff;
 const UNICODE_RANGE =
   /^U\+(?:([0-9A-F]{1,6})(?:-([0-9A-F]{1,6}))?|([0-9A-F]{0,5})(\?{1,5}))$/i;
@@ -220,29 +249,16 @@ function charactersOf(value, path) {
 
 /** One descriptor per field: its CSS name, its text and the values it covers. */
 const FACE_FIELDS = {
-  src: (value, path) => ({
+  src: (value, path, tools) => ({
     css: 'src',
     text: listOf(value, path, MAX_SOURCES, 'source-list')
-      .map((source, index) => sourceOf(source, [...path, String(index)]))
+      .map((source, index) => sourceOf(source, [...path, String(index)], tools))
       .join(','),
   }),
-  weight: (value, path) => {
-    const range = Array.isArray(value) ? Array.from(value) : [value, value];
-    if (range.length !== 2) refuse(path, 'weight-range', value);
-    range.forEach((weight, index) =>
-      integerOf(
-        weight,
-        Array.isArray(value) ? [...path, String(index)] : path,
-        ...WEIGHT,
-      ),
-    );
-    if (range[0] > range[1]) refuse(path, 'weight-range', value);
-    return {
-      css: 'font-weight',
-      text: range[0] === range[1] ? String(range[0]) : range.join(' '),
-      spans: [range],
-    };
-  },
+  weight: rangeOf('font-weight', 'weight-range'),
+  // CE-06.2: a percentage of the normal width. A browser chooses a width between
+  // the faces that declare one.
+  stretch: rangeOf('font-stretch', 'stretch-range', '%'),
   style: (value, path) => ({
     css: 'font-style',
     text: wordOf(value, path, ['normal', 'italic', 'oblique']),
@@ -271,6 +287,7 @@ const FACE_FIELDS = {
 const MAX_FACES = 64;
 const FACE_DEFAULTS = {
   weight: [[400, 400]],
+  stretch: [[100, 100]],
   unicodeRange: [[0, LAST_CHARACTER]],
 };
 
@@ -282,9 +299,11 @@ const meet = (a, b) =>
 const compete = (a, b) =>
   a.style === b.style &&
   meet(a.weight, b.weight) &&
+  meet(a.stretch, b.stretch) &&
   meet(a.unicodeRange, b.unicodeRange);
 
-function readFontFace(value) {
+function readFontFace(value, reader) {
+  const tools = { ...reader, loads: [] };
   const fields = ['family', 'faces'];
   const { family, faces } = recordOf(value, [], fields, fields);
   const name = fontNameOf(family, ['family']);
@@ -298,10 +317,11 @@ function readFontFace(value) {
       const descriptors = Object.keys(FACE_FIELDS)
         .filter((key) => face[key] !== undefined)
         .map((key) => {
-          const { css, text, spans } = FACE_FIELDS[key](face[key], [
-            ...path,
-            key,
-          ]);
+          const { css, text, spans } = FACE_FIELDS[key](
+            face[key],
+            [...path, key],
+            tools,
+          );
           if (spans != null) facts[key] = spans;
           return `${css}:${text};`;
         });
@@ -316,13 +336,44 @@ function readFontFace(value) {
       return `@font-face{font-family:${quoted(name)};${descriptors.join('')}}`;
     },
   );
-  return { blocks, family: name };
+  return { blocks, family: name, loads: tools.loads };
 }
 
 /** The text of a resource in the list of a font token, or the fault. */
 export const fontFamilyOf = checked((value) => ({
   family: quoted(fontNameOf(value?.family, ['family'])),
 }));
+
+const VARIABLE_FIELDS = ['name', 'type'];
+
+/** A custom property that the host defines: it has no CSS of its own. */
+function readVariable(value) {
+  recordOf(value, [], VARIABLE_FIELDS, VARIABLE_FIELDS);
+  if (typeof value.name !== 'string' || !HOST_VARIABLE.test(value.name))
+    refuse(
+      ['name'],
+      'variable-name',
+      value.name,
+      'It is the exact name of a custom property, such as --font-brand.',
+    );
+  wordOf(value.type, ['type'], HOST_VARIABLE_TYPES);
+  return { blocks: [], variable: value.name };
+}
+export const hostVariableOf = checked(readVariable);
+
+// --------------------------------------------------------------- images ----
+
+function readAsset(value, tools) {
+  if (!namesOne(value, URL_FIELDS, ['svg']))
+    refuse(
+      [],
+      'asset-source',
+      undefined,
+      'An asset is { file: "<path from the definition>" } or { url: "https://..." }, with svg: true for an SVG.',
+    );
+  const { text, load } = urlSource(value, [], 'image', refuse, tools);
+  return { text, loads: [load] };
+}
 
 // ------------------------------------------------------- counter styles ----
 
@@ -450,10 +501,24 @@ function readCounterStyle(value) {
 
 export const GLOBAL_RESOURCE_KINDS = Object.freeze({
   global: { properties: [], elements: true },
-  fontFace: { properties: [], atRule: checked(readFontFace) },
-  // Its row and its keywords belong to #66: here only a resource supplies it.
+  fontFace: {
+    properties: [],
+    atRule: checked(readFontFace),
+    files: ({ faces }) =>
+      [faces].flat().flatMap((face) => [face?.src].flat().map((s) => s?.file)),
+  },
+  // CE-09.2: an image by name, and a custom property of the host.
+  asset: {
+    properties: ['backgroundImage'],
+    approved: ['borderImageSource', 'listStyleImage'],
+    image: checked(readAsset),
+    files: ({ file }) => [file],
+  },
+  variable: { properties: [], atRule: hostVariableOf },
+  // The row and its keywords are in `typography-domains.js` (CE-06.2).
   counterStyle: {
     properties: ['listStyleType'],
+    approved: ['listStyleType'],
     atRule: checked(readCounterStyle),
     named: 'counter-style',
   },

@@ -9,6 +9,7 @@ import { GRID_RESOURCE_KINDS } from './grid-domains.js';
 import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
 import { MOTION_RESOURCE_KINDS } from './motion-domains.js';
 import { GLOBAL_RESOURCE_KINDS } from './global-domains.js';
+import { TYPOGRAPHY_RESOURCE_KINDS } from './typography-domains.js';
 import {
   EFFECT_RESOURCE_KINDS,
   GRADIENT_FIELDS,
@@ -80,7 +81,6 @@ export const resourceKinds = Object.freeze({
   },
   ...EFFECT_RESOURCE_KINDS,
   ...MOTION_RESOURCE_KINDS,
-  asset: { properties: [], external: true },
   anchor: { properties: [], external: true },
   // CE-04.2: tracks and areas (policy/grid-domains.js).
   ...GRID_RESOURCE_KINDS,
@@ -88,6 +88,9 @@ export const resourceKinds = Object.freeze({
   ...MEDIA_RESOURCE_KINDS,
   // CE-09.1: global rules, fonts and counters (policy/global-domains.js).
   ...GLOBAL_RESOURCE_KINDS,
+  // CE-06.2: font settings, counters, quotes and generated content
+  // (policy/typography-domains.js).
+  ...TYPOGRAPHY_RESOURCE_KINDS,
 });
 
 /** A kind that no style can select: only the definition knows its resources. */
@@ -124,19 +127,19 @@ export function resourceProperties(kind, body, propertyDomains) {
 
 /**
  * Those that a page can select it on. An entry of `propertyDomains` is the whole
- * domain of its row, so it shuts out the structures of a kind that does not
- * share the row (`approved`). A name, as of keyframes, stays.
+ * domain of its row, so it shuts out a kind that does not share the row
+ * (`approved`). A name with a literal that undoes it (`undo`) stays.
  */
 export function selectableProperties(kind, body, propertyDomains) {
-  const { layers, lower, compose, approved = [] } = resourceKinds[kind];
+  const own = resourceKinds[kind];
   const all = resourceProperties(kind, body, propertyDomains);
+  if ((own.layers ?? own.lower ?? own.compose) == null && own.undo != null)
+    return all;
   const isShut = (key) =>
     propertyDomains != null &&
     Object.hasOwn(propertyDomains, key) &&
-    !approved.includes(key);
-  return (layers ?? lower ?? compose) != null && all.some(isShut)
-    ? all.filter((key) => !isShut(key))
-    : all;
+    own.approved?.includes(key) !== true;
+  return all.some(isShut) ? all.filter((key) => !isShut(key)) : all;
 }
 
 export function structuredResourceProperty(property, propertyDomains) {
@@ -152,12 +155,12 @@ export function structuredResourceProperty(property, propertyDomains) {
  * supplies, or null. A diagnostic of a refused value ends with it.
  */
 export function resourceHint(property) {
-  const kind = Object.keys(resourceKinds).find((name) =>
-    resourceKinds[name].properties.includes(property),
-  );
-  return kind == null
+  const kinds = Object.keys(resourceKinds)
+    .filter((name) => resourceKinds[name].properties.includes(property))
+    .map((name) => `"${name}"`);
+  return kinds.length === 0
     ? null
-    : `${property} takes a resource of the kind "${kind}": declare it in \`resources\` and select it with ["${RESOURCE_MARKER}", "<name>"].`;
+    : `${property} takes a resource of the kind ${kinds.join(' or ')}: declare it in \`resources\` and select it with ["${RESOURCE_MARKER}", "<name>"].`;
 }
 
 /** Whether only a `frames` resource gives the property a name (CE-08.1). */

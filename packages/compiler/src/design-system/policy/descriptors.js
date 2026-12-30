@@ -77,8 +77,9 @@ import { INTERACTION_ROWS } from './interaction-domains';
 import { MEDIA_ROWS } from './media-domains';
 import { EFFECT_ROWS } from './effect-domains';
 import { MOTION_ROWS } from './motion-domains';
+import { TYPOGRAPHY_ROWS } from './typography-domains';
 
-export const CATALOG_VERSION = 7;
+export const CATALOG_VERSION = 8;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -907,7 +908,13 @@ const ROWS = [
     { std: { tokens: ['spacing'] }, tokenKeywords: AUTO },
   ),
 
-  SET('fontStyle', 'normal | italic', 'text-basic', ['normal', 'italic']),
+  SET(
+    'fontStyle',
+    'normal | italic | oblique',
+    'text-basic',
+    ['normal', 'italic'],
+    ['oblique'],
+  ),
   ...['Block', 'Inline'].map((axis) => [
     `inset${axis}`,
     INSET,
@@ -1131,17 +1138,23 @@ const ROWS = [
     { def: {}, std: { values: catalogGrammar(entry.grammar).keywords } },
   ]),
 
-  // CE-08.2: opt-in motion and transform rows (policy/motion-domains.js).
-  ...MOTION_ROWS.map((entry) => [
+  // CE-08.2 and CE-06.2: opt-in motion and transform rows
+  // (policy/motion-domains.js), then typography, list and writing-mode rows
+  // (policy/typography-domains.js).
+  ...[...MOTION_ROWS, ...TYPOGRAPHY_ROWS].map((entry) => [
     entry.key,
     entry.grammar,
     entry.family,
     {
       def: {},
       std: {
-        values: catalogGrammar(entry.grammar).keywords,
-        tokens: entry.tokens,
+        values: [
+          ...catalogGrammar(entry.grammar).keywords,
+          ...(entry.colors ? COLOR_VALUES : NONE),
+        ],
+        tokens: entry.colors ? ['colors'] : entry.tokens,
       },
+      opaqueValues: entry.colors ? COLOR_VALUES : NONE,
       ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
     },
   ]),

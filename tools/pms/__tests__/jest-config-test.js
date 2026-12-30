@@ -401,6 +401,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         // CE-09.1: global rules, the reset, fonts and counter styles.
         'packages/compiler/__tests__/pandamstyle/global-rules-cascade-test.js',
         'packages/compiler/__tests__/pandamstyle/global-rules-test.js',
+        // CE-09.2: files, addresses and host variables.
+        'packages/compiler/__tests__/pandamstyle/resource-files-test.js',
         // CE-08.1 keyframes.
         'packages/compiler/__tests__/pandamstyle/keyframes-test.js',
         // CE-08.2 transitions, animations and transforms.
@@ -409,6 +411,11 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/motion-render-test.js',
         // CE-12.1 one verdict on every fact in every projection.
         'packages/compiler/__tests__/pandamstyle/projection-conformance-test.js',
+        // CE-06.2 typography, lists, generated content and writing modes.
+        'packages/compiler/__tests__/pandamstyle/typography-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/typography-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/typography-incremental-test.js',
+        'packages/compiler/__tests__/pandamstyle/typography-render-test.js',
       ].sort(),
     );
   });

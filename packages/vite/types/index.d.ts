@@ -7,7 +7,7 @@ import type { Plugin } from 'vite';
 
 export type PandamStyleOptions = Omit<
   ProjectConfig,
-  'rootDir' | 'definition' | 'acceptedSnapshotRetention'
+  'rootDir' | 'definition' | 'definitionFile' | 'acceptedSnapshotRetention'
 > & {
   /** Design-system definition or a module path relative to Vite's resolved root. */
   readonly definition: Definition | string;

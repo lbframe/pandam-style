@@ -587,6 +587,53 @@ export default function Layout({ children }) { return <div>{children}</div>; }
     );
   });
 
+  test('a build delivers the font and the image of the definition', async () => {
+    const files = {
+      woff2: Buffer.from('wOF2one'),
+      png: Buffer.from('\x89PNG\r\n\x1a\none', 'latin1'),
+    };
+    write({
+      'files/m.woff2': files.woff2,
+      'files/hero.png': files.png,
+      'definition.mjs': `
+export default { systemId: 'files@1',
+  tokens: { fontFamilies: { body: { value: [['$resource', 'mono'], 'monospace'] } } },
+  resources: {
+    mono: { kind: 'fontFace', value: { family: 'M', faces: [{ src: [{ file: './files/m.woff2' }] }] } },
+    hero: { kind: 'asset', value: { file: './files/hero.png' } },
+  } };
+`,
+      'ui/box.jsx': `
+import { create, props, token } from '../.pandamstyle/design.js';
+const styles = create({
+  box: { backgroundImage: ['$resource', 'hero'], fontFamily: token('fontFamilies.body') },
+});
+export default function Box() { return <p {...props(styles.box)}>box</p>; }
+`,
+      'app/layout.jsx': layout,
+      'app/page.jsx': page('../ui/box'),
+    });
+    const host = await start('build', './ui');
+    expect((await host.exited).code).toBe(0);
+    const urls = [
+      ...builtRules('index.html').matchAll(/url\("?([^")]+)"?\)/g),
+    ].map(([, url]) => url);
+    const served = urls.map((url) => {
+      expect(url).toMatch(/^\/_next\/static\/media\/[^/]+$/);
+      return fs.readFileSync(
+        path.join(project.root, '.next', url.replace('/_next/', '')),
+      );
+    });
+    expect(served.map(hash).sort()).toEqual(
+      Object.values(files).map(hash).sort(),
+    );
+    expect(entries(path.join(project.out, 'assets'))).toEqual(
+      Object.entries(files)
+        .map(([type, bytes]) => `${hash(bytes).slice(0, 20)}.${type}`)
+        .sort(),
+    );
+  });
+
   test('dev delivers it, and each edit, through a layout that no root covers', async () => {
     write({
       'ui/box.jsx': box('nonsense'),

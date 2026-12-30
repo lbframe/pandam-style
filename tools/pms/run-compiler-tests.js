@@ -74,8 +74,10 @@ const IN_BAND_SUITES = [
   'global-rules-cascade-test.js',
   'keyframes-test.js',
   'motion-render-test.js',
+  'resource-files-test.js',
   'scroll-geometry-test.js',
   'selectors-test.js',
+  'typography-render-test.js',
 ].map((name) => `${SUITES}/pandamstyle/${name}`);
 
 /** The tracked suites and those on disk, as paths from the repository root. */

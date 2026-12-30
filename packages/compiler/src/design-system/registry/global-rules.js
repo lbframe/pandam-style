@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { CompositeValue } from '../../engine/atomic/preprocess-rules/CompositeValue';
 import { Codes } from '../../protocol/diagnostics';
 import { isResourceReference } from '../policy/composite-forms';
-import { fontFamilyOf } from '../policy/global-domains';
+import { fontFamilyOf, hostVariableOf } from '../policy/global-domains';
 import { refusedName, refusedValue } from './refusals';
 import { resourceDefinitionError } from './resources';
 
@@ -23,20 +23,29 @@ export function refuseFault(node, { path, reason, value, hint }) {
   resourceDefinitionError(Codes.INVALID_RESOURCE, node, path, {
     reason,
     hint,
-    refused: refusedValue(value),
+    ...(value === undefined ? {} : { refused: refusedValue(value) }),
   });
 }
+
+const digest = (text) =>
+  createHash('sha256').update(text).digest('hex').slice(0, 20);
+
+/**
+ * The CSS name of a counter (CE-06.2). Two counters are never one, so the name
+ * comes from the place of the counter among those of the system, not from its
+ * value. The stylesheet shows neither its name nor a digest of it.
+ */
+export const counterNameOf = (systemId, { place }) =>
+  `pms-cn-${digest(JSON.stringify([systemId, place]))}`;
 
 /**
  * The at-rules of a resource by key, `own`. `name` is the one that a style
  * uses: a digest of the text that the stylesheet shows, so equal resources
  * share a rule and the name says nothing of the resource.
  */
-export function atRuleOf(node, kind) {
-  const { fault, blocks, family } = kind.atRule(node.body);
+export function atRuleOf(node, kind, tools) {
+  const { fault, blocks, family, loads } = kind.atRule(node.body, tools);
   if (fault != null) refuseFault(node, fault);
-  const digest = (text) =>
-    createHash('sha256').update(text).digest('hex').slice(0, 20);
   const rule = (ltr) => ({ ltr, rtl: null, priority: 0 });
   if (kind.named != null) {
     const [text] = blocks;
@@ -45,6 +54,7 @@ export function atRuleOf(node, kind) {
   }
   return {
     family,
+    loads,
     own: Object.fromEntries(
       blocks.map((text) => [`pms-ff-${digest(text)}`, rule(text)]),
     ),
@@ -132,11 +142,12 @@ export function fontFinder(resources, isPrivate) {
     );
   }
 
+  // A font, or a variable of the host that holds one (CE-09.2).
   const fontAt = (name) =>
     typeof name === 'string' &&
     resources != null &&
     Object.hasOwn(resources, name) &&
-    resources[name]?.kind === 'fontFace'
+    ['fontFace', 'variable'].includes(resources[name]?.kind)
       ? resources[name]
       : null;
 
@@ -148,8 +159,12 @@ export function fontFinder(resources, isPrivate) {
       if (seen.has(name)) return null;
       seen.add(name);
       if (!isResourceReference(font.value)) {
-        used.add(name);
         // The resource is refused with its own place when this has a fault.
+        if (font.kind === 'variable') {
+          const { variable = '--none' } = hostVariableOf(font.value);
+          return { variable };
+        }
+        used.add(name);
         return fontFamilyOf(font.value).family ?? 'serif';
       }
       name = font.value[1];
@@ -157,28 +172,38 @@ export function fontFinder(resources, isPrivate) {
     return null;
   }
 
+  /** `[text, checked]`: `checked` has no variable, for the check of a value. */
   function familiesOf(list, refuse) {
     const members = isResourceReference(list) ? [list] : Array.from(list);
     if (members.length > MAX_FAMILIES) refuse('font-member', null);
-    return members
-      .map((member, index) => {
-        if (typeof member === 'string' && member.trim() !== '')
-          return member.trim();
-        if (!isResourceReference(member)) {
-          refuse('font-member', index);
-          return '';
-        }
-        const family = familyOf(member);
-        if (family == null) {
-          finder.refused =
-            typeof member[1] === 'string'
-              ? refusedName('resource', member[1], isPrivate(member[1]))
-              : refusedValue(member);
-          refuse('font-resource', index);
-        }
-        return family ?? '';
-      })
-      .join(', ');
+    const families = members.map((member, index) => {
+      if (typeof member === 'string' && member.trim() !== '')
+        return member.trim();
+      if (!isResourceReference(member)) {
+        refuse('font-member', index);
+        return '';
+      }
+      const family = familyOf(member);
+      if (family == null) {
+        finder.refused =
+          typeof member[1] === 'string'
+            ? refusedName('resource', member[1], isPrivate(member[1]))
+            : refusedValue(member);
+        refuse('font-resource', index);
+      }
+      return family ?? '';
+    });
+    const isText = (family) => typeof family === 'string';
+    const checked = families.filter(isText).join(', ');
+    // A page without the import of its font takes the next family. Without a
+    // fallback the whole declaration would be invalid.
+    const text = families.map((family, index) => {
+      if (isText(family)) return family;
+      const next = families.slice(index + 1).find(isText);
+      if (next === undefined) refuse('font-fallback', index);
+      return `var(${family.variable}, ${next})`;
+    });
+    return [text.join(', '), checked];
   }
 
   return finder;

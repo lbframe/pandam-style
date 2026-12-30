@@ -13,7 +13,7 @@
 
 import { props as coreProps } from '@pandamstyle/core';
 
-import { buildRegistry } from './index';
+import { buildRegistry, NO_FILES } from './index';
 import { snapshotDefinition } from './ingress';
 import { cut, privacyIn } from './refusals';
 import { compileResourceRules, refusedIn } from './resource-rules';
@@ -62,7 +62,8 @@ import { count, phase as perfPhase } from '../../observability/metrics';
  * present, the snapshot records it and the target facts of the design
  * system's own emitted rules. `context.authorTexts` is a holder a session
  * keeps across rebuilds; see buildRegistry. `context.recipeStyles` is another
- * one; see recipeLowering.
+ * one; see recipeLowering. `context.files` reads the files that resources name
+ * (CE-09.2); a build without it refuses them.
  */
 /**
  * CE-05.3: a platform extension that `propertyDomains` approves is CSS of one
@@ -127,7 +128,12 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
 
   count('design_system_builds');
   const registry = perfPhase('ds_build_registry_ms', () =>
-    buildRegistry(definition, context.inputs, context.authorTexts),
+    buildRegistry(
+      definition,
+      context.inputs,
+      context.authorTexts,
+      context.files,
+    ),
   );
   if (registry.diagnostics.some((d) => d.severity === 'error')) {
     throw new PmsError(registry.diagnostics);
@@ -153,12 +159,17 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   if (variableKeys.length > 0) throw new PmsError(variableKeys);
 
   const injected = { ...tokenStyles };
+  const sources = [];
   if (registry.reset !== undefined)
     Object.assign(injected, resetRules(options));
   if (registry.resourceGraph != null) {
     Object.assign(
       injected,
-      compileResourceRules(registry, varsByToken, options),
+      compileResourceRules(registry, varsByToken, options, 'rules', {
+        file: (context.files ?? NO_FILES).file,
+        origins: definition.resourceOrigins ?? [],
+        sources,
+      }),
     );
   }
   const recipeInjected = {};
@@ -327,6 +338,8 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     renderCss: () => renderCss(injected),
     injected,
     widthWarnings,
+    // CE-09.2: only for a definition that loads something.
+    ...(sources.length === 0 ? {} : { sources, files: context.files }),
   };
 }
 

@@ -668,6 +668,20 @@ export async function createCoordinator(
           await status('semantic-invalid', invalidError);
           throw invalidError;
         }
+        const { assets = [] } = await host.readGeneratedArtifacts(
+          result.revision,
+        );
+        if (assets.length > 0) {
+          // The immutable transport holds text, and five members of it.
+          invalidRevision = result.revision;
+          invalidError = transportError(
+            'PMS_UNSUPPORTED_FEATURE',
+            'The Turbopack transport does not carry the font and image files of a design system. Use the webpack backend, or give these resources an https: URL.',
+            { option: 'definition', reason: 'resource-files' },
+          );
+          await status('semantic-invalid', invalidError);
+          throw invalidError;
+        }
         validatedRevision = result.revision;
         invalidRevision = null;
         invalidError = null;
@@ -727,6 +741,7 @@ export async function createCoordinator(
       rootDir: root,
       roots,
       definition: loaded.definition,
+      ...(definitionPath == null ? {} : { definitionFile: definitionPath }),
       outDir,
       designSystemFile: options.designSystemFile ?? 'design.js',
       useCSSLayers: options.useCSSLayers,

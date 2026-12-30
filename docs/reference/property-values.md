@@ -278,6 +278,112 @@ properties' domains, and take no CSS-wide keyword.
   and spaces. `'pretty'` has no equivalent.
 - An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
 
+### Fonts, lists, generated content and writing modes
+
+No row here has a default; approve members through `propertyDomains`. Several
+keywords have one spelling, in the order of CSS; a refusal gives it.
+
+| Rows | Values |
+| --- | --- |
+| `fontStretch` | a width keyword such as `condensed`, or a percentage |
+| `fontStyle` | also `oblique`, without an angle |
+| `fontVariantNumeric` | `normal`, or `lining-nums` or `oldstyle-nums`, `proportional-nums` or `tabular-nums`, `diagonal-fractions` or `stacked-fractions`, `ordinal`, `slashed-zero` |
+| `fontVariantCaps`, `fontVariantLigatures`, `fontVariantEastAsian`, `fontVariantPosition` | the CSS keywords |
+| `fontVariantAlternates` | `'normal'`, `'historical-forms'` |
+| `fontKerning`, `fontOpticalSizing`, `fontSynthesisWeight`, `fontSynthesisStyle`, `fontSynthesisSmallCaps` | the CSS keywords |
+| `textDecorationLine` | `none`, or `underline`, `overline` and `line-through` |
+| `textDecorationStyle`, `textDecorationSkipInk`, `textUnderlinePosition` | the CSS keywords |
+| `textDecorationThickness` | `auto`, `from-font`, a length or percentage of 0 or more, `spacing` tokens |
+| `textEmphasisStyle`, `textEmphasisPosition` | `none`, or `filled` or `open` with a shape; `over` or `under`, then `right` or `left` |
+| `textEmphasisColor` | as `color`, `colors` tokens |
+| `textTransform`, `textRendering`, `textAlignLast`, `lineBreak` | the CSS keywords |
+| `tabSize`, `wordSpacing` | a number or length of 0 or more; `normal` or a length |
+| `listStyleType`, `listStylePosition` | a counter style of CSS or `none`; `inside`, `outside` |
+| `listStyleImage` | `none`, and then `asset` resources |
+| `quotes` | `auto`, `none` |
+| `content` | `normal`, `none` |
+| `counterReset`, `counterIncrement`, `counterSet` | `none` |
+| `writingMode`, `textOrientation`, `textCombineUpright` | the CSS keywords; `none`, `all` |
+| `direction`, `unicodeBidi` | the CSS keywords |
+| `rubyPosition`, `rubyAlign` | `over`, `under`; the CSS keywords |
+
+A structure is a named resource that the definition writes and a page selects:
+
+```js fragment:definition
+conditions: { before: '::before' },
+propertyDomains: {
+  fontVariantNumeric: { values: ['tabular-nums', 'tabular-nums slashed-zero'] },
+  content: { values: ['none'] },
+},
+resources: {
+  alternates: { kind: 'fontFeatures', value: [['ss01', 1], ['cv05', 2]] },
+  grade: { kind: 'fontVariations', value: [['GRAD', 88]] },
+  french: { kind: 'quotes', value: [['«', '»'], ['“', '”']] },
+  section: { kind: 'counter', value: { start: 0, step: 1 } },
+  figure: { kind: 'counter', value: {} },
+  chapter: {
+    kind: 'counterGroup',
+    value: [
+      ['$resource', 'section'],
+      { counter: ['$resource', 'figure'], value: 0 },
+    ],
+  },
+  number: {
+    kind: 'content',
+    value: [
+      { counters: ['$resource', 'section'], separator: '.', style: 'decimal' },
+      ' ',
+    ],
+  },
+},
+recipes: {
+  steps: {
+    slots: ['list', 'item'],
+    base: {
+      list: { counterReset: ['$resource', 'section'] },
+      item: {
+        counterIncrement: ['$resource', 'section'],
+        content: { before: ['$resource', 'number'] },
+      },
+    },
+  },
+},
+```
+
+- **Fonts.** Use the property before the feature: `fontVariantNumeric`, not `tnum`, and
+  `fontWeight` or `fontStretch`, not the axes `wght` or `wdth`. `fontFeatures` and
+  `fontVariations` are for a tag that no property has. One of them replaces every tag of
+  an earlier one. A web font needs `stretch` in its [face](#global-rules-reset-fonts-and-counters).
+- **Counters.** A counter is a resource, so an undeclared name is refused where it is
+  written. `counterReset` and `counterSet` write its `start`, `counterIncrement` its `step`.
+  `counterGroup` changes several on one element, or gives one another integer. Its CSS
+  name is made by the compiler: do not refer to it. Put `counterReset` on the parent of
+  the elements that count, because browsers differ for siblings.
+- **Content.** The parts are a text, `{ counter, style }`, `{ counters, separator, style }`,
+  `{ quote }` (`open`, `close`, `no-open`, `no-close`) and `{ attr }`: a `data-*` name,
+  `'aria-label'`, `cite`, `datetime`, `href`, `lang` or `title`. A `style` is a counter style of
+  CSS or a `counterStyle` resource. `{ image }` is an `asset` resource, such as
+  `{ image: ['$resource', 'logo'] }`, drawn at its own size. A page writes no text.
+- **Text** keeps every character as text. Refused: control characters except a new line, half
+  of a character, the invisible characters that open or close a direction, `</`, `<!`, and
+  more than 512 characters. The text is in the stylesheet, also that of a private
+  resource: never put a secret there.
+- **Assistive technology.** A screen reader can read generated text and list markers, or
+  skip them, so the page must be complete without them. For an ornament, end the
+  list with `{ alt: '' }`. Firefox 121 lacks it and then drops the declaration, so
+  the default browser targets refuse it. The definition can accept that with an
+  `enhancements` entry for `property:content/alt-text`: give the text without `alt` as
+  the base, and the other one under `@supports (content: "x" / "y")`.
+- **Direction.** Write `dir` in the markup, or `<bdi>` around a name. `dir` isolates the
+  text, works without the stylesheet and matches `:dir()`. `direction` changes the layout
+  only: use it for an element whose markup is not yours.
+- `writingMode` turns the lines; sizes and spacing follow with logical properties such as
+  `inlineSize`. A native control becomes vertical from Chrome 124.
+- The default browser targets refuse `rubyAlign`, `'sideways-rl'` and `'sideways-lr'`,
+  `'full-width'` and `'full-size-kana'` of `textTransform`, `all` of `textDecorationSkipInk`, and
+  `sub` and `super` of `fontVariantPosition`, which Chrome and Safari do not draw when the font
+  lacks them.
+
 ### Order of conditions
 
 When two conditions match, their place in the map or the block does not decide which
@@ -715,7 +821,12 @@ resources: {
 | `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
 | `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
 | `counterStyle` | [A counter style](#global-rules-reset-fonts-and-counters) | `listStyleType` |
+| `asset` | [An image file or address](#files-addresses-and-host-variables) | `backgroundImage`, `borderImageSource` and `listStyleImage` where the system approves them, and the `image` of a layer or of `content` |
+| `fontFeatures`, `fontVariations` | [`[tag, number]` pairs](#fonts-lists-generated-content-and-writing-modes) | `fontFeatureSettings`, `fontVariationSettings` respectively |
+| `counter`, `counterGroup` | `{ start, step }`; a list of counters | `counterReset`, `counterIncrement`, `counterSet` |
+| `quotes`, `content` | Pairs of marks; a list of parts | `quotes`, `content` respectively |
 | `global`, `fontFace` | [Rules and fonts of the system](#global-rules-reset-fonts-and-counters) | None. Only the definition uses them |
+| `variable` | [A custom property of the host](#files-addresses-and-host-variables) | None. Only a list of families takes it |
 
 Shadow lengths use zero or a `spacing` token with a single length in every
 theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
@@ -996,18 +1107,97 @@ The compiler does not order the layers of others. To put such a layer below, wri
 `@layer vendor;` before the stylesheet of PandamStyle.
 
 **`fontFace`.** One family and its faces. `src` is required; `weight` is a number or a
-range, `style` is `normal`, `italic` or `oblique`, `display` a keyword of `font-display`,
+range, `stretch` a percentage without its sign, as `75`, or a range, `style` is `normal`, `italic` or `oblique`, `display` a keyword of `font-display`,
 `unicodeRange` a list such as `['U+0-FF', 'U+20AC']`. A token of `fontFamilies`, in the base
 or in a theme, names the font in its list of families, and only then the faces are in the
-stylesheet. `src` takes `{ local: '<name>' }` only: a file or a URL is refused with the
-reason `font-source`. One family is one resource, and two faces that match the same
-characters are refused.
+stylesheet. A source is `{ local: '<name>' }`, or
+[a file or an address](#files-addresses-and-host-variables). One family is one resource,
+and two faces that match the same characters are refused.
 
 **`counterStyle`.** `system` with `symbols`, or with `additiveSymbols` for `additive`, and
 optional `prefix`, `suffix`, `negative`, `range`, `pad` and `fallback`. A page writes
-`listStyleType: ['$resource', 'arrows']`. The property has no other value yet.
+`listStyleType: ['$resource', 'arrows']`. The property also takes [approved
+keywords](#fonts-lists-generated-content-and-writing-modes).
 Symbols are strings, never images.
 
-The names of `global` and `fontFace` resources are not in the vocabulary. The
+The names of `global`, `fontFace` and `variable` resources are not in the vocabulary. The
 stylesheet shows the elements and declarations, the family, the names of local fonts and
-the symbols, and the value of a font token shows its families.
+the symbols, and the value of a public font token shows its families and its variable.
+
+### Files, addresses and host variables
+
+Only the definition names a file, an address or a variable that it does not own. A page
+selects a resource by its name, and no text of a page becomes a URL.
+
+```js
+export default {
+  systemId: 'files-example@1',
+  resourceOrigins: ['https://cdn.example.com'],
+  tokens: {
+    fontFamilies: {
+      body: { value: [['$resource', 'inter'], 'sans-serif'] },
+      title: { value: [['$resource', 'brand'], 'serif'] },
+    },
+  },
+  resources: {
+    inter: {
+      kind: 'fontFace',
+      value: {
+        family: 'Inter',
+        faces: [{ src: [{ url: 'https://cdn.example.com/inter.woff2' }] }],
+      },
+    },
+    banner: {
+      kind: 'asset',
+      value: { url: 'https://cdn.example.com/banner.webp' },
+    },
+    brand: { kind: 'variable', value: { name: '--font-brand', type: 'fontFamily' } },
+  },
+};
+```
+
+A page writes `backgroundImage: ['$resource', 'banner']`. In the definition, the `image` of a
+layer of a `background` or `mask` resource, or of a part of `content`, takes the same reference.
+
+**A file.** `{ file: './images/hero.avif' }` in an `asset`, or in the `src` of a font. The
+path starts from the module of the definition, or from the root of the project when the
+definition is an object. The file is inside the project, links resolved, and outside the output
+of the compiler. Fonts are woff2, woff, ttf or otf, and images png, jpeg, webp, avif or gif, up to
+10 MiB. The first bytes and the name must say the same type.
+
+The file is copied to `assets/` beside `styles.css`, under a name made from its bytes. The name of
+the source is in no output. An edit of the file is an edit of the design system: a development
+server takes it, and a file that is missing or of another type refuses the revision. Vite, Rsbuild
+and Next with webpack serve the file under the base path of the application, never as `data:`. Next
+with Turbopack refuses a definition with a file that a style uses: give it an address there.
+
+**An SVG** is an image and also a document. As an image it runs no script and loads
+nothing. Opened at its own address it is a page of your site, with its scripts. Write `svg: true`
+beside `file` or `url` for one that you trust.
+
+**An address.** `{ url }` starts with `https://`, and its exact origin is in `resourceOrigins`. It has
+no user, no password and no fragment, and is written as the URL standard gives it. The compiler
+opens no address, so it does not know whether the file is there. `data:` is refused with
+the reason `url-data`: name the file.
+
+**A variable** that the host defines, such as the one of `next/font` in an App Router project.
+`name` is exact and `type` is `fontFamily`. It is used only in the list of families of a token, with
+at least one family after it: the stylesheet has `var(--font-brand, serif)`, so a page without the
+import gets the next family. Give the same name to `localFont({ src, variable: '--font-brand' })`,
+and put its class on the root element of the layout, `<html className={brand.variable}>`: tokens
+are computed there. The compiler does not see whether the page imports the font.
+
+**Content policy.** `loads` in `build-report.json` says what the stylesheet loads: for `font` and
+for `image`, whether it needs its own origin (`self`) and the list of the other `origins`. No header
+is written.
+
+| Reason | Meaning |
+| --- | --- |
+| `file-path` | Not a relative path. `%`, quotes, a backslash and a colon have no form |
+| `file-missing`, `file-regular`, `file-unreadable`, `file-size` | What was found at the path |
+| `file-outside`, `file-output` | The file is outside the project, or in the output of the compiler |
+| `file-type`, `file-svg` | Another type, or an SVG without `svg: true` |
+| `file-context` | The build has no project to read a file from |
+| `url-scheme`, `url-data`, `url-credentials`, `url-form` | An address that is not a plain `https:` one |
+| `url-origin`, `resource-origins` | The origin is not in the list, or the list has something else than exact origins |
+| `variable-name`, `font-fallback` | Not the name of a custom property, or no family after it |

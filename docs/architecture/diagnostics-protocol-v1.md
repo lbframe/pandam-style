@@ -399,6 +399,15 @@ token in a frame has the reason `keyframe-easing-token`. A field of a record who
 row is not admitted has the refusal of its row. A wrong list of a `transform` resource
 has the reason `transform-count`, `transform-function` or `transform-arguments`.
 
+CE-06.2: a font, counter, quotes or content resource is `PMS_INVALID_RESOURCE` with
+one of these reasons and the path of the part: `tag`, `tag-pair`, `tag-count`,
+`tag-duplicate`, `quote-pair`, `quote-count`, `text`, `content-part`,
+`content-count`, `attribute-name`, `counter-reference`,
+`asset-reference`, `counter-style`,
+`counter-entry`, `counter-count`, `counter-duplicate`, `keyword`,
+`expected-number`, `integer` and `stretch-range`. A text is never repeated for a
+private resource.
+
 CE-02.2 value and ownership refusals retain the protocol version.
 
 - A forbidden literal has a `context.reason` such as `not-in-domain`,

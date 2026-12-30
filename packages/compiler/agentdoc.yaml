@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 56e77d6a913446a69dac6296135578d9b807633b8ca25d173fefbf0daed4c9c5
+        sha256: 7cb1afd04f4d3c38e6e02a78fea48cee540f20433f9868303a7d7dfd85668925
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -370,7 +370,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 33da212fff65d63ef272b5ff2705f078af885076060ede2300bfab881dd86eda
+        sha256: d2adfa79cbe04d8a31535b3f15581a4876a5b3b3458db81ea694e576449de415
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
@@ -405,7 +405,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: 556b6679579105a15a8888c066022e3c7c7627aab405d6766df5b32f27b4e61e
+        sha256: 13a1f28a999e57725ee01c573b768881c7726a5b6ce0bcfa95e7212a1c61badb
     - id: compiler-api-diagnostics
       key: requirement.compiler-api-diagnostics
       value: implemented
@@ -447,14 +447,14 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: d4da129d520537e702bb7f0b887f71366c07080d6196ddaf7a6acde38aed71cf
+        sha256: 5484772f82122113e1f8596dfb2a8b659c4c3fb2504db08c156f7a4c517f1ac3
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: 3b844e841ca10ddbe31d61f48c73e317f89a7ada24dcbf54797ac2cfb2cb9515
+        sha256: 40c6fb22fd1a78a2cbc4b2a143685eaa0c39a472f49888e1bb754228dc72c853
   context:
     docs:
       - docs/reference/compiler-api.md

@@ -86,6 +86,7 @@ try {
         probe,
         project?.readSource,
         project?.versions,
+        project?.readFile,
       );
   } finally {
     // An optional dependency may have caught a hook failure.

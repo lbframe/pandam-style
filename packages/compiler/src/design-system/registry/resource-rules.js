@@ -23,6 +23,7 @@ import { ignoredInFrames } from '../policy/motion-domains';
 import { readGlobalRule, subjectOf } from '../policy/global-domains';
 import {
   atRuleOf,
+  counterNameOf,
   globalConflicts,
   refuseFault,
   uniqueFamilies,
@@ -59,9 +60,11 @@ export function compileResourceRules(
   varsByToken,
   options,
   place = 'rules',
+  tools = null,
 ) {
   const { nodes, order, fonts = [] } = registry.resourceGraph;
   const rules = {};
+  const sources = tools?.sources;
   const claim = globalConflicts();
   const claimFamily = uniqueFamilies();
   const refuseBody = (node, value, path = [], facts = {}) =>
@@ -74,18 +77,34 @@ export function compileResourceRules(
     const kind = resourceKinds[node.kind];
     // Its graph target was already checked.
     if (node.body !== node.value) {
-      if (kind.frames || (kind.named != null && kind.atRule != null)) {
-        const { cssName, rule } = nodes[node.value[1]];
-        Object.assign(node, { cssName, rule });
-      }
+      // An alias has what its resource gives to a style.
+      const { cssName, rule, declares } = nodes[node.value[1]];
+      if (cssName != null) Object.assign(node, { cssName, rule, declares });
+      continue;
+    }
+    if (kind.declares != null) {
+      const cssName = counterNameOf(registry.systemId, node);
+      const { fault, declares } = kind.declares(node.body, cssName);
+      if (fault != null) refuseFault(node, fault);
+      Object.assign(node, { cssName, declares });
       continue;
     }
     if (kind.atRule != null) {
-      const { name, own, family } = atRuleOf(node, kind);
+      const { name, own, family, loads = [] } = atRuleOf(node, kind, tools);
       if (family != null) claimFamily(node, family);
       if (name != null) node.cssName = name;
       // A font that no token names would load nothing.
-      if (family == null || fonts.includes(id)) Object.assign(rules, own);
+      if (family == null || fonts.includes(id)) {
+        Object.assign(rules, own);
+        sources?.push(...loads);
+      }
+      continue;
+    }
+    if (kind.image != null) {
+      const { fault, text, loads } = kind.image(node.body, tools);
+      if (fault != null) refuseFault(node, fault);
+      node.cssName = text;
+      sources.push(...loads);
       continue;
     }
     const validate = (namespaces, location = [], onNormalized, lower) =>

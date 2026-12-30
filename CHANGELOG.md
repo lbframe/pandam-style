@@ -12,14 +12,35 @@
   `$use` that is no reference, a `null` namespace and a computed namespace name have a
   located diagnostic. The generated types gain 256 bytes.
 
+### Typography
+
+- Fonts, lists, generated content and writing modes (#66): 42 properties exist once
+  `propertyDomains` approves a value, among them `fontVariantNumeric`, `listStyleType`
+  keywords, `writingMode` and `direction`. `fontStyle` can approve `oblique`, and
+  `textDecorationLine` several lines. The definition writes font features and variations,
+  quotes, counters and generated content as resources, and a page selects them by
+  name. An `asset` can be the image of a list or a part of `content`. A `fontFace` can
+  declare a `stretch`. A project that uses none of them keeps its
+  output.
+
 ### Global rules
 
 - The definition can own the CSS that is not on a class (#65). A `global` resource puts a
   style on `root` or on HTML elements, `reset: 'base'` adds a small reset, a `fontFace`
   resource declares an installed font that a font token names, and a `counterStyle`
   resource gives a value to `listStyleType`. Each class wins over them, with and without
-  `useCSSLayers`. Files and URLs of fonts are refused for now. A project that declares
-  none of them keeps its output.
+  `useCSSLayers`. A project that declares none of them keeps its output.
+- The definition can name a font file, an image, an `https:` address and a variable of the
+  host (#67). An `asset` resource gives an image to `backgroundImage` and to the layers of a `background` or `mask`, a
+  `fontFace` takes `{ file }` and `{ url }`, and a `variable` resource uses the font of
+  `next/font`. Files are published in `assets/` beside `styles.css`. An address needs its
+  origin in `resourceOrigins`. `build-report.json` has `loads`, what a content policy must
+  allow. Next with Turbopack does not carry files yet and refuses them.
+
+### Vite
+
+- A development page with a `base` other than `/` has the stylesheet at its first load. The
+  adapter wrote the base twice in the link.
 
 ### Cascade
 
