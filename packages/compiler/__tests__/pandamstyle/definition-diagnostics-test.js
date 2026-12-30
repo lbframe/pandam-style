@@ -305,6 +305,7 @@ test.each([
     'compoundVariants',
   ],
   ['compound-no-axis', { compoundVariants: [{ css: {} }] }, 'compoundVariants'],
+  ['responsive', { variants, responsive: [secret] }, 'responsive'],
   [
     'compound-empty-domain',
     { variants, compoundVariants: [{ [axis]: [], css: {} }] },

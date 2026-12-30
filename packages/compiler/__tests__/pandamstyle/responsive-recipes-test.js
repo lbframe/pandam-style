@@ -566,8 +566,10 @@ describe('a definition', () => {
 // ------------------------------------------------- a page, types and agents ---
 
 const HEADER =
-  "import { create, props, recipes } from '../generated/design.pandamstyle';\n";
+  "import { create, props, recipes, token } from '../generated/design.pandamstyle';\n";
 const PAGE = 'src/probe.js';
+// The stylesheet that the hosts publish, kept from one revision to the next.
+const publishVariant = 'session_incremental_publish_css';
 const responsiveDefinition = (fixture, edit = () => {}) =>
   definitionWith(fixture, (definition) => {
     definition.conditions = { ...definition.conditions, md: CONDITIONS.md };
@@ -584,10 +586,20 @@ describe('a page', () => {
   beforeAll(() => {
     const base = openProject('valid', { trackRevisions: true });
     base.session.close?.();
+    // Conditions inside the ranges: their order is not the one of the text.
+    const definition = responsiveDefinition(base, ({ conditions, recipes }) => {
+      conditions.tiny = '@media (min-width: 200px)';
+      conditions.narrow = '@media (max-width: 400px)';
+      const { sm, md } = recipes.button.variants.size;
+      sm.opacity = { base: 0.5, wide: 0.6, tiny: 0.7, reducedMotion: 0.8 };
+      md.opacity = { narrow: 0.4, wide: 0.7, tiny: 0.6, hover: 0.9 };
+    });
     project = {
       ...base,
+      definition,
       session: compiler.createProjectSession({
-        definition: responsiveDefinition(base),
+        definition,
+        publishVariant,
         roots: base.roots,
         outDir: base.outDir,
         designSystemFile: base.config.designSystemFile,
@@ -621,6 +633,39 @@ describe('a page', () => {
     expect(files).toHaveLength(1);
     const code = fs.readFileSync(path.join(project.outDir, files[0]), 'utf8');
     expect(code).not.toMatch(/recipes\.button|@media|style=|48rem/);
+  });
+
+  test('the session orders the rules as the compiler does', () => {
+    const { ok } = compile(
+      'const s = create({ a: { opacity: { base: 0.5, tiny: 0.8, wide: 0.6 } } });\nexport const B = (p) => props(recipes.button(p), s.a);',
+    );
+    expect(ok).toBe(true);
+    const built = compiler.buildDesignSystem(project.definition);
+    const page = built.create({
+      a: { opacity: { base: 0.5, tiny: 0.8, wide: 0.6 } },
+    });
+    const injected = { ...built.injected, ...page.injected };
+    const linesOf = (css) => css.split('\n').filter((line) => line !== '');
+    const own = linesOf(
+      compiler.processStylexRules(
+        Object.entries(injected).map(([key, { priority, ...rule }]) => [
+          key,
+          rule,
+          priority,
+        ]),
+        { useLayers: false },
+      ),
+    );
+    const published = linesOf(
+      fs.readFileSync(path.join(project.outDir, 'styles.css'), 'utf8'),
+    );
+    const copies = own.filter((line) => line.includes('48rem'));
+    expect(copies.length).toBeGreaterThan(20);
+    const rules = own.filter((line) => /^[.@]/.test(line));
+    expect(published.filter((line) => rules.includes(line))).toEqual(
+      rules.filter((line) => published.includes(line)),
+    );
+    for (const line of copies) expect(published).toContain(line);
   });
 
   test.each([
@@ -782,7 +827,10 @@ describe('an agent', () => {
 
 describe('an edit of the definition', () => {
   test('gives what a cold build gives', () => {
-    const harness = openProject('valid', { trackRevisions: true });
+    const harness = openProject('valid', {
+      trackRevisions: true,
+      publishVariant,
+    });
     fs.writeFileSync(
       harness.src(PAGE),
       `${HEADER}export const b = props(recipes.button({ variant: 'primary' }));\nexport const B = (p) => props(recipes.button(p));`,

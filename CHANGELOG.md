@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Recipes
+
+- Responsive selections (#68). A recipe that names minimum widths in `responsive` takes a
+  map on each axis: `recipes.button({ size: { base: 'sm', md: 'lg' } })`. In each state the
+  element is exactly what the static selection gives, compounds and slots included. The
+  rules are compiled before the page runs, and the types accept only these names. A recipe
+  without `responsive` keeps its output.
+
 ### Typography
 
 - Fonts, lists, generated content and writing modes (#66): 42 properties exist once

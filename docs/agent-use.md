@@ -39,7 +39,8 @@ export const Account = ({ dark, tone }) => (
 - Use a token or finite literal admitted by the property, directly or in a constant.
   A token's value must fit the property in every theme.
   Only a recipe selection can come from a prop, like `tone`: a declared value, or
-  `undefined` for the default.
+  `undefined` for the default. A recipe with `responsive` conditions also takes a map:
+  `size: { base: 'sm', wide: 'lg' }`.
 - Use declared names such as `wide` in a property map and `_hover` in a block.
   `check` refuses raw selector and at-rule keys.
   If two can match together, order does not decide:

@@ -64,22 +64,27 @@ export function props(...inputs) {
   const latestByConflict = new Map();
   let position = 0;
   for (const ref of refs) {
-    for (const [conflictKey, own, meets] of ref.entries) {
-      let className = own;
-      // CE-10.1: a responsive selection that says nothing in some states.
-      const earlier = meets > 0 ? latestByConflict.get(conflictKey) : null;
-      if (earlier?.className) {
-        if (meets === 2 || earlier.meets !== undefined)
-          throw selectionError(
-            'PMS_UNVERIFIED_PROPS_SOURCE',
-            'A responsive selection declares or removes a property in some of its states, and the earlier declaration of this property cannot stay in the others. Declare the property in the base of the recipe, or remove the earlier declaration.',
-            'runtime.props-partial-state',
-            { conflictKey },
-          );
-        className = `${earlier.className} ${own}`;
-      }
-      latestByConflict.set(conflictKey, { className, meets, position });
+    for (const entry of ref.entries) {
+      const conflictKey = entry[0];
+      const winner = { className: entry[1], position };
       position++;
+      if (entry.length === 3) {
+        // CE-10.1: a responsive selection. Where it says nothing in a state, the
+        // earlier class stays, if it can.
+        winner.meets = entry[2];
+        const earlier = latestByConflict.get(conflictKey);
+        if (winner.meets > 0 && earlier?.className) {
+          if (winner.meets === 2 || earlier.meets !== undefined)
+            throw selectionError(
+              'PMS_UNVERIFIED_PROPS_SOURCE',
+              'A responsive selection declares or removes a property in some of its states, and the earlier declaration of this property cannot stay in the others. Declare the property in the base of the recipe, or remove the earlier declaration.',
+              'runtime.props-partial-state',
+              { conflictKey },
+            );
+          winner.className = `${earlier.className} ${winner.className}`;
+        }
+      }
+      latestByConflict.set(conflictKey, winner);
     }
   }
 

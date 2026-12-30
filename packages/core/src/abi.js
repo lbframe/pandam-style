@@ -62,12 +62,12 @@ export function assertCompiledRef(value) {
   }
   for (let index = 0; index < value.entries.length; index++) {
     const entry = value.entries[index];
-    // The third item belongs to a responsive selection, and so do several names.
-    const hasStates =
-      Array.isArray(entry) &&
-      entry.length === 3 &&
-      [0, 1, 2].includes(entry[2]);
-    if (!hasStates && (!Array.isArray(entry) || entry.length !== 2)) {
+    // Three items belong to a responsive selection: one class for each state.
+    if (
+      !Array.isArray(entry) ||
+      (entry.length !== 2 &&
+        !(entry.length === 3 && [0, 1, 2].includes(entry[2])))
+    ) {
       throw malformedRef('entry must be a two-item tuple', {
         index,
         kind: value.kind,
@@ -81,9 +81,10 @@ export function assertCompiledRef(value) {
     }
     if (
       entry[1] !== null &&
-      !(hasStates && typeof entry[1] === 'string'
-        ? entry[1].split(' ').every(validClassName)
-        : validClassName(entry[1]))
+      !validClassName(entry[1]) &&
+      (entry.length === 2 ||
+        typeof entry[1] !== 'string' ||
+        !entry[1].split(' ').every(validClassName))
     ) {
       throw malformedRef('class name must be one class identifier or null', {
         index,

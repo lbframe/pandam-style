@@ -146,6 +146,7 @@ The system owns its recipes, declared under `recipes`, slot recipes too: there i
 | `defaultVariants` | Optional string or boolean values of those axes |
 | `slots` | Optional ordered list of slot names, for a component with named parts |
 | `compoundVariants` | Optional ordered list of predicates, each with its `css` |
+| `responsive` | Optional list of conditions that a selection can use |
 
 Slot names are unique and safe: `constructor`, `prototype` and `__proto__` are
 refused, as a slot and as an axis. With `slots`, `base`, each branch and each `css`
@@ -174,6 +175,39 @@ A compound applies when every axis that it names matches; an array holds
 alternatives. The order is `base`, the branches in the order of the axes, then the
 matching compounds in their order. A later declaration wins. Two compounds with an
 equivalent predicate are refused.
+
+### Responsive selections
+
+A recipe that names conditions in `responsive` takes a map of them on any axis:
+
+```js fragment:definition
+recipes: {
+  action: {
+    responsive: ['wide'],
+    variants: { size: { sm: { opacity: 0.8 }, lg: { opacity: 1 } } },
+    defaultVariants: { size: 'sm' },
+  },
+},
+```
+
+A page writes `recipes.action({ size: { base: 'sm', wide: 'lg' } })`. At each width
+the element is what `recipes.action({ size: 'sm' })` or `({ size: 'lg' })` gives there,
+with the compounds that match in that state. A name left out keeps the value of the
+smaller widths. Without `base` (or `default`), the smallest widths have the default of
+the axis, or nothing of it.
+
+- Each name is one minimum width, of the viewport (`@media (min-width: 48rem)`) or of
+  one container for the whole recipe, in one unit. Their order in the list means nothing.
+- A recipe has at most 6 of them, and 1,000 rules for its states. Declarations that no
+  selection changes cost nothing there: keep them in `base`.
+- A later style in `props()` replaces a property in every state. An earlier one shows in
+  the states where the selection does not declare the property.
+- `props()` throws `PMS_UNVERIFIED_PROPS_SOURCE` where that is not possible: a branch
+  removes the property with `null` in some states only, or the property has forms that
+  declare different names, such as `padding`, `borderColor` and `background`. Declare the
+  property in `base`, or put the page style after the recipe.
+- Outside of the container that its conditions name, an element has the static part of the
+  recipe, but may miss the properties that change.
 
 ## Layout patterns
 

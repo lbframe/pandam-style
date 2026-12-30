@@ -195,6 +195,8 @@ const RECIPE_FAULTS = {
       { [NAME]: `${NAME}On`, css: {} },
     ],
   },
+  'responsive that is no list': { variants: axes, responsive: VALUE },
+  'an unknown responsive condition': { variants: axes, responsive: [NAME] },
   ...named('as base,', JUNK, (base) => ({ base })),
   ...named('as variants,', JUNK, (variants) => ({ variants })),
   ...named('in the base,', STYLE_FAULTS, (base) => ({ base })),
