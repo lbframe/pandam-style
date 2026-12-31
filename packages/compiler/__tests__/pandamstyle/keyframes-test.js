@@ -698,6 +698,222 @@ test('a frame gives a shorthand and its longhands the values of a style', () => 
   }
 }, 90000);
 
+// #474: two or three declarations of one family in each order, so that a
+// longhand comes before and after each shorthand that covers it.
+const FAMILIES = {
+  padding: {
+    keys: [
+      'padding',
+      'paddingInline',
+      'paddingBlock',
+      'paddingLeft',
+      'paddingTop',
+      'paddingInlineStart',
+      'paddingInlineEnd',
+      'paddingBlockStart',
+    ],
+    values: ['a', 'b', 'c'].map((name) => token(`spacing.${name}`)),
+  },
+  borderColor: {
+    keys: [
+      'borderColor',
+      'borderInlineColor',
+      'borderBlockColor',
+      'borderLeftColor',
+      'borderTopColor',
+      'borderInlineStartColor',
+      'borderInlineEndColor',
+    ],
+    values: ['ink', 'red', 'sea'].map((name) => token(`colors.${name}`)),
+  },
+  borderRadius: {
+    keys: ['borderRadius', 'borderTopLeftRadius', 'borderStartStartRadius'],
+    values: ['s', 'm', 'l'].map((name) => token(`radii.${name}`)),
+  },
+  scrollMargin: {
+    keys: ['scrollMargin', 'scrollMarginLeft', 'scrollMarginInlineStart'],
+    values: ['a', 'b', 'c'].map((name) => token(`spacing.${name}`)),
+  },
+  overflow: {
+    keys: ['overflow', 'overflowX', 'overflowY'],
+    values: ['hidden', 'auto', 'scroll'],
+  },
+};
+/** Each ordered pair of a family, and each ordered triple of a small one. */
+const ORDERS = Object.values(FAMILIES).flatMap(({ keys, values }) => {
+  const others = (used) => keys.filter((key) => !used.includes(key));
+  const pairs = keys.flatMap((a) => others([a]).map((b) => [a, b]));
+  const triples = pairs
+    .flatMap((pair) => others(pair).map((c) => [...pair, c]))
+    .filter((_, i) => keys.length < 4 || i % 7 === 0);
+  return [...pairs, ...triples].map((list) =>
+    Object.fromEntries(list.map((key, i) => [key, values[i]])),
+  );
+});
+const ORDER_TOKENS = {
+  spacing: { a: open('10px'), b: open('20px'), c: open('30px') },
+  colors: {
+    ink: open('rgb(1, 2, 3)'),
+    red: open('rgb(200, 0, 0)'),
+    sea: open('rgb(0, 90, 200)'),
+  },
+  radii: { s: open('2px'), m: open('6px'), l: open('11px') },
+};
+const ORDER_DOMAINS = {
+  ...Object.fromEntries(
+    FAMILIES.overflow.keys.map((key) => [
+      key,
+      { values: FAMILIES.overflow.values },
+    ]),
+  ),
+  ...Object.fromEntries(
+    FAMILIES.scrollMargin.keys.map((key) => [key, { tokens: ['spacing'] }]),
+  ),
+};
+const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+
+test(`${ORDERS.length} frames give what the same style gives, in the three modes`, () => {
+  const fields = [
+    ...SIDES.flatMap((side) => [
+      `padding${side}`,
+      `border${side}Color`,
+      `scrollMargin${side}`,
+    ]),
+    'borderTopLeftRadius',
+    'borderTopRightRadius',
+    'overflowX',
+    'overflowY',
+  ];
+  const pages = MODES.map((styleResolution) => {
+    const system = compiler.buildDesignSystem(
+      {
+        systemId: 'keyframes-modes',
+        tokens: ORDER_TOKENS,
+        propertyDomains: ORDER_DOMAINS,
+        resources: Object.fromEntries(
+          ORDERS.map((style, i) => [
+            `k${i}`,
+            { kind: 'keyframes', value: { from: style, to: style } },
+          ]),
+        ),
+      },
+      { styleResolution },
+    );
+    const { compiled, injected } = system.create(
+      Object.fromEntries(
+        ORDERS.flatMap((style, i) => [
+          [`s${i}`, style],
+          [`a${i}`, { animationName: ref(`k${i}`) }],
+        ]),
+      ),
+    );
+    const box = (name) =>
+      `<div data-read class="${system.props(compiled[name]).className}"></div>`;
+    const boxes = ORDERS.map((_, i) => box(`s${i}`) + box(`a${i}`)).join('');
+    const css = sheet({ ...system.injected, ...injected }, true);
+    return `<!doctype html><style>[data-read]{${HELD}}${css}</style>${[
+      '',
+      'dir="rtl"',
+      'style="writing-mode:vertical-rl"',
+    ]
+      .map((attributes) => `<section ${attributes}>${boxes}</section>`)
+      .join('')}`;
+  });
+  const wrong = computed(pages, fields).flatMap((rows, mode) => {
+    expect(rows).toHaveLength(ORDERS.length * 6);
+    return rows.flatMap((row, i) =>
+      i % 2 === 0 && String(row) !== String(rows[i + 1])
+        ? [[MODES[mode], ORDERS[(i / 2) % ORDERS.length], row, rows[i + 1]]]
+        : [],
+    );
+  });
+  expect(wrong.length === 0 ? [] : [wrong.length, wrong.slice(0, 3)]).toEqual(
+    [],
+  );
+}, 90000);
+
+test.each(MODES)(
+  '%s: a declaration set gives what its declarations give at that place',
+  (styleResolution) => {
+    const { overflow: _overflow, ...families } = FAMILIES;
+    const cases = Object.values(families).flatMap(({ keys, values }) =>
+      ORDERS.filter((style) =>
+        Object.keys(style).every((k) => keys.includes(k)),
+      )
+        .slice(0, 24)
+        .flatMap((set) =>
+          keys.flatMap((key) => {
+            const own = [key, values[2]];
+            return [
+              [
+                [own, ['$use', set]],
+                [own, ...Object.entries(set)],
+              ],
+              [
+                [['$use', set], own],
+                [...Object.entries(set), own],
+              ],
+            ];
+          }),
+        ),
+    );
+    // A key that comes twice is where it is written last.
+    const inPlace = (entries) => {
+      const style = {};
+      for (const [key, value] of entries) {
+        delete style[key];
+        style[key] = value;
+      }
+      return style;
+    };
+    const system = compiler.buildDesignSystem(
+      {
+        systemId: 'sets-modes',
+        tokens: ORDER_TOKENS,
+        propertyDomains: ORDER_DOMAINS,
+        conditions: { hover: ':hover' },
+        resources: Object.fromEntries(
+          cases.map(([entries], i) => [
+            `d${i}`,
+            { kind: 'declarations', value: Object.fromEntries(entries).$use },
+          ]),
+        ),
+      },
+      { styleResolution },
+    );
+    const styles = {};
+    for (const [i, [entries, plain]] of cases.entries()) {
+      const used = Object.fromEntries(
+        entries.map(([key, value]) => [
+          key,
+          key === '$use' ? ref(`d${i}`) : value,
+        ]),
+      );
+      Object.assign(styles, {
+        [`u${i}`]: used,
+        [`p${i}`]: inPlace(plain),
+        [`hu${i}`]: { _hover: used },
+        [`hp${i}`]: { _hover: inPlace(plain) },
+      });
+    }
+    const { compiled } = system.create(styles);
+    // The default resolution takes no order from what is written.
+    const read = (style) =>
+      Object.entries(style)
+        .filter(([, value]) => value !== null)
+        .sort(([a], [b]) => (a < b ? -1 : 1));
+    const wrong = cases.filter((_, i) =>
+      ['', 'h'].some(
+        (block) =>
+          JSON.stringify(read(compiled[`${block}u${i}`])) !==
+          JSON.stringify(read(compiled[`${block}p${i}`])),
+      ),
+    );
+    expect(cases.length).toBeGreaterThan(500);
+    expect(wrong.slice(0, 3)).toEqual([]);
+  },
+);
+
 // ---------------------------------------------------------- the edits --------
 
 const page = 'src/moving.js';

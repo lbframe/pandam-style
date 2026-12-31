@@ -977,8 +977,8 @@ written name such as `'spin'` is refused, also when another stylesheet defines i
 The stylesheet has an `@keyframes` rule only when a style that names it is
 published. Its name comes from the emitted frames: two equal animations are one
 rule, and an edit of a frame gives another name. A frame refuses `!important`, a
-condition and [the properties that CSS ignores there](#motion-and-transforms). By default a longhand wins over its shorthand in
-a frame, as in a style.
+condition and [the properties that CSS ignores there](#motion-and-transforms). The declarations of a frame have the order
+of a style, in each style resolution: by default a longhand wins over its shorthand.
 
 An undeclared, incompatible or cyclic reference stops compilation. A public
 resource cannot reference a private resource or select a private token.

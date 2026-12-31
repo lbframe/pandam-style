@@ -53,6 +53,10 @@ with the text before and after.
 - In `application-order`, `margin`, `padding`, `inset`, `borderColor`, `borderStyle`, `borderWidth` and
   their axes now remove each earlier logical longhand (#595). `paddingInlineStart` stayed after a
   later `padding`. The page says which pairs the two other style resolutions do not promise.
+- A frame and a `$use` give what the same declarations give in a style, in the three style
+  resolutions (#474). In `application-order` and `legacy-expand-shorthands` a frame took its
+  declarations as text, and a property that `$use` or a later line wrote again kept its first
+  place. The default gives the same output as before.
 
 ### Browsers
 
