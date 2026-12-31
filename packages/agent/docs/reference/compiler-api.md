@@ -288,7 +288,7 @@ that starts on the same files.
 | `refresh-failed` | All | The host did not take a file, for example a definition that does not load. Correct it and save it again. |
 | `resync-failed` | Vite, Next Turbopack | A watcher failed, so events may be lost. Restart the server. |
 | `host-compilation` | Rsbuild, Next webpack | The revision is valid, but the bundler refused the compilation, for example for a package that is absent. Read the output of the bundler. |
-| `mixed-host-revisions` | Rsbuild, Next webpack | The compilers of the host ended on different revisions. Next webpack first starts the late ones again by itself. If the state stays, save a page or the definition again. |
+| `mixed-host-revisions` | Rsbuild, Next webpack | The compilers of the host ended on different revisions. The host first starts the late ones again by itself. If the state stays, save a page or the definition again. |
 | `superseded-host-compilation` | Rsbuild | A newer compilation replaced this one, and then died. Save the page again. |
 | `publication` | Rsbuild, Next | The host could not publish the revision, or Next Turbopack could not give it to its loaders. Correct what `causeCode` names, such as the output directory, and save again. |
 | `reload-transport` | Rsbuild | The revision is published, but the page was not told to reload. A later reload clears it. |
