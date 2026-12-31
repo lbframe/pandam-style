@@ -39,7 +39,12 @@ test(
     });
     await verifyStandaloneProject(t, {
       fixture,
-      server: ['node_modules/@rsbuild/core/bin/rsbuild.js', 'dev'],
+      server: [
+        'node_modules/@rsbuild/core/bin/rsbuild.js',
+        'dev',
+        '--port',
+        '0',
+      ],
       withdraw: () =>
         fixture.write('rsbuild.config.ts', config(`${OPTIONS}, agent: false`)),
     });

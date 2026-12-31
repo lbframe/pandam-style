@@ -3477,7 +3477,7 @@ reviewedOverrides:
       - path: packages/vite/src/index.js
         sha256: 044536d2d813ed68d605fa363e23ae44225d596950bcdaaecfaea9e6f06cc9fa
       - path: packages/vite/test/first-scan.test.mjs
-        sha256: 9dd9f8f0578d8ff5cb977563422e32eae5b24a3e7b9105370ff4dd6c1efd5370
+        sha256: 995019a24e1990a5b652e797c6c03cc1a2c3799f0a662d86c1ca4b6d3eefb353
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -3914,7 +3914,7 @@ reviewedOverrides:
     reviewWhen: "When the canonical verifier, delegated integrity implementation or cited section changes; re-review delegation, totals and failure paths before repinning."
     evidence:
       - path: verify-pms.sh
-        sha256: 483e8a14eaae4b9b3b84ba9e9d1f807c78577d54be1a16c4e8a545ae4fec2b10
+        sha256: 61d0d8b841045e376ac1c28f6488cd161a33c1e7df95cfcea2660ec2e7606d3a
       - path: tools/pms/run-summary.js
         sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
