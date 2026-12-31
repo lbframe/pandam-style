@@ -37,6 +37,10 @@ with the text before and after.
 
 ### Builds
 
+- Each host names a `.vue`, `.svelte`, `.astro` or `.mdx` file below a root that imports the
+  generated module, with the accepted formats (#583). Rsbuild and Next gave the error of their
+  bundler. Vite refused each `.vue` file of the project; one that does not import that module now
+  passes.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads

@@ -6,6 +6,7 @@ import type {
   AcceptedSnapshotRetentionStats,
   ArtifactResult,
   GeneratedArtifactSet,
+  PmsError,
   ProjectSession,
   PublicationReceipt,
   PublicationTicket,
@@ -93,3 +94,18 @@ export function watchPackages(
   follow(files: readonly string[]): void;
   close(): void;
 };
+
+/**
+ * The refusal of a `.vue`, `.svelte`, `.astro` or `.mdx` file below `roots` that
+ * imports the generated module, or null. The compiler reads JavaScript and
+ * TypeScript modules. Each path is absolute and canonical.
+ */
+export function sourceFormatRefusal(options: {
+  readonly root: string;
+  readonly roots: readonly string[];
+  readonly file: string;
+  /** The text that the bundler loaded. */
+  readonly source: string;
+  /** The generated module, as the pages import it. */
+  readonly designModule: string;
+}): (PmsError & { readonly code: string }) | null;

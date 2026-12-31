@@ -137,6 +137,7 @@
       "src/project/graph/resolution.js",
       "src/project/mutations/transaction.js",
       "src/project/resources/files.js",
+      "src/project/resources/source-format.js",
       "src/project/session/fresh.js",
       "src/project/session/index.js",
       "src/protocol/canonical-json.js",
@@ -183,6 +184,7 @@
       "src/project/candidate/identity.js",
       "src/project/resources/definition.js",
       "src/project/resources/digest.js",
+      "src/project/resources/source-format.js",
       "src/protocol/diagnostics.js"
     ]
   },

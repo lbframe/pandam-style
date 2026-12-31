@@ -107,6 +107,8 @@ const TYPES = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.html': 'text/html',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
 };
 
 /** Files of `directory` below the base path, and pages when `render` is given. */
@@ -289,10 +291,21 @@ async function rsbuildHost(root) {
       return listening;
     },
     async build() {
-      const result = await (await create('production')).build();
-      const failed = result.stats.hasErrors();
+      const rsbuild = await create('production');
+      // The error of a failed build has no text of its own.
+      const errors = [];
+      rsbuild.onAfterBuild(({ stats }) => {
+        errors.push(
+          ...(stats?.toJson({ all: false, errors: true }).errors ?? []).map(
+            ({ message }) => message,
+          ),
+        );
+      });
+      const result = await rsbuild.build().catch((error) => {
+        throw new Error([error.message, ...errors].join('\n'));
+      });
       await result.close();
-      assert.equal(failed, false);
+      assert.deepEqual(errors, []);
     },
     ...production(root, 'dist/client', 'index.js'),
   };

@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { qualifyContracts } from './host-contracts.mjs';
 import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
 import {
   HOST_STYLES,
@@ -884,9 +885,12 @@ const IN_OVERLAY = [
  * Qualifies the modes of one host. `host` has `name`, `root`, `design`,
  * `write(file, text)`, and for each mode that it announces: `dev()`, or
  * `build()` with `start()` and maybe `startStatic()`. The three starts give
- * `{ origin, stop }`. `browser` has `newPage` and `colorScheme`, and `engines`
- * are others like it, with a `name` and a `version`: they get the first page,
- * the links and the edit, and must compute the same values.
+ * `{ origin, stop }`. A build that fails throws what the host says. It has
+ * `resourceFiles: false` when it takes no file of a definition, and
+ * `contracts: false` to leave out host-contracts.mjs. `browser` has `newPage`
+ * and `colorScheme`, and `engines` are others like it, with a `name` and a
+ * `version`: they get the first page, the links and the edit, and must compute
+ * the same values.
  */
 export async function qualifyHostPages({
   host,
@@ -1323,6 +1327,22 @@ export async function qualifyHostPages({
       }
     }
   }
+  if (host.build && host.contracts !== false)
+    await qualifyContracts({
+      host,
+      browser,
+      base: BASE,
+      files: projectFiles(host.design),
+      reset,
+      open,
+      until,
+      proxy,
+      hostStyles: hostStyles.production,
+      row(name, started, more) {
+        row('production', name, started, []);
+        Object.assign(report.modes.at(-1), more);
+      },
+    });
   report.styles = Object.fromEntries(
     Object.entries(heard).map(([mode, list]) => [
       mode,

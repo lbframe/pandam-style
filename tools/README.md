@@ -83,7 +83,9 @@ The tools in this directory support PandamStyle development and qualification.
   `fixtures/version-changes/examples.json` it runs the rows of
   `docs/reference/version-changes.md` and the component of Alpha 1, against
   `--alpha1` and `--alpha2 <directory with the published packages>` (the
-  `version-changes-test.js` suite also reads `PMS_ALPHA2_CLOSURE`);
+  `version-changes-test.js` suite also reads `PMS_ALPHA2_CLOSURE`), and
+  `--candidate <directory>` takes the installed compiler of that directory for
+  the workspace build, as `package-qualification.js` does with its archives;
   `value-safety-scan.mjs [--emitted]` runs the CE-02.2 S1 predicate over every
   importable design system (workloads, fixtures, examples, agentic benchmark
   fixtures) and reports the functions they use and every refusal, the scan

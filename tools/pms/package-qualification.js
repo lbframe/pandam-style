@@ -158,7 +158,7 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/next'),
     slug: 'next',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|host-error|project|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|host-error|project|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|format-loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
       'src/index.js',
@@ -169,6 +169,7 @@ const EXPECTED = {
       'src/host-error.js',
       'src/project.js',
       'src/loader.cjs',
+      'src/format-loader.cjs',
       'src/cli.js',
       'src/coordinator.js',
       'src/supervisor.js',
@@ -1301,7 +1302,7 @@ const require = createRequire(import.meta.url);
 assert.deepEqual(Object.keys(core).sort(), ['ABI_VERSION', 'PmsSelectionError', 'assertAbi', 'defineRecipeSelector', 'defineResponsiveRecipeSelector', 'props']);
 assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes', 'DIAGNOSTICS_RESULT_KIND', 'DIAGNOSTICS_RESULT_SCHEMA_VERSION', 'PmsError', 'createProjectSession']);
 assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'definePackage', 'patternStyles', 'token']);
-assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createDefinitionLoader', 'createHostBridge', 'watchPackages']);
+assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createDefinitionLoader', 'createHostBridge', 'sourceFormatRefusal', 'watchPackages']);
 const agentExports = Object.keys(agentApi).sort();
 assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.equal(compiler.COMPILER_ABI_VERSION, core.ABI_VERSION);
@@ -2226,6 +2227,47 @@ async function runSdkChecks(consumerDir, commandLog) {
   };
 }
 
+const MIGRATION_EXAMPLES =
+  'packages/compiler/__tests__/pandamstyle/fixtures/version-changes';
+
+/** The rows of docs/reference/version-changes.md, with the installed compiler. */
+function runMigrationExamples(consumerDir, commandLog) {
+  const examples = path.join(
+    consumerDir,
+    'migration',
+    MIGRATION_EXAMPLES,
+    'examples.json',
+  );
+  const { stdout, durationMs } = requireSuccess(
+    process.execPath,
+    [
+      path.join(REPO, 'tools/policy/migration-examples.mjs'),
+      '--examples',
+      examples,
+      '--candidate',
+      consumerDir,
+    ],
+    { cwd: consumerDir },
+  );
+  const report = JSON.parse(stdout);
+  assert.equal(report.candidate, 'installed archive');
+  assert.equal(report.failed, 0);
+  // Each row, and the component that was migrated in Alpha 1.
+  assert.equal(report.examples, readJson(examples).examples.length + 1);
+  for (const { id, checks } of report.results)
+    assert(
+      checks.some(({ step, ok }) => step.startsWith('now') && ok === true),
+      `the installed compiler did not run ${id}`,
+    );
+  commandLog.push({
+    name: 'external-migration-examples',
+    command: 'node migration-examples.mjs --candidate <consumer>',
+    exitCode: 0,
+    durationMs,
+  });
+  return { examples: report.examples, passed: report.passed };
+}
+
 function nodeRuntimeMatrix(consumerDir, minimumNodePath, commandLog) {
   makeRuntimeSmoke(consumerDir);
   const runtimes = [
@@ -2917,6 +2959,7 @@ async function runExternalConsumer(
     commandLog,
   );
   const sdk = await runSdkChecks(consumerDir, commandLog);
+  const migration = runMigrationExamples(consumerDir, commandLog);
   const vite = runVitePackageChecks(consumerDir, packages, commandLog);
   const next = runNextPackageChecks(consumerDir, packages, commandLog);
   const rsbuild = runRsbuildPackageChecks(consumerDir, packages, commandLog);
@@ -3068,6 +3111,7 @@ async function runExternalConsumer(
     runtimeMatrix,
     experimentalCompatibility,
     sdk,
+    migration,
     vite,
     next,
     rsbuild,
@@ -3656,6 +3700,17 @@ async function main() {
       ),
     );
 
+    // The sources are away while the installed packages run.
+    // The component of the examples is the pilot, at its place beside them.
+    for (const directory of [MIGRATION_EXAMPLES, 'examples/pilots/vite-react'])
+      fs.cpSync(
+        path.join(REPO, directory),
+        path.join(consumerDir, 'migration', directory),
+        {
+          recursive: true,
+          filter: (file) => path.basename(file) !== 'node_modules',
+        },
+      );
     report.externalConsumer = await withPackageSourcesUnavailable(
       scratchRoot,
       async (parked) => {

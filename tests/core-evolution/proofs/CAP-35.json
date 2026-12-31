@@ -3,16 +3,16 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-35",
   "capability": "CAP-35",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "versioned-definition-imports-namespaces": "proved",
-    "cross-system-runtime-reference-negative": "partial",
-    "package-provenance": "partial"
+    "cross-system-runtime-reference-negative": "proved",
+    "package-provenance": "proved"
   },
   "classes": {
     "E2": "proved",
     "E3": "proved",
-    "E5": "partial"
+    "E5": "proved"
   },
   "proofs": [
     {
@@ -58,7 +58,7 @@
       "sets": [
         "cross-system-runtime-reference-negative"
       ],
-      "proves": "The run-time refusal has a code. The compiler has no refusal of its own for this."
+      "proves": "The run-time refusal has a code."
     },
     {
       "file": "packages/compiler/__tests__/pandamstyle/design-packages-test.js",
@@ -82,29 +82,41 @@
         "versioned-definition-imports-namespaces"
       ],
       "proves": "Each host builds and serves a definition with a package, from the archives."
-    }
-  ],
-  "gaps": [
+    },
     {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "const mixed = await refusalOf(host);",
+      "classes": [
+        "E5"
+      ],
       "sets": [
         "cross-system-runtime-reference-negative"
       ],
+      "proves": "Each host refuses, from the archives, a page that takes the module of a second system: the compiler names the page and that module."
+    },
+    {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "runIn(host, 'two-systems.mjs', AT_RUN_TIME(host.design));",
       "classes": [
         "E5"
       ],
-      "state": "missing",
-      "missing": "No installed application is refused for a page with two systems."
+      "sets": [
+        "cross-system-runtime-reference-negative"
+      ],
+      "proves": "In code that no compiler reads, the installed `props()` refuses it."
     },
     {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "const identity = packageIdentity(host);",
+      "classes": [
+        "E5"
+      ],
       "sets": [
         "package-provenance"
       ],
-      "classes": [
-        "E5"
-      ],
-      "state": "missing",
-      "missing": "No check of an installed application reads the identity of the package."
+      "proves": "The published manifest and report of each host name the installed package, its version and its digest, and follow a new version."
     }
   ],
+  "gaps": [],
   "without": []
 }

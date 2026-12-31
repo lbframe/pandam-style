@@ -16,6 +16,7 @@ import { Codes, PmsError, createProjectSession } from '@pandamstyle/compiler';
 import {
   createDefinitionLoader,
   createHostBridge,
+  sourceFormatRefusal,
   watchPackages,
 } from '@pandamstyle/compiler/host';
 import { createDefinitionModules } from './definition-modules.js';
@@ -2475,15 +2476,14 @@ export function pandamstyle(options = {}) {
       ) {
         return null;
       }
-      if (path.extname(file).toLowerCase() === '.vue') {
-        throw adapterError(
-          Codes.UNSUPPORTED_FEATURE,
-          'This Phase 8 adapter accepts filesystem-backed JavaScript and TypeScript modules; Vue single-file component submodules need a dedicated source identity adapter.',
-          'vite.module-identity',
-          { file },
-          path.relative(root, file).split(path.sep).join('/'),
-        );
-      }
+      const refusal = sourceFormatRefusal({
+        root,
+        roots: rootPaths,
+        file,
+        source: code,
+        designModule: designModulePath,
+      });
+      if (refusal != null) throw refusal;
       if (!isSourceId(file)) return null;
       const covered = rootPaths.some((entry) => within(entry, file));
       // Vitest loads a reporter before the server has started.

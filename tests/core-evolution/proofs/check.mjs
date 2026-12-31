@@ -52,6 +52,7 @@ const TESTS = '.github/workflows/tests.yml';
 /** Who starts each script. Its name has to be in the code of the starter. */
 const STARTED_BY = {
   'tools/pms/host-pages.mjs': 'tools/pilot/qualify-host-pages.mjs',
+  'tools/pms/host-contracts.mjs': 'tools/pms/host-pages.mjs',
   'tools/pilot/qualify-host-pages.mjs': 'tools/pilot/run-host-pages.js',
   'tools/pilot/run-host-pages.js': 'tools/pilot/run-pilot.sh',
   'tools/pilot/qualify-vitest.mjs': 'tools/pilot/run-pilot.sh',

@@ -14,9 +14,9 @@
 
 import { createHash } from 'node:crypto';
 
-/** No nonce, no hash and no exception. It says nothing of scripts and fonts. */
+/** No nonce, no hash and no exception. It says nothing of scripts. */
 export const STYLE_POLICY =
-  "style-src 'self'; style-src-attr 'none'; style-src-elem 'self'";
+  "style-src 'self'; style-src-attr 'none'; style-src-elem 'self'; font-src 'self'; img-src 'self' data:";
 
 /** Marks the styles that the check itself adds, to see that they are heard. */
 const CONTROL = 'pms-control';
