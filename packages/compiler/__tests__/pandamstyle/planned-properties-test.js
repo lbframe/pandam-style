@@ -196,6 +196,14 @@ const REFUSED = {
     ['fontVariant', 'emoji'],
     ['hyphenateCharacter', '"-"'],
     ['hyphenateCharacter', '-'],
+    ['hyphenateLimitChars', -1],
+    ['hyphenateLimitChars', 2.5],
+    ['hyphenateLimitChars', '5 -2'],
+    ['hyphenateLimitChars', '5 2.5'],
+    ['hyphenateLimitChars', '5 2 2 2'],
+    ['hyphenateLimitChars', '5, 2'],
+    ['hyphenateLimitChars', '5 none'],
+    ['hyphenateLimitChars', '5px 2'],
     ['textAutospace', 'insert'],
     ['textAutospace', 'punctuation'],
     ['textAutospace', 'auto'],
@@ -266,6 +274,11 @@ test.each(Object.values(REFUSED).flat())(
 test.each([
   ['containIntrinsicSize', 'AUTO  None', 'auto none'],
   ['containIntrinsicWidth', 'auto 10PX', 'auto 10px'],
+  ['hyphenateLimitChars', '6', 6],
+  ['hyphenateLimitChars', '6 auto', 6],
+  ['hyphenateLimitChars', '6 3 3', '6 3'],
+  ['hyphenateLimitChars', '6 AUTO  03', '6 auto 3'],
+  ['hyphenateLimitChars', 'auto auto auto', 'auto'],
 ])('%s spells %j as %j', (property, value, canonical) => {
   const refusal = refusalOf(() => build(approve(property, value)));
   expect(refusal.rule).toBe('property-domains.non-canonical');

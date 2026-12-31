@@ -59,6 +59,9 @@ const TEXT_EDGES = [
   'ex alphabetic',
 ];
 const TRIMS = ['trim-start', 'trim-end', 'trim-both'];
+// #601: the letters of a word that breaks, then before and after the break.
+const LIMIT = '<integer [0,\u221E]>';
+const LIMITS = `[ auto | ${LIMIT} ]{2,3}`;
 const LINE_WIDTH = '<length [0,\u221E]>';
 const strokeWidth = {
   grammar: `${LINE_WIDTH} | thin | medium | thick`,
@@ -133,6 +136,7 @@ export const TYPOGRAPHY_ROWS = Object.freeze([
     },
     // A `hyphen` resource is the character.
     hyphenateCharacter: 'auto',
+    hyphenateLimitChars: `auto | ${LIMIT} | ${LIMITS}`,
     // No Chromium has the values that name a pair of scripts, nor `auto`.
     textAutospace: 'normal | no-autospace | <autospace>',
     textBoxTrim: `none | ${TRIMS.join(' | ')}`,
@@ -253,6 +257,26 @@ export const TYPOGRAPHY_READERS = new Map([
       ],
       true,
     ),
+  ],
+  // One spelling, the shortest: a third limit that is the second is not written,
+  // nor a second one that is `auto` alone. A number alone is a number.
+  [
+    LIMITS,
+    (value, { numeric }) => {
+      const limits = String(value)
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .map((word) => (word === 'auto' ? word : numeric(LIMIT, word)));
+      if (limits.length > 3 || limits.includes(null))
+        return { rule: 'grammar-mismatch' };
+      if (limits.length === 3 && limits[2] === limits[1]) limits.pop();
+      if (limits.length === 2 && limits[1] === 'auto') limits.pop();
+      const canonical = limits.join(' ');
+      return {
+        canonical: /^\d+$/.test(canonical) ? Number(canonical) : canonical,
+      };
+    },
   ],
 ]);
 

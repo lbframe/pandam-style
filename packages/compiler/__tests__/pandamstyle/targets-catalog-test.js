@@ -392,6 +392,13 @@ describe('executed claims of the closures', () => {
         'safari:equivalent-fallback/platform-inapplicable',
         'safari_ios:equivalent-fallback/platform-inapplicable',
       ],
+      // #601: Safari 27.3 has it, which the bundled data does not know.
+      'hyphenate-limit-chars': [
+        'firefox:incompatible/support-after-floor',
+        'firefox_android:incompatible/support-after-floor',
+        'safari:unknown/preview-only',
+        'safari_ios:incompatible/no-support',
+      ],
       // Admitted with #582. No review of the note about old versions.
       'mask-mode': [
         'safari:unknown/partial-implementation',

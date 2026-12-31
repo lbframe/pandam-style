@@ -3,7 +3,8 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-08",
   "capability": "CAP-08",
-  "state": "partial",
+  "state": "proved",
+  "leftOut": "Left out until Chrome, Firefox and Safari have it, by the scope decision of 2026-12-31 (#601): `margin-trim`.",
   "sets": {
     "logical-physical-spacing": "proved",
     "auto-negative-margin-applicability": "proved",
