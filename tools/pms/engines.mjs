@@ -85,6 +85,9 @@ async function electronBrowser(directory, playwright) {
         // A session of its own: nothing comes from the cache of another page.
         webPreferences: { partition: `pms-${Date.now()}-${Math.random()}` },
       });
+      // The pointer of the screen is not the one of the test: over a new window,
+      // it takes the hover from the element that has it.
+      own.setIgnoreMouseEvents(true);
       return own.loadURL('about:blank');
     });
     const page = await opened;
