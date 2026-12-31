@@ -19,13 +19,15 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { project as consumer } from '../../compiler/__tests__/pandamstyle/design-packages-consumer.mjs';
 
 // What each request for a page with an unknown token gets.
 const REFUSED_PAGE = { message: /^PMS_UNKNOWN_TOKEN: / };
 
 // The watcher takes `readdir` and `stat` when Vite loads. A held path waits for
 // `release()`: `before` reads the disk after it, and `stale` gives the list
-// that was read before it.
+// that was read before it. The callers then get their answers one by one, in the
+// order in which they asked, or from the last one to the first one (`reversed`).
 const held = new Map();
 for (const name of ['readdir', 'stat']) {
   const real = fs[name];
@@ -35,26 +37,36 @@ for (const name of ['readdir', 'stat']) {
     const hold =
       typeof done === 'function' ? held.get(`${name}:${target}`) : undefined;
     if (hold == null) return real.call(this, target, ...rest);
-    hold.reached();
-    if (hold.mode === 'stale')
-      return real.call(this, target, ...rest.slice(0, -1), (...result) => {
-        void hold.released.then(() => done(...result));
+    const read = () =>
+      new Promise((resolve) => {
+        real.call(this, target, ...rest.slice(0, -1), (...result) =>
+          resolve(result),
+        );
       });
-    void hold.released.then(() => real.call(this, target, ...rest));
+    const early = hold.mode === 'stale' ? read() : null;
+    hold.callers.push(async () => done(...(await (early ?? read()))));
+    hold.reached();
     return undefined;
   };
 }
 
-function holdBack(name, target, mode) {
-  const hold = { mode };
+function holdBack(name, target, mode, { reversed = false } = {}) {
+  const hold = { mode, callers: [] };
   hold.held = new Promise((resolve) => (hold.reached = resolve));
-  hold.released = new Promise((resolve) => (hold.release = resolve));
-  held.set(`${name}:${target}`, hold);
-  const release = hold.release;
+  let released = false;
   hold.release = () => {
-    held.delete(`${name}:${target}`);
-    release();
+    if (released) return;
+    released = true;
+    void (async () => {
+      while (hold.callers.length > 0) {
+        await (reversed ? hold.callers.pop() : hold.callers.shift())();
+        // What the caller does with the answer comes before the next one.
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      held.delete(`${name}:${target}`);
+    })();
   };
+  held.set(`${name}:${target}`, hold);
   return hold;
 }
 
@@ -108,10 +120,7 @@ const definition = (ink) =>
 } } };
 `;
 
-async function open(
-  t,
-  { mode = 'before', name = 'readdir', at = 'src', files = {}, ignored } = {},
-) {
+async function makeProject() {
   const root = await fsp.realpath(
     await fsp.mkdtemp(path.join(os.tmpdir(), 'pms-vite-scan-')),
   );
@@ -126,11 +135,35 @@ async function open(
   fs.writeFileSync(file('ds.js'), definition('#123456'));
   fs.writeFileSync(file('src/a.js'), source('a', 'ink'));
   fs.writeFileSync(file('src/b.js'), source('b', 'alt'));
+  return root;
+}
+
+const PAST_TICK = 1000;
+
+async function open(
+  t,
+  {
+    mode = 'before',
+    name = 'readdir',
+    at = 'src',
+    files = {},
+    ignored,
+    reversed,
+    packages = false,
+  } = {},
+) {
+  // The second project has a definition that names two installed packages.
+  const { root, page } = packages
+    ? { root: consumer(t, { hosts: ['vite'] }).file(), page: '/src/main.js' }
+    : { root: await makeProject(), page: '/src/a.js' };
+  const file = (relative) => path.join(root, relative);
+  // A package that is installed at the start of the load is one that changed.
+  if (packages) await delay(PAST_TICK);
   for (const [relative, text] of Object.entries(files)) {
     await fsp.mkdir(path.dirname(file(relative)), { recursive: true });
     fs.writeFileSync(file(relative), text);
   }
-  const hold = holdBack(name, file(at), mode);
+  const hold = holdBack(name, file(at), mode, { reversed });
   const server = await createServer({
     configFile: false,
     root,
@@ -142,7 +175,11 @@ async function open(
       ...(ignored == null ? {} : { watch: { ignored } }),
     },
     plugins: [
-      pandamstyle({ definition: './ds.js', roots: ['src'], agent: false }),
+      pandamstyle({
+        definition: packages ? './design.js' : './ds.js',
+        roots: ['src'],
+        agent: false,
+      }),
     ],
   });
   t.after(async () => {
@@ -155,6 +192,13 @@ async function open(
     server.watcher.on(event, (target) =>
       events.push(`${event} ${path.relative(root, target)}`),
     );
+  const reloads = [];
+  const { hot } = server.environments.client;
+  const { send } = hot;
+  hot.send = (...message) => {
+    if (message[0]?.type === 'full-reload') reloads.push(message[0]);
+    return send.apply(hot, message);
+  };
   await server.listen();
   await hold.held;
   const css = async () => {
@@ -162,13 +206,14 @@ async function open(
     return (await fetch(`http://127.0.0.1:${port}/__pandamstyle.css`)).text();
   };
   await css();
-  await server.transformRequest('/src/a.js');
+  await server.transformRequest(page);
   const mine = () => calls.filter((call) => call.root === root);
   const project = {
     file,
     server,
     hold,
     events,
+    reloads,
     css,
     revisions: () => mine().flatMap(({ transaction }) => transaction ?? []),
     publications: () => mine().filter((call) => call.compiled != null).length,
@@ -295,6 +340,52 @@ test('a definition saved before the watcher has read it is taken', async (t) => 
   project.server.watcher.emit('change', project.file('ds.js'));
   await project.settled();
 });
+
+// The watcher reads the root again when an entry of it comes or goes. With the
+// `stat` of the definition still open, it then asks for it a second time. If the
+// second answer comes first, it tells the definition as a new file.
+async function readTwice(t, name, options, save) {
+  const project = await open(t, { name: 'stat', at: name, ...options });
+  if (save != null) fs.writeFileSync(project.file(name), save);
+  const asked = project.hold.callers.length;
+  await fsp.mkdir(project.file('other'));
+  await project.until(
+    () => project.hold.callers.length > asked,
+    'the second read of the root',
+  );
+  project.hold.release();
+  await delay(PAST_GRACE);
+  return project;
+}
+
+for (const reversed of [true, false])
+  test(`a saved definition that is read twice is taken once (${reversed ? 'last' : 'first'} answer first)`, async (t) => {
+    const project = await readTwice(
+      t,
+      'ds.js',
+      { reversed },
+      definition('#abcdef'),
+    );
+    assert.ok((await project.css()).includes('#abcdef'));
+    assert.deepEqual(project.events, reversed ? ['add ds.js'] : []);
+    await project.settled();
+    assert.equal(project.reloads.length, 1);
+  });
+
+for (const packages of [false, true])
+  test(`a definition told as a new file is no change (${packages ? 'with' : 'without'} packages)`, async (t) => {
+    const name = packages ? 'design.js' : 'ds.js';
+    const project = await readTwice(t, name, { reversed: true, packages });
+    assert.deepEqual(project.events, [`add ${name}`]);
+    assert.deepEqual(project.revisions(), []);
+    assert.equal(project.publications(), 1);
+    assert.deepEqual(project.reloads, []);
+    // The next save is still one change.
+    fs.appendFileSync(project.file(name), '// Saved.\n');
+    if (!packages) fs.writeFileSync(project.file(name), definition('#abcdef'));
+    await project.until(() => project.reloads.length > 0, 'the save');
+    await project.settled();
+  });
 
 test('a file that the watcher did not list is watched after the recovery', async (t) => {
   const project = await open(t, { mode: 'stale' });
