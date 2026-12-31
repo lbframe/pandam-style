@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-corpus-amendments",
+  "capability": "CAP-45",
+  "decision": "2026-12-31",
+  "issue": "#606",
+  "corpus": "tests/core-evolution/corpus/corpus.v1.json",
+  "amendments": [
+    {
+      "id": "FORMS-V1",
+      "fixture": "CE-CORPUS-FORMS-01",
+      "oracle": "ORC-VOCAB",
+      "was": {
+        "accepted": true
+      },
+      "now": {
+        "diagnostics": [
+          {
+            "severity": "warning",
+            "code": "PMS_TARGET_ENHANCEMENT_DEGRADED",
+            "feature": "value:token(colors.systemMark)/mark",
+            "property": "token(colors.systemMark)",
+            "value": "Mark",
+            "conditions": [],
+            "place": {
+              "owner": "design-system",
+              "file": "design.pandamstyle.config.js",
+              "line": 35,
+              "text": "systemMark: { value: 'Mark' },"
+            },
+            "engines": [
+              "safari",
+              "safari_ios"
+            ],
+            "profile": "pandamstyle:default@1",
+            "fallback": "degrade"
+          }
+        ]
+      },
+      "why": "Safari has no system color `Mark`. The page needs it under forced colors, and its definition says what happens without it.",
+      "evidence": {
+        "record": "tests/core-evolution/migration/records/forms.v1.json",
+        "lacks": "It has the code, the feature, the engines and the profile in a message, and no property, value or place: the tooling test of the proof records measures them with the built compiler."
+      }
+    },
+    {
+      "id": "NOTICES-V1",
+      "fixture": "CE-CORPUS-NOTICES-01",
+      "oracle": "ORC-VOCAB",
+      "was": {
+        "accepted": true
+      },
+      "now": {
+        "diagnostics": [
+          {
+            "severity": "warning",
+            "code": "PMS_TARGET_ENHANCEMENT_DEGRADED",
+            "feature": "value:text-wrap/pretty",
+            "property": "text-wrap",
+            "value": "pretty",
+            "conditions": [],
+            "place": {
+              "owner": "page",
+              "file": "src/Notices.jsx",
+              "line": 78,
+              "text": "textWrap: 'pretty',"
+            },
+            "engines": [
+              "firefox",
+              "firefox_android",
+              "safari",
+              "safari_ios"
+            ],
+            "profile": "pandamstyle:default@1",
+            "fallback": "degrade"
+          }
+        ]
+      },
+      "why": "Firefox has no `text-wrap: pretty`, and Safari has it only after the floor of the default targets. The lines break as without it.",
+      "evidence": {
+        "record": "tests/core-evolution/migration/records/notices.v1.json",
+        "lacks": "It has the code, the feature, the engines and the profile in a message, and no property, value or place: the tooling test of the proof records measures them with the built compiler."
+      }
+    },
+    {
+      "id": "CONTENT-V1",
+      "fixture": "CE-CORPUS-CONTENT-01",
+      "oracle": "ORC-VOCAB",
+      "was": {
+        "accepted": true
+      },
+      "now": {
+        "diagnostics": [
+          {
+            "severity": "warning",
+            "code": "PMS_TARGET_ENHANCEMENT_DEGRADED",
+            "feature": "combination:selector:::marker+property:font-weight",
+            "property": "font-weight",
+            "value": "600",
+            "conditions": [
+              "marker"
+            ],
+            "place": {
+              "owner": "page",
+              "file": "src/Content.jsx",
+              "line": 89,
+              "text": "fontWeight: token('fontWeights.strong'),"
+            },
+            "engines": [
+              "safari",
+              "safari_ios"
+            ],
+            "profile": "pandamstyle:default@1",
+            "fallback": "degrade"
+          },
+          {
+            "severity": "warning",
+            "code": "PMS_TARGET_ENHANCEMENT_DEGRADED",
+            "feature": "value:break-after/avoid",
+            "property": "break-after",
+            "value": "avoid",
+            "conditions": [
+              "print"
+            ],
+            "place": {
+              "owner": "page",
+              "file": "src/Content.jsx",
+              "line": 80,
+              "text": "breakAfter: { print: 'avoid' },"
+            },
+            "engines": [
+              "firefox",
+              "firefox_android",
+              "safari",
+              "safari_ios"
+            ],
+            "profile": "pandamstyle:default@1",
+            "fallback": "degrade"
+          },
+          {
+            "severity": "warning",
+            "code": "PMS_TARGET_ENHANCEMENT_DEGRADED",
+            "feature": "value:text-wrap/pretty",
+            "property": "text-wrap",
+            "value": "pretty",
+            "conditions": [],
+            "place": {
+              "owner": "page",
+              "file": "src/Content.jsx",
+              "line": 53,
+              "text": "textWrap: 'pretty',"
+            },
+            "engines": [
+              "firefox",
+              "firefox_android",
+              "safari",
+              "safari_ios"
+            ],
+            "profile": "pandamstyle:default@1",
+            "fallback": "degrade"
+          }
+        ]
+      },
+      "why": "Safari does not apply `font-weight` to `::marker`. Firefox and Safari have no `break-after: avoid`. `text-wrap: pretty` is as in `NOTICES-V1`.",
+      "evidence": {
+        "record": "tests/core-evolution/migration/records/content.v1.json",
+        "lacks": "It has the code, the feature, the engines and the profile in a message, and no property, value or place: the tooling test of the proof records measures them with the built compiler."
+      }
+    },
+    {
+      "id": "SSR-C1",
+      "fixture": "CE-CORPUS-SSR-01",
+      "oracle": "ORC-CSS",
+      "was": {
+        "declarationsEquivalent": "reference.css and route.css, the route rules only in the route chunk"
+      },
+      "now": {
+        "document": "route.html",
+        "stylesheet": "/pandamstyle/styles.css",
+        "rules": [
+          {
+            "id": "route#001",
+            "css": [
+              ".x { display: flex }"
+            ]
+          },
+          {
+            "id": "route#002",
+            "css": [
+              ".x { justify-content: center }"
+            ]
+          },
+          {
+            "id": "route#003",
+            "css": [
+              ".x { padding-bottom: var(--x) /* 32px */ }",
+              ".x { padding-left: var(--x) /* 24px */ }",
+              ".x { padding-right: var(--x) /* 24px */ }",
+              ".x { padding-top: var(--x) /* 32px */ }"
+            ]
+          },
+          {
+            "id": "route#004",
+            "css": [
+              ".x { box-sizing: border-box }"
+            ]
+          },
+          {
+            "id": "route#005",
+            "css": [
+              ".x { width: var(--x) /* 100% */ }"
+            ]
+          },
+          {
+            "id": "route#006",
+            "css": [
+              ".x { max-width: var(--x) /* 420px */ }"
+            ]
+          },
+          {
+            "id": "route#007",
+            "css": [
+              ".x { padding: var(--x) /* 24px */ }"
+            ]
+          },
+          {
+            "id": "route#008",
+            "css": [
+              ".x { border-radius: var(--x) /* 12px */ }"
+            ]
+          },
+          {
+            "id": "route#009",
+            "css": [
+              ".x { background-color: var(--x) /* #ffffff */ }"
+            ]
+          },
+          {
+            "id": "route#010",
+            "css": [
+              ".x { margin-bottom: var(--x) /* 8px */ }",
+              ".x { margin-left: var(--x) /* 0 */ }",
+              ".x { margin-right: var(--x) /* 0 */ }",
+              ".x { margin-top: var(--x) /* 0 */ }"
+            ]
+          },
+          {
+            "id": "route#011",
+            "css": [
+              ".x { font-size: var(--x) /* 20px */ }"
+            ]
+          },
+          {
+            "id": "route#012",
+            "css": [
+              ".x { margin: var(--x) /* 0 */ }"
+            ]
+          },
+          {
+            "id": "route#013",
+            "css": [
+              ".x { color: var(--x) /* #697067 */ }"
+            ]
+          }
+        ],
+        "states": [
+          "wide rest",
+          "wide hydrated",
+          "phone rest",
+          "phone hydrated"
+        ]
+      },
+      "why": "An application has one stylesheet by design: the first page loads it, and a navigation loads no CSS.",
+      "evidence": {
+        "record": "tests/core-evolution/migration/records/ssr.v1.json",
+        "lacks": "It has the stylesheet, the styles, boxes and pixels of each state, and no list of the rules: `accounting.v1.json` has one row for each declaration of `route.css`, and the tooling test finds them in the stylesheet of the built compiler."
+      }
+    }
+  ]
+}

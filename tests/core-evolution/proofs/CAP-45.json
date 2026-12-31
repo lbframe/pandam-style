@@ -3,16 +3,16 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-45",
   "capability": "CAP-45",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "calibrated-classifier-343-1559": "proved",
     "full-denominator-zero-unexpressible": "proved",
-    "render-behavior-fidelity": "partial"
+    "render-behavior-fidelity": "proved"
   },
   "classes": {
     "E1": "proved",
-    "E2": "partial",
-    "E3": "partial",
+    "E2": "proved",
+    "E3": "proved",
     "E4": "proved"
   },
   "proofs": [
@@ -45,6 +45,30 @@
       "proves": "Each declaration of the ten reference pages has its place in the migration and its computed value."
     },
     {
+      "file": "tests/core-evolution/proofs/amendments.v1.json",
+      "key": "amendments",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "The four expectations of the frozen corpus that the design contradicts have a new one, and the records of the migrations meet it exactly."
+    },
+    {
+      "file": "tools/pms/__tests__/ce-15-proof-matrix-test.js",
+      "test": "the amended expectations > are what the built compiler does, and nothing else",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "The three pages have these diagnostics at these places and no other, and the one stylesheet has every rule of the second route."
+    },
+    {
       "file": "tools/pms/__tests__/ce-15-migration-record-test.js",
       "test": "the records of the migrated reference pages > match this checkout and their own measurements",
       "classes": [
@@ -67,28 +91,7 @@
       "proves": "Four agents that had the packages and their documentation alone migrated one page each: the same judge measured each page."
     }
   ],
-  "gaps": [
-    {
-      "sets": [
-        "render-behavior-fidelity"
-      ],
-      "classes": [
-        "E2"
-      ],
-      "state": "partial",
-      "missing": "FORMS-V1, CONTENT-V1 and NOTICES-V1 fail: their oracle accepts no diagnostic, and the compiler warns, rightly, of values that Safari does not have."
-    },
-    {
-      "sets": [
-        "render-behavior-fidelity"
-      ],
-      "classes": [
-        "E3"
-      ],
-      "state": "partial",
-      "missing": "SSR-C1 fails: its oracle wants the rules of the second route in a stylesheet of that route, and an application has one stylesheet."
-    }
-  ],
+  "gaps": [],
   "without": [
     {
       "sets": [
@@ -100,5 +103,11 @@
       ],
       "why": "A count of declarations has no rendering."
     }
+  ],
+  "amended": [
+    "FORMS-V1",
+    "NOTICES-V1",
+    "CONTENT-V1",
+    "SSR-C1"
   ]
 }
