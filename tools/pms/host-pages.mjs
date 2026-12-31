@@ -281,6 +281,47 @@ const VARIABLES = () => {
   return { names: [...names], undeclared: [...undeclared] };
 };
 
+const RELOADS = 5;
+// Chromium and Firefox say aborted, WebKit canceled or cancelled.
+const ABORTED = /abort|cancel|interrupted by another navigation/i;
+
+/** Whether the page loads a document from now on. */
+const loadsAgain = (page, limit) =>
+  new Promise((resolve) => {
+    const end = (loaded) => {
+      clearTimeout(timer);
+      page.off('load', onLoad);
+      resolve(loaded);
+    };
+    const onLoad = () => end(true);
+    const timer = setTimeout(() => end(false), limit);
+    page.on('load', onLoad);
+  });
+
+/**
+ * A reload that a check asks for. After an edit the client of the host loads the
+ * page by itself, and of two navigations at one moment the browser aborts one
+ * (#602). Ours is asked again only when it was aborted and the page loads all
+ * the same, which is the other navigation. Firefox can make no request for the
+ * aborted one, so the requests do not tell.
+ */
+export async function reload(page, { limit = 20000 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await page.reload();
+    } catch (error) {
+      // The rest of the message is the log of the call.
+      const [text] = String(error?.message).split('\n');
+      if (
+        attempt === RELOADS ||
+        !ABORTED.test(text) ||
+        !(await loadsAgain(page, limit))
+      )
+        throw error;
+    }
+  }
+}
+
 /** Opens a page and keeps each answer that it got. */
 async function open(browser, url, { javaScript = true } = {}) {
   const page = await browser.newPage({ javaScript });
@@ -693,7 +734,7 @@ async function refuseAndCorrect({ host, live, origin, shows }) {
   // with or without PandamStyle, so the second one comes after that.
   const { mtimeMs } = fs.statSync(path.join(host.root, 'src/Page.jsx'));
   await until(() => Date.now() - mtimeMs > 200, 'an older save');
-  await page.reload();
+  await reload(page);
   await until(() => page.evaluate(SHOWS_ERROR), 'the error of the host');
   editPage(host, 'corrected text', true);
   await until(async () => (await status()) === 200, 'the corrected page');
@@ -713,7 +754,7 @@ async function refuseAndCorrect({ host, live, origin, shows }) {
     }, 'the styles of the corrected page');
   await shows('corrected text');
   await right();
-  await page.reload();
+  await reload(page);
   await waitHydrated(live);
   await shows('corrected text');
   await right();

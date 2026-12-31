@@ -1,0 +1,88 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// #602: the reload of a page check, and the one that the client of a host starts
+// at the same moment. The page is a double, with the messages of Chromium,
+// Firefox and WebKit.
+
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import test from 'node:test';
+import { reload } from '../host-pages.mjs';
+
+/** `answers`: what each reload does, the last one for every later one. */
+function fakePage(...answers) {
+  const page = new EventEmitter();
+  page.reloads = 0;
+  page.reload = async () => {
+    const answer = answers[Math.min(page.reloads, answers.length - 1)];
+    page.reloads += 1;
+    return answer(page);
+  };
+  return page;
+}
+
+const loads = (page) => {
+  page.emit('load');
+  return 'loaded';
+};
+const fails = (text) => () => {
+  throw new Error(`page.reload: ${text}\nCall log:\n  - aborted`);
+};
+/** The other navigation ends later than ours is aborted. */
+const interrupted = (text, end) => (page) => {
+  setTimeout(() => {
+    end?.();
+    page.emit('load');
+  }, 50);
+  return fails(text)();
+};
+
+const CHROMIUM = 'net::ERR_ABORTED; maybe frame was detached?';
+for (const text of [
+  CHROMIUM,
+  'NS_BINDING_ABORTED',
+  'Navigation canceled by policy check',
+  'Navigation to "/" is interrupted by another navigation to "/"',
+])
+  test(`a reload that another navigation aborts is asked again after it: ${text}`, async () => {
+    let ended = false;
+    const page = fakePage(
+      interrupted(text, () => (ended = true)),
+      (self) => {
+        assert.ok(ended);
+        return loads(self);
+      },
+    );
+    assert.equal(await reload(page), 'loaded');
+    assert.equal(page.reloads, 2);
+    assert.equal(page.listenerCount('load'), 0);
+  });
+
+test('a reload that is aborted while nothing else loads the page fails', async () => {
+  const page = fakePage((self) => {
+    // An earlier load says nothing about this one.
+    self.emit('load');
+    return fails(CHROMIUM)();
+  });
+  await assert.rejects(reload(page, { limit: 100 }), /ERR_ABORTED/);
+  assert.equal(page.reloads, 1);
+  assert.equal(page.listenerCount('load'), 0);
+});
+
+for (const text of ['net::ERR_CONNECTION_REFUSED', 'Timeout 30000ms exceeded.'])
+  test(`another failure stays one, although the client loads the page: ${text}`, async () => {
+    const page = fakePage(interrupted(text), loads);
+    await assert.rejects(reload(page), (error) => error.message.includes(text));
+    assert.equal(page.reloads, 1);
+  });
+
+test('a page that its client loads without end fails', async () => {
+  const page = fakePage(interrupted(CHROMIUM));
+  await assert.rejects(reload(page), /ERR_ABORTED/);
+  assert.equal(page.reloads, 5);
+});
