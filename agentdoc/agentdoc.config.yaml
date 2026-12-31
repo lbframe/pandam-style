@@ -151,7 +151,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/ordering/state-order.js
         sha256: 6e3c52c990c88e50a9b243191d4cf9f2a0be8ea944e1d9b43ba3bd656f002d30
       - path: packages/compiler/__tests__/pandamstyle/cascade-test.js
-        sha256: f4fa0354fc193c2e388a07470003615e9f93dd0d1adbd673794b73e567d69f16
+        sha256: f6ef9a898386b30fac406e0304317c1fa6ac4b829d07eee4733542cb18600665
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.reference-responsive-recipes-page-style
