@@ -62,6 +62,7 @@ import generateLtr from '../atomic/direction/generate-ltr';
 import {
   admittedValues,
   ALL_NOTE,
+  propertyNote,
   effectivePropertiesOf,
   IMPORTANT_NOTE,
   isPrototypeName,
@@ -484,7 +485,7 @@ function unsupportedProperty(
       Codes.UNSUPPORTED_PROPERTY,
       'supported-properties.vendor-extension',
       () => ({
-        message: `The vendor extension ${property} is not a supported property.`,
+        message: `The vendor extension ${property} is not a supported property.${propertyNote(property)}`,
         source: where,
         context: {
           property,
@@ -525,7 +526,7 @@ function unsupportedProperty(
       message:
         property === 'all'
           ? ALL_NOTE
-          : `${literal === undefined ? `Property not covered by the profile: ${property}` : `${JSON.stringify(literal)} is not a value that ${property} takes`}.${hint == null ? '' : ` ${hint}`}`,
+          : `${literal === undefined ? `Property not covered by the profile: ${property}` : `${JSON.stringify(literal)} is not a value that ${property} takes`}.${hint == null ? '' : ` ${hint}`}${propertyNote(property)}`,
       source: where,
       context,
     };
@@ -1166,7 +1167,10 @@ function checkValue({
         : admitted.indexOf(refusal.canonical);
     if (at > 0) admitted.unshift(...admitted.splice(at, 1));
     const facts = refusal == null ? undefined : { reason: refusal.reason };
-    const note = refusal?.reason === 'important' ? ` ${IMPORTANT_NOTE}` : '';
+    const note =
+      refusal?.reason === 'important'
+        ? ` ${IMPORTANT_NOTE}`
+        : propertyNote(property);
     // The default opacity grid keeps its literal repair contract when a
     // typed token is also available. Explicit domains use their own shape.
     if (literalOnly || (property === 'opacity' && row.origin === 'default')) {

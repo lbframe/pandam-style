@@ -81,23 +81,27 @@ export const DISPOSITIONS = [
     reason: 'focus-ring-kept',
     disposition: 'refused',
     decision: FOCUS,
+    owner: '#520',
   },
   {
     when: (c) => c.property === '-webkit-tap-highlight-color',
     reason: 'vendor-property',
     disposition: 'refused',
     decision: TOUCH,
+    owner: '#520',
   },
 ];
 export const GAP = 'compiler-gap';
 
 const dispositionOf = (item) => {
-  const { reason, disposition, decision } =
+  const { reason, disposition, decision, owner } =
     DISPOSITIONS.find(({ when }) => when(item)) ?? {};
   return {
     reason: reason ?? null,
     disposition: disposition ?? GAP,
     ...(decision ? { decision } : {}),
+    // The ticket that settled what a project writes instead.
+    ...(owner ? { owner } : {}),
   };
 };
 
@@ -683,12 +687,13 @@ export function recordProblems(record, files) {
     if (known && row.result !== 'none')
       problems.push(`${name} is ${row.result}, and a decision refuses it`);
     if (row.result !== 'none') continue;
-    const { reason, disposition, decision } = dispositionOf(row);
+    const { reason, disposition, decision, owner } = dispositionOf(row);
     if (disposition === GAP) problems.push(`${name} is a gap of the compiler`);
     else if (
       row.reason !== reason ||
       row.disposition !== disposition ||
-      row.decision !== decision
+      row.decision !== decision ||
+      row.owner !== owner
     )
       problems.push(`${name} does not have its recorded disposition`);
   }

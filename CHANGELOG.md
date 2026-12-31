@@ -59,6 +59,8 @@ with the text before and after.
   place. The default gives the same output as before.
 - `textShadow` refuses a `shadows` token with `inset` or a spread length, at the place of the use
   (#529). A browser dropped that declaration without a word, and with it the earlier values of a list.
+- The refusals of `clip`, of `outline: none` and of `-webkit-tap-highlight-color` name what to write
+  instead (#520), and so does the [migration guide](docs/agent-migration.md#cascade-animation-and-motion).
 
 ### Order of conditions
 

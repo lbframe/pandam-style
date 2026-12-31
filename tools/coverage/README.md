@@ -125,7 +125,8 @@ descriptors of `@font-face` are one face of a fourth. The first way that compile
   CSS). A keyword that a property takes is an approval before it is a token.
 - `none` when no way does. `reason`, `disposition` and `decision` come from the
   `DISPOSITIONS` table: `invalid-input` is CSS that no browser applies, and
-  `refused` names the recorded decision. A `none` that no entry names is a
+  `refused` names the recorded decision, and `owner` the ticket that settled what to
+  write instead. A `none` that no entry names is a
   `compiler-gap`, which fails the command and the test. So does an expression of
   something that the table refuses. `refusal` is the code that the compiler gives
   for the literal, and `withoutImportance` the result of an `!important` value

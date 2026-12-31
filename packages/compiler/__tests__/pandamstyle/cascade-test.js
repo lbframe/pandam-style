@@ -902,6 +902,69 @@ test('all and an important value have one reason in a style and in a definition'
   ).toEqual([[null, RESET]]);
 });
 
+// #520: a property that stays refused names the supported way at each entry.
+test.each([
+  ['clip', 'rect(0,0,0,0)', ['`visuallyHidden`', "`clipPath: 'inset(50%)'`"]],
+  ...['outline', 'outlineStyle'].map((key) => [
+    key,
+    'none',
+    [
+      'Nothing removes the focus ring',
+      "`outline: [{ outlineStyle: 'solid' }]`",
+    ],
+  ]),
+  ...['WebkitTapHighlightColor', '-webkit-tap-highlight-color'].map((key) => [
+    key,
+    'transparent',
+    ['`:active`', 'on `html` in a stylesheet of the application'],
+  ]),
+])('the refusals of %s: %s name what to write', (key, value, ways) => {
+  const style = { [key]: value };
+  const approved = { outlineStyle: { values: ['solid'] } };
+  const build = (extra) => () =>
+    compiler.buildDesignSystem({ systemId: 'ways', ...extra });
+  for (const propertyDomains of [undefined, approved])
+    for (const refused of [
+      () => build({ propertyDomains })().create({ s: style }),
+      build({ propertyDomains, recipes: { r: { base: style } } }),
+      build({
+        propertyDomains,
+        resources: { set: { kind: 'declarations', value: style } },
+      }),
+      build({
+        propertyDomains,
+        resources: {
+          rule: { kind: 'global', value: { elements: ['a'], style } },
+        },
+      }),
+      build({ propertyDomains: { [key]: { values: [value] } } }),
+    ]) {
+      const [{ message }] = refusalsOf(refused);
+      for (const way of ways) expect(message).toContain(way);
+      expect(message).not.toMatch(/ {2}|undefined/);
+    }
+  // A style that has neither keeps its message.
+  const [other] = refusalsOf(() => build({})().create({ s: { zoom: 1 } }));
+  expect(other.message).toBe('Property not covered by the profile: zoom.');
+});
+
+test('what the refusals name compiles', () => {
+  const ways = compiler.buildDesignSystem({
+    systemId: 'ways',
+    patterns: ['visuallyHidden'],
+    conditions: { pressed: ':active', keyboard: ':focus-visible' },
+    propertyDomains: { outlineStyle: { values: ['solid'] } },
+  });
+  const { injected } = ways.create({
+    clipped: { clipPath: 'inset(50%)' },
+    ring: { outline: { keyboard: [{ outlineStyle: 'solid' }] } },
+    pressed: { opacity: { pressed: 0.5 } },
+  });
+  const css = compiler.renderCss(injected);
+  for (const text of ['clip-path:inset(50%)', 'outline-style:solid', ':active'])
+    expect(css).toContain(text);
+});
+
 // --------------------------------------------- the order of two conditions ---
 
 const conditionsOf = (list) =>

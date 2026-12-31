@@ -18,6 +18,7 @@ import {
   resourceKinds,
   DECLARATION_SET_KEY,
 } from '../policy/composite-forms';
+import { propertyNote } from '../policy/domains';
 import { isDefinitionRecord } from '../tokens/leaf';
 import { ignoredInFrames } from '../policy/motion-domains';
 import { readGlobalRule, subjectOf } from '../policy/global-domains';
@@ -150,9 +151,12 @@ export function compileResourceRules(
               reason: context?.reason ?? rule,
               property: context?.property,
               refused: refusedIn(registry, context),
-              ...(rule === 'supported-properties.not-admitted'
-                ? { hint: resourceHint(context.property) }
-                : {}),
+              hint:
+                (rule === 'supported-properties.not-admitted'
+                  ? resourceHint(context.property)
+                  : null) ||
+                propertyNote(context?.property).trimStart() ||
+                null,
             },
           );
         },
