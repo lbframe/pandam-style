@@ -31,7 +31,7 @@ const DESIGN = 'design.js';
 
 const configOf = (
   mode,
-  experimental = '',
+  { experimental = '', assetPrefix = '' } = {},
 ) => `import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 import { withPandamStyle } from '@pandamstyle/next';
 export default (phase, context) => withPandamStyle({
@@ -42,7 +42,7 @@ export default (phase, context) => withPandamStyle({
       : "backend: 'turbopack', publicationMode: phase === PHASE_DEVELOPMENT_SERVER ? 'semantic-dev' : 'strict',"
   }
 })({
-  basePath: '${BASE}',
+  basePath: '${BASE}',${assetPrefix && ` assetPrefix: '${assetPrefix}',`}
   headers: async () => [
     { source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: ${JSON.stringify(STYLE_POLICY)} }] },
   ],
@@ -142,13 +142,21 @@ function nextHost({ root, mode, node, output }) {
   };
   return {
     files: files(mode),
-    // The transport of Turbopack holds text: a definition with a file is refused.
-    resourceFiles: mode !== 'turbopack',
-    // What lets Turbopack read an MDX page, for the step that needs one.
+    // Turbopack takes the files of a definition from the transport and names
+    // them itself. It also reads an MDX page, with these files.
     ...(mode === 'turbopack'
       ? {
+          prefix: {
+            // Next answers below a prefix that is a path.
+            path: '/cdn/_next/static/media/',
+            files: {
+              'next.config.mjs': configOf(mode, { assetPrefix: '/cdn' }),
+            },
+          },
           mdx: {
-            'next.config.mjs': configOf(mode, ', mdxRs: true'),
+            'next.config.mjs': configOf(mode, {
+              experimental: ', mdxRs: true',
+            }),
             'mdx-components.js':
               'export const useMDXComponents = (components) => components;\n',
           },

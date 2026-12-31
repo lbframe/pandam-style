@@ -222,6 +222,8 @@ export async function createCoordinator(
   let closePromise;
   let revision = null;
   let validatedRevision = null;
+  // The fonts and images of the stylesheet of that revision, with their bytes.
+  let assets = [];
   let invalidRevision = null;
   let invalidError = null;
   let definitionError = null;
@@ -249,13 +251,21 @@ export async function createCoordinator(
   const definitionLoader =
     definitionPath == null ? null : createDefinitionLoader(definitionPath);
   let packageFiles = [];
+  // CE-09.2: the fonts and images that the definition names, missing ones too.
+  let resourceFiles = [];
   let packageWatcher = null;
   async function followDefinition() {
-    ({ packageFiles } = await host.resourceFiles());
-    if (command === 'build' || definitionPath == null) return;
-    packageWatcher ??= watchPackages(schedule);
-    // A refused load has its own list: one of them has the correction.
-    packageWatcher.follow([...definitionLoader.files(), ...packageFiles]);
+    ({ files: resourceFiles, packageFiles } = await host.resourceFiles());
+    if (command === 'build') return;
+    const followed = [
+      // A refused load has its own list: one of them has the correction.
+      ...(definitionPath == null
+        ? []
+        : [...definitionLoader.files(), ...packageFiles]),
+      ...resourceFiles,
+    ];
+    if (followed.length > 0) packageWatcher ??= watchPackages(schedule);
+    packageWatcher?.follow(followed);
   }
   const definitionMoved = (hash) =>
     (command === 'build' && hash !== definitionDigest) ||
@@ -606,6 +616,16 @@ export async function createCoordinator(
       definitionInput: { file: definitionPath, digest: definitionDigest },
     });
   }
+  // A font or an image can change without the definition. A build that already
+  // has a candidate finds here that it is an old one.
+  async function synchronizeFiles() {
+    if (!(await host.resourceFiles()).changed) return;
+    const current = await project.current();
+    const result = await project.applyChanges(mutation(current.revision));
+    revision = result.revision;
+    await followDefinition();
+    emit('revision-accepted', { inputOwner: 'definition-file' });
+  }
   // The service drops a transaction of its watcher that it cannot apply. If the
   // full discovery fails too, the failure stays and the host goes on as before.
   async function resynchronize() {
@@ -628,6 +648,7 @@ export async function createCoordinator(
     await watcher.flush();
     await resynchronize();
     await synchronizeDefinition();
+    await synchronizeFiles();
     await reconcileObservedInputs();
     revision = (await project.current()).revision;
   }
@@ -643,7 +664,15 @@ export async function createCoordinator(
         transport.sessionDir,
         pin.snapshot.snapshotId,
       );
-      const descriptor = await transport.materialize(pin.snapshot);
+      if (!same(validatedRevision, acceptedReceipt.associationRevision))
+        throw transportError(
+          'PMS_TRANSPORT_CORRUPT',
+          'The files of the design system belong to another revision.',
+        );
+      const descriptor = await transport.materialize({
+        ...pin.snapshot,
+        assets,
+      });
       emit('transport-complete', { descriptor });
       await transport.offer(descriptor);
       const record = { pin, descriptor };
@@ -719,20 +748,7 @@ export async function createCoordinator(
           await status('semantic-invalid', invalidError);
           throw invalidError;
         }
-        const { assets = [] } = await host.readGeneratedArtifacts(
-          result.revision,
-        );
-        if (assets.length > 0) {
-          // The immutable transport holds text, and five members of it.
-          invalidRevision = result.revision;
-          invalidError = transportError(
-            'PMS_UNSUPPORTED_FEATURE',
-            'The Turbopack transport does not carry the font and image files of a design system. Use the webpack backend, or give these resources an https: URL.',
-            { option: 'definition', reason: 'resource-files' },
-          );
-          await status('semantic-invalid', invalidError);
-          throw invalidError;
-        }
+        ({ assets = [] } = await host.readGeneratedArtifacts(result.revision));
         validatedRevision = result.revision;
         invalidRevision = null;
         invalidError = null;
@@ -973,6 +989,7 @@ export async function createCoordinator(
         currentFile,
         ...(definitionPath == null ? [] : [definitionPath]),
         ...packageFiles,
+        ...resourceFiles,
         ...(record == null ? [] : [record.descriptor.descriptorFile]),
         // Public compiler snapshot membership supplies these paths. Register
         // external sources even when the requested artifact's own dependency

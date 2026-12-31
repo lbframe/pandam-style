@@ -273,6 +273,118 @@ test('partial/corrupt temp bytes cannot be offered and retention uses explicit l
   }
 });
 
+// CE-09.2 (#584): the fonts and images of the stylesheet, beside it.
+const assetOf = (text, type = 'woff2') => {
+  const content = Buffer.from(text, 'latin1');
+  const sha256 = hash(content);
+  return {
+    file: `assets/${sha256.slice(0, 20)}.${type}`,
+    type,
+    sha256,
+    content,
+  };
+};
+
+test('a file of the design system is an exact copy, and each other name or byte is refused', async () => {
+  const context = await setup([source('accent')]);
+  const [first, second] = context.accepted.snapshots;
+  const { store } = context;
+  try {
+    const asset = assetOf('wOF2\xff\xfe');
+    for (const wrong of [
+      { ...asset, content: Buffer.from('other') },
+      { ...asset, content: 'text' },
+      { ...asset, file: 'assets/../../out.woff2' },
+      { ...asset, file: `assets/${'0'.repeat(20)}.woff2` },
+      { ...asset, file: `fonts/${asset.sha256.slice(0, 20)}.woff2` },
+    ])
+      await assert.rejects(
+        store.materialize({ ...first, assets: [wrong] }),
+        (error) => error.code === 'PMS_TRANSPORT_CORRUPT',
+      );
+    await assert.rejects(
+      store.materialize({ ...first, assets: [asset, asset] }),
+      (error) => error.code === 'PMS_TRANSPORT_CORRUPT',
+    );
+    assert.deepEqual(fs.readdirSync(store.sessionDir), []);
+
+    const descriptor = await store.materialize({ ...first, assets: [asset] });
+    const [copy] = descriptor.assets;
+    assert.equal(
+      copy.path,
+      path.join(path.dirname(descriptor.stylesCSS), asset.file),
+    );
+    assert.deepEqual(fs.readFileSync(copy.path), asset.content);
+    await store.offer(descriptor);
+    // Without a file, nothing says that there could be one.
+    const plain = await store.materialize({ ...second, assets: [] });
+    assert.equal(Object.hasOwn(plain, 'assets'), false);
+    assert.equal(fs.existsSync(path.join(plain.directory, 'assets')), false);
+
+    // A copy that was verified, then changed with the same size and time.
+    const past = new Date(Date.now() - 60000);
+    fs.utimesSync(copy.path, past, past);
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    await store.verify(descriptor);
+    fs.chmodSync(copy.path, 0o600);
+    fs.writeFileSync(copy.path, Buffer.from('wOF2\xff\xfd', 'latin1'));
+    fs.utimesSync(copy.path, past, past);
+    const corrupt = (error) => error.code === 'PMS_TRANSPORT_CORRUPT';
+    await assert.rejects(store.verify(descriptor), corrupt);
+    fs.writeFileSync(copy.path, asset.content);
+    await store.verify(descriptor);
+    fs.writeFileSync(path.join(descriptor.directory, 'assets/more'), '');
+    await assert.rejects(store.verify(descriptor), corrupt);
+    fs.rmSync(path.join(descriptor.directory, 'assets/more'));
+    fs.rmSync(copy.path);
+    await assert.rejects(store.verify(descriptor), corrupt);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the snapshots share the bytes of a file, which count once, and none depends on another', async () => {
+  const context = await setup([source('accent'), source()]);
+  const { snapshots } = context.accepted;
+  const asset = assetOf('x'.repeat(100000), 'png');
+  const withAsset = (snapshot) => ({ ...snapshot, assets: [asset] });
+  try {
+    const { store } = context;
+    const first = await store.materialize(withAsset(snapshots[0]));
+    const { bytes } = store.stats();
+    assert.ok(bytes > 100000);
+    const second = await store.materialize(withAsset(snapshots[1]));
+    assert.ok(store.stats().bytes < bytes + 100000);
+    const inode = ({ assets }) => fs.statSync(assets[0].path).ino;
+    assert.equal(inode(second), inode(first));
+    // The copy that is there has other bytes: the next one is new.
+    fs.chmodSync(second.assets[0].path, 0o600);
+    fs.writeFileSync(second.assets[0].path, 'other');
+    const third = await store.materialize(withAsset(snapshots[2]));
+    assert.notEqual(inode(third), inode(second));
+    assert.deepEqual(fs.readFileSync(third.assets[0].path), asset.content);
+
+    // A file system without links.
+    const copied = await createTransportStore({
+      hostDir: context.item.file('copied'),
+      projectId: snapshots[0].projectId,
+      sessionId: snapshots[0].sessionId,
+      filesystem: {
+        ...filesystem,
+        link: async () => {
+          throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+        },
+      },
+    });
+    for (const snapshot of snapshots.slice(0, 2))
+      await copied.materialize(withAsset(snapshot));
+    assert.ok(copied.stats().bytes > 200000);
+    await copied.close();
+  } finally {
+    await context.close();
+  }
+});
+
 test('another project/session cannot materialize or offer even identical numeric revisions', async () => {
   const context = await setup();
   try {
