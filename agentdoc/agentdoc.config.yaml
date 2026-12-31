@@ -640,7 +640,7 @@ reviewedOverrides:
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
-        sha256: 40387f09dc1447d5464dd4b3531e2a5fe1ee46dc5d73b6226b91a86cd7b84362
+        sha256: f767fe734d7d2e4672c1cb65cdc675c16c6f9fef41c6e2566015bc2b562270d4
       - path: packages/next/test/webpack-owner.test.js
         sha256: eba71c9718ab6c6e96e31551da6acbc01977cd68ef896782472eedae7f8bd834
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
@@ -2140,7 +2140,7 @@ reviewedOverrides:
       - path: packages/next/src/agent-options.js
         sha256: 06492e6a8267c7d3b106dac6a808fb8ba719d41afb1b565a8fd67496689e2d80
       - path: packages/next/src/coordinator.js
-        sha256: 323e69b861a5565159c58c48d90c3e953840101698e4c3bafdc95c9d6158d8c6
+        sha256: fbe782c971c1bed2f3b4aa4b91dea75ffccb3c3411955c89e38c0eb7562cbf81
       - path: packages/next/src/supervisor.js
         sha256: f54e413a9498743c27815b0d8e6902060866f2b65ee54c365520748934753983
   - fact: requirement-satisfaction
@@ -3166,7 +3166,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
+        sha256: 1ca8e5222c1682e9190f6a115b930f1e173874a361fb41e4ba68230c58cd1279
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-use-a-package
@@ -3175,7 +3175,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
+        sha256: 1ca8e5222c1682e9190f6a115b930f1e173874a361fb41e4ba68230c58cd1279
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-overrides
@@ -3184,7 +3184,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
+        sha256: 1ca8e5222c1682e9190f6a115b930f1e173874a361fb41e4ba68230c58cd1279
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-files
@@ -3193,7 +3193,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
+        sha256: 1ca8e5222c1682e9190f6a115b930f1e173874a361fb41e4ba68230c58cd1279
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-versions
@@ -3202,7 +3202,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 4c63f470d58cdda2d281a372b914ed3014cc7a0448df419eeb24b11adb61a74c
+        sha256: 1ca8e5222c1682e9190f6a115b930f1e173874a361fb41e4ba68230c58cd1279
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.authoring-styles-and-tokens
