@@ -432,7 +432,13 @@ function propertyProblems(committed, registry) {
 }
 
 if (isMain(import.meta.url)) {
-  const problems = proofProblems(process.argv[2]);
-  for (const problem of problems) console.error(problem);
-  process.exitCode = problems.length === 0 ? 0 : 1;
+  const [directory, ...others] = process.argv.slice(2);
+  const print = (problems, prefix = '') => {
+    for (const problem of problems) console.error(`${prefix}${problem}`);
+    if (problems.length > 0) process.exitCode = 1;
+  };
+  if (others.length === 0) print(proofProblems(directory));
+  else
+    for (const one of [directory, ...others])
+      print(proofProblems(one), `${path.basename(one)}: `);
 }

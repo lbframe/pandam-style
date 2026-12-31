@@ -25,17 +25,6 @@ const check = (...args) =>
   });
 
 describe('the proof records of the core evolution', () => {
-  let directory;
-  beforeEach(() => {
-    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-ce152-'));
-    for (const name of fs.readdirSync(proofs))
-      if (name.endsWith('.json'))
-        fs.copyFileSync(path.join(proofs, name), path.join(directory, name));
-  });
-  afterEach(() => {
-    fs.rmSync(directory, { recursive: true });
-  });
-
   test('match this checkout, its plan and its page', () => {
     const { status, stderr } = check();
     expect(stderr).toBe('');
@@ -43,7 +32,7 @@ describe('the proof records of the core evolution', () => {
   });
 
   const testOf = (record) => record.proofs.find(({ test }) => test != null);
-  test.each([
+  const changes = [
     [
       'a test that is not in the file',
       'CAP-04',
@@ -193,14 +182,40 @@ describe('the proof records of the core evolution', () => {
       },
       /not every request case, once/,
     ],
-  ])('refuse %s', (_name, file, change, message) => {
-    const target = path.join(directory, `${file}.json`);
-    const record = JSON.parse(fs.readFileSync(target, 'utf8'));
-    change(record);
-    fs.writeFileSync(target, JSON.stringify(record));
-    const { status, stderr } = check(directory);
-    expect(stderr).toMatch(message);
-    expect(status).toBe(1);
+  ];
+
+  // One process reads every changed copy: most of its time is the catalogue.
+  let refused;
+  beforeAll(() => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-ce152-'));
+    try {
+      const copies = changes.map(([, name, change], index) => {
+        const copy = path.join(parent, `copy-${index}`);
+        fs.mkdirSync(copy);
+        for (const one of fs.readdirSync(proofs))
+          if (one.endsWith('.json'))
+            fs.copyFileSync(path.join(proofs, one), path.join(copy, one));
+        const target = path.join(copy, `${name}.json`);
+        const record = JSON.parse(fs.readFileSync(target, 'utf8'));
+        change(record);
+        fs.writeFileSync(target, JSON.stringify(record));
+        return copy;
+      });
+      refused = check(...copies);
+    } finally {
+      fs.rmSync(parent, { recursive: true });
+    }
+  }, 60000);
+
+  test.each(
+    changes.map(([name, , , message], index) => [name, index, message]),
+  )('refuse %s', (_name, index, message) => {
+    expect(refused.status).toBe(1);
+    const prefix = `copy-${index}: `;
+    const found = refused.stderr
+      .split('\n')
+      .filter((line) => line.startsWith(prefix));
+    expect(found.join('\n')).toMatch(message);
   });
 
   test('the engine cases that the list of properties names exist', () => {
