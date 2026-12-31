@@ -185,6 +185,8 @@ const EXPECTED_SCALARS = {
     ].map((side) => [`border${side}Width`, ['<length [0,∞]>', 1, 1]]),
   ),
   aspectRatio: [null, 1, 1],
+  // #529: it takes the shadows without a spread and without `inset`.
+  textShadow: [null, 1, 1],
   transform: [null, 1, 1],
   filter: [null, 1, 1],
   // CE-05.1: opt-in border and outline rows that take tokens.
@@ -248,7 +250,12 @@ describe('scalar constraints', () => {
       .sort();
     const numeric = admitted
       .filter((d) =>
-        d.standard.tokens.some((c) => NUMERIC_CATEGORIES.includes(c)),
+        d.standard.tokens.some(
+          (c) =>
+            NUMERIC_CATEGORIES.includes(c) ||
+            // `box-shadow` takes the whole of its category.
+            (c === 'shadows' && d.key !== 'boxShadow'),
+        ),
       )
       .map((d) => d.key)
       .sort();

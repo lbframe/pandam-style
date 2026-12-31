@@ -57,6 +57,8 @@ with the text before and after.
   resolutions (#474). In `application-order` and `legacy-expand-shorthands` a frame took its
   declarations as text, and a property that `$use` or a later line wrote again kept its first
   place. The default gives the same output as before.
+- `textShadow` refuses a `shadows` token with `inset` or a spread length, at the place of the use
+  (#529). A browser dropped that declaration without a word, and with it the earlier values of a list.
 
 ### Browsers
 

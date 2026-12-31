@@ -36,14 +36,18 @@ import {
   isCanonicalSpelling,
 } from './literals';
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
-import { scalarShapeFacts, isSingleColor } from './scalar-token-grammar';
+import {
+  MATH_FUNCTIONS,
+  scalarShapeFacts,
+  isSingleColor,
+} from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
 import { branchesOf, branchLabel } from '../tokens/branches';
 
 /** The fact of a single non-finite identifier (`NaN`, `Infinity`). */
 export const NON_FINITE = Object.freeze({ nonFinite: true });
 const NON_FINITE_NAMES = new Set(['nan', 'infinity', '-infinity']);
-const TYPED_CATEGORIES = new Set(SCALAR_TOKEN_CATEGORIES);
+const TYPED_CATEGORIES = new Set([...SCALAR_TOKEN_CATEGORIES, 'shadows']);
 const RESOURCE_COLOR = Symbol('resourceColor');
 
 /** The numeric facts of one value text, or null (an unchecked shape). */
@@ -142,13 +146,11 @@ const LENGTH_TOKENS = new Set([
   'percentage-token',
   'dimension-token',
 ]);
-// The approved functions that give a length; their content stays unchecked.
-const MATH_FUNCTIONS = new Set(['calc', 'min', 'max', 'clamp']);
 
 /**
  * The facts of a `spacing` value that is not a list of numbers (CE-04.1):
  * `{ identifiers, count, foreign }` over its top-level components, identifiers
- * in lowercase. `foreign` marks a component no layout row takes: a hash, a
+ * in lowercase; the content of a math function stays unchecked. `foreign` marks a component no layout row takes: a hash, a
  * string, a list separator or a function that gives no length. Null when the
  * value is one math function, which stays unchecked.
  */
@@ -420,7 +422,8 @@ function refusalOfFacts(scalar, { theme, facts }) {
     const cause =
       facts.keyword != null && !scalar.keywords?.includes(facts.keyword)
         ? 'grammar'
-        : facts.cause;
+        : (facts.cause ??
+          facts.parts?.find((part) => scalar.without?.includes(part)));
     if (cause != null)
       return {
         reason:

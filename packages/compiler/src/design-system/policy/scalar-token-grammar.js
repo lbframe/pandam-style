@@ -12,6 +12,9 @@ import { componentReason, MAGNITUDE } from './literals';
 import { CSS_WIDE_KEYWORDS } from './domains';
 import parseCssValue from 'postcss-value-parser';
 
+// The approved functions that give a length.
+export const MATH_FUNCTIONS = new Set(['calc', 'min', 'max', 'clamp']);
+
 let number;
 let lengthPercentage;
 let transforms;
@@ -283,8 +286,42 @@ function sizeExpressionReason(tokens) {
   }
 }
 
+/** The parts of a shadow list that only `box-shadow` has (#529). */
+function shadowParts(tokens) {
+  const parts = new Set();
+  let depth = 0;
+  let lengths = 0;
+  for (const { type, data } of tokens) {
+    if (depth === 0) {
+      if (type === 'comma-token') lengths = 0;
+      else if (
+        type === 'ident-token' &&
+        String(data.value).toLowerCase() === 'inset'
+      )
+        parts.add('inset');
+      else if (
+        reading({ type, data }) != null ||
+        (type === 'function-token' &&
+          MATH_FUNCTIONS.has(String(data.value).toLowerCase()))
+      )
+        if (++lengths > 3)
+          // x, y, blur, then the spread.
+          parts.add('spread');
+    }
+    if (type === 'function-token' || type === '(-token') depth++;
+    else if (type === ')-token') depth--;
+  }
+  return Object.freeze([...parts]);
+}
+
 /** Extra facts for a typed value whose shape is handled by its category. */
 export function scalarShapeFacts(category, tokens, numericFacts) {
+  if (category === 'shadows')
+    return {
+      shape: true,
+      cause: null,
+      parts: shadowParts(significant(tokens)),
+    };
   if (category === 'ratios')
     return { shape: true, cause: ratioReason(significant(tokens)) };
   if (category === 'transforms' || category === 'filters') {

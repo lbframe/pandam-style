@@ -602,8 +602,8 @@ A page writes `token('sizes.page')`. It cannot write a list itself.
 - The compiler puts each value after the first under an `@supports` that declares it.
   Two declarations of one custom property would never fall back: a browser accepts any
   text there, and an unknown value then gives the inherited or the initial value.
-- A list in `shadows` is tested as a `box-shadow`. A later value with `inset` or a
-  spread length passes that test, so it has no fallback in `textShadow`.
+- `text-shadow` has no spread length and no `inset`. A `shadows` token with one of them is
+  refused where `textShadow` uses it, alone, in a list, under a condition or in a theme.
 - The browser targets require the first value. The others are optional: where a browser
   lacks one, the build reports `PMS_TARGET_ENHANCEMENT_DEGRADED`.
 

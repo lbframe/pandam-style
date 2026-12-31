@@ -630,6 +630,114 @@ const line = [
   },
 ];
 
+// #529: `text-shadow` has no spread and no `inset`, and loses the whole
+// declaration to one. A token of `shadows` can hold both.
+test('textShadow takes the tokens of shadows that a browser takes, wherever a value is', () => {
+  const lists = [
+    '0 0 red',
+    'red 0 0 1px',
+    '0 1px 2px rgb(0 0 0 / 0.5)',
+    'none',
+    '0 0 calc(1px + 1px) red',
+    '1px 1px red, 0 0 1em blue, red 1px 0 0',
+    '0 0 1px 1px red',
+    '0 0 1px 0 red',
+    'red 0 0 1px -1px',
+    '0 0 1px calc(1px + 1px) red',
+    'inset 0 0 1px red',
+    '0 0 1px red INSET',
+    'inset 0 0 1px 1px red',
+    '0 0 1px red, 0 0 1px 1px red',
+    '0 0 1px red, inset 0 0 red',
+  ];
+  const [[supported]] = browse([
+    {
+      html: '<!doctype html><p></p>',
+      steps: [
+        {
+          read: `${JSON.stringify(lists)}.map((value) => ['box-shadow', 'text-shadow'].map((name) => CSS.supports(name, value)))`,
+        },
+      ],
+    },
+  ]);
+  const refusalsOf = (extra, style) => {
+    try {
+      compiler
+        .buildDesignSystem({
+          systemId: 'shadows',
+          conditions: { dark: '@media (prefers-color-scheme: dark)' },
+          ...extra,
+        })
+        .create({ n: style });
+      return [];
+    } catch (error) {
+      return error.diagnostics.map(({ code, rule, context }) => [
+        code,
+        rule,
+        context.property,
+        context.tokenId,
+        context.reason,
+        context.cause,
+      ]);
+    }
+  };
+  const open = (value) => ({ shadows: { a: { value, visibility: 'public' } } });
+  const plain = '0 0 9px red';
+  lists.forEach((value, i) => {
+    const places = [
+      { tokens: open(value) },
+      { tokens: open([plain, value]) },
+      { tokens: open({ default: plain, dark: value }) },
+      {
+        tokens: open(plain),
+        themes: { t: { tokens: { shadows: { a: { value } } } } },
+      },
+    ];
+    for (const place of places) {
+      const [box, text] = ['boxShadow', 'textShadow'].map((property) =>
+        refusalsOf(place, { [property]: token('shadows.a') }),
+      );
+      expect([value, box]).toEqual([value, []]);
+      expect(supported[i]).toEqual([true, text.length === 0]);
+      if (text.length > 0)
+        expect(text).toEqual([
+          [
+            'PMS_FORBIDDEN_VALUE',
+            'category-strict',
+            'textShadow',
+            'shadows.a',
+            'token-value-out-of-domain',
+            /inset/i.test(value) ? 'inset' : 'spread',
+          ],
+        ]);
+    }
+  });
+  // The definition is a user too: a recipe, a frame and a global rule.
+  const style = { textShadow: token('shadows.a') };
+  const uses = {
+    recipe: { recipes: { r: { base: style } } },
+    frame: {
+      resources: {
+        k: { kind: 'keyframes', visibility: 'public', value: { to: style } },
+      },
+    },
+    global: {
+      resources: {
+        g: { kind: 'global', value: { elements: ['body'], style } },
+      },
+    },
+  };
+  for (const [name, use] of Object.entries(uses)) {
+    const cause = (value) =>
+      refusalsOf({ tokens: open(value), ...use }, {}).length > 0;
+    expect([name, cause(plain), cause(`${plain} inset`)]).toEqual([
+      name,
+      false,
+      true,
+    ]);
+  }
+}, 60000);
+
 test('null removes one property under one condition, for every value a page can write', () => {
   const built = compiler.buildDesignSystem(composites);
   const cases = {
