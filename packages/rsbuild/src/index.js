@@ -548,18 +548,22 @@ export function pandamstyle(options = {}) {
           round.revision,
         );
       // Without the files that it missed, Rspack uses its old modules again.
-      const startCompiler = ({ name, watching, inputFileSystem }) => {
-        const missed = missedFiles.get(name);
-        if (!missed?.size) {
-          watching?.invalidate();
-          return;
-        }
+      const takeMissed = ({ name, inputFileSystem }) => {
         const changed = new Set();
         const removed = new Set();
-        for (const file of missed) {
+        for (const file of missedFiles.get(name) ?? []) {
           inputFileSystem?.purge?.(file);
           (fs.existsSync(file) ? changed : removed).add(file);
         }
+        return { changed, removed };
+      };
+      const startCompiler = (compiler) => {
+        const { watching } = compiler;
+        if (!missedFiles.get(compiler.name)?.size) {
+          watching?.invalidate();
+          return;
+        }
+        const { changed, removed } = takeMissed(compiler);
         watching?.invalidateWithChangesAndRemovals(changed, removed);
       };
       // Rspack can tell one compiler alone of a change. After a mixed refusal,
@@ -1254,6 +1258,14 @@ export function pandamstyle(options = {}) {
           apply(compiler) {
             compiler.hooks.beforeRun.tapPromise(NAME, () => commit(false));
             compiler.hooks.watchRun.tapPromise(NAME, () => commit(true));
+            // The round opens before this. Rspack takes `node_modules` for fixed,
+            // so a start without a name would use each old module again.
+            compiler.hooks.compile.tap(NAME, () => {
+              const { changed, removed } = takeMissed(compiler);
+              const { modifiedFiles = [], removedFiles = [] } = compiler;
+              compiler.modifiedFiles = new Set([...modifiedFiles, ...changed]);
+              compiler.removedFiles = new Set([...removedFiles, ...removed]);
+            });
             compiler.hooks.thisCompilation.tap(NAME, (compilation) => {
               awaited = true;
               compilationRounds.set(compilation, round);
