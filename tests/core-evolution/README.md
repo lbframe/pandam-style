@@ -40,6 +40,7 @@ behavior and are not part of the product test suites.
 | `migration/`                                                       | tool      | Ten public pages rebuilt from archives; [CE-14.1](../../docs/research/ce-14.1-migration.md), [CE-14.2](../../docs/research/ce-14.2-comparison.md) |
 | `independent/`                                                     | tool      | The kit, the judge and the records of the [independent migrations](../../docs/research/ce-14.3-independent-migrations.md) (CE-14.3)               |
 | `proofs/`                                                          | tool      | What is proved of each capability, request case and required property; `check.mjs`, [CE-15.2](../../docs/research/ce-15.2-proof-matrix.md)         |
+| `proofs/amendments.v1.json`                                        | authored  | New expectations of four assertions that the design contradicts (#606); `corpus/` keeps its bytes, and `amendments.mjs` checks them                |
 
 Changing an authored record requires regenerating the registry. Each registry
 entry keeps its recorded upstream facts (`sources`, `bcd`, `bcdRelations`,

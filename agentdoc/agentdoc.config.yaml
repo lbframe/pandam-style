@@ -273,7 +273,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/typography-domains.js
-        sha256: 7b8bbe8486f4277bccdf4c979ed4665e4c15b90caaa82446247b602d9f6dcbed
+        sha256: 77df53508866a03f3174b616c69a2e1ceab91989a3076f80de50cb5899a3d5c1
       - path: packages/compiler/__tests__/pandamstyle/typography-domains-test.js
         sha256: 13a3217a8fdf93cd8cd0a63b835c37e1660053c4d0a1fb850be7312e249de7db
   - fact: requirement-satisfaction
@@ -284,7 +284,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/typography-domains.js
-        sha256: 7b8bbe8486f4277bccdf4c979ed4665e4c15b90caaa82446247b602d9f6dcbed
+        sha256: 77df53508866a03f3174b616c69a2e1ceab91989a3076f80de50cb5899a3d5c1
       - path: packages/compiler/src/design-system/registry/global-rules.js
         sha256: ac1d4e2a64ec94e0cb8e7447eb8545087a149f3501f9fa8a6166cb195d6dfd25
       - path: packages/compiler/src/design-system/registry/resource-rules.js
@@ -303,9 +303,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/planned-cases.js
-        sha256: 29d70644a2f239e2009c85ea78e2ac7e2ae11026afbd021211f363c0be189af7
+        sha256: e7ef0ffd0858628d79aaaa1063f494e4f2f353d1e35948ff0ee1ee68a9848bcf
       - path: packages/compiler/__tests__/pandamstyle/planned-properties-test.js
-        sha256: a3c3c310c2e824444a753964d9bc9d2fb3062c0c2eb5fc99c2b474d249ab3504
+        sha256: 67120acabb21b08f75e576e4556d0b0028ae7d7c82f4398e785446aae7e077fa
       - path: packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js
         sha256: a9bdbcca54c0ad4be440085fd41cc3578774bb94e26cc1eb48f29c8b26b3d07d
   - fact: requirement-satisfaction
@@ -692,7 +692,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-noisy-config.mjs
         sha256: dbd414cb96052b0dfb767c97f89e9c82fb508df8d92c08ed4e787fa10db68833
       - path: packages/compiler/__tests__/pandamstyle/property-descriptors-test.js
-        sha256: 24993a8e295b960fc997fbaafeeb943d83854a8afb1b7831dc470bb5209a6d9b
+        sha256: 13d49de573430f14b8ca125bb4d4c2c2cd9530d68d4c78c93dcf961802d01fb6
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
@@ -2342,7 +2342,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
         sha256: fbb9c9cce87ea473d1168544201b1ffbd8a4f4e871ee8605a9ef5d04d105cc2b
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
-        sha256: 348d2a7485250c6e28a697b96434fc70e5ba26e431db64cb310acabe1a713df2
+        sha256: ee0e1aa2f70eb7d69c5ee960711c6082edbbd2d7ddbf3ebfef6a7007747319af
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs

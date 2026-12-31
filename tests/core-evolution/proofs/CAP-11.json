@@ -3,7 +3,8 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-11",
   "capability": "CAP-11",
-  "state": "partial",
+  "state": "proved",
+  "leftOut": "Left out until Chrome, Firefox and Safari have it, by the scope decision of 2026-12-31 (#601): `-webkit-user-drag`.",
   "sets": {
     "cursor-pointer-default-not-allowed-text": "proved",
     "user-select-text-touch-action": "proved",

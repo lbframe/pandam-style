@@ -36,6 +36,10 @@ with the text before and after.
   None has a default. [Property values](docs/reference/property-values.md) has the values, and
   what is refused.
 - Three kinds of resource are new: `scrollbarColors`, `hyphen` and `svgMarker` (#582).
+- `hyphenateLimitChars` can be approved with `propertyDomains` (#601): one to three limits, such as
+  `6` or `'6 3'`. The default browser targets refuse it. 18 planned properties that Chrome, Firefox
+  or Safari lacks stay refused until the three ship them:
+  [the decision](docs/architecture/core-evolution-scope-2026-12-31.md) has the list.
 - Two border properties that set the same side have one order in the default style resolution
   (#595): the more specific one wins, in one style, in `props()`, in recipes and in resources.
   Before, the alphabet decided between two records, such as `border` and `borderInline`, and

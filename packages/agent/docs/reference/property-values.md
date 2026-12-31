@@ -333,6 +333,7 @@ keywords have one spelling, in the order of CSS; a refusal gives it.
 | `fontPalette` | `normal`, `light`, `dark` |
 | `fontSizeAdjust` | `none`, `from-font`, or a number of 0 or more |
 | `hyphenateCharacter` | `auto`, and then a `hyphen` resource |
+| `hyphenateLimitChars` | One to three of `auto` and an integer of 0 or more: `6`, `'6 3'`, `'6 auto 2'` |
 | `textAutospace` | `'normal'`, `'no-autospace'` |
 | `textBoxTrim` | `none`, `trim-start`, `trim-end`, `trim-both` |
 | `textBoxEdge` | `auto`, `text`, or `text`, `cap` or `ex` over `text` or `alphabetic`, such as `'cap alphabetic'` |
@@ -419,6 +420,11 @@ recipes: {
   lacks them. They also refuse `fontSizeAdjust`, `textAutospace` and the `textBox` rows.
 - **Hyphen.** `{ kind: 'hyphen', value: ['·'] }` is the text at the end of a broken line. Any text
   is a `hyphen` resource, `'-'` included.
+- **Hyphenation limits.** `hyphenateLimitChars` has the letters of a word that can break, then
+  those before the break and those after it. Write the shortest form: `6`, not `'6 auto'`, and
+  `'6 3'`, not `'6 3 3'`. It needs `hyphens: 'auto'` and a `lang`. Chrome has it since 109,
+  Firefox since 137 and Safari since 27.3. The default browser targets refuse it: they start
+  before Firefox 137, and the bundled compatibility data does not know Safari 27.3.
 - **Refused.** The name of a `@font-palette-values` rule, `palette-mix()`, a metric before the
   number of `fontSizeAdjust`, the ideographic edges of `textBoxEdge`, and the values of
   `textAutospace` that Chrome does not have. Chrome trims a block only, not an inline box, with

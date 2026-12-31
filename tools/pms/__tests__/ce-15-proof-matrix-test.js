@@ -167,6 +167,31 @@ describe('the proof records of the core evolution', () => {
       /the properties that lack something/,
     ],
     [
+      'a property left out that the record does not name',
+      'CAP-14',
+      (record) => {
+        record.leftOut = record.leftOut.replace('`mask-border`, ', '');
+      },
+      /what the scope decision leaves out is not what it names/,
+    ],
+    [
+      'a property that is missing without a decision',
+      'CAP-04',
+      (record) => {
+        record.leftOut =
+          'Left out until Chrome, Firefox and Safari have it, by the scope decision of 2026-12-31 (#601): `order`.';
+      },
+      /what the scope decision leaves out is not what it names/,
+    ],
+    [
+      'a property left out that keeps its capability partial',
+      'CAP-08',
+      (record) => {
+        record.state = 'partial';
+      },
+      /the state is "partial", and it has to be "proved"/,
+    ],
+    [
       'a property that is told as admitted',
       'properties.v1',
       (record) => {
@@ -183,6 +208,116 @@ describe('the proof records of the core evolution', () => {
       /not every request case, once/,
     ],
   ];
+
+  const amended = (record, id) =>
+    record.amendments.find((one) => one.id === id);
+  changes.push(
+    [
+      'a diagnostic that no amendment names',
+      'amendments.v1',
+      (record) => amended(record, 'CONTENT-V1').now.diagnostics.pop(),
+      /CONTENT-V1: another diagnostic: .*value:text-wrap\/pretty/,
+    ],
+    [
+      'an amended diagnostic that is missing',
+      'amendments.v1',
+      (record) =>
+        amended(record, 'NOTICES-V1').now.diagnostics.push(
+          amended(record, 'CONTENT-V1').now.diagnostics[1],
+        ),
+      /NOTICES-V1: a missing diagnostic: .*value:break-after\/avoid/,
+    ],
+    [
+      'a diagnostic with one engine less',
+      'amendments.v1',
+      (record) => amended(record, 'FORMS-V1').now.diagnostics[0].engines.pop(),
+      /FORMS-V1: another diagnostic: .*safari, safari_ios/,
+    ],
+    [
+      'an amended place that has another text',
+      'amendments.v1',
+      (record) => {
+        amended(record, 'NOTICES-V1').now.diagnostics[0].place.line -= 1;
+      },
+      /src\/Notices\.jsx:77 is not "textWrap: 'pretty',"/,
+    ],
+    [
+      'any warning in the place of a list',
+      'amendments.v1',
+      (record) => {
+        amended(record, 'FORMS-V1').now = { accepted: 'with warnings' };
+      },
+      /FORMS-V1: the new expectation is a list of diagnostics/,
+    ],
+    [
+      'an amendment that matches nothing',
+      'amendments.v1',
+      (record) => {
+        amended(record, 'FORMS-V1').fixture = 'CE-CORPUS-NOTICES-01';
+      },
+      /FORMS-V1: CE-CORPUS-NOTICES-01 has no such assertion/,
+    ],
+    [
+      'an amendment of another old expectation',
+      'amendments.v1',
+      (record) => {
+        amended(record, 'FORMS-V1').was.accepted = false;
+      },
+      /FORMS-V1: the old expectation is not the one of the corpus/,
+    ],
+    [
+      'an amendment that is not on the list',
+      'amendments.v1',
+      (record) =>
+        record.amendments.push({
+          ...amended(record, 'FORMS-V1'),
+          id: 'FORMS-A5',
+        }),
+      /FORMS-A5 is not on the list of #606/,
+    ],
+    [
+      'an amendment left out',
+      'amendments.v1',
+      (record) => record.amendments.pop(),
+      /SSR-C1 has no amendment/,
+    ],
+    [
+      'a rule of the second route that is not named',
+      'amendments.v1',
+      (record) => amended(record, 'SSR-C1').now.rules.pop(),
+      /SSR-C1: another rule: .*route#013/,
+    ],
+    [
+      'a state of the second route that is not named',
+      'amendments.v1',
+      (record) => amended(record, 'SSR-C1').now.states.pop(),
+      /SSR-C1: another state: phone hydrated/,
+    ],
+    [
+      'another stylesheet of the second route',
+      'amendments.v1',
+      (record) => {
+        amended(record, 'SSR-C1').now.stylesheet = '/route.css';
+      },
+      /route\.html loads \/pandamstyle\/styles\.css, not \/route\.css alone/,
+    ],
+    [
+      'amendments that their capability does not name',
+      'CAP-45',
+      (record) => {
+        delete record.amended;
+      },
+      /what is amended is not what the decision names/,
+    ],
+    [
+      'an amendment of another capability',
+      'CAP-09',
+      (record) => {
+        record.amended = ['FORMS-V1'];
+      },
+      /what is amended is not what the decision names/,
+    ],
+  );
 
   // One process reads every changed copy: most of its time is the catalogue.
   let refused;
@@ -243,4 +378,114 @@ describe('the proof records of the core evolution', () => {
       [],
     );
   });
+});
+
+// The amended expectations of the frozen corpus (#606). What the records of the
+// migrations do not hold comes from the built compiler.
+describe('the amended expectations', () => {
+  const committed = path.join(proofs, 'amendments.v1.json');
+  const migrated = path.join(proofs, '../migration/records');
+  const amendments = (...args) =>
+    spawnSync(
+      process.execPath,
+      [path.join(proofs, 'amendments.mjs'), ...args],
+      { encoding: 'utf8' },
+    );
+  const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const problemsOf = (change) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-ce152-'));
+    try {
+      const records = path.join(directory, 'records');
+      fs.cpSync(migrated, records, { recursive: true });
+      const file = path.join(directory, 'amendments.v1.json');
+      fs.copyFileSync(committed, file);
+      const changed = (target, edit) => {
+        const record = read(target);
+        edit(record);
+        fs.writeFileSync(target, JSON.stringify(record));
+      };
+      change({
+        amendment: (id, edit) =>
+          changed(file, ({ amendments: all }) =>
+            edit(all.find((one) => one.id === id).now),
+          ),
+        page: (name, edit) =>
+          changed(path.join(records, `${name}.v1.json`), edit),
+      });
+      const { status, stderr } = amendments(file, records);
+      expect(status).toBe(1);
+      return stderr;
+    } finally {
+      fs.rmSync(directory, { recursive: true });
+    }
+  };
+
+  test('are what the built compiler does, and nothing else', () => {
+    const { status, stderr } = amendments();
+    expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
+  }, 60000);
+
+  test('refuse another property, value, condition, place or rule', () => {
+    const stderr = problemsOf(({ amendment }) => {
+      amendment('FORMS-V1', ({ diagnostics: [one] }) => {
+        one.property = 'color';
+      });
+      amendment('NOTICES-V1', ({ diagnostics: [one] }) => {
+        // The other value of the same property, on its own line.
+        Object.assign(one.place, { line: 72, text: "textWrap: 'balance'," });
+      });
+      amendment('CONTENT-V1', ({ diagnostics: [marker, heading] }) => {
+        marker.value = '700';
+        heading.conditions = [];
+      });
+      amendment('SSR-C1', ({ rules }) => {
+        rules[5].css = ['.x { max-width: var(--x) /* 421px */ }'];
+      });
+    });
+    expect(stderr).toMatch(/FORMS-V1: a missing place: .*"property":"color"/);
+    expect(stderr).toMatch(
+      /NOTICES-V1: another diagnostic without src\/Notices\.jsx:72: value:text-wrap\/pretty/,
+    );
+    expect(stderr).toMatch(/CONTENT-V1: a missing place: .*"value":"700"/);
+    expect(stderr).toMatch(
+      /CONTENT-V1: a missing place: .*"value":"avoid","conditions":\[\]/,
+    );
+    expect(stderr).toMatch(
+      /the stylesheet has not route#006: \.x \{ max-width: var\(--x\) \/\* 421px/,
+    );
+  }, 60000);
+
+  test('refuse the records of a page that does something else', () => {
+    const rowOf = ({ profiles }, id) =>
+      profiles[0].assertions.find((one) => one.id === id);
+    const stderr = problemsOf(({ page }) => {
+      page('forms', (record) => {
+        const { measured } = rowOf(record, 'FORMS-V1').results[0];
+        measured.diagnostics.push('warning PMS_OTHER: Another one.');
+      });
+      page('notices', (record) => {
+        rowOf(record, 'NOTICES-V1').status = 'pass';
+      });
+      page('content', (record) => {
+        rowOf(record, 'CONTENT-V1').results[1].ok = false;
+      });
+      page('ssr', (record) => {
+        const { states } = record.profiles[0];
+        states.findLast(({ show }) => show === 'route.html').styles = 1;
+        rowOf(record, 'SSR-C1').results[0].ok = false;
+      });
+      page('data-grid', ({ summary }) => {
+        summary[0].failing.push('GRID-A3');
+      });
+    });
+    for (const problem of [
+      'FORMS-V1: another diagnostic: warning PMS_OTHER: Another one.',
+      'NOTICES-V1: the record passes it: there is nothing to amend',
+      'CONTENT-V1: the record fails for something else than a diagnostic',
+      'SSR-C1: the record fails for something else than the place of the rules',
+      'SSR-C1: route.html is not its reference: phone hydrated',
+      'GRID-A3 fails, and is not amended',
+    ])
+      expect(stderr.split('\n')).toContain(problem);
+  }, 60000);
 });

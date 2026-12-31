@@ -24,6 +24,7 @@ import path from 'node:path';
 import { isMain } from '../../../tools/pms/is-main.mjs';
 import { accountingProblems } from '../migration/accounting-record.mjs';
 import { recordsProblems } from '../migration/check-record.mjs';
+import { AMENDED, AMENDMENTS, amendmentProblems } from './amendments.mjs';
 import { readJson, REGISTRY, REPO } from './catalogue.mjs';
 import { PAGE, pageOf } from './page.mjs';
 import { deriveProperties, PROPERTIES } from './properties.mjs';
@@ -41,6 +42,40 @@ export const DIRECTORY = 'tests/core-evolution/proofs';
 const DEFERRED = 'deferred, not supported';
 const DEFERRED_CAPABILITIES = ['CAP-37', 'CAP-38', 'CAP-39', 'CAP-40'];
 const DEFERRED_SETS = { 'CAP-42': ['accepted-source-format-matrix'] };
+/**
+ * The scope decision of 2026-12-31: a planned property that Chrome, Firefox or
+ * Safari lacks is left out until the three have it. It stays refused and named,
+ * and it keeps no capability partial. A name leaves this list when it is
+ * admitted.
+ */
+export const LEFT_OUT = Object.freeze({
+  decision: '2026-12-31',
+  issue: '#601',
+  page: 'docs/architecture/core-evolution-scope-2026-12-31.md',
+  properties: Object.freeze([
+    '-webkit-user-drag',
+    'baseline-source',
+    'd',
+    'dynamic-range-limit',
+    'font-language-override',
+    'font-variant-emoji',
+    'font-width',
+    'hanging-punctuation',
+    'initial-letter',
+    'margin-trim',
+    'mask-border',
+    'mask-border-outset',
+    'mask-border-repeat',
+    'mask-border-slice',
+    'mask-border-source',
+    'mask-border-width',
+    'ruby-overhang',
+    'text-justify',
+  ]),
+});
+/** What a record says of the names that the decision leaves out. */
+export const leftOutText = (names) =>
+  `Left out until Chrome, Firefox and Safari have ${names.length === 1 ? 'it' : 'them'}, by the scope decision of ${LEFT_OUT.decision} (${LEFT_OUT.issue}): ${names.map((name) => `\`${name}\``).join(', ')}.`;
 /** What a pending proof waits for. */
 const WAITS_FOR = /#83|#84|budgets of January/;
 const GAP_STATES = ['partial', 'missing', 'pending'];
@@ -84,6 +119,7 @@ const READERS = {
   [`${MIGRATED}/ssr.v1.json`]: readMigrated,
   [`${MIGRATED}/svg-media.v1.json`]: readMigrated,
   'tests/core-evolution/migration/accounting.v1.json': accountingProblems,
+  [`${DIRECTORY}/${AMENDMENTS}`]: (record) => amendmentProblems(record),
 };
 
 const once = (read) => {
@@ -322,10 +358,23 @@ function capabilityProblems(record, planned, properties) {
     problems.push(
       'the properties that lack something are not those of the list',
     );
+  const leftOut = names.notAdmitted.filter((name) =>
+    LEFT_OUT.properties.includes(name),
+  );
+  if (
+    (record.leftOut ?? null) !==
+    (leftOut.length > 0 ? leftOutText(leftOut) : null)
+  )
+    problems.push('what the scope decision leaves out is not what it names');
+  if (!same(record.amended ?? [], id === AMENDED.capability ? AMENDED.ids : []))
+    problems.push('what is amended is not what the decision names');
+  const isOpen =
+    names.notAdmitted.length > leftOut.length ||
+    names.withoutBrowserProof.length > 0;
   const state =
     open.length === 0
       ? DEFERRED
-      : stateOf([...cells.values(), ...(lacks ? ['partial'] : [])]);
+      : stateOf([...cells.values(), ...(isOpen ? ['partial'] : [])]);
   if (record.state !== state)
     problems.push(
       `the state is "${record.state}", and it has to be "${state}"`,
@@ -380,6 +429,10 @@ export function proofProblems(directory = path.join(REPO, DIRECTORY)) {
   if (properties == null) return problems;
   add(PROPERTIES, propertyProblems(properties, registry));
 
+  const amendments = read(AMENDMENTS);
+  if (amendments == null) return problems;
+  add(AMENDMENTS, amendmentProblems(amendments));
+
   const records = [];
   for (const planned of registry.capabilities) {
     const name = `${planned.id}.json`;
@@ -402,6 +455,7 @@ export function proofProblems(directory = path.join(REPO, DIRECTORY)) {
   }
   const known = [
     PROPERTIES,
+    AMENDMENTS,
     'requests.json',
     ...registry.capabilities.map(({ id }) => `${id}.json`),
   ];
@@ -411,7 +465,7 @@ export function proofProblems(directory = path.join(REPO, DIRECTORY)) {
   if (
     problems.length === 0 &&
     fs.readFileSync(path.join(REPO, PAGE), 'utf8') !==
-      pageOf({ registry, records, requests, properties })
+      pageOf({ registry, records, requests, properties, amendments })
   )
     problems.push(`${PAGE} is not the one of the records: run page.mjs`);
   return problems;
@@ -427,6 +481,14 @@ function propertyProblems(committed, registry) {
     .map(
       (part) => `${part} is not what the catalogue gives: run properties.mjs`,
     );
+  const refused = new Set(derived.notAdmitted.map(({ name }) => name));
+  for (const name of LEFT_OUT.properties)
+    if (!refused.has(name))
+      problems.push(`${name} is left out, and the catalogue admits it`);
+  const page = fs.readFileSync(path.join(REPO, LEFT_OUT.page), 'utf8');
+  for (const name of LEFT_OUT.properties)
+    if (!page.includes(`\`${name}\``))
+      problems.push(`${LEFT_OUT.page} does not name ${name}`);
   for (const { file, test } of Object.values(committed.browser.suites))
     problems.push(...linkProblems({ file, test, proves: 'A test.' }));
   return problems;
