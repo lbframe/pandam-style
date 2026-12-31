@@ -154,12 +154,14 @@ export async function configureTurbopack(options, config, phase) {
     subscription.callbacks.add(onEvent);
   }
   const escaped = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const fromRoot = (file) =>
+    path.relative(root, file).split(path.sep).join('/');
   const excluded = [
     description.hostDir,
     description.outDir,
     path.resolve(root, config.distDir ?? '.next'),
   ]
-    .map((file) => path.relative(root, file).split(path.sep).join('/'))
+    .map(fromRoot)
     .filter((file) => file !== '' && !file.startsWith('../'))
     .map((file) => escaped(file) + '(?:/|$)');
   const condition = {
@@ -188,7 +190,8 @@ export async function configureTurbopack(options, config, phase) {
     ]),
   );
   // Turbopack has no type for these files, so a loader runs only with `as`. The
-  // condition keeps each file that does not name the generated module as it is.
+  // condition keeps each file that does not name the generated module as it is,
+  // and each file outside the roots, which no refusal concerns.
   const designModule = path.join(
     description.outDir,
     options.designSystemFile ?? 'design.js',
@@ -196,11 +199,17 @@ export async function configureTurbopack(options, config, phase) {
   const named = [path.dirname(designModule), designModule]
     .map((file) => escaped(path.basename(file).replace(/\.[cm]?js$/, '')))
     .join('/');
+  const inRoots = description.roots
+    .map(fromRoot)
+    .map((directory) => (directory === '' ? '' : `${escaped(directory)}/`));
   const formatRule = {
     condition: {
       all: [
         ...condition.all,
-        { content: new RegExp(`['"][^'"]*${named}(?:\\.[cm]?js)?['"]`) },
+        { path: new RegExp(`^(?:${inRoots.join('|')})`) },
+        {
+          content: new RegExp(`['"\`][^'"\`]*${named}(?:\\.[cm]?js)?['"\`]`),
+        },
       ],
     },
     loaders: [

@@ -178,6 +178,43 @@ function production(root, client, entry) {
   };
 }
 
+/**
+ * Who asks for a page load in development: the message of Vite, the functions
+ * that sent it and the files that the watcher named since the last one. Vite
+ * keeps a message until a page connects, so this starts before the server does.
+ */
+function reloadRecord(root) {
+  const asked = [];
+  let changes = [];
+  const plugin = {
+    name: 'record-of-page-loads',
+    enforce: 'pre',
+    configureServer({ environments, watcher }) {
+      const { hot } = environments.client;
+      const send = hot.send.bind(hot);
+      hot.send = (...message) => {
+        if (message[0]?.type === 'full-reload') {
+          const callers = new Error().stack
+            .split('\n')
+            .slice(2, 8)
+            .map((line) => line.trim().replace(`file://${consumer}/`, ''));
+          asked.push(
+            `${JSON.stringify(message[0])}, after [${changes.join(', ')}]\n    ${callers.join('\n    ')}`,
+          );
+          changes = [];
+        }
+        return send(...message);
+      };
+      watcher.on('all', (event, file) =>
+        changes.push(
+          `${event} ${path.relative(root, file).split(path.sep).join('/')}`,
+        ),
+      );
+    },
+  };
+  return { plugin, reloads: () => [...asked] };
+}
+
 async function viteHost(root) {
   const { createBuilder, createServer } = await import('vite');
   const { default: react } = await import('@vitejs/plugin-react');
@@ -215,12 +252,15 @@ async function viteHost(root) {
           })(),
         );
       });
+      const { plugin, reloads } = reloadRecord(root);
+      const settings = config();
       const vite = await createServer({
-        ...config(),
+        ...settings,
+        plugins: [plugin, ...settings.plugins],
         appType: 'custom',
         server: { middlewareMode: true, hmr: { server } },
       });
-      return listen(server, () => vite.close());
+      return { ...(await listen(server, () => vite.close())), reloads };
     },
     async build() {
       const builder = await createBuilder({

@@ -13,7 +13,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/core` | `ABI_VERSION`, `assertAbi`, `props`, `defineRecipeSelector`, `defineResponsiveRecipeSelector`, `PmsSelectionError`; public runtime types from `src/types.ts`. |
 | `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `definePackage`, `token`, `patternStyles`, and their types. |
-| `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types; `createDefinitionLoader` and `watchPackages`, for a host that follows the files of its definition and of its [packages](packages.md); `sourceFormatRefusal`, for a host that loads a `.vue`, `.svelte`, `.astro` or `.mdx` file. |
+| `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types; `createDefinitionLoader` and `watchPackages`, for a host that follows the files of its definition and of its [packages](packages.md); `sourceFormatRefusal`, for a host that loads a `.vue`, `.svelte`, `.astro` or `.mdx` file. It reads the text of that file alone, so it does not see [an import that the file hides](../agent-install.md#host-configuration-shapes). |
 | `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `declareApplicationChecks`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
 | `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |

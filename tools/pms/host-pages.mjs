@@ -287,11 +287,18 @@ async function open(browser, url, { javaScript = true } = {}) {
   const answers = [];
   const errors = [];
   const reads = [];
+  // Its documents, and what the client of the host said: why it loaded again.
+  const loads = [];
+  const said = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) loads.push(frame.url());
+  });
   const styles = await observeStyles({
     page,
     beforeScripts: browser.beforeScripts,
   });
   page.on('console', (message) => {
+    said.push(message.text().slice(0, 300));
     // A refusal of the policy has its own check, whatever its level.
     if (!styles.refuses(message.text()) && message.type() === 'error')
       errors.push(message.text());
@@ -326,6 +333,14 @@ async function open(browser, url, { javaScript = true } = {}) {
     answers,
     errors,
     styles,
+    /** The failure of a step, with the reason when the page was loaded again. */
+    explain: (error) =>
+      loads.length < 2
+        ? error
+        : new Error(
+            `${error.message}\nThe page was loaded ${loads.length} times. Its console:\n${said.join('\n')}`,
+            { cause: error },
+          ),
     async settle() {
       await Promise.all(reads);
     },
@@ -552,6 +567,8 @@ export async function inspectPage({
       heard: live.styles.heard,
       elements: Object.keys(served.rows).length,
     };
+  } catch (error) {
+    throw live.explain(error);
   } finally {
     await live.page.close();
   }
@@ -885,9 +902,11 @@ const IN_OVERLAY = [
  * Qualifies the modes of one host. `host` has `name`, `root`, `design`,
  * `write(file, text)`, and for each mode that it announces: `dev()`, or
  * `build()` with `start()` and maybe `startStatic()`. The three starts give
- * `{ origin, stop }`. A build that fails throws what the host says. It has
+ * `{ origin, stop }`, and `dev()` maybe `reloads()`: each page load that the
+ * host asked for, as a text with its reason. A build that fails throws what the host says. It has
  * `resourceFiles: false` when it takes no file of a definition, and
- * `contracts: false` to leave out host-contracts.mjs. `browser` has `newPage`
+ * `contracts: false` to leave out host-contracts.mjs, and `mdx` with the files
+ * that let it read an MDX page. `browser` has `newPage`
  * and `colorScheme`, and `engines` are others like it, with a `name` and a
  * `version`: they get the first page, the links and the edit, and must compute
  * the same values.
@@ -1015,17 +1034,34 @@ export async function qualifyHostPages({
     reset();
     let started = performance.now();
     const server = await host.dev();
+    // No file has changed yet, so nothing may load a page again. A failure of
+    // the step is often the effect of that, so the reason comes first.
+    const beforeEdits = async (step) => {
+      const [{ value, reason }] = await Promise.allSettled([step()]);
+      const asked = server.reloads?.() ?? [];
+      if (asked.length > 0)
+        throw new Error(
+          `${host.name} development: the host loads a page again before any edit:\n${asked.join('\n')}`,
+          { cause: reason },
+        );
+      if (reason) throw reason;
+      return value;
+    };
     try {
-      const first = await inspect('development', server.origin, VALUES.first);
+      const first = await beforeEdits(() =>
+        inspect('development', server.origin, VALUES.first),
+      );
       row('development', 'first page', started, first);
-      await inEngines('development', server.origin, first);
+      await beforeEdits(() => inEngines('development', server.origin, first));
       started = performance.now();
       heard.development.push(
-        ...(await followLinks({
-          browser,
-          origin: server.origin,
-          hostStyles: hostStyles.development,
-        })),
+        ...(await beforeEdits(() =>
+          followLinks({
+            browser,
+            origin: server.origin,
+            hostStyles: hostStyles.development,
+          }),
+        )),
       );
       row('development', 'dynamic import and lazy route', started, []);
       started = performance.now();
@@ -1066,7 +1102,7 @@ export async function qualifyHostPages({
           ),
         );
       try {
-        await openPages();
+        await beforeEdits(openPages);
         // A host can load the page again for an edit. It hears of the next one
         // once it runs: Next sends no edit twice.
         const shows = (text) =>
@@ -1088,6 +1124,12 @@ export async function qualifyHostPages({
           async (page) => (await page.evaluate(padding)) === VALUES.second.gap,
           'the open page with the edit of a module of the definition',
         );
+        // That edit loads the page again in such a host: the record works.
+        if (server.reloads)
+          assert.ok(
+            server.reloads().some((one) => one.includes('design/values.js')),
+            `${host.name}: no record of the page load for the edit: ${server.reloads()}`,
+          );
         row('development', 'edit of a module of the definition', started, []);
         await reopen();
         started = performance.now();

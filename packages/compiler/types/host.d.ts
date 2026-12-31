@@ -98,7 +98,9 @@ export function watchPackages(
 /**
  * The refusal of a `.vue`, `.svelte`, `.astro` or `.mdx` file below `roots` that
  * imports the generated module, or null. The compiler reads JavaScript and
- * TypeScript modules. Each path is absolute and canonical.
+ * TypeScript modules. It reads the text of the file alone: an alias, another module
+ * that passes the import on and a computed name are not seen. Each path is absolute
+ * and canonical.
  */
 export function sourceFormatRefusal(options: {
   readonly root: string;
