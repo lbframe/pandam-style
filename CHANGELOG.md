@@ -36,6 +36,19 @@ with the text before and after.
   None has a default. [Property values](docs/reference/property-values.md) has the values, and
   what is refused.
 - Three kinds of resource are new: `scrollbarColors`, `hyphen` and `svgMarker` (#582).
+- Two border properties that set the same side have one order in the default style resolution
+  (#595): the more specific one wins, in one style, in `props()`, in recipes and in resources.
+  Before, the alphabet decided between two records, such as `border` and `borderInline`, and
+  between a record and a part, such as `borderTop` and `borderWidth`. So `borderTop`, then
+  `borderColor`, keeps the color of the record. A stylesheet with a record of a side or an axis,
+  or a list on `borderInlineStyle` or `borderInlineWidth`, can have its rules in another place.
+  Elements without two such properties render as before, and every other stylesheet is the same.
+  [Which declaration wins](docs/reference/property-values.md#which-declaration-wins) has the order,
+  and [Changes between versions](docs/reference/version-changes.md#what-changes-on-the-screen) says
+  how to find these elements.
+- In `application-order`, `margin`, `padding`, `inset`, `borderColor`, `borderStyle`, `borderWidth` and
+  their axes now remove each earlier logical longhand (#595). `paddingInlineStart` stayed after a
+  later `padding`. The page says which pairs the two other style resolutions do not promise.
 
 ### Browsers
 
@@ -67,6 +80,11 @@ with the text before and after.
   tells the unchanged definition as a new file during the start (#481).
 - `vite dev` no longer loads a page again when nothing in the definition or its packages changed
   (#587). The first page of a server that started just after a package was written could load twice.
+- `vite dev` ends as a new server does after each edit (#594). A file that was broken and
+  repaired within 50 ms could stay refused, and so could a package that was removed and came
+  back. A change of the design system during a refusal left the old generated module on the page
+  after the repair. A subpath import of that module, or its own address, kept the first one
+  until the server started again.
 - With Vite, a definition that does not load (a missing file, wrong syntax, a `throw`) gives each
   page and each test `PMS_INVALID_DEFINITION` with the cause and the file, until the correction
   (#560). They kept the last design system, and only the log named the failure. An edit that

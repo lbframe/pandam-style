@@ -330,7 +330,7 @@
     },
     "REQ-11": {
       "request": "Border Top/Right/Bottom/Left Width/Style/Color",
-      "state": "partial",
+      "state": "proved",
       "proofs": [
         {
           "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
@@ -348,17 +348,17 @@
             "E4"
           ],
           "proves": "Physical and logical sides."
-        }
-      ],
-      "gaps": [
+        },
         {
+          "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
+          "test": "%s: the pairs that differ from plain CSS are the listed ones",
           "classes": [
             "E4"
           ],
-          "state": "partial",
-          "missing": "Pairs of border declarations in `border-cascade-known.v1.json` still compute another value than plain CSS (#488)."
+          "proves": "In the default style resolution, each side longhand beside each other border property has the documented order."
         }
-      ]
+      ],
+      "gaps": []
     },
     "REQ-12": {
       "request": "outlineWidth/Style/Color/Offset",

@@ -77,7 +77,7 @@
       "sets": [
         "side-width-style-color"
       ],
-      "proves": "The pairs that still differ are a closed list."
+      "proves": "In the default style resolution every pair has the documented order. The pairs of the two others are a closed list."
     }
   ],
   "gaps": [
@@ -89,7 +89,7 @@
         "E4"
       ],
       "state": "partial",
-      "missing": "Pairs of border declarations in `border-cascade-known.v1.json` still compute another value than plain CSS (#488)."
+      "missing": "The promise is for the default style resolution, where no pair of border properties leaves the documented order (#595). `application-order` and `legacy-expand-shorthands` do not promise a logical side beside a physical one: `border-cascade-known.v1.json` lists 56 and 252 pairs that differ there. `docs/reference/property-values.md` has the cases and the reason."
     }
   ],
   "without": []

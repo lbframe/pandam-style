@@ -447,14 +447,14 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: ead381184b03c800f6751d9890aacfe11935932035c2de1d4eca16ecc1e29178
+        sha256: db56d62b45a2e4c8eac6b2561ffd639090f8f6c52249b4750d7ccafc5c9600d7
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: a4ca6e10878cfea70420791714fc80171c4935116b0165f62f68fe63ed2258ef
+        sha256: f7dd15288c2a511e999220d6cf79fa60ab4ba9669db3678a89b9a792b384293a
   context:
     docs:
       - docs/reference/compiler-api.md

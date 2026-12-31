@@ -311,6 +311,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/border-cascade-test.js',
         'packages/compiler/__tests__/pandamstyle/border-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/border-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/border-order-test.js',
         'packages/compiler/__tests__/pandamstyle/focus-treatment-test.js',
         // CE-05.3 interaction rows, real controls and the parity with `main`.
         'packages/compiler/__tests__/pandamstyle/interaction-controls-test.js',

@@ -155,6 +155,8 @@ function namespaces(pool) {
   );
 }
 
+// The `application-order` digest was taken again for #595: only the entries that
+// remove a longhand changed. The rules and the stylesheet are the earlier ones.
 test.each([
   [
     'property-specificity',
@@ -162,7 +164,7 @@ test.each([
   ],
   [
     'application-order',
-    '4af16ce9495f43b51afffa0eca1eb06f3dbaf9c91aad53459d529250be7f6ba0',
+    '5aa778ca51953ac467880a2f52a340e4b4ee040763016d3bbd987f6df710c3d8',
   ],
   [
     'legacy-expand-shorthands',
