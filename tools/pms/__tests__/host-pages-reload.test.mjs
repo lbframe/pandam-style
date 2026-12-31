@@ -18,7 +18,9 @@ import { reload } from '../host-pages.mjs';
 function fakePage(...answers) {
   const page = new EventEmitter();
   page.reloads = 0;
-  page.reload = async () => {
+  page.options = [];
+  page.reload = async (options) => {
+    page.options.push(options);
     const answer = answers[Math.min(page.reloads, answers.length - 1)];
     page.reloads += 1;
     return answer(page);
@@ -48,6 +50,8 @@ for (const text of [
   'NS_BINDING_ABORTED',
   'Navigation canceled by policy check',
   'Navigation to "/" is interrupted by another navigation to "/"',
+  'Protocol error (Page.reload): Not attached to an active page',
+  'Navigating frame was detached',
 ])
   test(`a reload that another navigation aborts is asked again after it: ${text}`, async () => {
     let ended = false;
@@ -80,6 +84,13 @@ for (const text of ['net::ERR_CONNECTION_REFUSED', 'Timeout 30000ms exceeded.'])
     await assert.rejects(reload(page), (error) => error.message.includes(text));
     assert.equal(page.reloads, 1);
   });
+
+test('each reload has the options of the page, without the limit', async () => {
+  const page = fakePage(interrupted(CHROMIUM), loads);
+  const options = { waitUntil: 'domcontentloaded' };
+  await reload(page, { limit: 1000, ...options });
+  assert.deepEqual(page.options, [options, options]);
+});
 
 test('a page that its client loads without end fails', async () => {
   const page = fakePage(interrupted(CHROMIUM));

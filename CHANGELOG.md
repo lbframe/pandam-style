@@ -89,6 +89,8 @@ with the text before and after.
   back. A change of the design system during a refusal left the old generated module on the page
   after the repair. A subpath import of that module, or its own address, kept the first one
   until the server started again.
+- `vite dev` shows an edit that was made while another file was refused, also in modules that
+  accept hot updates (#597). The page kept the old module until a reload by hand.
 - With Vite, a definition that does not load (a missing file, wrong syntax, a `throw`) gives each
   page and each test `PMS_INVALID_DEFINITION` with the cause and the file, until the correction
   (#560). They kept the last design system, and only the log named the failure. An edit that

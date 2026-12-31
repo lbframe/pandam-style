@@ -282,8 +282,10 @@ const VARIABLES = () => {
 };
 
 const RELOADS = 5;
-// Chromium and Firefox say aborted, WebKit canceled or cancelled.
-const ABORTED = /abort|cancel|interrupted by another navigation/i;
+// Chromium and Firefox say aborted, WebKit canceled or cancelled. Puppeteer has
+// two more texts for a page that the other navigation took away.
+const ABORTED =
+  /abort|cancel|interrupted by another navigation|not attached to an active page|navigating frame was detached/i;
 
 /** Whether the page loads a document from now on. */
 const loadsAgain = (page, limit) =>
@@ -303,12 +305,12 @@ const loadsAgain = (page, limit) =>
  * page by itself, and of two navigations at one moment the browser aborts one
  * (#602). Ours is asked again only when it was aborted and the page loads all
  * the same, which is the other navigation. Firefox can make no request for the
- * aborted one, so the requests do not tell.
+ * aborted one, so the requests do not tell. `options` are the ones of the page.
  */
-export async function reload(page, { limit = 20000 } = {}) {
+export async function reload(page, { limit = 20000, ...options } = {}) {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await page.reload();
+      return await page.reload(options);
     } catch (error) {
       // The rest of the message is the log of the call.
       const [text] = String(error?.message).split('\n');

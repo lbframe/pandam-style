@@ -398,6 +398,9 @@ export function pandamstyle(options = {}) {
   let followedSaves = Promise.resolve();
   let buildError = null;
   const transformedArtifacts = new Map();
+  // The files of the updates that an open page asked for while a source was
+  // refused (#597). It had no answer, and does not ask again by itself.
+  const missedFiles = new Set();
   // The files that repair.apply wrote, each with the owner's comparison.
   // So are the files that a full discovery took while the watcher still scanned.
   const appliedSources = new Map();
@@ -735,6 +738,14 @@ export function pandamstyle(options = {}) {
     definitionModules?.files() ??
     new Set(definitionPath == null ? [] : [definitionPath]);
 
+  // The client of Vite asks for the module of an update with its time, once.
+  async function followUpdateRequest({ pathname }) {
+    const { client } = server.environments;
+    const url = `/${path.posix.relative(config.base, pathname)}`;
+    const module = await client.moduleGraph.getModuleByUrl(url);
+    if (transformedArtifacts.has(module?.file)) missedFiles.add(module.file);
+  }
+
   async function processMutation(transaction) {
     const { revision: beforeRevision } = await currentState();
     sourcesTaken([
@@ -807,6 +818,9 @@ export function pandamstyle(options = {}) {
     // A change of the design system that was refused passes with a source too.
     const designMoved = designContent !== previousDesign;
     if (designMoved) invalidateGeneratedDesignSystem();
+    // An edit made while a source was refused is in `changedModules` only now.
+    const untold = [...changedModules, ...missedFiles];
+    missedFiles.clear();
     refreshSucceeded();
     return {
       result,
@@ -814,6 +828,7 @@ export function pandamstyle(options = {}) {
       revision: result.revision,
       receipt,
       changedModules,
+      untold,
       designMoved,
     };
   }
@@ -1815,6 +1830,7 @@ export function pandamstyle(options = {}) {
         cssArtifactCache.clear();
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
+        missedFiles.clear();
         appliedSources.clear();
         appliedDefinition = null;
         savedStamps.clear();
@@ -2269,6 +2285,10 @@ export function pandamstyle(options = {}) {
       return [];
     }
     if (modules.size === 0 && outcome.changedModules.length > 0) emitReload();
+    // Vite tells its environments of the modules of its own graph alone.
+    for (const untold of outcome.untold)
+      for (const module of server.moduleGraph.getModulesByFile(untold) ?? [])
+        modules.add(module);
     return [...modules];
   }
 
@@ -2703,6 +2723,11 @@ export function pandamstyle(options = {}) {
           request.url ?? '/',
           'http://pandamstyle.invalid',
         );
+        if (requestUrl.searchParams.has('t'))
+          response.once('finish', () => {
+            if (response.statusCode >= 500)
+              followUpdateRequest(requestUrl).catch(() => {});
+          });
         const asset = servedAsset(requestUrl.pathname);
         if (asset != null) {
           response.statusCode = 200;

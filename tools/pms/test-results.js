@@ -49,6 +49,7 @@ const DX_SUITES = [
   'packages/vite/test/first-scan.test.mjs',
   'packages/vite/test/late-saves.test.mjs',
   'packages/vite/test/refused-edit.test.mjs',
+  'packages/vite/test/missed-edits.test.mjs',
   'packages/vite/test/build-findings.test.mjs',
   'packages/vite/test/build-watch.test.mjs',
   'packages/vite/test/resource-files.test.mjs',
