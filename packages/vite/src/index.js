@@ -1183,7 +1183,14 @@ export function pandamstyle(options = {}) {
       !(definitionFault != null || definitionFiles().has(file))
     )
       return;
-    followUpdate(record, () => handleDefinitionUpdate(file));
+    followUpdate(record, () => {
+      // The first scan can tell a file that was always there as a new one.
+      const isKnown =
+        definitionFault == null &&
+        record.firstScan != null &&
+        record.firstScan.definition === definitionStamp();
+      return isKnown ? undefined : handleDefinitionUpdate(file);
+    });
   }
 
   async function applyDesignSystemChange(change) {
