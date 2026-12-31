@@ -547,6 +547,15 @@ test.each([
   ],
 ])('%j is written from the widest name to the narrowest', (style, css) => {
   expect(joined(style)).toEqual(css);
+  // By its priority, not by its name: equal ones sort by name.
+  const [widest, ...narrower] = css.map((declaration) => {
+    const [name] = declaration.split(':');
+    const [rule] = Object.values(system.create({ box: style }).injected).filter(
+      ({ ltr }) => ltr.includes(`{${name}:`),
+    );
+    return rule.priority;
+  });
+  expect(widest).toBeLessThan(Math.min(...narrower));
 });
 
 // ------------------------------------------------------------- the targets ---

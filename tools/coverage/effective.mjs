@@ -106,11 +106,7 @@ const dispositionOf = (item) => {
 const RULES = {
   'prefixed-form-written-by-compiler': { added: ['user-select'] },
   'inherited-font-as-longhands': {
-    missing: [
-      'font-language-override',
-      'font-size-adjust',
-      'font-variant-emoji',
-    ],
+    missing: ['font-language-override', 'font-variant-emoji'],
   },
   // Not the same CSS: the same rendering, for a box out of flow. The browser
   // run of tests/core-evolution/migration/accounting.mjs proves it.

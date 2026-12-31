@@ -301,6 +301,10 @@
         "file": "packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js",
         "test": "each pattern renders as the CSS written by hand, and keeps its rule"
       },
+      "planned-properties": {
+        "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+        "test": "%s renders as its plain CSS, and its loss is seen"
+      },
       "resources": {
         "file": "packages/compiler/__tests__/pandamstyle/resources-test.js",
         "test": "144 compiler and plain CSS comparisons in Chromium"
@@ -324,12 +328,18 @@
     },
     "tests": {
       "-webkit-app-region": "interaction-controls",
+      "-webkit-text-fill-color": "planned-properties",
+      "-webkit-text-stroke": "planned-properties",
+      "-webkit-text-stroke-color": "planned-properties",
+      "-webkit-text-stroke-width": "planned-properties",
+      "alignment-baseline": "planned-properties",
       "animation": "motion-render",
       "animation-name": "motion-render",
       "aspect-ratio": "layout-geometry",
       "background-position": "effect-render",
       "background-position-x": "effect-render",
       "background-position-y": "effect-render",
+      "baseline-shift": "planned-properties",
       "block-size": "layout-geometry",
       "border": "border-cascade/2",
       "border-block": "border-cascade/2",
@@ -367,16 +377,33 @@
       "border-top-right-radius": "border-cascade/1",
       "border-top-width": "border-cascade/0",
       "border-width": "border-cascade/0",
+      "box-decoration-break": "planned-properties",
+      "clear": "planned-properties",
+      "color-interpolation": "planned-properties",
+      "color-interpolation-filters": "planned-properties",
       "column-count": "scroll-geometry",
       "column-width": "scroll-geometry",
       "columns": "scroll-geometry",
+      "contain-intrinsic-block-size": "planned-properties",
+      "contain-intrinsic-height": "planned-properties",
+      "contain-intrinsic-inline-size": "planned-properties",
+      "contain-intrinsic-size": "planned-properties",
+      "contain-intrinsic-width": "planned-properties",
       "container-name": "scroll-geometry",
       "content": "typography-render/0",
       "counter-increment": "typography-render/0",
       "counter-reset": "typography-render/0",
       "counter-set": "typography-render/0",
+      "cx": "planned-properties",
+      "cy": "planned-properties",
+      "float": "planned-properties",
+      "flood-color": "planned-properties",
+      "flood-opacity": "planned-properties",
       "font": "resources",
       "font-feature-settings": "typography-render/0",
+      "font-palette": "planned-properties",
+      "font-size-adjust": "planned-properties",
+      "font-variant": "planned-properties",
       "font-variant-east-asian": "typography-render/0",
       "font-variant-numeric": "typography-render/0",
       "font-variation-settings": "typography-render/0",
@@ -384,9 +411,12 @@
       "grid-auto-columns": "grid-geometry",
       "grid-auto-rows": "grid-geometry",
       "grid-template-rows": "grid-geometry",
+      "hyphenate-character": "planned-properties",
+      "image-orientation": "planned-properties",
       "inset-block": "layout-geometry",
       "inset-inline": "layout-geometry",
       "letter-spacing": "typography-render/0",
+      "lighting-color": "planned-properties",
       "line-clamp": "text-layout",
       "line-height": "typography-render/0",
       "list-style-image": "typography-render/1",
@@ -400,7 +430,14 @@
       "margin-inline-start": "layout-geometry",
       "margin-left": "layout-geometry",
       "margin-right": "layout-geometry",
+      "marker": "planned-properties",
+      "marker-end": "planned-properties",
+      "marker-mid": "planned-properties",
+      "marker-start": "planned-properties",
+      "mask-mode": "planned-properties",
+      "mask-type": "planned-properties",
       "outline": "border-cascade/0",
+      "overflow-anchor": "planned-properties",
       "padding": "pattern-geometry",
       "padding-block": "pattern-geometry",
       "padding-block-end": "layout-geometry",
@@ -412,8 +449,13 @@
       "padding-left": "layout-geometry",
       "padding-right": "layout-geometry",
       "padding-top": "layout-geometry",
+      "page": "planned-properties",
       "perspective": "motion-render",
+      "print-color-adjust": "planned-properties",
+      "r": "planned-properties",
       "rotate": "motion-render",
+      "rx": "planned-properties",
+      "ry": "planned-properties",
       "scale": "motion-render",
       "scroll-padding": "scroll-geometry",
       "scroll-padding-block": "scroll-geometry",
@@ -426,11 +468,26 @@
       "scroll-padding-left": "scroll-geometry",
       "scroll-padding-right": "scroll-geometry",
       "scroll-padding-top": "scroll-geometry",
+      "scrollbar-color": "planned-properties",
+      "scrollbar-width": "planned-properties",
+      "shape-rendering": "planned-properties",
+      "stop-color": "planned-properties",
+      "stop-opacity": "planned-properties",
+      "text-anchor": "planned-properties",
+      "text-autospace": "planned-properties",
+      "text-box": "planned-properties",
+      "text-box-edge": "planned-properties",
+      "text-box-trim": "planned-properties",
       "text-emphasis-style": "typography-render/0",
+      "transform-box": "planned-properties",
       "transition": "motion-render",
       "translate": "motion-render",
+      "will-change": "planned-properties",
       "word-spacing": "typography-render/0",
-      "z-index": "pattern-geometry"
+      "x": "planned-properties",
+      "y": "planned-properties",
+      "z-index": "pattern-geometry",
+      "zoom": "planned-properties"
     }
   },
   "entries": [
@@ -457,26 +514,43 @@
     {
       "name": "-webkit-text-fill-color",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "-webkit-text-stroke",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "record"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "-webkit-text-stroke-color",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "-webkit-text-stroke-width",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "-webkit-user-drag",
@@ -527,8 +601,12 @@
     {
       "name": "alignment-baseline",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "anchor-name",
@@ -842,8 +920,12 @@
     {
       "name": "baseline-shift",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "baseline-source",
@@ -1494,8 +1576,12 @@
     {
       "name": "box-decoration-break",
       "capability": "CAP-01",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "box-shadow",
@@ -1571,8 +1657,12 @@
     {
       "name": "clear",
       "capability": "CAP-01",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "clip-path",
@@ -1608,14 +1698,22 @@
     {
       "name": "color-interpolation",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "color-interpolation-filters",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "color-scheme",
@@ -1744,32 +1842,52 @@
     {
       "name": "contain-intrinsic-block-size",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "contain-intrinsic-height",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "contain-intrinsic-inline-size",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "contain-intrinsic-size",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "contain-intrinsic-width",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "container",
@@ -1880,14 +1998,22 @@
     {
       "name": "cx",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "cy",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "d",
@@ -2069,20 +2195,32 @@
     {
       "name": "float",
       "capability": "CAP-01",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "flood-color",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "flood-opacity",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "font",
@@ -2145,8 +2283,12 @@
     {
       "name": "font-palette",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "font-size",
@@ -2161,8 +2303,12 @@
     {
       "name": "font-size-adjust",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "font-stretch",
@@ -2231,8 +2377,13 @@
     {
       "name": "font-variant",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "record"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "font-variant-alternates",
@@ -2529,8 +2680,13 @@
     {
       "name": "hyphenate-character",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource hyphen"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "hyphenate-limit-chars",
@@ -2551,8 +2707,12 @@
     {
       "name": "image-orientation",
       "capability": "CAP-16",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "image-rendering",
@@ -2714,8 +2874,12 @@
     {
       "name": "lighting-color",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "line-break",
@@ -2915,26 +3079,46 @@
     {
       "name": "marker",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource svgMarker"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "marker-end",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource svgMarker"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "marker-mid",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource svgMarker"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "marker-start",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource svgMarker"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "mask",
@@ -3015,8 +3199,13 @@
     {
       "name": "mask-mode",
       "capability": "CAP-14",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource mask"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "mask-origin",
@@ -3061,8 +3250,13 @@
     {
       "name": "mask-type",
       "capability": "CAP-14",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource mask"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "max-block-size",
@@ -3268,8 +3462,12 @@
     {
       "name": "overflow-anchor",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "overflow-block",
@@ -3497,8 +3695,12 @@
     {
       "name": "page",
       "capability": "CAP-12",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "paint-order",
@@ -3619,8 +3821,12 @@
     {
       "name": "print-color-adjust",
       "capability": "CAP-10",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "quotes",
@@ -3636,8 +3842,12 @@
     {
       "name": "r",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "resize",
@@ -3708,14 +3918,22 @@
     {
       "name": "rx",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "ry",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "scale",
@@ -4008,8 +4226,13 @@
     {
       "name": "scrollbar-color",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval",
+        "resource scrollbarColors"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "scrollbar-gutter",
@@ -4024,8 +4247,12 @@
     {
       "name": "scrollbar-width",
       "capability": "CAP-07",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "shape-image-threshold",
@@ -4061,20 +4288,32 @@
     {
       "name": "shape-rendering",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "stop-color",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "stop-opacity",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "stroke",
@@ -4200,32 +4439,52 @@
     {
       "name": "text-anchor",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "text-autospace",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "text-box",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "text-box-edge",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "text-box-trim",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "text-combine-upright",
@@ -4501,8 +4760,12 @@
     {
       "name": "transform-box",
       "capability": "CAP-18",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "transform-origin",
@@ -4723,8 +4986,12 @@
     {
       "name": "will-change",
       "capability": "CAP-18",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "word-break",
@@ -4759,14 +5026,22 @@
     {
       "name": "x",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "y",
       "capability": "CAP-17",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "z-index",
@@ -4781,34 +5056,18 @@
     {
       "name": "zoom",
       "capability": "CAP-01",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     }
   ],
   "notAdmitted": [
     {
-      "name": "-webkit-text-fill-color",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "-webkit-text-stroke",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "-webkit-text-stroke-color",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "-webkit-text-stroke-width",
-      "capability": "CAP-13"
-    },
-    {
       "name": "-webkit-user-drag",
       "capability": "CAP-11"
-    },
-    {
-      "name": "alignment-baseline",
-      "capability": "CAP-17"
     },
     {
       "name": "anchor-name",
@@ -4835,60 +5094,12 @@
       "capability": "CAP-40"
     },
     {
-      "name": "baseline-shift",
-      "capability": "CAP-17"
-    },
-    {
       "name": "baseline-source",
       "capability": "CAP-13"
     },
     {
-      "name": "box-decoration-break",
-      "capability": "CAP-01"
-    },
-    {
-      "name": "clear",
-      "capability": "CAP-01"
-    },
-    {
-      "name": "color-interpolation",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "color-interpolation-filters",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "contain-intrinsic-block-size",
-      "capability": "CAP-07"
-    },
-    {
-      "name": "contain-intrinsic-height",
-      "capability": "CAP-07"
-    },
-    {
-      "name": "contain-intrinsic-inline-size",
-      "capability": "CAP-07"
-    },
-    {
-      "name": "contain-intrinsic-size",
-      "capability": "CAP-07"
-    },
-    {
-      "name": "contain-intrinsic-width",
-      "capability": "CAP-07"
-    },
-    {
       "name": "custom-property",
       "capability": "CAP-37"
-    },
-    {
-      "name": "cx",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "cy",
-      "capability": "CAP-17"
     },
     {
       "name": "d",
@@ -4899,31 +5110,7 @@
       "capability": "CAP-10"
     },
     {
-      "name": "float",
-      "capability": "CAP-01"
-    },
-    {
-      "name": "flood-color",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "flood-opacity",
-      "capability": "CAP-17"
-    },
-    {
       "name": "font-language-override",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "font-palette",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "font-size-adjust",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "font-variant",
       "capability": "CAP-13"
     },
     {
@@ -4939,44 +5126,16 @@
       "capability": "CAP-13"
     },
     {
-      "name": "hyphenate-character",
-      "capability": "CAP-13"
-    },
-    {
       "name": "hyphenate-limit-chars",
       "capability": "CAP-13"
-    },
-    {
-      "name": "image-orientation",
-      "capability": "CAP-16"
     },
     {
       "name": "initial-letter",
       "capability": "CAP-13"
     },
     {
-      "name": "lighting-color",
-      "capability": "CAP-17"
-    },
-    {
       "name": "margin-trim",
       "capability": "CAP-08"
-    },
-    {
-      "name": "marker",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "marker-end",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "marker-mid",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "marker-start",
-      "capability": "CAP-17"
     },
     {
       "name": "mask-border",
@@ -5003,22 +5162,6 @@
       "capability": "CAP-14"
     },
     {
-      "name": "mask-mode",
-      "capability": "CAP-14"
-    },
-    {
-      "name": "mask-type",
-      "capability": "CAP-14"
-    },
-    {
-      "name": "overflow-anchor",
-      "capability": "CAP-07"
-    },
-    {
-      "name": "page",
-      "capability": "CAP-12"
-    },
-    {
       "name": "position-anchor",
       "capability": "CAP-38"
     },
@@ -5043,24 +5186,8 @@
       "capability": "CAP-38"
     },
     {
-      "name": "print-color-adjust",
-      "capability": "CAP-10"
-    },
-    {
-      "name": "r",
-      "capability": "CAP-17"
-    },
-    {
       "name": "ruby-overhang",
       "capability": "CAP-13"
-    },
-    {
-      "name": "rx",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "ry",
-      "capability": "CAP-17"
     },
     {
       "name": "scroll-timeline",
@@ -5075,56 +5202,12 @@
       "capability": "CAP-40"
     },
     {
-      "name": "scrollbar-color",
-      "capability": "CAP-07"
-    },
-    {
-      "name": "scrollbar-width",
-      "capability": "CAP-07"
-    },
-    {
-      "name": "shape-rendering",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "stop-color",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "stop-opacity",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "text-anchor",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "text-autospace",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "text-box",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "text-box-edge",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "text-box-trim",
-      "capability": "CAP-13"
-    },
-    {
       "name": "text-justify",
       "capability": "CAP-13"
     },
     {
       "name": "timeline-scope",
       "capability": "CAP-40"
-    },
-    {
-      "name": "transform-box",
-      "capability": "CAP-18"
     },
     {
       "name": "view-timeline",
@@ -5149,22 +5232,6 @@
     {
       "name": "view-transition-name",
       "capability": "CAP-39"
-    },
-    {
-      "name": "will-change",
-      "capability": "CAP-18"
-    },
-    {
-      "name": "x",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "y",
-      "capability": "CAP-17"
-    },
-    {
-      "name": "zoom",
-      "capability": "CAP-01"
     }
   ],
   "withoutBrowserProof": []

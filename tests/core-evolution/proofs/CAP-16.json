@@ -3,7 +3,7 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-16",
   "capability": "CAP-16",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "object-fit-position": "proved",
     "aspect-ratio-sizes": "proved",
@@ -99,11 +99,5 @@
     }
   ],
   "gaps": [],
-  "without": [],
-  "properties": {
-    "notAdmitted": [
-      "image-orientation"
-    ],
-    "withoutBrowserProof": []
-  }
+  "without": []
 }

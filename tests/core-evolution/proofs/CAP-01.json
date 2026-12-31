@@ -3,7 +3,7 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-01",
   "capability": "CAP-01",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "registry-disposition-per-entry": "proved",
     "descriptor-catalog-admission": "proved",
@@ -105,6 +105,29 @@
         "descriptor-catalog-admission"
       ],
       "proves": "The values of the default catalog compute as the same plain CSS in Chromium and in Electron."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-test.js",
+      "test": "%s, in each mode, a recipe and conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "descriptor-catalog-admission"
+      ],
+      "proves": "`float`, `clear`, `zoom` and `box-decoration-break` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+      "test": "%s renders as its plain CSS, and its loss is seen",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "descriptor-catalog-admission"
+      ],
+      "proves": "Their boxes in four writing modes are those of the plain CSS."
     }
   ],
   "gaps": [],
@@ -129,14 +152,5 @@
       ],
       "why": "A refused value has no output."
     }
-  ],
-  "properties": {
-    "notAdmitted": [
-      "box-decoration-break",
-      "clear",
-      "float",
-      "zoom"
-    ],
-    "withoutBrowserProof": []
-  }
+  ]
 }

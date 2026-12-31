@@ -23,6 +23,20 @@ with the text before and after.
   nothing (#560). [The API reference](docs/reference/compiler-api.md#compiler-project-service)
   has its rules.
 
+### Properties
+
+- 53 more properties can be approved with `propertyDomains` (#582). Layout and scrolling: `float`,
+  `clear`, `zoom`, `boxDecorationBreak`, `page`, `containIntrinsicSize` and the four names of one axis,
+  `overflowAnchor`, `scrollbarWidth`, `scrollbarColor`. Text: `fontVariant`, `fontPalette`,
+  `fontSizeAdjust`, `hyphenateCharacter`, `textAutospace`, `textBox`, `textBoxTrim`,
+  `textBoxEdge`, `WebkitTextFillColor`, `WebkitTextStroke` and its two longhands. SVG: the
+  geometry `cx` to `ry`, the markers, the gradient stops, `textAnchor`, `alignmentBaseline`,
+  `baselineShift`, the filter colors, `colorInterpolation` and `shapeRendering`. The rest:
+  `maskMode`, `maskType`, `imageOrientation`, `printColorAdjust`, `transformBox` and `willChange`.
+  None has a default. [Property values](docs/reference/property-values.md) has the values, and
+  what is refused.
+- Three kinds of resource are new: `scrollbarColors`, `hyphen` and `svgMarker` (#582).
+
 ### Browsers
 
 - The styles of PandamStyle work on each host with the header

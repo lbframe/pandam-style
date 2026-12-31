@@ -3,7 +3,7 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-18",
   "capability": "CAP-18",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "transform-functions-individual-transforms": "proved",
     "animation-transition-longhands": "proved",
@@ -76,15 +76,31 @@
         "transform-none-disabled-reduced-motion"
       ],
       "proves": "A real pointer on a disabled and on an enabled control."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-test.js",
+      "test": "%s, in each mode, a recipe and conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "transform-functions-individual-transforms"
+      ],
+      "proves": "`transform-box` and `will-change` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+      "test": "%s renders as its plain CSS, and its loss is seen",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "transform-functions-individual-transforms"
+      ],
+      "proves": "The box of a turned SVG element and the computed values are those of the plain CSS."
     }
   ],
   "gaps": [],
-  "without": [],
-  "properties": {
-    "notAdmitted": [
-      "transform-box",
-      "will-change"
-    ],
-    "withoutBrowserProof": []
-  }
+  "without": []
 }

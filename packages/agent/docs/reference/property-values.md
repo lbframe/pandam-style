@@ -201,6 +201,29 @@ propertyDomains: {
   `overscrollBehavior` axes, `orphans`, `widows` and `breakBefore: avoid` give
   the target diagnostic.
 
+These have no default either:
+
+| Rows | Values | Tokens |
+| --- | --- | --- |
+| `float`, `clear` | `none left right inline-start inline-end`; `clear` also `both` | - |
+| `zoom` | a number or percentage of 0 or more | - |
+| `boxDecorationBreak` | `slice clone` | - |
+| `page` | `auto`, or one name of a page | - |
+| `containIntrinsicSize`, `containIntrinsicWidth`, `containIntrinsicHeight`, `containIntrinsicInlineSize`, `containIntrinsicBlockSize` | `none`, a length of 0 or more, `'auto 60px'`, `'auto none'` | `sizes`, `spacing` |
+| `overflowAnchor` | `auto none` | - |
+| `scrollbarWidth` | `auto thin none` | - |
+| `scrollbarColor` | `auto`, and then a `scrollbarColors` resource | - |
+
+- `containIntrinsicSize` takes one value for both axes. For two sizes, use the width and
+  the height. The inline and block names need the default style resolution.
+- `inline-start` and `inline-end` of `float` and `clear` follow the direction of the
+  parent. In `legacy-expand-shorthands` they follow a `dir` attribute only.
+- `page` names a page. The compiler emits no `@page` rule, and nothing checks the name.
+- A `scrollbarColors` resource is one pair of `colors` tokens:
+  `{ kind: 'scrollbarColors', value: [{ thumb: token('colors.ink'), track: token('colors.paper') }] }`.
+- On the default targets `zoom`, `boxDecorationBreak`, `overflowAnchor`, `scrollbarWidth`
+  and `scrollbarColor` give the target diagnostic.
+
 ### Grid flow and placement
 
 `gridAutoFlow`, `gridRow`, `gridColumn`, `gridArea`, `gridRowStart`,
@@ -306,6 +329,17 @@ keywords have one spelling, in the order of CSS; a refusal gives it.
 | `writingMode`, `textOrientation`, `textCombineUpright` | the CSS keywords; `none`, `all` |
 | `direction`, `unicodeBidi` | the CSS keywords |
 | `rubyPosition`, `rubyAlign` | `over`, `under`; the CSS keywords |
+| `fontVariant` | `normal`, `none`, or a [record](#composite-declarations) of its longhands |
+| `fontPalette` | `normal`, `light`, `dark` |
+| `fontSizeAdjust` | `none`, `from-font`, or a number of 0 or more |
+| `hyphenateCharacter` | `auto`, and then a `hyphen` resource |
+| `textAutospace` | `'normal'`, `'no-autospace'` |
+| `textBoxTrim` | `none`, `trim-start`, `trim-end`, `trim-both` |
+| `textBoxEdge` | `auto`, `text`, or `text`, `cap` or `ex` over `text` or `alphabetic`, such as `'cap alphabetic'` |
+| `textBox` | `normal`, or a trim, then an edge: `'trim-both cap alphabetic'` |
+| `WebkitTextFillColor`, `WebkitTextStrokeColor` | as `color`, `colors` tokens |
+| `WebkitTextStrokeWidth` | `thin`, `medium`, `thick`, or a length of 0 or more, `borderWidths` tokens |
+| `WebkitTextStroke` | a width as above, or a [record](#composite-declarations) of the width and the color |
 
 A structure is a named resource that the definition writes and a page selects:
 
@@ -382,7 +416,13 @@ recipes: {
 - The default browser targets refuse `rubyAlign`, `'sideways-rl'` and `'sideways-lr'`,
   `'full-width'` and `'full-size-kana'` of `textTransform`, `all` of `textDecorationSkipInk`, and
   `sub` and `super` of `fontVariantPosition`, which Chrome and Safari do not draw when the font
-  lacks them.
+  lacks them. They also refuse `fontSizeAdjust`, `textAutospace` and the `textBox` rows.
+- **Hyphen.** `{ kind: 'hyphen', value: ['·'] }` is the text at the end of a broken line. Any text
+  is a `hyphen` resource, `'-'` included.
+- **Refused.** The name of a `@font-palette-values` rule, `palette-mix()`, a metric before the
+  number of `fontSizeAdjust`, the ideographic edges of `textBoxEdge`, and the values of
+  `textAutospace` that Chrome does not have. Chrome trims a block only, not an inline box, with
+  `textBoxTrim`.
 
 ### Order of conditions
 
@@ -612,8 +652,10 @@ propertyDomains: {
   `only light`, `only dark`.
 - `forcedColorAdjust` takes `auto` and `none`. Safari has no forced colours and
   ignores it.
-- The default browser targets refuse `fieldSizing` and the one-way pans such as
-  `pan-left`.
+- `printColorAdjust` takes `economy` and `exact`, also only once approved. The compiler does not
+  add the `-webkit-` name that Chrome had before version 136.
+- The default browser targets refuse `fieldSizing`, `printColorAdjust` and the one-way pans such
+  as `pan-left`.
 
 `WebkitAppRegion` (`'drag'`, `'no-drag'`) and `WebkitFontSmoothing` (`auto`,
 `none`, `antialiased`, `subpixel-antialiased`) are Electron CSS. The second has
@@ -644,9 +686,28 @@ No row here has a default; approve members through `propertyDomains`.
 | `shapeOutside` | `none` | - |
 | `shapeMargin` | a length-percentage of 0 or more | `spacing` |
 | `shapeImageThreshold` | 0 to 1 | - |
+| `imageOrientation` | `from-image none` | - |
+| `maskMode` | `match-source alpha luminance` | - |
+| `maskType` | `luminance alpha` | - |
+| `cx`, `cy`, `x`, `y` | a length-percentage | `spacing` |
+| `r`, `rx`, `ry` | a length-percentage of 0 or more; `rx` and `ry` also `auto` | `spacing` |
+| `textAnchor` | `start middle end` | - |
+| `alignmentBaseline` | `baseline alphabetic central hanging ideographic mathematical middle` | - |
+| `baselineShift` | `sub super`, or a length-percentage | `spacing` |
+| `floodColor`, `lightingColor`, `stopColor` | as `color` | `colors` |
+| `floodOpacity`, `stopOpacity` | 0 to 1, or 0% to 100% | `opacities` |
+| `colorInterpolation`, `colorInterpolationFilters` | `auto sRGB linearRGB` | - |
+| `shapeRendering` | `auto optimizeSpeed crispEdges geometricPrecision` | - |
+| `marker`, `markerStart`, `markerMid`, `markerEnd` | `none`, and then a `svgMarker` resource | - |
 
 `fill` and `stroke` also take `none` where approved. A number stays an SVG user
-unit: the compiler adds no `px`.
+unit: the compiler adds no `px`. The geometry rows, `cx` to `ry`, take no such number:
+write `'10px'`. `d` is not admitted.
+
+`{ kind: 'svgMarker', value: [{ id: 'arrow' }] }` points to `<marker id="arrow">` of the page.
+The compiler does not know whether the page has it. A `mask` resource leaves `maskMode` as
+another style of the element set it. The default browser targets refuse `alignmentBaseline`
+and `baselineShift`, and cannot tell for `maskMode` in Safari.
 
 A shape or a dash list is a named resource that the definition writes and a page
 selects with `['$resource', name]`:
@@ -694,6 +755,8 @@ A definition approves these values; the rows marked * are not admitted before th
 | `transformStyle`* | `flat preserve-3d` | - |
 | `perspective`* | `none`, or a length of 0 or more | - |
 | `backfaceVisibility`* | `visible hidden` | - |
+| `transformBox`* | `content-box border-box fill-box stroke-box view-box` | - |
+| `willChange`* | `auto`, or a list of `scroll-position`, `contents` and different properties as a style writes them, `'opacity, transform'` | - |
 
 A `transform` is a named resource, one function in each entry, in the order of CSS:
 
@@ -775,7 +838,8 @@ in `manifest.properties.byProperty`. Examples include `flex: [1, 1, '0%']`,
 `paddingBlock: [token('spacing.sm')]` and
 `border: [{ borderWidth: '1px', borderStyle: 'solid' }]`. Each supplied
 component uses the effective domain of every longhand it sets. A component
-record for `font` requires `fontSize` and `fontFamily`.
+record for `font` requires `fontSize` and `fontFamily`, and one for
+`WebkitTextStroke` requires `WebkitTextStrokeWidth`.
 
 Omitted record components reset to their CSS initial values. Whole `border` also
 resets the border-image properties. `background`, `font`, `animation` and
@@ -835,6 +899,9 @@ resources: {
 | `fontFeatures`, `fontVariations` | [`[tag, number]` pairs](#fonts-lists-generated-content-and-writing-modes) | `fontFeatureSettings`, `fontVariationSettings` respectively |
 | `counter`, `counterGroup` | `{ start, step }`; a list of counters | `counterReset`, `counterIncrement`, `counterSet` |
 | `quotes`, `content` | Pairs of marks; a list of parts | `quotes`, `content` respectively |
+| `hyphen` | [One text](#fonts-lists-generated-content-and-writing-modes) | `hyphenateCharacter` |
+| `scrollbarColors` | [One pair `{ thumb, track }`](#layout-domains) | `scrollbarColor` |
+| `svgMarker` | [One `{ id }`](#media-shapes-and-svg-paint) | `marker`, `markerStart`, `markerMid`, `markerEnd` |
 | `global`, `fontFace` | [Rules and fonts of the system](#global-rules-reset-fonts-and-counters) | None. Only the definition uses them |
 | `variable` | [A custom property of the host](#files-addresses-and-host-variables) | None. Only a list of families takes it |
 
