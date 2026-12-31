@@ -396,8 +396,14 @@ for (const packages of [false, true])
     assert.equal(project.publications(), 1);
     assert.deepEqual(project.reloads, []);
     // The next save is still one change.
-    fs.appendFileSync(project.file(name), '// Saved.\n');
-    if (!packages) fs.writeFileSync(project.file(name), definition('#abcdef'));
+    fs.writeFileSync(
+      project.file(name),
+      packages
+        ? fs
+            .readFileSync(project.file(name), 'utf8')
+            .replace("'consumer'", "'consumer2'")
+        : definition('#abcdef'),
+    );
     await project.until(() => project.reloads.length > 0, 'the save');
     await project.settled();
   });

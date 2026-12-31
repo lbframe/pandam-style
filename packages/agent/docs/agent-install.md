@@ -214,6 +214,10 @@ export default defineConfig({
 Styles are in JavaScript and TypeScript modules: `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts` and
 `.tsx`. Each host refuses a `.vue`, `.svelte`, `.astro` or `.mdx` file below a root that
 imports the generated module, with `PMS_UNSUPPORTED_FEATURE` and the name of the file.
+A file can hide that import, and then no host names it: an alias that is not the path, another
+module that passes the import on, a link to a file outside the roots, an `import()` or a `require`
+with a computed name, or an import between two strings that look like a comment. Recipes keep
+their styles there. `create` stops when it runs, and says that the compiler must transform it.
 
 The definition imports author helpers from `@pandamstyle/compiler/config`;
 generated application modules import from the configured generated file.

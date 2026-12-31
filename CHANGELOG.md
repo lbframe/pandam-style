@@ -52,15 +52,19 @@ with the text before and after.
 ### Builds
 
 - Each host names a `.vue`, `.svelte`, `.astro` or `.mdx` file below a root that imports the
-  generated module, with the accepted formats (#583). Rsbuild and Next gave the error of their
-  bundler. Vite refused each `.vue` file of the project; one that does not import that module now
-  passes.
+  generated module, with the accepted formats (#583, #588). It reads the text of the file, so it
+  does not see an alias that is not the path, an import through another module, a link to a file
+  outside the roots or a computed name: `create` then stops with `PMS_UNCOMPILED_CREATE`. Rsbuild
+  and Next gave the error of their bundler. Vite refused each `.vue` file of the project; one
+  that does not import that module now passes.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads
   the definition no longer waits for ever. An `import()` with a computed name is followed too.
 - `vite dev` no longer reloads the page of a project with design-system packages when the watcher
   tells the unchanged definition as a new file during the start (#481).
+- `vite dev` no longer loads a page again when nothing in the definition or its packages changed
+  (#587). The first page of a server that started just after a package was written could load twice.
 - With Vite, a definition that does not load (a missing file, wrong syntax, a `throw`) gives each
   page and each test `PMS_INVALID_DEFINITION` with the cause and the file, until the correction
   (#560). They kept the last design system, and only the log named the failure. An edit that

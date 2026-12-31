@@ -357,14 +357,7 @@
             ]
           },
           "withoutImportance": {
-            "enum": [
-              "default",
-              "token",
-              "approval",
-              "composite",
-              "resource",
-              "rewrite"
-            ]
+            "enum": ["default", "token", "approval"]
           },
           "refusal": {
             "type": "string",

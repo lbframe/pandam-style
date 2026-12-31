@@ -91,7 +91,14 @@ async function serve(t, config) {
       assert.ok(Date.now() < end, `timed out waiting for ${text}`);
     }
   };
-  return { css, until };
+  const reloads = [];
+  const { hot } = server.environments.client;
+  const send = hot.send.bind(hot);
+  hot.send = (...message) => {
+    if (message[0]?.type === 'full-reload') reloads.push(message[0]);
+    return send(...message);
+  };
+  return { css, until, reloads };
 }
 
 test('a server follows the edits of a linked package', async (t) => {
@@ -131,4 +138,28 @@ test('a server follows another installed version', async (t) => {
     fs.readFileSync(file('.pandamstyle/build-report.json'), 'utf8'),
   );
   assert.equal(report.packages[0].version, '2.0.0');
+});
+
+test('a page loads again for a change of a package, and not for its times alone', async (t) => {
+  const { at, file, config } = project(t, { linked: true });
+  const { until, reloads } = await serve(t, config);
+  await until('#0055ff');
+  await delay(400);
+  // The first page of a server that starts just after an installation (#587).
+  assert.deepEqual(reloads, []);
+  const now = new Date();
+  for (const name of ['index.js', 'palette.js', 'package.json'])
+    fs.utimesSync(path.join(at.brand, name), now, now);
+  await delay(600);
+  assert.deepEqual(reloads, []);
+  // The definition is the same, and the report names another version.
+  edit(path.join(at.brand, 'package.json'), '1.2.0', '1.3.0');
+  const version = () =>
+    JSON.parse(fs.readFileSync(file('.pandamstyle/build-report.json'), 'utf8'))
+      .packages[0].version;
+  for (const end = Date.now() + 15000; version() !== '1.3.0'; await delay(50))
+    assert.ok(Date.now() < end, 'timed out waiting for the version');
+  edit(path.join(at.brand, 'palette.js'), '#0055ff', '#0066ff');
+  await until('#0066ff');
+  assert.ok(reloads.length >= 2);
 });

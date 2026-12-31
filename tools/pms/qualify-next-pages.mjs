@@ -31,6 +31,7 @@ const DESIGN = 'design.js';
 
 const configOf = (
   mode,
+  experimental = '',
 ) => `import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 import { withPandamStyle } from '@pandamstyle/next';
 export default (phase, context) => withPandamStyle({
@@ -46,7 +47,7 @@ export default (phase, context) => withPandamStyle({
     { source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: ${JSON.stringify(STYLE_POLICY)} }] },
   ],
   devIndicators: false,
-  experimental: { cpus: 2 },
+  experimental: { cpus: 2${experimental} },
 })(phase, context);
 `;
 
@@ -143,6 +144,16 @@ function nextHost({ root, mode, node, output }) {
     files: files(mode),
     // The transport of Turbopack holds text: a definition with a file is refused.
     resourceFiles: mode !== 'turbopack',
+    // What lets Turbopack read an MDX page, for the step that needs one.
+    ...(mode === 'turbopack'
+      ? {
+          mdx: {
+            'next.config.mjs': configOf(mode, ', mdxRs: true'),
+            'mdx-components.js':
+              'export const useMDXComponents = (components) => components;\n',
+          },
+        }
+      : {}),
     dev: () => serve(command.dev),
     async build() {
       const build = launch(command.build);
