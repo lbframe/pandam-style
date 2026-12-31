@@ -11,7 +11,8 @@
 // - a font and an image of the definition reach the page under a policy, and the
 //   identity of the package of the definition is the one that is installed;
 // - a page with the references of two design systems is refused;
-// - a component file of a format that the compiler cannot read is named.
+// - a component file of a format that the compiler cannot read is named, and a
+//   page outside the roots that shows the path of the module is not.
 //
 // Each step is one build. The checks of the first one must see a proxy that
 // breaks what they look at.
@@ -366,5 +367,23 @@ export async function qualifyContracts({
     left = next;
   }
   row('a file of another format is named', started);
+
+  // Turbopack picks the files by a rule of its own. It reads MDX without a plugin.
+  if (host.mdx) {
+    started = performance.now();
+    reset();
+    for (const [file, text] of Object.entries(host.mdx)) host.write(file, text);
+    const shown = `import { props } from '../.pandamstyle/${host.design}';`;
+    host.write(
+      'docs/Guide.mdx',
+      `# Guide\n\nUse \`${shown}\` here.\n\n\`\`\`js\n${shown}\n\`\`\`\n`,
+    );
+    host.write(
+      'src/Extra.jsx',
+      extra(host.design, { before: "import '../docs/Guide.mdx';" }),
+    );
+    await host.build();
+    row('a page outside the roots shows the path', started);
+  }
   reset();
 }

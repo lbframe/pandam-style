@@ -905,7 +905,8 @@ const IN_OVERLAY = [
  * `{ origin, stop }`, and `dev()` maybe `reloads()`: each page load that the
  * host asked for, as a text with its reason. A build that fails throws what the host says. It has
  * `resourceFiles: false` when it takes no file of a definition, and
- * `contracts: false` to leave out host-contracts.mjs. `browser` has `newPage`
+ * `contracts: false` to leave out host-contracts.mjs, and `mdx` with the files
+ * that let it read an MDX page. `browser` has `newPage`
  * and `colorScheme`, and `engines` are others like it, with a `name` and a
  * `version`: they get the first page, the links and the edit, and must compute
  * the same values.

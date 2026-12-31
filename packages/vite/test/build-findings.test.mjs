@@ -288,10 +288,91 @@ test('a file of another format is refused for its import alone', () => {
       true,
       'src/A.mdx',
     ],
+    // What the text alone says, without a guess.
+    [`export * from '${design}';`, true],
+    [`export * as system from "${design}";`, true],
+    [`import type { Props } from '${design}';`, true],
+    [`import { "a-b" as a } from '${design}';`, true],
+    [`import {\n  props, // it's read below\n} from '${design}';`, true],
+    [`const { props } = require('${design}');`, true],
+    [`const all = [...require("${design}").list];`, true],
+    [`const all = await import(\`${design}\`);`, true],
+    [`{(await import(\`${design}\`)).props}`, true, 'src/A.mdx'],
+    [`const all = await import(\`${design}\${query}\`);`, false],
+    ['const all = await import(name);', false],
+    [`const all = files.require('${design}');`, false],
+    [`export const text = '${design}';`, false],
+    [`import { other } from './other.js';\nconst text = '${design}';`, false],
+    // A quote of the text around the code.
+    [`<p>It's \` here</p> import { props } from '${design}'; \``, true],
+    // An example in the text of an MDX file.
+    [`Use \`import { props } from '${design}'\` here.`, false, 'src/A.mdx'],
+    [
+      `Use \`\`import { a } from '${design}'; \` \`\` here.`,
+      false,
+      'src/A.mdx',
+    ],
+    [`- ~~~\n  import '${design}';\n\n  ~~~`, false, 'src/A.mdx'],
+    [`~~~js\nimport '${design}';\n`, false, 'src/A.mdx'],
+    [
+      `One \` alone.\n\nimport { props } from '${design}';\n\nAnother \`.`,
+      true,
+      'src/A.mdx',
+    ],
+    [`\`a\`\n\nimport { props } from '${design}';\n\n\`b\``, true, 'src/A.mdx'],
+    [`const a = \`b\`;\nimport '${design}';\nconst c = \`d\`;`, true],
   ])
     assert.equal(
       refusal(file, source) != null,
       isRefused,
       `${file}: ${source}`,
     );
+});
+
+test('a hostile text of 1 MB is read well below a second', () => {
+  const root = path.resolve('/project');
+  const design = '../.pandamstyle/design.js';
+  const slowest = [];
+  for (const [name, part] of Object.entries({
+    'import and spaces': 'import          ',
+    'import and names': 'import a, ',
+    'an open brace': 'import { ',
+    'export and lines': 'export\n',
+    'an open comment': '/* ',
+    'an open HTML comment': '<!-- ',
+    'an open call': 'import(',
+    'each quote': '\'"`',
+    'an open string on each line': "import '\n",
+    'escaped quotes': "import '\\'",
+    'spaces alone': ' ',
+    'lines alone': '\n',
+    'spaces and lines': '  \n',
+    'marks of other lengths': '` `` ``` ```` ',
+    'open fences': '```\n',
+    'fences of two kinds': '```\n~~~\n',
+    'one mark': '`',
+    quotes: '> ',
+    'a list': '1. ',
+    slashes: '//',
+    paragraphs: '`\n\n',
+    'marks that grow': Array.from(
+      { length: 1400 },
+      (_, length) => `${'`'.repeat(length)} `,
+    ).join(''),
+  })) {
+    const text = part.repeat(Math.ceil(2 ** 20 / part.length));
+    for (const extension of ['vue', 'mdx']) {
+      const started = performance.now();
+      sourceFormatRefusal({
+        root,
+        roots: [path.join(root, 'src')],
+        file: path.join(root, `src/A.${extension}`),
+        source: `${text}\n'${design}'`,
+        designModule: path.join(root, '.pandamstyle/design.js'),
+      });
+      slowest.push([performance.now() - started, `${name}, ${extension}`]);
+    }
+  }
+  slowest.sort(([a], [b]) => b - a);
+  assert.ok(slowest[0][0] < 900, JSON.stringify(slowest.slice(0, 5)));
 });
