@@ -43,7 +43,7 @@ function amendedText({ id, was, now, why }) {
       : was.declarationsEquivalent.split(', ')[1];
   const own =
     now.diagnostics == null
-      ? `the ${now.rules.length} declarations of its \`route.css\` in the one stylesheet \`${now.stylesheet}\`, and the computed styles of the reference in ${now.states.length} states of \`${now.document}\``
+      ? `the ${now.rules.length} declarations of its \`route.css\` in the one stylesheet \`${now.stylesheet}\`, and the computed styles of the reference in ${now.states.length} states of \`${now.document}\`. It costs: the first route also loads the rules of the second one, ${now.cost.bytes} of ${now.cost.of} bytes, ${now.cost.gzip} with gzip`
       : `${now.diagnostics
           .map(
             ({ code: name, property, value, conditions, engines, place }) =>

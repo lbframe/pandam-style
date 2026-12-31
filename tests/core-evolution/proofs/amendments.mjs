@@ -18,9 +18,11 @@
 //     [<amendments> [<directory of the migration records>]]
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { compileFunction } from 'node:vm';
 
 import { isMain } from '../../../tools/pms/is-main.mjs';
 import { applyEdits, here, MEDIA } from '../migration/build.mjs';
@@ -43,7 +45,10 @@ export const AMENDED = Object.freeze({
   ids: Object.freeze(['FORMS-V1', 'NOTICES-V1', 'CONTENT-V1', 'SSR-C1']),
 });
 
+const require = createRequire(import.meta.url);
 const MIGRATED = path.join(here, 'records');
+const CORPUS = 'tests/core-evolution/corpus/corpus.v1.json';
+const ACCOUNTING = 'tests/core-evolution/migration/accounting.v1.json';
 const PROFILE = 'pandamstyle:default@1';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -52,7 +57,38 @@ const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const messageOf = ({ severity, code, feature, engines, profile, fallback }) =>
   `${severity} ${code}: Optional enhancement ${feature} is not native on ${engines.join(', ')} in ${profile}; fallback "${fallback}" applies there.`;
 
+// The part of an amendment that each kind of object may have, and nothing else.
+const FIELDS = {
+  record: 'schemaVersion kind capability decision issue corpus amendments',
+  amendment: 'id fixture oracle was now why evidence',
+  evidence: 'record lacks',
+  vocabulary: 'diagnostics',
+  diagnostic:
+    'severity code feature property value conditions place engines profile fallback',
+  place: 'owner file line text',
+  stylesheet: 'document stylesheet rules states cost',
+  rule: 'id css',
+  cost: 'of bytes gzip',
+};
+const fieldProblems = (kind, value) => {
+  const fields = FIELDS[kind].split(' ');
+  const own = value !== null && typeof value === 'object' ? value : {};
+  return [
+    ...Object.keys(own)
+      .filter((key) => !fields.includes(key))
+      .map((key) => `${key} is no part of the ${kind}`),
+    ...fields
+      .filter((key) => own[key] == null || own[key] === '')
+      .map((key) => `the ${kind} has no ${key}`),
+  ];
+};
+const twice = (list, name) =>
+  list
+    .filter((one, i) => list.indexOf(one) !== i)
+    .map((one) => `a ${name} twice: ${one}`);
+
 const difference = (wanted, found, name) => [
+  ...twice(wanted, name),
   ...found
     .filter((one) => !wanted.includes(one))
     .map((one) => `another ${name}: ${one}`),
@@ -66,9 +102,15 @@ const failingOf = (row) =>
 // ------------------------------------------------------- the committed records
 
 function vocabularyProblems({ now }, row) {
-  if (!same(Object.keys(now), ['diagnostics']) || now.diagnostics.length === 0)
-    return ['the new expectation is a list of diagnostics'];
-  const problems = [];
+  const problems = fieldProblems('vocabulary', now);
+  if (!(now.diagnostics?.length > 0))
+    return [...problems, 'the new expectation is a list of diagnostics'];
+  for (const one of now.diagnostics)
+    problems.push(
+      ...fieldProblems('diagnostic', one),
+      ...fieldProblems('place', one.place),
+    );
+  if (problems.length > 0) return problems;
   if (!same(failingOf(row), ['accepted']))
     problems.push('the record fails for something else than a diagnostic');
   const { diagnostics } = row.results.find(
@@ -76,8 +118,6 @@ function vocabularyProblems({ now }, row) {
   ).measured;
   const wanted = now.diagnostics.map(messageOf);
   problems.push(...difference(wanted, diagnostics, 'diagnostic'));
-  if (new Set(wanted).size !== wanted.length)
-    problems.push('a diagnostic twice');
   for (const { place } of now.diagnostics)
     if (lineOf(place) !== place.text)
       problems.push(`${place.file}:${place.line} is not "${place.text}"`);
@@ -91,10 +131,13 @@ function lineOf({ file, line }) {
 }
 
 function stylesheetProblems({ now }, row, spec, profile) {
-  const { document, stylesheet, rules, states, ...others } = now;
-  if (Object.keys(others).length > 0)
-    return [`${Object.keys(others).join(', ')} is no part of the expectation`];
-  const problems = [];
+  const { document, stylesheet, rules, states, cost } = now;
+  const problems = [
+    ...fieldProblems('stylesheet', now),
+    ...fieldProblems('cost', cost),
+    ...(rules ?? []).flatMap((one) => fieldProblems('rule', one)),
+  ];
+  if (problems.length > 0) return problems;
   if (!same(failingOf(row), ['routeRulesOnlyInRoute']))
     problems.push(
       'the record fails for something else than the place of the rules',
@@ -108,13 +151,13 @@ function stylesheetProblems({ now }, row, spec, profile) {
       `${document} loads ${loaded?.join(', ')}, not ${stylesheet} alone`,
     );
   // The accounting has the emitted CSS of each declaration of the stylesheet.
-  const own = readJson('tests/core-evolution/migration/accounting.v1.json')
+  const own = readJson(ACCOUNTING)
     .pages.find(({ fixture }) => fixture === spec.fixture)
     .rows.filter(({ id }) => id.startsWith(`${spec.fixture}:route#`))
     .map(({ id, css }) => ({ id: id.split(':')[1], css }));
   problems.push(
     ...difference(
-      (rules ?? []).map((one) => JSON.stringify(one)),
+      rules.map((one) => JSON.stringify(one)),
       own.map((one) => JSON.stringify(one)),
       'rule',
     ),
@@ -123,9 +166,10 @@ function stylesheetProblems({ now }, row, spec, profile) {
     ({ show }) => show === document,
   );
   const nameOf = ({ viewport, state }) => `${viewport} ${state}`;
-  problems.push(...difference(states ?? [], cells.map(nameOf), 'state'));
+  problems.push(...difference(states, cells.map(nameOf), 'state'));
   const measured = profile.states.filter(({ show }) => show === document);
-  problems.push(...difference(states ?? [], measured.map(nameOf), 'state'));
+  if (!same(measured.map(nameOf), cells.map(nameOf)))
+    problems.push(`the record has not each state of ${document}, once`);
   for (const cell of measured)
     if (
       cell.structure !== 'same' ||
@@ -149,14 +193,19 @@ export function amendmentProblems(record, records = MIGRATED) {
   )
     return ['another record'];
   const ids = record.amendments.map(({ id }) => id);
-  const problems = ids
-    .filter((id) => !AMENDED.ids.includes(id))
-    .map((id) => `${id} is not on the list of ${AMENDED.issue}`);
+  const problems = fieldProblems('record', record);
+  if (record.corpus !== CORPUS)
+    problems.push(`${record.corpus} is not the corpus`);
+  problems.push(
+    ...ids
+      .filter((id) => !AMENDED.ids.includes(id))
+      .map((id) => `${id} is not on the list of ${AMENDED.issue}`),
+  );
   if (new Set(ids).size !== ids.length) problems.push('an amendment twice');
   for (const id of AMENDED.ids)
     if (!ids.includes(id)) problems.push(`${id} has no amendment`);
   for (const amendment of record.amendments) {
-    const { id, fixture, oracle, was, now, why, evidence } = amendment;
+    const { id, fixture, oracle, was, now, evidence } = amendment;
     const add = (found) =>
       problems.push(...found.map((one) => `${id}: ${one}`));
     const planned = corpus.fixtures
@@ -169,7 +218,13 @@ export function amendmentProblems(record, records = MIGRATED) {
     }
     if (planned.oracle !== oracle || !same(planned.expect, was))
       add(['the old expectation is not the one of the corpus']);
-    if (!why || !evidence) add(['an amendment has a reason and its evidence']);
+    add([
+      ...fieldProblems('amendment', amendment),
+      ...fieldProblems('evidence', evidence),
+    ]);
+    const own = `tests/core-evolution/migration/records/${spec.page}.v1.json`;
+    if (evidence?.record !== own)
+      add([`the evidence is ${own}, not ${evidence?.record}`]);
     const [profile] = json(path.join(records, `${spec.page}.v1.json`)).profiles;
     const row = profile.assertions.find((one) => one.id === id);
     if (row.status !== 'fail') {
@@ -202,7 +257,13 @@ const MODULES = {
 };
 
 /** One page alone with the definition of the web build, compiled once. */
-async function compile(compiler, page, edits = [], enhancements = null) {
+async function compile(
+  compiler,
+  page,
+  edits = [],
+  enhancements = null,
+  read = null,
+) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-ce152-page-'));
   let session;
   try {
@@ -263,6 +324,7 @@ async function compile(compiler, page, edits = [], enhancements = null) {
       css: ok
         ? fs.readFileSync(path.join(root, '.pandamstyle/styles.css'), 'utf8')
         : null,
+      own: ok ? await read?.({ root, session, revision }) : null,
     };
   } finally {
     await session?.close();
@@ -376,26 +438,28 @@ async function measuredVocabulary(compiler, page, wanted) {
   return problems;
 }
 
-/** `selector | property | value`, without the names that are hashes. */
+/** `[class, .x | property | value]` of each rule: a name is a hash. */
 function rulesOf(css) {
   const variables = variablesOf(css);
-  return new Set(
-    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selector, body]) =>
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(
+    ([, selector, body]) =>
       body
         .split(';')
         .filter((one) => one.includes(':'))
         .map((one) => {
           const at = one.indexOf(':');
           return [
-            selector
-              .trim()
-              .replaceAll(':not(#\\#)', '')
-              .replace(/(\.x[0-9a-z]+)\1*/g, '.x'),
-            one.slice(0, at).trim(),
-            resolved(one.slice(at + 1), variables).replace(/\s/g, ''),
-          ].join(' | ');
+            /\.(x[0-9a-z]+)/.exec(selector)?.[1],
+            [
+              selector
+                .trim()
+                .replaceAll(':not(#\\#)', '')
+                .replace(/(\.x[0-9a-z]+)\1*/g, '.x'),
+              one.slice(0, at).trim(),
+              resolved(one.slice(at + 1), variables).replace(/\s/g, ''),
+            ].join(' | '),
+          ];
         }),
-    ),
   );
 }
 /** The same of a line of the accounting: `.x { top: var(--x) /* 0 *\/ }`. */
@@ -405,30 +469,139 @@ function accountedRule(text) {
   return [selector, property, (value ?? raw).replace(/\s/g, '')].join(' | ');
 }
 
-async function measuredStylesheet(compiler, page, { rules }) {
-  const { diagnostics, css } = await compile(compiler, page);
+/** The elements of the body of a document in their order, with their classes. */
+const elementsOf = (html) =>
+  [
+    ...html
+      .slice(html.indexOf('<body'))
+      .matchAll(/<([a-z][\w-]*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>/g),
+  ].map(([, tag, attributes]) => ({
+    tag,
+    classes: (/ class="([^"]*)"/.exec(attributes)?.[1] ?? '').split(' '),
+  }));
+
+/** The second route as the server of the `ssr` page writes it. */
+async function renderedRoute({ root, session, revision }) {
+  const { outputFiles } = await require('esbuild').build({
+    stdin: {
+      contents: `
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SsrApp } from './src/Ssr.jsx';
+import { route } from './src/SsrSettings.jsx';
+export const html = renderToStaticMarkup(
+  createElement(SsrApp, { ...route, path: '/settings' }),
+);`,
+      resolveDir: root,
+    },
+    bundle: true,
+    format: 'cjs',
+    platform: 'node',
+    external: ['react', 'react-dom', 'react/jsx-runtime'],
+    write: false,
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'compiled-modules',
+        setup: ({ onLoad }) =>
+          onLoad({ filter: /[\\/]src[\\/]\w+\.jsx$/ }, async (args) => ({
+            contents: (
+              await session.readArtifact(
+                revision,
+                `src/${path.basename(args.path)}`,
+              )
+            ).javascript,
+            loader: 'js',
+          })),
+      },
+    ],
+  });
+  const module = { exports: {} };
+  compileFunction(outputFiles[0].text, ['module', 'exports', 'require'])(
+    module,
+    module.exports,
+    require,
+  );
+  return elementsOf(module.exports.html);
+}
+
+/** The class that a line of a reference stylesheet declares something for. */
+function selectorAt(css, line) {
+  const above = css.split('\n').slice(0, line).reverse();
+  return above.map((text) => /^\.([\w-]+) \{$/.exec(text)?.[1]).find(Boolean);
+}
+
+/**
+ * Each declaration of the second route, on each element that its rule selects
+ * in the reference: the same element of the compiled page has a class with it.
+ * An equal rule that another element uses does not count.
+ */
+async function measuredStylesheet(compiler, spec, { document, rules }, edits) {
+  const { diagnostics, css, own } = await compile(
+    compiler,
+    spec.page,
+    edits,
+    null,
+    renderedRoute,
+  );
   const problems = diagnostics.map(({ message }) => message);
   if (css == null) return problems;
+  const { inputs } = fixtureOf(spec);
+  const textOf = (name) =>
+    fs.readFileSync(
+      path.join(REPO, inputs.find((one) => one.path.endsWith(name)).path),
+      'utf8',
+    );
+  const reference = elementsOf(textOf(`/${document}`));
+  if (
+    !same(
+      own.map(({ tag }) => tag),
+      reference.map(({ tag }) => tag),
+    )
+  )
+    return [...problems, `${document} has other elements than its reference`];
+  const route = textOf('/route.css');
+  const lines = new Map(
+    readJson(ACCOUNTING)
+      .pages.find(({ fixture }) => fixture === spec.fixture)
+      .rows.map(({ id, line }) => [id, line]),
+  );
   const emitted = rulesOf(css);
-  for (const { id, css: own } of rules)
-    for (const one of own)
-      if (!emitted.has(accountedRule(one)))
-        problems.push(`the stylesheet has not ${id}: ${one}`);
+  for (const { id, css: declared } of rules) {
+    const name = selectorAt(route, lines.get(`${spec.fixture}:${id}`));
+    const places = reference.flatMap(({ classes }, i) =>
+      classes.includes(name) ? [i] : [],
+    );
+    if (places.length === 0) problems.push(`no element has ${id}`);
+    for (const i of places) {
+      const given = new Set(
+        emitted
+          .filter(([className]) => own[i].classes.includes(className))
+          .map(([, rule]) => rule),
+      );
+      for (const one of declared)
+        if (!given.has(accountedRule(one)))
+          problems.push(`<${own[i].tag}> .${name} has not ${id}: ${one}`);
+    }
+  }
   return problems;
 }
 
-/** What the built compiler does otherwise than the amendments say. */
-export async function measureAmendments(record) {
+/**
+ * What the built compiler does otherwise than the amendments say. `edits`
+ * change a line of the pages first: a test removes what must be missed.
+ */
+export async function measureAmendments(record, edits = []) {
   const compiler = await import(
     pathToFileURL(path.join(REPO, 'packages/compiler/lib/index.mjs')).href
   );
   const problems = [];
   for (const { id, fixture, now } of record.amendments) {
-    const { page } = PAGES.find((one) => one.fixture === fixture);
+    const spec = PAGES.find((one) => one.fixture === fixture);
     const found =
       now.diagnostics == null
-        ? await measuredStylesheet(compiler, page, now)
-        : await measuredVocabulary(compiler, page, now.diagnostics);
+        ? await measuredStylesheet(compiler, spec, now, edits)
+        : await measuredVocabulary(compiler, spec.page, now.diagnostics);
     problems.push(...found.map((one) => `${id}: ${one}`));
   }
   return problems;

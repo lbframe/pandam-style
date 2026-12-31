@@ -268,12 +268,17 @@
           "wide hydrated",
           "phone rest",
           "phone hydrated"
-        ]
+        ],
+        "cost": {
+          "of": 10021,
+          "bytes": 607,
+          "gzip": 152
+        }
       },
-      "why": "An application has one stylesheet by design: the first page loads it, and a navigation loads no CSS.",
+      "why": "An application has one stylesheet by design (ADR 0012): the first page loads it, and a navigation loads no CSS.",
       "evidence": {
         "record": "tests/core-evolution/migration/records/ssr.v1.json",
-        "lacks": "It has the stylesheet, the styles, boxes and pixels of each state, and no list of the rules: `accounting.v1.json` has one row for each declaration of `route.css`, and the tooling test finds them in the stylesheet of the built compiler."
+        "lacks": "It has the stylesheet, the styles, boxes and pixels of each state, and no list of the rules: `accounting.v1.json` has one row for each declaration of `route.css`, and the tooling test finds each one by an element of the second route, as the built compiler renders it."
       }
     }
   ]
