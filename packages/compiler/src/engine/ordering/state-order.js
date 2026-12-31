@@ -15,11 +15,68 @@
  * attribute that must hold is heavier than each of them (#530).
  */
 
-import {
-  ATTRIBUTE_STATE_PRIORITY,
-  PSEUDO_CLASS_PRIORITIES,
-} from './property-priorities';
 import { withoutStrings } from './rule-text';
+
+export const PSEUDO_CLASS_PRIORITIES = {
+  ':is': 40,
+  ':where': 40,
+  ':not': 40,
+  ':has': 45,
+  ':dir': 50,
+  ':lang': 51,
+  ':first-child': 52,
+  ':first-of-type': 53,
+  ':last-child': 54,
+  ':last-of-type': 55,
+  ':only-child': 56,
+  ':only-of-type': 57,
+  ':nth-child': 60,
+  ':nth-last-child': 61,
+  ':nth-of-type': 62,
+  ':nth-last-of-type': 63, // 'nth-last-of-type' is the same priority as 'nth-of-type
+  ':empty': 70,
+  ':link': 80,
+  ':any-link': 81,
+  ':local-link': 82,
+  ':target-within': 83,
+  ':target': 84,
+  ':visited': 85,
+  ':enabled': 91,
+  ':required': 93,
+  ':optional': 94,
+  ':read-only': 95,
+  ':read-write': 96,
+  ':placeholder-shown': 97,
+  ':in-range': 98,
+  ':out-of-range': 99,
+  ':default': 100,
+  ':checked': 101,
+  ':indeterminate': 101,
+  ':blank': 102,
+  ':valid': 103,
+  ':invalid': 104,
+  ':user-invalid': 105,
+  ':autofill': 110,
+  ':picture-in-picture': 120,
+  ':modal': 121,
+  ':fullscreen': 122,
+  ':paused': 123,
+  ':playing': 124,
+  ':current': 125,
+  ':past': 126,
+  ':future': 127,
+  ':hover': 130,
+  ':focus-within': 140,
+  ':focus': 150,
+  ':focus-visible': 160,
+  ':active': 170,
+  // CE-07.3: above every interaction, as `[aria-disabled]` is. StyleX: 92.
+  ':disabled': 175,
+};
+
+// Among the states that must hold, an attribute: above every pseudo-class, and in
+// a relationship below the next relationship.
+export const ATTRIBUTE_STATE_PRIORITY = 180;
 
 const PART =
   /\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]|::?[\w-]+\(?|\(|\)|,|\s*[>~+]\s*|\s+|[^\s>~+(),:[\]]+/g;
