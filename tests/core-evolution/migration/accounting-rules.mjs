@@ -38,23 +38,23 @@ export const ACCOUNTED = [
   { fixture: 'CE-CORPUS-SVG-MEDIA-01', build: 'web', pages: ['svg-media'] },
 ];
 
-/** The document and the source module of each page. */
+/** The document and the source modules of each page. */
 export const DOCUMENTS = {
-  'app-shell': { module: 'AppShell' },
-  forms: { module: 'Forms' },
-  'component-library': { module: 'ComponentLibrary' },
-  content: { module: 'Content' },
-  'data-grid': { module: 'DataGrid' },
-  'interaction-states': { module: 'InteractionStates' },
-  notices: { module: 'Notices' },
-  'rtl-vertical': { module: 'RtlVertical' },
-  ssr: { module: 'Ssr' },
+  'app-shell': { modules: ['AppShell'] },
+  forms: { modules: ['Forms'] },
+  'component-library': { modules: ['ComponentLibrary'] },
+  content: { modules: ['Content'] },
+  'data-grid': { modules: ['DataGrid'] },
+  'interaction-states': { modules: ['InteractionStates'] },
+  notices: { modules: ['Notices'] },
+  'rtl-vertical': { modules: ['RtlVertical'] },
+  ssr: { modules: ['Ssr'] },
   'ssr-route': {
-    module: 'Ssr',
+    modules: ['Ssr', 'SsrSettings'],
     html: 'route.html',
     css: ['reference.css', 'route.css'],
   },
-  'svg-media': { module: 'SvgMedia' },
+  'svg-media': { modules: ['SvgMedia'] },
 };
 
 /** Declarations that the page writes in another way, with the same result. */
@@ -77,12 +77,6 @@ export const REWRITES = [
 
 /** Longhands that only the migrated page declares, and that change nothing. */
 export const ADDITIONS = [
-  {
-    id: 'stack-pattern',
-    page: 'forms',
-    values: { 'align-items': 'stretch', 'justify-content': 'flex-start' },
-    why: 'the stack pattern writes what `normal` does in a flex container',
-  },
   {
     id: 'mask-layer',
     page: 'svg-media',

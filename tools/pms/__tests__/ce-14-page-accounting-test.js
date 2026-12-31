@@ -14,6 +14,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const migration = path.resolve(
   __dirname,
@@ -29,6 +30,30 @@ const check = (...args) =>
   );
 const page = (record, name) =>
   record.pages.find((p) => p.documents.some((d) => d.page === name));
+
+test('the weight of `:where()` is nothing, as in a browser', () => {
+  const { stdout } = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `import { specificity } from ${JSON.stringify(
+        pathToFileURL(path.join(migration, 'accounting-cascade.mjs')).href,
+      )};
+       console.log(JSON.stringify([
+         '.x.x:where(.m[aria-selected="true"] *):not(#a)',
+         '.x.x:where(.m:hover *):not(#a)',
+         '.x:is(.m[lang], b)',
+       ].map(specificity)));`,
+    ],
+    { encoding: 'utf8' },
+  );
+  expect(JSON.parse(stdout)).toEqual([
+    [1, 2, 0],
+    [1, 2, 0],
+    [0, 3, 0],
+  ]);
+});
 
 describe('the accounting of the ten reference pages', () => {
   let directory;

@@ -1,0 +1,122 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-comparison",
+ "task": "CE-14.2",
+ "record": "faults",
+ "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
+ "inputs": "9d3867efd1deaac64e67ef33776f0b2c32fc5892b313c7135531417213646bb4",
+ "archives": {
+  "@pandamstyle/compiler": {
+   "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+   "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572",
+   "integrity": "sha512-PkNTe+I/v4rzzKzPWAzwUqMQh39SkS3fcXDPMEipkk5oSLFrwZWee5srOo+l5MHLkEp7iUrlftMI9Hgd00QPNw=="
+  },
+  "@pandamstyle/core": {
+   "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+   "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32",
+   "integrity": "sha512-Z5ajy3VZQ2bT8ktBoBBMNRHyYy6SlLlDZJp1ObJNJgu+DA7tjkP5AXGB+a4ZfjmmwOqCJOTYTdP+59MoS0rvkQ=="
+  },
+  "@pandamstyle/vite": {
+   "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+   "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043",
+   "integrity": "sha512-2dw8vXDPDJSEwHo9JRek6hkkKgBdBTxdcUYbvHVh864tRl1ZvZa2MiVMxVYjjtMSlJdtvYdAF6DklmQ4um4X9g=="
+  }
+ },
+ "engine": {
+  "browser": "chromium",
+  "version": "159.0.8154.58",
+  "playwright": "playwright-core@1.60.0"
+ },
+ "faults": [
+  {
+   "id": "a focus ring is lost",
+   "page": "content",
+   "profile": "web",
+   "compared": 1,
+   "caught": {
+    "states": ["wide keyboard-focus cta: 2123 pixels, 0 boxes"],
+    "styles": 4,
+    "assertions": [],
+    "loads": []
+   }
+  },
+  {
+   "id": "a hover color is another one",
+   "page": "data-grid",
+   "profile": "web",
+   "compared": 3,
+   "caught": {
+    "states": ["wide pointer-hover row-2: 17157 pixels, 0 boxes","wide pointer-hover row-3: 17141 pixels, 0 boxes"],
+    "styles": 14,
+    "assertions": ["GRID-S1"],
+    "loads": []
+   }
+  },
+  {
+   "id": "a breakpoint is one pixel lower",
+   "page": "app-shell",
+   "profile": "desktop-renderer",
+   "compared": 4,
+   "caught": {
+    "states": ["at-900 rest: 110960 pixels, 31 boxes"],
+    "styles": 122,
+    "assertions": ["SHELL-L2"],
+    "loads": []
+   }
+  },
+  {
+   "id": "a font does not load",
+   "page": "notices",
+   "profile": "web",
+   "compared": 1,
+   "caught": {
+    "states": ["wide rest: 10644 pixels, 0 boxes"],
+    "assertions": [],
+    "loads": ["reference.html: /probe.ttf: net::ERR_ABORTED","reference.html: a font of the reference is missing","reference.html: a font that the reference has not"]
+   }
+  },
+  {
+   "id": "the second route has no stylesheet",
+   "page": "ssr",
+   "profile": "web",
+   "compared": 2,
+   "caught": {
+    "states": ["wide rest route.html: 683678 pixels, 12 boxes"],
+    "styles": 420,
+    "assertions": [],
+    "loads": ["route.html: 0 stylesheets","route.html: the stylesheet has no rule"]
+   }
+  },
+  {
+   "id": "a class is another one after the hydration",
+   "page": "ssr",
+   "profile": "web",
+   "compared": 16,
+   "caught": {
+    "hydration": ["console: error: A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.rando (<origin>/client/entry-client.js)","console: error: A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.rando (<origin>/client/entry-client.js)"]
+   }
+  },
+  {
+   "id": "React writes another text than the server",
+   "page": "ssr",
+   "profile": "web",
+   "compared": 16,
+   "caught": {
+    "hydration": ["console: error: Error: Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.\n    at Ki (<origin>/client/entry-client.js:8:31192)\n    at qi (http://127.0.0.1: (<origin>/client/entry-client.js)","console: error: Error: Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.\n    at Ki (<origin>/client/entry-client.js:8:31192)\n    at qi (http://127.0.0.1: (<origin>/client/entry-client.js)","console: error: Error: Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` o (<origin>/client/entry-client.js)","console: error: Error: Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` o (<origin>/client/entry-client.js)"]
+   }
+  },
+  {
+   "id": "forced-color-adjust is lost",
+   "page": "svg-media",
+   "profile": "web",
+   "compared": 1,
+   "caught": {
+    "states": ["wide high-contrast: 3072 pixels, 0 boxes"],
+    "styles": 13,
+    "assertions": [],
+    "loads": []
+   }
+  }
+ ],
+ "other": {"id":"one box moves by one pixel in Firefox","boxes":[]}
+}

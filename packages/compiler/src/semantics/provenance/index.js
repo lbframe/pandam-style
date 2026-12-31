@@ -314,7 +314,12 @@ export function provenanceOf(nodePath, ctx, seen = new Set()) {
       return UNKNOWN('a marker has no style member to compose');
     }
     if (base.kind === Provenance.RECIPE_SELECTION) {
-      return UNKNOWN('a recipe selection result has no style member');
+      const { recipes } = ctx.options?.designSystem?.registry ?? {};
+      return UNKNOWN(
+        recipes == null || recipes[base.recipe]?.visibility === 'public'
+          ? `the selection of recipe "${base.recipe}" has no style member`
+          : `unknown recipe "${base.recipe}"`,
+      );
     }
     if (base.kind === Provenance.CONDITIONAL) {
       return UNKNOWN(

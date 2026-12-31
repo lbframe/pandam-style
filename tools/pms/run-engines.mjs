@@ -6,7 +6,8 @@
  */
 
 // CE-13.4 (#81): the property cases in each engine of engines.mjs, then the
-// shared pages of each host in all of them.
+// shared pages of each host in all of them, and the migrated reference pages of
+// tests/core-evolution/migration in Electron, which its record cannot hold.
 //
 //   PMS_ENGINES=<directory> node tools/pms/run-engines.mjs <work> <output>
 //
@@ -144,6 +145,16 @@ async function main() {
     );
   };
 
+  // Without the other engines, whose results are in the record of the pages.
+  const migration = () =>
+    run('migration-electron', process.execPath, [
+      'tests/core-evolution/migration/run.mjs',
+      ...['--part', 'engines', '--engine', 'electron'],
+      ...['--work', path.join(work, 'migration')],
+      ...['--archives', archives],
+      ...['--records', path.join(output, 'migration')],
+    ]);
+
   const packed = await run('pack', 'npm', [
     'pack',
     ...PACKAGES.map((name) => `./packages/${name}`),
@@ -162,6 +173,7 @@ async function main() {
           name,
         ]),
     ),
+    ...(packed && others.includes('electron') ? [migration] : []),
     ...(ready
       ? [pages('vite'), pages('rsbuild'), next('webpack'), next('turbopack')]
       : []),

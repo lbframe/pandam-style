@@ -138,7 +138,7 @@ async function accountPage({
   shots,
 }) {
   const {
-    module,
+    modules,
     html = 'reference.html',
     css = ['reference.css'],
   } = DOCUMENTS[name];
@@ -168,7 +168,7 @@ async function accountPage({
     sources,
     root,
     definition,
-    page: `src/${module}.jsx`,
+    pages: modules.map((module) => `src/${module}.jsx`),
   });
   const rows = new Map();
   const row = (declaration) => {
@@ -477,7 +477,7 @@ async function account(context, only) {
       profile: target === 'electron' ? WEB_TARGET.from : WEB_TARGET.to,
       documents: names.map((name, i) => ({
         page: name,
-        source: `src/${DOCUMENTS[name].module}.jsx`,
+        sources: DOCUMENTS[name].modules.map((module) => `src/${module}.jsx`),
         elements: results[i].elements,
         comparisons: results[i].cells,
         conditions: results[i].conditions,

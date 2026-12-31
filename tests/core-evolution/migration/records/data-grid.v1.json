@@ -1,0 +1,90 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-comparison",
+ "task": "CE-14.2",
+ "record": "data-grid",
+ "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
+ "inputs": "9d3867efd1deaac64e67ef33776f0b2c32fc5892b313c7135531417213646bb4",
+ "archives": {
+  "@pandamstyle/compiler": {
+   "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+   "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572",
+   "integrity": "sha512-PkNTe+I/v4rzzKzPWAzwUqMQh39SkS3fcXDPMEipkk5oSLFrwZWee5srOo+l5MHLkEp7iUrlftMI9Hgd00QPNw=="
+  },
+  "@pandamstyle/core": {
+   "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+   "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32",
+   "integrity": "sha512-Z5ajy3VZQ2bT8ktBoBBMNRHyYy6SlLlDZJp1ObJNJgu+DA7tjkP5AXGB+a4ZfjmmwOqCJOTYTdP+59MoS0rvkQ=="
+  },
+  "@pandamstyle/vite": {
+   "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+   "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043",
+   "integrity": "sha512-2dw8vXDPDJSEwHo9JRek6hkkKgBdBTxdcUYbvHVh864tRl1ZvZa2MiVMxVYjjtMSlJdtvYdAF6DklmQ4um4X9g=="
+  }
+ },
+ "engine": {
+  "browser": "chromium",
+  "version": "159.0.8154.58",
+  "playwright": "playwright-core@1.60.0"
+ },
+ "summary": [
+  {
+   "page": "data-grid",
+   "profile": "web",
+   "assertions": 17,
+   "pass": 17,
+   "failing": [],
+   "states": 9,
+   "differentPixels": 0,
+   "differentBoxes": 0
+  }
+ ],
+ "profiles": [
+  {
+   "page": "data-grid",
+   "profile": "web",
+   "assertions": [
+    {"id":"GRID-V1","oracle":"ORC-VOCAB","case":"positive","status":"pass","results":[{"kind":"accepted","ok":true,"measured":{"diagnostics":[]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.cell","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.cell. (<app>/src/DataGrid.jsx:51:18)"},{"item":"tokens.sizes.cell-key","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.cell-key. (<app>/src/DataGrid.jsx:83:18)"},{"item":"tokens.sizes.row","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.row. (<app>/src/DataGrid.jsx:52:19)"},{"item":"tokens.sizes.grid-viewport","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.grid-viewport. (<app>/src/DataGrid.jsx:21:21)"},{"item":"tokens.sizes.grid-viewport-height","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.grid-viewport-height. (<app>/src/DataGrid.jsx:22:24)"},{"item":"tokens.zIndices.sticky-column","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.sticky-column. (<app>/src/DataGrid.jsx:82:19)"},{"item":"tokens.zIndices.sticky-header","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.sticky-header. (<app>/src/DataGrid.jsx:75:19)"},{"item":"tokens.zIndices.sticky-corner","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.sticky-corner. (<app>/src/DataGrid.jsx:88:27)"},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"rowHover\". (<app>/src/DataGrid.jsx:63:7)"},{"item":"conditions.selected","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"selected\". (<app>/src/DataGrid.jsx:60:14)"},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"conditions.print","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"print\". (<app>/src/DataGrid.jsx:22:61)"}]}]},
+    {"id":"GRID-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}},{"kind":"noExtraEffect","ok":true,"measured":{"extra":[]}}]},
+    {"id":"GRID-C2","oracle":"ORC-CSS","case":"negative","status":"pass","results":[{"kind":"declarationsEquivalent","ok":false,"measured":{"different":[{"document":"reference.html","element":"th[null]","property":"position","reference":"sticky","migrated":null,"under":[]},{"document":"reference.html","element":"th[null]","property":"position","reference":"static","migrated":null,"under":["print"]}]}},{"kind":"noExtraEffect","ok":true,"measured":{"extra":[]}}]},
+    {"id":"GRID-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"scrollable","ok":true,"measured":{"x":true,"y":true}},{"kind":"maxBox","ok":true,"measured":{"width":640,"height":240}}]},
+    {"id":"GRID-L2","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"stuckAfterScroll","ok":true,"measured":{"scrolled":242,"offset":0}}]},
+    {"id":"GRID-L3","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"topmostAt","ok":true,"measured":{"hit":true,"scrolled":[242,120]}}]},
+    {"id":"GRID-L4","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":160,"height":28}}]},
+    {"id":"GRID-T1","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"lineCount","ok":true,"measured":1},{"kind":"truncated","ok":true,"measured":{"overflow":true,"textOverflow":"ellipsis"}}]},
+    {"id":"GRID-T2","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"lineCount","ok":true,"measured":1},{"kind":"truncated","ok":true,"measured":{"overflow":true,"textOverflow":"ellipsis"}}]},
+    {"id":"GRID-S1","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"cell:0","values":{"background-color":"rgb(244, 246, 240)"}},{"subject":"cell:1","values":{"background-color":"rgb(244, 246, 240)"}},{"subject":"cell:2","values":{"background-color":"rgb(244, 246, 240)"}},{"subject":"cell:3","values":{"background-color":"rgb(244, 246, 240)"}},{"subject":"cell:4","values":{"background-color":"rgb(244, 246, 240)"}},{"subject":"cell:5","values":{"background-color":"rgb(244, 246, 240)"}},{"subject":"cell:6","values":{"background-color":"rgb(244, 246, 240)"}}]}]},
+    {"id":"GRID-S2","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"cell-1-requests","values":{"text-align":"end","font-variant-numeric":"tabular-nums"}}]}]},
+    {"id":"GRID-S3","oracle":"ORC-STATE","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"grid-scroll","values":{"overflow-x":"visible","overflow-y":"visible"}}]}]},
+    {"id":"GRID-K1","oracle":"ORC-KEYBOARD","case":"positive","reference":"pass","status":"pass","results":[{"kind":"focusOrder","ok":true,"measured":["grid-scroll"]},{"kind":"focusVisible","ok":true,"measured":[{"stop":0,"id":"grid-scroll","matches":true}]},{"kind":"paintedIndicator","ok":true,"measured":[{"stop":0,"id":"grid-scroll","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"-2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"},{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"},{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"},{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"},{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"},{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"},{"style":"solid","width":"1px","color":"rgb(214, 219, 208)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":118,"isolationReason":"isolated","counterfactualPixels":1756}]},{"kind":"scrollsWithKeys","ok":true,"measured":{"focused":"grid-scroll","before":[0,0],"after":[40,40]}}]},
+    {"id":"GRID-A1","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"region"},{"kind":"name","ok":true,"measured":"Deployments"}]},
+    {"id":"GRID-A2","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"grid"}]},
+    {"id":"GRID-A3","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"forcedColorsVisible","ok":true,"measured":{"boundaryPixels":{"reference":12599,"migrated":12599}}}]},
+    {"id":"GRID-P1","oracle":"ORC-CSP","case":"positive","reference":"pass","status":"pass","results":[{"kind":"violations","ok":true,"measured":{"count":0,"samples":[]}},{"kind":"styleElements","ok":true,"measured":0},{"kind":"styleAttributes","ok":true,"measured":0},{"kind":"runtimeStyleInsertions","ok":true,"measured":0},{"kind":"inlineCustomProperties","ok":true,"measured":0}]}
+   ],
+   "cascade": {
+    "documents": [{"document":"reference.html","conditions":["(forced-colors: active)","(max-width: 900px)",":focus-visible",":hover","print"],"elements":123}],
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": [],
+    "added": []
+   },
+   "loads": [
+    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"93936bdbd975624b7a233d3d5609457e"}],"migrated":[{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":332,"styled":318,"rules":463}}
+   ],
+   "states": [
+    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"row-1","pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"row-2","pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"row-3","pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"grid-scroll","pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-navigation","target":"grid-scroll","pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"scrolled","target":"grid-scroll","pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"print","target":null,"pixels":0,"of":614400,"elements":123,"structure":"same","boxes":[],"styles":0}
+   ],
+   "styleDifferences": []
+  }
+ ]
+}

@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { AppShell } from './AppShell.jsx';
 import { ComponentLibrary } from './ComponentLibrary.jsx';
 import { Content } from './Content.jsx';
@@ -15,11 +15,24 @@ import { Forms } from './Forms.jsx';
 import { InteractionStates } from './InteractionStates.jsx';
 import { Notices } from './Notices.jsx';
 import { RtlVertical } from './RtlVertical.jsx';
-import { SsrHome, SsrSettings } from './Ssr.jsx';
+import { SsrApp, home } from './Ssr.jsx';
+import { route } from './SsrSettings.jsx';
 import { SvgMedia } from './SvgMedia.jsx';
 
 const page = (Page) => () =>
   `<!doctype html>\n${renderToStaticMarkup(<Page />)}\n`;
+
+const ROUTES = { '/': home, '/settings': route };
+
+/** What the server answers for one route. Without `entry`, no script runs. */
+export function renderRoute(path, entry) {
+  if (ROUTES[path] == null) return null;
+  const { title, Main } = ROUTES[path];
+  const html = renderToString(
+    <SsrApp Main={Main} entry={entry} path={path} title={title} />,
+  );
+  return `<!doctype html>\n${html}\n`;
+}
 
 export const pages = {
   'app-shell': page(AppShell),
@@ -30,8 +43,8 @@ export const pages = {
   'interaction-states': page(InteractionStates),
   notices: page(Notices),
   'rtl-vertical': page(RtlVertical),
-  ssr: page(SsrHome),
-  'ssr-route': page(SsrSettings),
+  ssr: () => renderRoute('/'),
+  'ssr-route': () => renderRoute('/settings'),
   'svg-media': page(SvgMedia),
   extras: page(Extras),
 };

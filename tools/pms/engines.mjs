@@ -85,6 +85,9 @@ async function electronBrowser(directory, playwright) {
         // A session of its own: nothing comes from the cache of another page.
         webPreferences: { partition: `pms-${Date.now()}-${Math.random()}` },
       });
+      // The pointer of the screen is not the one of the test: over a new window,
+      // it takes the hover from the element that has it.
+      own.setIgnoreMouseEvents(true);
       return own.loadURL('about:blank');
     });
     const page = await opened;
@@ -134,6 +137,7 @@ export async function launchEngine(name, directory = process.env.PMS_ENGINES) {
     engine = {
       version: browser.version(),
       newPage: (options) => browser.newPage(options),
+      newContext: (options) => browser.newContext(options),
       close: () => browser.close(),
     };
   }
@@ -151,6 +155,8 @@ export async function launchEngine(name, directory = process.env.PMS_ENGINES) {
     chromium: engine.chromium ?? null,
     newPage: ({ javaScript }) =>
       engine.newPage({ javaScriptEnabled: javaScript }),
+    // Electron has windows only.
+    newContext: engine.newContext ?? null,
     colorScheme: (page, colorScheme) => page.emulateMedia({ colorScheme }),
     beforeScripts: (page, script) => page.addInitScript(script),
     close: engine.close,

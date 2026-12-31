@@ -21,6 +21,7 @@ export const APP_FILES = [
   'design.pandamstyle.config.js',
   'package.json',
   'prerender.mjs',
+  'server.mjs',
   'src',
   'vite.config.js',
 ];
@@ -68,7 +69,10 @@ export async function pool(items, width, task) {
   return results;
 }
 
-/** Packs the six candidate archives, or reads the ones of an earlier run. */
+/**
+ * Packs the six candidate archives, or finds the ones of an earlier run or of
+ * `npm pack`.
+ */
 export async function candidateArchives(work, given) {
   const out = given ?? path.join(work, 'candidate');
   if (given == null)
@@ -77,13 +81,10 @@ export async function candidateArchives(work, given) {
       ['tools/pms/package-qualification.js', '--candidate-archives', out],
       { cwd: repo },
     );
-  const report = JSON.parse(
-    fs.readFileSync(path.join(out, 'report.json'), 'utf8'),
-  );
   const directory = fs
     .readdirSync(out)
     .find((name) => name.startsWith('archives-'));
-  return { report, directory: path.join(out, directory) };
+  return { directory: path.join(out, directory ?? '') };
 }
 
 export function copyApp(target) {
@@ -173,29 +174,52 @@ export function variant(app, target, edits = [], files = {}) {
   return target;
 }
 
-/** Replaces the definition by itself without one of its entries. */
+/**
+ * Replaces the definition by itself without one of its entries, which can be an
+ * approved value of a list.
+ */
 export function withdraw(root, keys) {
   const file = path.join(root, 'design.pandamstyle.config.js');
   fs.renameSync(file, path.join(root, 'design.whole.js'));
-  const access = keys.map((key) => `[${JSON.stringify(key)}]`).join('');
+  const parent = keys
+    .slice(0, -1)
+    .map((key) => `[${JSON.stringify(key)}]`)
+    .join('');
+  const last = JSON.stringify(keys.at(-1));
   fs.writeFileSync(
     file,
     `import definition from './design.whole.js';
-if (definition${access} == null) throw new Error('not declared');
-delete definition${access};
+const parent = definition${parent};
+const at = Array.isArray(parent) ? parent.indexOf(${last}) : ${last};
+if (parent[at] == null) throw new Error('not declared');
+if (Array.isArray(parent)) parent.splice(at, 1);
+else delete parent[at];
 export default definition;
 `,
   );
 }
 
-/** One clean build; the diagnostics of a refused one are in `messages`. */
-export async function build(root) {
-  for (const name of ['dist', '.pandamstyle'])
+/**
+ * One clean build; the diagnostics of a refused one are in `messages`. The
+ * `development` one has the React that reports each hydration mismatch.
+ */
+export async function build(root, development = false) {
+  const env = development
+    ? { ...process.env, NODE_ENV: 'development' }
+    : process.env;
+  const mode = development ? ['--mode', 'development'] : [];
+  for (const name of ['dist', 'dist-server', '.pandamstyle'])
     fs.rmSync(path.join(root, name), { recursive: true, force: true });
   const vite = path.join(root, 'node_modules/vite/bin/vite.js');
-  let result = await run(process.execPath, [vite, 'build'], { cwd: root });
+  let result = await run(process.execPath, [vite, 'build', '--app', ...mode], {
+    cwd: root,
+    env,
+  });
   if (result.code === 0)
-    result = await run(process.execPath, ['prerender.mjs'], { cwd: root });
+    result = await run(process.execPath, ['prerender.mjs'], {
+      cwd: root,
+      env,
+    });
   return {
     code: result.code,
     messages: result.output
@@ -205,7 +229,7 @@ export async function build(root) {
         line
           .replaceAll(fs.realpathSync(root), '<app>')
           .replaceAll(root, '<app>')
-          .replace(/^PmsError: /, ''),
+          .replace(/^Pms\w*Error: /, ''),
       ),
     output: result.output,
   };
