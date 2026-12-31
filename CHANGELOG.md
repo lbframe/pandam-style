@@ -51,6 +51,8 @@ with the text before and after.
 
 ### Builds
 
+- Next with Turbopack builds an MDX page below a root that does not import the generated module
+  (#590). It stopped with `PMS_STALE_REVISION`.
 - Each host names a `.vue`, `.svelte`, `.astro` or `.mdx` file below a root that imports the
   generated module, with the accepted formats (#583, #588). It reads the text of the file, so it
   does not see an alias that is not the path, an import through another module, a link to a file
@@ -198,7 +200,8 @@ with the text before and after.
   `fontFace` takes `{ file }` and `{ url }`, and a `variable` resource uses the font of
   `next/font`. Files are published in `assets/` beside `styles.css`. An address needs its
   origin in `resourceOrigins`. `build-report.json` has `loads`, what a content policy must
-  allow. Next with Turbopack does not carry files yet and refuses them.
+  allow. Each host serves the files, Next with Turbopack too, below its base path or asset
+  prefix (#584).
 - A string never changes the rule around it (#538). Without `useCSSLayers`, an attribute value of a
   condition or an address with `::` or `{` broke the rule. An SVG file can start with a doctype
   that has no internal subset. A `variable` cannot take a name that the compiler gives to tokens.

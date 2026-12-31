@@ -123,8 +123,6 @@ itself is allowed. The other rules are those of
 [files](property-values.md#files-addresses-and-host-variables). A font or an image that no
 page uses is not published.
 
-On Next, Turbopack publishes no file of a resource. A package that has some needs webpack.
-
 ## Versions and edits
 
 `manifest.json` and `build-report.json` have `packages`: `prefix`, `name`, `version` and a
