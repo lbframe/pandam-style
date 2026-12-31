@@ -154,29 +154,45 @@
         "asset-url-base-path-hash"
       ],
       "proves": "An address that ignores the base path loads nothing."
+    },
+    {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "await check(server.origin),",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash",
+        "asset-csp-facts"
+      ],
+      "proves": "Vite, Rsbuild and Next with webpack serve the font and the image from the archives, with the bytes of the definition, below a base path, under `font-src` and `img-src`: four broken answers are seen."
+    },
+    {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "assert.match(refused, /does not carry the font and image files/);",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash"
+      ],
+      "proves": "Next with Turbopack refuses such a definition, and says what to do."
     }
   ],
   "gaps": [
     {
       "sets": [
         "self-hosted-font-face",
-        "asset-url-base-path-hash"
-      ],
-      "classes": [
-        "E5"
-      ],
-      "state": "partial",
-      "missing": "These builds use the workspace. The check of the archives that delivers a font and an image is a command, not a job of the CI, and Turbopack publishes no file."
-    },
-    {
-      "sets": [
+        "asset-url-base-path-hash",
         "asset-csp-facts"
       ],
       "classes": [
         "E5"
       ],
       "state": "partial",
-      "missing": "The policy of the host pages covers styles, not `font-src` or `img-src`."
+      "missing": "Turbopack has no font and no image of a definition: its transport to the bundler holds text, so a file needs webpack or an `https:` address."
     }
   ],
   "without": []

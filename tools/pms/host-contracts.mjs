@@ -8,32 +8,55 @@
 // CE-15.2 (#583): what each announced host does, from the archives, with the
 // project of host-pages.mjs when its definition or one page changes:
 //
-// - the identity of the package of the definition is the one that is installed;
+// - a font and an image of the definition reach the page under a policy, and the
+//   identity of the package of the definition is the one that is installed;
 // - a page with the references of two design systems is refused;
 // - a component file of a format that the compiler cannot read is named.
 //
-// Each step is one build.
+// Each step is one build. The checks of the first one must see a proxy that
+// breaks what they look at.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { inflateRawSync } from 'node:zlib';
+
+// The font of packages/compiler/__tests__/pandamstyle/block-font.js.
+const FONT = inflateRawSync(
+  Buffer.from(
+    [
+      '7ZMxTxRBFMd/b9/s5SQXXBpsjBkIsTJoloRQSDRiZwQiFhZG2Zwnl3DLXeTQszEWVGDB',
+      'BzDhC+AXMMSCWFjaklAQKmMs14TGDJnd1XjeF7BgXjHvzfvPvLyZ3yDAEG9R7MLS9bg+',
+      '9vgSsAcs19Ok8/Lw1TFIDeTHSuv1c/1kPkJwCow3G8mzpDo3C3oZmG42G0k4KjdAHwIT',
+      'zbTbC4+IQXtArdWuJ4wwAroJVNOk1yGkAvoOsGtJ2qhsj34A9fW7nfZ61+0yBcb6PEYy',
+      '2SGEYCt4BNwrZnlCLNfoH/J3sHh/yXIb65xaNwNq+fJbI1mwn59e7NJ8tYaR43yuEmCw',
+      'vAm/26vzt5zLtWPhVxvN45w76as4xGdOZSKPzu3/thjkINhHQUSKeMc/pOfh193yRUuO',
+      'nl68+RP0GwPDzUimnh5Pyh8SCs4kKwjrpxFQn5GMuFBA/i+8SjGlOhishWHaE2ouIES5',
+      '2vsBw0Slb4i4UvoVIiZZJGWdO7RoU2eVBzRYYYMWCS8Gsv/GWnb53t/PQB+cAQ==',
+    ].join(''),
+    'base64',
+  ),
+);
+const IMAGE = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#008000"/></svg>',
+);
 
 const replaceOne = (text, from, to) => {
   assert.equal(text.split(from).length, 2, `one place in the text: ${from}`);
   return text.replace(from, () => to);
 };
 
-const extra = (design, { before = '', props = '' }) =>
+const extra = (design, { before = '', style = '', props = '' }) =>
   `import { create, props, token } from '../.pandamstyle/${design}';
 ${before}
-const styles = create({ extra: { paddingLeft: token('spacing.extra') } });
+const styles = create({ extra: { paddingLeft: token('spacing.extra')${style} } });
 export default function Extra() { return <p id="extra" {...props(styles.extra${props})}>extra</p>; }
 `;
 
-/** Another version of the package. */
-function deliver(host, files) {
+/** Another version of the package, and the files that the definition names. */
+function deliver(host, files, withFiles) {
   const brand = 'design/node_modules/@acme/brand/';
   host.write(
     `${brand}package.json`,
@@ -43,6 +66,79 @@ function deliver(host, files) {
     `${brand}index.js`,
     replaceOne(files[`${brand}index.js`], '#0055ff', '#0055fe'),
   );
+  if (!withFiles) return;
+  host.write('design/files/a.ttf', FONT);
+  host.write('design/files/a.svg', IMAGE);
+  host.write(
+    'design/system.js',
+    replaceOne(
+      files['design/system.js'],
+      '  tokens: {\n',
+      `  resources: {
+    face: { kind: 'fontFace', value: { family: 'Delivered', faces: [{ src: [{ file: './files/a.ttf' }] }] } },
+    picture: { kind: 'asset', visibility: 'public', value: { file: './files/a.svg', svg: true } },
+  },
+  tokens: {
+    fontFamilies: { delivered: { value: [['$resource', 'face'], 'monospace'] } },
+`,
+    ),
+  );
+  host.write(
+    'src/Extra.jsx',
+    extra(host.design, {
+      style:
+        ", fontFamily: token('fontFamilies.delivered'), backgroundImage: ['$resource', 'picture']",
+    }),
+  );
+}
+
+/** What is wrong with the font and the image of the page, by check. */
+async function deliveryProblems({
+  browser,
+  open,
+  until,
+  url,
+  base,
+  hostStyles,
+}) {
+  const live = await open(browser, url);
+  const { page, answers, styles } = live;
+  try {
+    const faces = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts]
+        .filter(({ family }) => /Delivered/.test(family))
+        .map(({ status }) => status);
+    });
+    await live.settle();
+    const problems = { font: [], image: [], policy: [] };
+    if (faces.join() !== 'loaded')
+      problems.font.push(`the font is ${faces.join() || 'not declared'}`);
+    for (const [type, expected] of [
+      ['font', FONT],
+      ['image', IMAGE],
+    ]) {
+      const loaded = answers.filter(
+        (answer) => answer.type === type && !answer.url.startsWith('data:'),
+      );
+      if (loaded.length !== 1 || loaded[0].status !== 200) {
+        problems[type].push(
+          `answers: ${JSON.stringify(loaded.map(({ url: file, status }) => [status, file]))}`,
+        );
+        continue;
+      }
+      const [{ url: file }] = loaded;
+      if (!new URL(file).pathname.startsWith(base))
+        problems[type].push(`${file} is not below the base path`);
+      const bytes = Buffer.from(await (await fetch(file)).arrayBuffer());
+      if (!bytes.equals(expected))
+        problems[type].push(`${file} has other bytes`);
+    }
+    problems.policy = await styles.problems(until, hostStyles);
+    return problems;
+  } finally {
+    await page.close();
+  }
 }
 
 const identityOf = (host) => {
@@ -132,19 +228,99 @@ const named = (text, format) =>
 
 /**
  * The steps, after the ones of `qualifyHostPages`. `files` are those of the
- * project and `reset` writes them again. `row` writes a line of the report.
+ * project and `reset` writes them again. `open`, `until` and `proxy` are the
+ * tools of its checks, and `row` writes a line of the report.
  */
-export async function qualifyContracts({ host, files, reset, row }) {
+export async function qualifyContracts({
+  host,
+  browser,
+  base,
+  files,
+  reset,
+  open,
+  until,
+  proxy,
+  hostStyles,
+  row,
+}) {
   const before = packageIdentity(host);
   let started = performance.now();
   reset();
-  deliver(host, files);
+  deliver(host, files, host.resourceFiles !== false);
   await host.build();
   const identity = packageIdentity(host);
   // The identity is the one of the installed package, not a constant.
   assert.equal(identity.version, '1.1.0');
   assert.notEqual(identity.digest, before.digest);
-  row('another version of the package', started, { package: identity });
+  if (host.resourceFiles === false) {
+    deliver(host, files, true);
+    const refused = await refusalOf(host);
+    assert.match(refused, /does not carry the font and image files/);
+    row('files refused, another version of the package', started, {
+      package: identity,
+    });
+  } else {
+    const server = await host.start();
+    const check = (origin) =>
+      deliveryProblems({
+        browser,
+        open,
+        until,
+        url: origin + base,
+        base,
+        hostStyles,
+      });
+    try {
+      assert.deepEqual(
+        await check(server.origin),
+        { font: [], image: [], policy: [] },
+        `${host.name}: the font and the image of the definition`,
+      );
+      // [the check, the change that it must see]
+      for (const [name, change] of [
+        [
+          'policy',
+          (kind, text) =>
+            kind === 'policy'
+              ? replaceOne(text, "font-src 'self'", "font-src 'none'")
+              : text,
+        ],
+        [
+          'policy',
+          (kind, text) =>
+            kind === 'policy'
+              ? replaceOne(text, "img-src 'self'", "img-src 'none'")
+              : text,
+        ],
+        [
+          'font',
+          (kind, text) =>
+            kind === 'css' ? text.replace(/\.ttf/g, '.none') : text,
+        ],
+        [
+          'image',
+          (kind, text) =>
+            kind === 'css' ? text.replace(/\.svg/g, '.none') : text,
+        ],
+      ]) {
+        const broken = await proxy(server.origin, change);
+        try {
+          const problems = await check(broken.origin);
+          assert.ok(
+            problems[name].length > 0,
+            `${host.name}: no check of the ${name} sees ${change}`,
+          );
+        } finally {
+          await broken.stop();
+        }
+      }
+    } finally {
+      await server.stop();
+    }
+    row('a font and an image, another version of the package', started, {
+      package: identity,
+    });
+  }
 
   started = performance.now();
   reset();
