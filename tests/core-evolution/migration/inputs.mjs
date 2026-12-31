@@ -12,7 +12,9 @@ import path from 'node:path';
 import { here, repo, sha256 } from './build.mjs';
 import { PAGES } from './pages.mjs';
 
-const RECORD = 'record.v1.json';
+// The record itself, and the accounting of the ten pages with its own record.
+const OTHER =
+  /^(record\.v1\.json|accounting(-cascade|-record|-source)?\.(mjs|v1\.json))$/;
 
 function filesUnder(directory) {
   return fs
@@ -29,7 +31,7 @@ export function recordInputs() {
     corpus.fixtures.find((f) => f.id === fixture),
   );
   const files = [
-    ...filesUnder(here).filter((file) => path.basename(file) !== RECORD),
+    ...filesUnder(here).filter((file) => !OTHER.test(path.basename(file))),
     path.join(here, '../check-references.mjs'),
     path.join(here, '../reference-judge.mjs'),
     ...fixtures.flatMap((f) => f.inputs.map((i) => path.join(repo, i.path))),

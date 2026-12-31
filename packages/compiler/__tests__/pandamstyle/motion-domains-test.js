@@ -107,6 +107,17 @@ const ACCEPTED = [
     'cubic-bezier(0.1, -0.7, 1, 1.5)',
     'cubic-bezier(.1,-0.7,1,1.5)',
   ],
+  // CE-14.1: one easing for each name of `transitionProperty`.
+  [
+    'transitionTimingFunction',
+    'cubic-bezier(0.2, 0, 0, 1), ease',
+    'cubic-bezier(.2,0,0,1),ease',
+  ],
+  [
+    'transitionTimingFunction',
+    'ease, steps(2, end), ease',
+    'ease,steps(2,end),ease',
+  ],
   ['transitionBehavior', 'allow-discrete'],
   ['animationDuration', '1s'],
   ['animationDelay', '-250ms'],
@@ -235,6 +246,31 @@ const REFUSED = [
     'cubic-bezier(0,0,1,1)',
     'non-canonical',
     '"cubic-bezier(0, 0, 1, 1)"',
+  ],
+  [
+    'transitionTimingFunction',
+    'ease,Linear',
+    'non-canonical',
+    '"ease, linear"',
+  ],
+  ['transitionTimingFunction', 'ease,', 'grammar-mismatch', EASING_NOTE],
+  [
+    'transitionTimingFunction',
+    'ease, steps(0)',
+    'grammar-mismatch',
+    'for a transition a list of them',
+  ],
+  [
+    'transitionTimingFunction',
+    'ease, inherit',
+    'grammar-mismatch',
+    EASING_NOTE,
+  ],
+  [
+    'transitionTimingFunction',
+    Array(33).fill('ease').join(', '),
+    'grammar-mismatch',
+    EASING_NOTE,
   ],
   [
     'animationTimingFunction',

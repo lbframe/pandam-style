@@ -49,62 +49,75 @@ export function loadCompiler() {
 }
 
 // ---------------------------------------------------------------------------
-// Why a declaration has no expression, and the ticket that owns it. A `none`
-// that no entry names has no owner, and the record is then refused.
+// Why a declaration has no expression. `invalid-input` is CSS that no browser
+// applies. `refused` has the recorded decision that refuses it. A `none` that no
+// entry names is a gap of the compiler, and the record is then refused.
 
-const property = (names, reason, owner) => ({
-  when: (c) => names.includes(c.property),
-  reason,
-  owner,
-});
-export const OWNERS = [
-  { when: (c) => c.important, reason: 'important', owner: 62 },
+const FOCUS = 'docs/research/ce-05.1-design-note.md, point 4';
+const TOUCH =
+  'CE-FX-PROP-webkit-tap-highlight-color (disposition-only); docs/research/ce-05.3-design-note.md, point 7';
+export const DISPOSITIONS = [
   {
-    when: (c) => c.descriptor && c.property === 'src',
-    reason: 'font-asset',
-    owner: 67,
+    when: (c) => c.important === true,
+    reason: 'important',
+    disposition: 'refused',
+    decision: 'docs/research/ce-07.3-design-note.md, "!important"',
   },
-  { when: (c) => c.descriptor, reason: 'font-face-descriptor', owner: 65 },
   {
-    when: (c) => c.undefinedVariable,
+    // The variable is in no stylesheet of the input.
+    when: (c) => c.property === 'background' && c.value === 'var(--surface)',
     reason: 'undefined-custom-property',
-    owner: 67,
+    disposition: 'invalid-input',
   },
-  {
-    when: (c) => c.property === 'font' && c.value === 'inherit',
-    reason: 'css-wide-shorthand',
-    owner: 62,
-  },
-  property(['transition'], 'transition-property-list', NO_TICKET),
-  // SF-03: invalid CSS of the consumer, which #82 accounts for.
   {
     when: (c) =>
       c.property === 'direction' && !['ltr', 'rtl'].includes(c.value),
     reason: 'invalid-css',
-    owner: 82,
+    disposition: 'invalid-input',
+    decision: 'SF-03',
   },
   {
     when: (c) => c.property === 'outline' && c.value === 'none',
     reason: 'focus-ring-kept',
-    owner: NO_TICKET,
+    disposition: 'refused',
+    decision: FOCUS,
   },
-  property(['clip'], 'deprecated-property', NO_TICKET),
-  property(
-    ['-webkit-tap-highlight-color', '-webkit-font-smoothing'],
-    'vendor-property',
-    NO_TICKET,
-  ),
+  {
+    when: (c) => c.property === '-webkit-tap-highlight-color',
+    reason: 'vendor-property',
+    disposition: 'refused',
+    decision: TOUCH,
+  },
 ];
+export const GAP = 'compiler-gap';
 
-const ownerOf = (item) => {
-  const entry = OWNERS.find(({ when }) => when(item));
-  return { reason: entry?.reason ?? null, owner: entry?.owner ?? null };
+const dispositionOf = (item) => {
+  const { reason, disposition, decision } =
+    DISPOSITIONS.find(({ when }) => when(item)) ?? {};
+  return {
+    reason: reason ?? null,
+    disposition: disposition ?? GAP,
+    ...(decision ? { decision } : {}),
+  };
 };
 
 // What a documented lowering or rewrite may differ in. `missing` longhands must
 // be initial in the design, and unknown to the compiler: nothing can set them.
 const RULES = {
   'prefixed-form-written-by-compiler': { added: ['user-select'] },
+  'inherited-font-as-longhands': {
+    missing: [
+      'font-language-override',
+      'font-size-adjust',
+      'font-variant-emoji',
+    ],
+  },
+  // Not the same CSS: the same rendering, for a box out of flow. The browser
+  // run of tests/core-evolution/migration/accounting.mjs proves it.
+  'empty-clip-as-clip-path': {
+    design: { property: 'clip-path', value: 'inset(50%)' },
+    needs: (item) => item.outOfFlow,
+  },
 };
 // Longhands that the compiler writes beside a value, whatever the page asks:
 // the declarations an ellipsis needs, and the prefixed form of `user-select`.
@@ -139,7 +152,9 @@ function casesOf(sets) {
         .filter((d) => d.property.startsWith('--'))
         .map((d) => [d.property, d.value]),
     );
+    let position = null;
     for (const d of set.declarations) {
+      if (d.property === 'position') position = d;
       if (d.denominator !== 'alpha1-baseline') continue;
       const resolved = withVariables(d.value, variables);
       const { undefinedVariable } = resolved;
@@ -156,7 +171,18 @@ function casesOf(sets) {
       };
       const key = JSON.stringify([...Object.values(item), css]);
       if (!cases.has(key))
-        cases.set(key, { ...item, css, undefinedVariable, count: {} });
+        cases.set(key, {
+          ...item,
+          css,
+          undefinedVariable,
+          outOfFlow: true,
+          count: {},
+        });
+      // A set keeps the order of the declarations, not their rules: the last
+      // `position` under the same conditions is the one of a `clip`.
+      cases.get(key).outOfFlow &&=
+        /^(?:absolute|fixed)$/.test(position?.value) &&
+        JSON.stringify(position.context) === JSON.stringify(d.context);
       const { count } = cases.get(key);
       count[set.inputId] = (count[set.inputId] ?? 0) + 1;
     }
@@ -167,9 +193,16 @@ function casesOf(sets) {
 }
 
 // ---------------------------------------------------------------------------
-// Two design systems hold every token and resource. The first approves
+// Three design systems hold every token and resource. The first approves
 // nothing, so what it compiles needs no approval. The second approves all that
-// a candidate asks for, beside the defaults.
+// a candidate asks for, beside the defaults. The third declares Electron and
+// approves the properties that only Electron has.
+
+const ELECTRON = 'pandamstyle:electron@1';
+const forElectron = (compiler, { approve }) =>
+  Object.keys(approve).some(
+    (key) => compiler.descriptorOf(key).status === 'platform',
+  );
 
 function createVocabulary(compiler) {
   const tokens = {};
@@ -242,11 +275,12 @@ function approvalsOf(compiler, candidates, tokens) {
   );
 }
 
-function openSystem(compiler, definition) {
-  const design = compiler.buildDesignSystem({
-    systemId: 'effective-coverage',
-    ...definition,
-  });
+function openSystem(compiler, definition, targets) {
+  const design = compiler.buildDesignSystem(
+    { systemId: 'effective-coverage', ...definition },
+    {},
+    targets == null ? {} : { targets },
+  );
   return { design, variables: customProperties(design.renderCss()) };
 }
 
@@ -285,11 +319,12 @@ function equalToDesign(compiler, item, candidate, system, { css, frames }) {
         : value,
     ],
   );
+  const rule = RULES[candidate.rule] ?? {};
+  if (rule.needs?.(item) === false) return false;
   const { missing, different, added } = compareCss(
-    { property: item.property, value: item.css },
+    rule.design ?? { property: item.property, value: item.css },
     emitted,
   );
-  const rule = RULES[candidate.rule] ?? {};
   const free = (rule.missing ?? []).filter(
     (name) => compiler.descriptorOf(camelKey(name)) == null,
   );
@@ -315,34 +350,92 @@ function targetFindings(compiler, resolution, system, injected) {
   return [...new Set(errors.map((error) => error.context.feature))].sort();
 }
 
+// The descriptors of a set are the ones of one face. A redacted address and a
+// redacted format get a stand-in, which the emitted rule must repeat.
+const FONT_ORIGIN = 'https://fonts.invalid';
+const FONT_URL = `${FONT_ORIGIN}/face.woff2`;
+
+function measureFace(compiler, items) {
+  if (items.length === 0) return () => null;
+  const valueOf = (name) => items.find((c) => c.property === name).css;
+  const weight = valueOf('font-weight').split(' ').map(Number);
+  const { design } = openSystem(compiler, {
+    resourceOrigins: [FONT_ORIGIN],
+    tokens: { fontFamilies: { face: { value: ['$resource', 'face'] } } },
+    resources: {
+      face: {
+        kind: 'fontFace',
+        value: {
+          family: valueOf('font-family'),
+          faces: [
+            {
+              src: [{ url: FONT_URL }],
+              weight: weight.length > 1 ? weight : weight[0],
+              display: valueOf('font-display'),
+            },
+          ],
+        },
+      },
+    },
+  });
+  const [, rule] = /@font-face\s*(\{[^}]*\})/.exec(design.renderCss());
+  const emitted = new Map(emittedDeclarations(`x${rule}`, new Map()));
+  const standIn = `url(${FONT_URL}) format("woff2")`;
+  const plain = (text) => text.replace(/["']/g, '').replace(/,\s+/g, ',');
+  return ({ property, css }) =>
+    emitted.has(property) &&
+    plain(emitted.get(property)) ===
+      plain(
+        property === 'src' &&
+          /^url\(redacted \d\) format\(.redacted \d.\)$/.test(css)
+          ? standIn
+          : css,
+      )
+      ? { result: 'resource', form: 'fontFace' }
+      : null;
+}
+
 function measureCases(compiler, cases) {
   const vocabulary = createVocabulary(compiler);
   for (const item of cases)
     item.candidates =
-      item.important || item.descriptor || item.undefinedVariable
+      item.descriptor || item.undefinedVariable
         ? []
         : candidatesOf(compiler, item.property, item.css, vocabulary.use);
   const { tokens, resources } = vocabulary;
   const candidates = cases.flatMap((item) => item.candidates);
-  const plain = openSystem(compiler, { tokens, resources });
-  const approved = openSystem(compiler, {
-    tokens,
-    resources,
-    propertyDomains: approvalsOf(compiler, candidates, tokens),
-  });
+  const isElectron = (candidate) => forElectron(compiler, candidate);
   const { record: resolution } = compiler.targets.resolveTargets(null);
+  const { record: electron } = compiler.targets.resolveTargets({
+    profiles: [ELECTRON],
+  });
+  const approving = (list, targets) =>
+    openSystem(
+      compiler,
+      {
+        tokens,
+        resources,
+        propertyDomains: approvalsOf(compiler, list, tokens),
+      },
+      targets,
+    );
+  const plain = openSystem(compiler, { tokens, resources });
+  const approved = approving(candidates.filter((c) => !isElectron(c)));
+  const platform = approving(candidates.filter(isElectron), electron);
+  const faceOf = measureFace(
+    compiler,
+    cases.filter((c) => c.descriptor === 'font-face'),
+  );
   let compiled = 0;
-  const rows = cases.map((item) => {
-    const row = {
-      property: item.property,
-      value: item.value,
-      ...(item.important ? { important: true } : {}),
-      ...(item.descriptor ? { descriptor: item.descriptor } : {}),
-      count: item.count,
-    };
+  const expressionOf = (item) => {
+    if (item.descriptor) return faceOf(item);
     for (const candidate of item.candidates) {
-      const system =
-        Object.keys(candidate.approve).length === 0 ? plain : approved;
+      const onElectron = isElectron(candidate);
+      const system = onElectron
+        ? platform
+        : Object.keys(candidate.approve).length === 0
+          ? plain
+          : approved;
       compiled += 1;
       const style = compileStyle(compiler, system, candidate.style);
       if (
@@ -352,28 +445,46 @@ function measureCases(compiler, cases) {
         continue;
       const targets = targetFindings(
         compiler,
-        resolution,
+        onElectron ? electron : resolution,
         system,
         style.injected,
       );
       return {
-        ...row,
         result: candidate.result,
         ...(candidate.form ? { form: candidate.form } : {}),
         ...(candidate.needs?.length ? { needs: candidate.needs } : {}),
         ...(candidate.rule ? { rule: candidate.rule } : {}),
+        ...(onElectron ? { only: ELECTRON } : {}),
         ...(targets.length ? { targets } : {}),
       };
     }
+    return null;
+  };
+  const rows = cases.map((item) => {
+    const row = {
+      property: item.property,
+      value: item.value,
+      ...(item.important ? { important: true } : {}),
+      ...(item.descriptor ? { descriptor: item.descriptor } : {}),
+      count: item.count,
+    };
+    const expression = expressionOf(item);
+    if (expression != null && !item.important) return { ...row, ...expression };
     // The refusal of the literal, so that `none` is also an observed result.
     const direct = compileStyle(compiler, approved, {
-      [camelKey(item.property)]: item.css,
+      [camelKey(item.property)]: item.important
+        ? `${item.css} !important`
+        : item.css,
     });
     return {
       ...row,
       result: 'none',
-      ...ownerOf(item),
+      ...dispositionOf(item),
       ...(direct.refusal ? { refusal: direct.refusal } : {}),
+      // What the same value is when nothing makes it important.
+      ...(item.important
+        ? { withoutImportance: expression?.result ?? 'none' }
+        : {}),
     };
   });
   return { rows, compiled };
@@ -486,7 +597,7 @@ export function measureEffective(compiler, files) {
   return {
     schemaVersion: 1,
     kind: 'core-evolution-effective-coverage',
-    task: 'CE-15.0',
+    task: 'CE-14.1',
     generatedBy: 'node tools/coverage/cli.mjs effective',
     compiler: {
       catalogVersion: catalog.catalogVersion,
@@ -505,7 +616,7 @@ export function measureEffective(compiler, files) {
           totalsOf(rows, (row) => row.count[inputId] ?? 0),
         ]),
       ),
-      noneByOwner: countBy(none, all, (row) => String(row.owner)),
+      noneByDisposition: countBy(none, all, (row) => row.disposition),
       withTargetFinding: sum(
         countBy(rows, all, (r) => (r.targets ? 'yes' : null)),
       ),
@@ -538,8 +649,9 @@ const identityOf = ({ property, value, important, descriptor }) =>
 
 /**
  * What makes a record unacceptable, whatever the compiler says: a declaration
- * of the sets without exactly one result, an input that changed, or a `none`
- * without a reason and an owner. It needs no build.
+ * of the sets without exactly one result, an input that changed, a `none` that
+ * no recorded disposition explains, or an expression of something refused. It
+ * needs no build.
  */
 export function recordProblems(record, files) {
   const problems = [];
@@ -569,9 +681,35 @@ export function recordProblems(record, files) {
           `${inputId}: ${key} has ${found[key] ?? 0} results for ${wanted[key] ?? 0} declarations`,
         );
   }
-  for (const row of record.cases)
-    if (row.result === 'none' && (row.owner == null || row.reason == null))
-      problems.push(`${row.property}: ${row.value} has no owner`);
+  for (const row of record.cases) {
+    const name = `${row.property}: ${row.value}`;
+    const known = DISPOSITIONS.some(({ when }) => when(row));
+    if (known && row.result !== 'none')
+      problems.push(`${name} is ${row.result}, and a decision refuses it`);
+    if (row.result !== 'none') continue;
+    const { reason, disposition, decision } = dispositionOf(row);
+    if (disposition === GAP) problems.push(`${name} is a gap of the compiler`);
+    else if (
+      row.reason !== reason ||
+      row.disposition !== disposition ||
+      row.decision !== decision
+    )
+      problems.push(`${name} does not have its recorded disposition`);
+  }
+  const all = (row) => sum(row.count);
+  const { totals } = record;
+  if (
+    JSON.stringify([totals.all, totals.noneByDisposition]) !==
+    JSON.stringify([
+      totalsOf(record.cases, all),
+      countBy(
+        record.cases.filter((row) => row.result === 'none'),
+        all,
+        (row) => row.disposition,
+      ),
+    ])
+  )
+    problems.push('the totals are not the ones of the cases');
   return problems;
 }
 

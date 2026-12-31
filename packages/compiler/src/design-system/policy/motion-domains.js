@@ -60,6 +60,7 @@ export const MOTION_ROWS = Object.freeze([
 // a rule of `READER_NOTES` or of the grammar.
 // `tools.numeric(type, word)` gives the canonical text of one numeric literal,
 // or null; `tools.isProperty(key)` tells a standard property of the catalog.
+// `tools.property` is the property that takes the value.
 
 const words = (value) => String(value).trim().split(/\s+/);
 const mismatch = { rule: 'grammar-mismatch' };
@@ -111,6 +112,16 @@ const STEP_POSITIONS = [
   'end',
 ];
 
+const EASING_KEYWORDS = [
+  'linear',
+  'ease',
+  'ease-in',
+  'ease-out',
+  'ease-in-out',
+  'step-start',
+  'step-end',
+];
+
 const badEasing = { rule: 'easing' };
 
 function readEasing(value, tools) {
@@ -142,18 +153,36 @@ function readEasing(value, tools) {
     : { canonical: `${fn}(${parts.join(', ')})` };
 }
 
+/**
+ * One easing, or for a transition one for each name of `transitionProperty`
+ * (CE-14.1). A style writes one animation, so an animation takes one easing.
+ */
+function readEasings(value, tools) {
+  const parts = String(value).split(/,(?![^()]*\))/);
+  if (parts.length === 1) return readEasing(value, tools);
+  if (!tools.property.startsWith('transition') || parts.length > MAX_NAMES)
+    return badEasing;
+  const list = parts.map((part) => {
+    const keyword = part.trim().toLowerCase();
+    return EASING_KEYWORDS.includes(keyword)
+      ? keyword
+      : (readEasing(part, tools).canonical ?? null);
+  });
+  return list.includes(null) ? badEasing : { canonical: list.join(', ') };
+}
+
 /** What a refused literal of these branches had to be, for its message. */
 export const READER_NOTES = Object.freeze({
   'property-names':
     'it takes all, none, or different properties of the catalog as a style writes them, such as "opacity, backgroundColor"',
   easing:
-    'it takes an easing keyword, cubic-bezier() with x from 0 to 1, or steps(). Declare a linear() easing as a token in tokens.easings',
+    'it takes an easing keyword, cubic-bezier() with x from 0 to 1, or steps(), and for a transition a list of them. Declare a linear() easing as a token in tokens.easings',
 });
 
 /** Grammar branch -> its reader. */
 export const MOTION_READERS = new Map([
   [NAMES, readPropertyNames],
-  [EASINGS, readEasing],
+  [EASINGS, readEasings],
   [PAIR, pairOf(LENGTH_PERCENTAGE)],
   [FACTORS, pairOf('<number>')],
   [AXIS_ANGLE, readAxisAngle],

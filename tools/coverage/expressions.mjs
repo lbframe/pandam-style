@@ -43,11 +43,17 @@ function valueForms(compiler, key, value, use) {
     )
       forms.push({ how: 'default', value: literal });
   const approvals = literals
-    .filter(
-      (literal) =>
-        compiler.normalizePropertyDomains({ [key]: { values: [literal] } })
-          .diagnostics.length === 0,
-    )
+    .map((literal) => {
+      const [refusal] = compiler.normalizePropertyDomains({
+        [key]: { values: [literal] },
+      }).diagnostics;
+      if (refusal == null) return literal;
+      // The definition writes the spelling that the compiler asks for.
+      return refusal.rule === 'property-domains.non-canonical'
+        ? refusal.context.canonical
+        : null;
+    })
+    .filter((literal) => literal != null)
     .map((literal) => ({
       how: 'approval',
       value: literal,
@@ -93,11 +99,15 @@ function needsOf(forms) {
 
 // A record or a tuple. Each part takes the domain of every longhand it sets.
 function compositeForms(compiler, key, parts, use, { as, approve = {} }) {
-  const lists = parts.map(({ keys, value, fixed }) =>
-    fixed != null
-      ? [{ how: 'resource', value: fixed }]
-      : valueForms(compiler, keys[0], value, use),
-  );
+  const lists = parts.map(({ keys, value, fixed }) => {
+    if (fixed != null) return [{ how: 'resource', value: fixed }];
+    const forms = valueForms(compiler, keys[0], value, use);
+    // A token holds one value. A list is approved as it is written.
+    return keys[0] === 'transitionTimingFunction' &&
+      splitValue(value, ',').length > 1
+      ? forms.filter((form) => form.how === 'approval' && !form.approve.tokens)
+      : forms;
+  });
   return combinations(lists).map((forms) => {
     const approvals = { ...approve };
     forms.forEach((form, i) => {
@@ -212,10 +222,10 @@ const COMPOSITES = {
     );
   },
   // An author writes the names of the properties as in a style. A component
-  // other than the names holds one value: a list inside a token is no form.
+  // other than the names and the easings holds one value.
   transition: (c, value, use) => {
     const { property, ...rest } = transitionParts(value);
-    if (Object.values(rest).some((text) => splitValue(text, ',').length > 1))
+    if ([rest.duration, rest.delay].some((v) => v && splitValue(v, ',')[1]))
       return [];
     return recordForms(
       c,
@@ -229,7 +239,55 @@ const COMPOSITES = {
   },
 };
 
+// `font: inherit` as every longhand that a style can write.
+const FONT = [
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'font-stretch',
+  'line-height',
+  'font-kerning',
+  'font-optical-sizing',
+  'font-feature-settings',
+  'font-variation-settings',
+  'font-variant-alternates',
+  'font-variant-caps',
+  'font-variant-east-asian',
+  'font-variant-ligatures',
+  'font-variant-numeric',
+  'font-variant-position',
+];
+
 const REWRITES = {
+  font: (c, value) =>
+    value === 'inherit'
+      ? [
+          {
+            ...longhands(
+              Object.fromEntries(FONT.map((k) => [camelKey(k), value])),
+            ),
+            rule: 'inherited-font-as-longhands',
+          },
+        ]
+      : [],
+  // A rectangle without area, on a box out of flow: nothing is painted and
+  // nothing takes the pointer. An inset of one half gives the same.
+  clip: (c, value, use) =>
+    /^rect\(0(?:px)?(?:, ?0(?:px)?){3}\)$/.test(value)
+      ? [
+          {
+            style: {
+              clipPath: [
+                '$resource',
+                use.resource('clipShape', [{ inset: ['50%'] }]),
+              ],
+            },
+            approve: {},
+            rule: 'empty-clip-as-clip-path',
+          },
+        ]
+      : [],
   // The compiler writes the prefixed form beside each `user-select`.
   '-webkit-user-select': (c, value, use) =>
     valueForms(c, 'userSelect', value, use).map((form) => ({

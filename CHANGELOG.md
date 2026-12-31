@@ -131,6 +131,15 @@ with the text before and after.
   types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
   type is accepted as before.
 
+### CSS properties
+
+- A definition can approve `columnRuleWidth`, `columnRuleStyle`, `columnRuleColor`,
+  `imageRendering`, `dominantBaseline` and `forcedColorAdjust`, and `WebkitFontSmoothing` when
+  Electron is the only target (#82).
+- `transitionTimingFunction` takes a list, with one easing for each property (#82).
+  [Property values](docs/reference/property-values.md) has the values. A definition that uses
+  none of them gives the same output.
+
 ### Typography
 
 - Fonts, lists, generated content and writing modes (#66): 42 properties exist once

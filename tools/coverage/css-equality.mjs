@@ -355,6 +355,9 @@ const WIDE = /^(?:inherit|initial|unset|revert|revert-layer)$/;
 /** The longhands that a declaration sets, by name. What it omits is initial. */
 export function longhandsOf(property, value) {
   const shorthand = SHORTHANDS[property];
+  // `font: inherit` is the keyword on each longhand of a written font.
+  if (property === 'font' && WIDE.test(value))
+    return new Map(shorthand('1px x').map(([name]) => [name, value]));
   if (shorthand != null && WIDE.test(value) && value !== 'initial')
     throw new Error(`unread ${property}: ${value}`);
   const pairs = shorthand == null ? [[property, value]] : shorthand(value);

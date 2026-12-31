@@ -497,7 +497,10 @@ function approvableValue(descriptor, value) {
     grammar.opaque.find((branch) => LITERAL_READERS.has(branch)),
   );
   if (read != null) {
-    const { rule, canonical } = read(value, readerTools);
+    const { rule, canonical } = read(value, {
+      ...readerTools,
+      property,
+    });
     if (canonical === value) return { stored: value };
     if (canonical != null) {
       return {

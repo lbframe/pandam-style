@@ -96,20 +96,20 @@ export const STEPS = [
     edits: [
       edit(
         DEFINITION,
-        "['pointer', 'not-allowed']",
-        "['pointer', 'not-allowed', 'default']",
+        "values: ['pointer', 'not-allowed',",
+        "values: ['help', 'pointer', 'not-allowed',",
       ),
-      edit(SHELL, 'presence: {\n', "presence: {\n    cursor: 'default',\n"),
+      edit(SHELL, 'presence: {\n', "presence: {\n    cursor: 'help',\n"),
     ],
   },
   {
     name: 'approval removed, with its use',
     edits: [
-      edit(SHELL, "    cursor: 'default',\n", ''),
+      edit(SHELL, "    cursor: 'help',\n", ''),
       edit(
         DEFINITION,
-        "['pointer', 'not-allowed', 'default']",
-        "['pointer', 'not-allowed']",
+        "values: ['help', 'pointer', 'not-allowed',",
+        "values: ['pointer', 'not-allowed',",
       ),
     ],
   },

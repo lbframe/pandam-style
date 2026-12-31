@@ -20,10 +20,16 @@ import fs from 'node:fs';
 import { REFUSED, engineCases } from './engine-cases.mjs';
 import { ENGINES, launchEngine } from './engines.mjs';
 
-// What an engine of the list lacks and the browser that has its name does not.
-// An entry that no case needs is a problem.
+const NO_FORCED_COLORS = {
+  cases: /^forced-color-adjust: /,
+  why: 'WebKit has no forced colors, so there is nothing to adjust: the catalog of targets says so',
+};
+// What an engine of the list lacks: the browser that has its name does not lack
+// it, or does not need it. An entry that no case needs is a problem.
 const PORT = {
+  webkit: [NO_FORCED_COLORS],
   'webkit-floor': [
+    NO_FORCED_COLORS,
     {
       cases: /^overscroll-behavior: /,
       why: 'the Linux build of WebKit 18.2 has it off; Safari has it from 16',

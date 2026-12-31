@@ -55,6 +55,12 @@ export const MEDIA_ROWS = Object.freeze([
     'media-objects',
   ),
   { key: 'objectPosition', grammar: '<position>', family: 'media-objects' },
+  // CE-14.1: this row and `dominantBaseline`.
+  keywords(
+    'imageRendering',
+    'auto | smooth | crisp-edges | pixelated',
+    'image-rendering',
+  ),
   keywords('clipRule', 'nonzero | evenodd'),
   keywords('shapeOutside', 'none', 'shapes'),
   {
@@ -101,6 +107,10 @@ export const MEDIA_ROWS = Object.freeze([
   },
   // The other effects of SVG 2 have no browser engine.
   keywords('vectorEffect', 'none | non-scaling-stroke'),
+  keywords(
+    'dominantBaseline',
+    'auto | alphabetic | ideographic | middle | central | mathematical | hanging',
+  ),
   {
     key: 'paintOrder',
     grammar: 'normal | [ fill || stroke || markers ]',

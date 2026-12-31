@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// CE-15.0: migrates two reference pages with the packed archives and compares
-// them with the originals. See docs/research/ce-15.0-migration.md.
+// CE-15.0: takes two pages of the migrated application, built with the packed
+// archives, and compares them with the originals. See docs/research/ce-15.0-migration.md.
 //
 //   node tests/core-evolution/migration/run.mjs \
 //     --work <empty directory outside the repository> \
@@ -42,10 +42,10 @@ import {
   differentPixels,
   forcedColorsBoundary,
 } from './compare.mjs';
+import { REWRITES, TARGET_ONLY } from './accounting-rules.mjs';
 import { recordInputs } from './inputs.mjs';
 import {
   CASCADE_PROBES,
-  GAPS,
   PAGES,
   PROBES,
   WEB_EDITS,
@@ -209,10 +209,7 @@ async function probeCascade(browser, app, work, { id, page, edits }) {
   const files = served(root, page);
   const reference = referenceOf(fixture);
   const at = { state: 'rest' };
-  const css = [
-    files.overrides['pandamstyle/styles.css'],
-    fs.readFileSync(path.join(files.dir, 'gaps.css'), 'utf8'),
-  ].join('\n');
+  const css = files.overrides['pandamstyle/styles.css'];
   const { different } = await withPage(browser, fixture, reference, at, (a) =>
     withPage(browser, fixture, files, at, (b) =>
       compareCascade(
@@ -290,6 +287,7 @@ async function checkPage(context) {
   const { browser, fixture, spec, app, variants, vocabularies, profile } =
     context;
   const { quiet, loaded } = context;
+  const profileRef = profile === 'web' ? WEB_TARGET.to : WEB_TARGET.from;
   const files = served(app, spec.page);
   const words = vocabularies.get(fixture.id);
   const reference = referenceOf(fixture);
@@ -298,20 +296,36 @@ async function checkPage(context) {
     'utf8',
   );
   const at = { state: 'rest' };
-  const cascades = await withPage(browser, fixture, reference, at, (a) =>
-    withPage(browser, fixture, files, at, async (b) => {
-      const css = files.overrides['pandamstyle/styles.css'];
-      const gaps = fs.readFileSync(path.join(files.dir, 'gaps.css'), 'utf8');
-      return {
-        alone: await compareCascade(a.page, referenceCss, b.page, css),
-        withGaps: await compareCascade(
-          a.page,
-          referenceCss,
-          b.page,
-          `${css}\n${gaps}`,
-        ),
-      };
-    }),
+  const cascade = await withPage(browser, fixture, reference, at, (a) =>
+    withPage(browser, fixture, files, at, (b) =>
+      compareCascade(
+        a.page,
+        referenceCss,
+        b.page,
+        files.overrides['pandamstyle/styles.css'],
+      ),
+    ),
+  );
+  // A rewrite of the accounting leaves longhands that nothing can set.
+  const isRewrite = (row) =>
+    row.migrated == null &&
+    REWRITES.some(
+      (r) =>
+        r.page === spec.page &&
+        r.value === row.reference &&
+        r.missing.includes(row.property),
+    );
+  // The corpus wants the web build to refuse what only Electron has. The
+  // browser writes `-webkit-app-region` without its prefix.
+  const isOtherTarget = (row) =>
+    row.migrated == null &&
+    [row.property, `-webkit-${row.property}`].some(
+      (name) => (TARGET_ONLY[name] ?? profileRef) !== profileRef,
+    );
+  const rewritten = cascade.different.filter(isRewrite);
+  const otherTarget = cascade.different.filter(isOtherTarget);
+  const different = cascade.different.filter(
+    (row) => !isRewrite(row) && !isOtherTarget(row),
   );
 
   const byId = new Map(fixture.assertions.map((a) => [a.id, a]));
@@ -353,10 +367,8 @@ async function checkPage(context) {
     if (a.oracle === 'ORC-CSS') {
       const boundary = a.id === 'FORMS-C2';
       const rows = boundary
-        ? cascades.alone.different.filter((d) =>
-            /^font-|^line-height/.test(d.property),
-          )
-        : cascades.alone.different;
+        ? different.filter((d) => /^font-|^line-height/.test(d.property))
+        : different;
       return [
         {
           kind: 'declarationsEquivalent',
@@ -447,11 +459,12 @@ async function checkPage(context) {
     profile,
     assertions: rows,
     cascade: {
-      conditions: cascades.alone.conditions,
-      elements: cascades.alone.elements,
-      different: cascades.alone.different.length,
-      differentWithGaps: cascades.withGaps.different,
-      extra: cascades.alone.extra,
+      conditions: cascade.conditions,
+      elements: cascade.elements,
+      different,
+      rewritten,
+      otherTarget,
+      extra: cascade.extra,
     },
     states: compared,
     styleDifferences: [...styleDifferences.values()],
@@ -481,8 +494,9 @@ function summary({ page, profile, assertions, states, cascade }) {
       .length,
     statesWithDifferentStyles: states.filter((s) => !s.computedUnchanged)
       .length,
-    declarationsDifferent: cascade.different,
-    declarationsDifferentWithGaps: cascade.differentWithGaps.length,
+    declarationsDifferent: cascade.different.length,
+    declarationsRewritten: cascade.rewritten.length,
+    declarationsOfAnotherTarget: cascade.otherTarget.length,
   };
 }
 
@@ -640,7 +654,6 @@ async function main() {
     inputs: recordInputs(),
     archives: installed,
     summary: { pages: pages.map(summary), session: session.summary },
-    gaps: GAPS,
     probes,
     pages,
     session,

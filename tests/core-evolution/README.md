@@ -37,7 +37,7 @@ behavior and are not part of the product test suites.
 | `run-negatives.mjs`, `check-references.mjs`                        | tool      | Negative fixtures against the Alpha 1 build; reference pages in Chromium                                                                           |
 | `closed-surface.mjs`, `reference-judge.mjs`                        | tool      | Closed-type checks and walker; shared reference verdicts                                                                                           |
 | `corpus/calibration/README.md`                                     | authored  | Prose for every id the closed calibration records use                                                                                              |
-| `migration/`                                                       | tool      | Two reference pages rebuilt with the packed archives, and their record ([CE-15.0](../../docs/research/ce-15.0-migration.md))                       |
+| `migration/`                                                       | tool      | Ten public pages rebuilt from archives; [CE-14.1](../../docs/research/ce-14.1-migration.md), [CE-15.0](../../docs/research/ce-15.0-migration.md)   |
 
 Changing an authored record requires regenerating the registry. Each registry
 entry keeps its recorded upstream facts (`sources`, `bcd`, `bcdRelations`,

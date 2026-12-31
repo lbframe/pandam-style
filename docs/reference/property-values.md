@@ -556,7 +556,9 @@ approve a member: `outlineStyle`, `outlineOffset` (also `spacing` tokens),
 `borderCollapse`, `borderSpacing` (also one or two lengths of a `spacing`
 token), `borderImageSource` (`none`, and `gradient` resources),
 `borderImageSlice`, `borderImageWidth`, `borderImageOutset` and
-`borderImageRepeat`.
+`borderImageRepeat`. So does the line between two columns: `columnRuleWidth`
+(also `borderWidths` tokens), `columnRuleStyle` and `columnRuleColor` (also
+`colors` tokens).
 
 ```js fragment:definition
 propertyDomains: {
@@ -581,8 +583,8 @@ propertyDomains: {
 ### Interaction and form controls
 
 `cursor`, `touchAction`, `resize`, `appearance`, `accentColor`, `colorScheme`,
-`fieldSizing` and `WebkitAppRegion` exist only once `propertyDomains` approves a
-value. `userSelect` and `pointerEvents` default to `'none'`: approve `'text'`,
+`fieldSizing`, `forcedColorAdjust`, `WebkitAppRegion` and `WebkitFontSmoothing`
+exist only once `propertyDomains` approves a value. `userSelect` and `pointerEvents` default to `'none'`: approve `'text'`,
 `'all'` or `'auto'` the same way. `caretColor` takes `colors` tokens, and
 `'auto'` when approved.
 
@@ -608,11 +610,14 @@ propertyDomains: {
   area a pointer can hit: give it a size and style `:checked`, or keep `auto`.
 - `colorScheme` takes `normal`, `light`, `dark`, `light dark`, `dark light`,
   `only light`, `only dark`.
+- `forcedColorAdjust` takes `auto` and `none`. Safari has no forced colours and
+  ignores it.
 - The default browser targets refuse `fieldSizing` and the one-way pans such as
   `pan-left`.
 
-`WebkitAppRegion` (`'drag'`, `'no-drag'`) is Electron CSS. A definition that
-approves it builds only when the declared targets are
+`WebkitAppRegion` (`'drag'`, `'no-drag'`) and `WebkitFontSmoothing` (`auto`,
+`none`, `antialiased`, `subpixel-antialiased`) are Electron CSS. The second has
+an effect on macOS only. A definition that approves one of them builds only when the declared targets are
 `{ profiles: ['pandamstyle:electron@1'] }` and nothing else; otherwise it is
 refused with `PMS_TARGET_CAPABILITY_INCOMPATIBLE`.
 
@@ -624,6 +629,7 @@ No row here has a default; approve members through `propertyDomains`.
 |---|---|---|
 | `objectFit` | `fill contain cover none scale-down` | - |
 | `objectPosition` | one or two of a side, `center` or a length-percentage | - |
+| `imageRendering` | `auto smooth crisp-edges pixelated` | - |
 | `clipRule`, `fillRule` | `nonzero evenodd` | - |
 | `fillOpacity`, `strokeOpacity` | 0 to 1, or 0% to 100% | `opacities` |
 | `strokeWidth` | a number or length-percentage of 0 or more | `spacing` |
@@ -633,6 +639,7 @@ No row here has a default; approve members through `propertyDomains`.
 | `strokeLinejoin` | `miter round bevel` | - |
 | `strokeMiterlimit` | a number of 1 or more | - |
 | `vectorEffect` | `none non-scaling-stroke` | - |
+| `dominantBaseline` | `auto alphabetic ideographic middle central mathematical hanging` | - |
 | `paintOrder` | `normal`, or `fill`, `stroke` and `markers` in any order | - |
 | `shapeOutside` | `none` | - |
 | `shapeMargin` | a length-percentage of 0 or more | `spacing` |
@@ -753,6 +760,9 @@ export default {
 - A token is a plain custom property. A `color` or a `transform` that uses it moves to
   its new value; a gradient that uses it changes at once.
 - Write a `linear()` easing as a token of `easings`.
+- `transitionTimingFunction` also takes a list of 2 to 32 easings, one for each property
+  of the transition: `'cubic-bezier(0.2, 0, 0, 1), ease'`. Approve the list as one value;
+  a token holds one easing.
 
 A frame refuses the `animation-*` and `transition-*` properties, which CSS ignores
 there, except `animationTimingFunction` and `animationComposition`. The easing of a

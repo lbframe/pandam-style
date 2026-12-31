@@ -17,13 +17,15 @@ export const here = path.dirname(fileURLToPath(import.meta.url));
 export const repo = path.resolve(here, '../../..');
 export const PACKAGES = ['compiler', 'core', 'vite'];
 export const APP_FILES = [
+  'design.pages.js',
   'design.pandamstyle.config.js',
   'package.json',
   'prerender.mjs',
-  'public',
   'src',
   'vite.config.js',
 ];
+/** The image that `svg-media` shows and the definition masks with. */
+export const MEDIA = path.join(here, '../corpus/fixtures/svg-media/media.svg');
 export const sha256 = (data) =>
   crypto.createHash('sha256').update(data).digest('hex');
 const ESC = String.fromCharCode(27);
@@ -90,6 +92,9 @@ export function copyApp(target) {
     fs.cpSync(path.join(here, name), path.join(target, name), {
       recursive: true,
     });
+  // The image of the reference page, which stays in one place.
+  fs.mkdirSync(path.join(target, 'public'));
+  fs.copyFileSync(MEDIA, path.join(target, 'public/media.svg'));
 }
 
 /** Installs the application from the archives and checks what is installed. */
