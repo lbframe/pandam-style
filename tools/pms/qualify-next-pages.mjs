@@ -141,11 +141,14 @@ function nextHost({ root, mode, node, output }) {
   };
   return {
     files: files(mode),
+    // The transport of Turbopack holds text: a definition with a file is refused.
+    resourceFiles: mode !== 'turbopack',
     dev: () => serve(command.dev),
     async build() {
       const build = launch(command.build);
       const { code } = await build.ended;
-      assert.equal(code, 0, build.text().slice(-4000));
+      // Turbopack writes the whole result of the compiler.
+      assert.equal(code, 0, build.text().slice(-40000));
     },
     start: () => serve([next, 'start']),
     // What the second build finds of the first one.
@@ -213,12 +216,17 @@ async function main() {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);
     };
+    const version = spawnSync(node, ['--version'], {
+      encoding: 'utf8',
+    }).stdout.trim();
     const pages = await qualifyHostPages({
       host: {
         name: `next-${mode}`,
         root,
         design: DESIGN,
         write,
+        // Once: a refusal and a file do not depend on Node.
+        contracts: version === process.version,
         ...nextHost({ root, mode, node, output }),
       },
       browser,
@@ -226,7 +234,7 @@ async function main() {
       log: (line) => console.log(line),
     });
     const report = {
-      node: spawnSync(node, ['--version'], { encoding: 'utf8' }).stdout.trim(),
+      node: version,
       ...pages,
     };
     fs.writeFileSync(
