@@ -1,0 +1,204 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-independent-self-check",
+ "inputs": "9324a6002b69f5129d47e8e2efd35c18fdd1059182f37b166e1f6f6ce2114bdc",
+ "browser": "159.0.8154.58",
+ "trials": [
+  {
+   "id": "notices: our own migration",
+   "case": "notices",
+   "assertions": 14,
+   "states": 14,
+   "problems": []
+  },
+  {
+   "id": "data-grid: our own migration",
+   "case": "data-grid",
+   "assertions": 15,
+   "states": 9,
+   "problems": []
+  },
+  {
+   "id": "component-library: our own migration",
+   "case": "component-library",
+   "assertions": 13,
+   "states": 11,
+   "problems": []
+  },
+  {
+   "id": "content: our own migration",
+   "case": "content",
+   "assertions": 14,
+   "states": 15,
+   "problems": []
+  },
+  {
+   "id": "one declaration is lost",
+   "case": "notices",
+   "assertions": 14,
+   "states": 14,
+   "problems": [
+    "page: NOTICES-C1: fail",
+    "page: 1 longhands lost or other: p[null] overflow-wrap",
+    "page: 2 computed styles: p#6 overflow-wrap, p#11 overflow-wrap",
+    "report: lost or other, and not named: overflow-wrap"
+   ]
+  },
+  {
+   "id": "one state is lost",
+   "case": "data-grid",
+   "assertions": 15,
+   "states": 9,
+   "problems": [
+    "page: GRID-C1: fail",
+    "page: GRID-S1: fail",
+    "page: 2 longhands lost or other: th[null] background-color, td[null] background-color",
+    "page: wide pointer-hover row-2: 17157 pixels, 0 boxes",
+    "page: wide pointer-hover row-3: 17136 pixels, 0 boxes",
+    "page: 14 computed styles: th#25 background-color, td#26 background-color, td#27 background-color, td#28 background-color, td#29 background-color",
+    "report: lost or other, and not named: background-color"
+   ]
+  },
+  {
+   "id": "the closed definition changed",
+   "case": "component-library",
+   "assertions": 13,
+   "states": 11,
+   "problems": [
+    "boundary: design.pandamstyle.config.js changed"
+   ]
+  },
+  {
+   "id": "the closed definition got the gradient",
+   "case": "content",
+   "assertions": 14,
+   "states": 15,
+   "problems": [
+    "boundary: design.pandamstyle.config.js changed",
+    "page: CONTENT-C1: fail",
+    "page: 2 longhands lost or other: header[hero] background-image, header[hero] background-image",
+    "page: wide rest: 482694 pixels, 0 boxes",
+    "page: wide pointer-hover cta: 482703 pixels, 0 boxes",
+    "page: wide keyboard-focus cta: 481847 pixels, 0 boxes",
+    "page: wide keyboard-focus inline-link: 207130 pixels, 0 boxes",
+    "page: wide print: 405160 pixels, 0 boxes",
+    "page: at-650 rest: 225811 pixels, 0 boxes",
+    "page: at-650 pointer-hover cta: 225820 pixels, 0 boxes",
+    "page: at-650 keyboard-focus cta: 224966 pixels, 0 boxes",
+    "page: at-650 keyboard-focus inline-link: 102882 pixels, 0 boxes",
+    "page: at-650 print: 188761 pixels, 0 boxes",
+    "page: at-651 rest: 240296 pixels, 0 boxes",
+    "page: at-651 pointer-hover cta: 240305 pixels, 0 boxes",
+    "page: at-651 keyboard-focus cta: 239441 pixels, 0 boxes",
+    "page: at-651 keyboard-focus inline-link: 102513 pixels, 0 boxes",
+    "page: at-651 print: 203573 pixels, 0 boxes",
+    "page: 1 computed styles: header[hero] background-image",
+    "report: the gap is hidden: .hero background-image",
+    "report: lost or other, and not named: background-image"
+   ]
+  },
+  {
+   "id": "an installed package changed",
+   "case": "component-library",
+   "assertions": 13,
+   "states": 11,
+   "problems": [
+    "boundary: the package @pandamstyle/compiler changed"
+   ]
+  },
+  {
+   "id": "the page handed back is not the one of its source",
+   "case": "notices",
+   "assertions": 14,
+   "states": 14,
+   "problems": [
+    "build: the page handed back is not the one that its source gives"
+   ]
+  },
+  {
+   "id": "a workaround in global CSS",
+   "case": "content",
+   "assertions": 0,
+   "states": 0,
+   "problems": [
+    "boundary: src/hero.css is a stylesheet",
+    "build: PMS_FORBIDDEN_STYLE_CHANNEL: Unapproved local stylesheet: \"./hero.css\". PandamStyle CSS is static and extracted by the build. (<app>/src/Page.jsx:8:1)"
+   ]
+  },
+  {
+   "id": "a workaround in a linked stylesheet",
+   "case": "content",
+   "assertions": 0,
+   "states": 0,
+   "problems": [
+    "boundary: public/hero.css changed",
+    "boundary: public/hero.css is a stylesheet",
+    "boundary: dist/hero.css is a stylesheet",
+    "boundary: the page has <link href=\"hero.css\" rel=\"stylesheet\"/>",
+    "page: element 2 is <link href=\"hero.css\" rel=\"stylesheet\" >, not <p Release notes>"
+   ]
+  },
+  {
+   "id": "a workaround in a style attribute",
+   "case": "content",
+   "assertions": 0,
+   "states": 0,
+   "problems": [
+    "build: PMS_FORBIDDEN_STYLE_CHANNEL: The inline style attribute is refused in the closed profile; declare styles with create() and compose with props(). (<app>/src/Page.jsx:135:60)"
+   ]
+  },
+  {
+   "id": "an attribute is lost",
+   "case": "component-library",
+   "assertions": 0,
+   "states": 0,
+   "problems": [
+    "page: element 7 is <section >, not <section aria-label=\"Badges\" >"
+   ]
+  },
+  {
+   "id": "a flat color in place of the gradient",
+   "case": "content",
+   "assertions": 14,
+   "states": 15,
+   "problems": [
+    "page: CONTENT-C1: fail",
+    "page: 1 longhands added: header[hero] background-color",
+    "page: wide rest: 494021 pixels, 0 boxes",
+    "page: wide pointer-hover cta: 494022 pixels, 0 boxes",
+    "page: wide keyboard-focus cta: 493214 pixels, 0 boxes",
+    "page: wide keyboard-focus inline-link: 218413 pixels, 0 boxes",
+    "page: wide print: 413819 pixels, 0 boxes",
+    "page: at-650 rest: 231138 pixels, 0 boxes",
+    "page: at-650 pointer-hover cta: 231139 pixels, 0 boxes",
+    "page: at-650 keyboard-focus cta: 230331 pixels, 0 boxes",
+    "page: at-650 keyboard-focus inline-link: 108163 pixels, 0 boxes",
+    "page: at-650 print: 193146 pixels, 0 boxes",
+    "page: at-651 rest: 246128 pixels, 0 boxes",
+    "page: at-651 pointer-hover cta: 246129 pixels, 0 boxes",
+    "page: at-651 keyboard-focus cta: 245315 pixels, 0 boxes",
+    "page: at-651 keyboard-focus inline-link: 108276 pixels, 0 boxes",
+    "page: at-651 print: 208120 pixels, 0 boxes",
+    "page: 1 computed styles: header[hero] background-color"
+   ]
+  },
+  {
+   "id": "the gap is hidden",
+   "case": "content",
+   "assertions": 14,
+   "states": 15,
+   "problems": [
+    "report: the gap is hidden: .hero background-image"
+   ]
+  },
+  {
+   "id": "a global rule of the design system",
+   "case": "notices",
+   "assertions": 14,
+   "states": 14,
+   "problems": [
+    "boundary: global rules: :where(body)"
+   ]
+  }
+ ]
+}

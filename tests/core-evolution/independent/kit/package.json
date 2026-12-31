@@ -1,0 +1,22 @@
+{
+  "name": "page",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build --app && node prerender.mjs",
+    "serve": "vite preview"
+  },
+  "dependencies": {
+    "@pandamstyle/core": "file:archives/pandamstyle-core-0.1.0-alpha.3.tgz",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@pandamstyle/agent": "file:archives/pandamstyle-agent-0.1.0-alpha.3.tgz",
+    "@pandamstyle/compiler": "file:archives/pandamstyle-compiler-0.1.0-alpha.3.tgz",
+    "@pandamstyle/vite": "file:archives/pandamstyle-vite-0.1.0-alpha.3.tgz",
+    "@vitejs/plugin-react": "6.1.1",
+    "vite": "8.3.1"
+  }
+}
