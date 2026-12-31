@@ -51,6 +51,8 @@ with the text before and after.
 
 ### Builds
 
+- Next with Turbopack builds an MDX page below a root that does not import the generated module
+  (#590). It stopped with `PMS_STALE_REVISION`.
 - Each host names a `.vue`, `.svelte`, `.astro` or `.mdx` file below a root that imports the
   generated module, with the accepted formats (#583, #588). It reads the text of the file, so it
   does not see an alias that is not the path, an import through another module, a link to a file

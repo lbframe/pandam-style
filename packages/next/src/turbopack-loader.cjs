@@ -7,6 +7,7 @@
 
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { transportSourceMap } = require('./source-map.cjs');
@@ -23,6 +24,13 @@ const sameRevision = (a, b) =>
   a.sessionId === b.sessionId &&
   a.revisionId === b.revisionId;
 
+// Turbopack compiles an MDX page itself and gives the result to this loader as
+// `Guide.mdx.tsx`, which is no file (#590). A real file of that name is a source.
+const isCompiledPage = (file) =>
+  /\.mdx?\.tsx$/.test(file) &&
+  !fs.existsSync(file) &&
+  fs.existsSync(file.slice(0, -'.tsx'.length));
+
 module.exports = function pandamStyleTurbopackLoader(input, inputMap) {
   const callback = this.async();
   const options = this.getOptions();
@@ -30,7 +38,10 @@ module.exports = function pandamStyleTurbopackLoader(input, inputMap) {
   const sourceDigest = createHash('sha256')
     .update(source, 'utf8')
     .digest('hex');
-  if (/[\\/]node_modules[\\/]/.test(this.resourcePath)) {
+  if (
+    /[\\/]node_modules[\\/]/.test(this.resourcePath) ||
+    isCompiledPage(this.resourcePath)
+  ) {
     callback(null, source, inputMap);
     return;
   }

@@ -438,12 +438,19 @@ export async function qualifyContracts({
       'docs/Guide.mdx',
       `# Guide\n\nUse \`${shown}\` here.\n\n\`\`\`js\n${shown}\n\`\`\`\n`,
     );
+    // Below a root, a page that does not import the module is no source.
+    host.write('src/Guide.mdx', '# Guide\n');
     host.write(
       'src/Extra.jsx',
-      extra(host.design, { before: "import '../docs/Guide.mdx';" }),
+      extra(host.design, {
+        before: "import '../docs/Guide.mdx';\nimport './Guide.mdx';",
+      }),
     );
     await host.build();
-    row('a page outside the roots shows the path', started);
+    row(
+      'a page outside the roots shows the path, another is below one',
+      started,
+    );
   }
   reset();
 }
