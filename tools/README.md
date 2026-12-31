@@ -369,6 +369,12 @@ group. [`pms/step-groups.js`](pms/step-groups.js) is the only list of steps per
 group: a job named `pandamstyle-<group>` reads its `PMS_ONLY_STEPS` there. Every
 group also runs `install` and `build`. A group run is incomplete by itself.
 
+The qualifications install exact direct versions. For the ranges below them,
+`verify-pms.sh` sets `npm_config_before`, so npm resolves them as on that day: a
+version published during a run cannot fail it. Move the day when you pin a
+version that is newer; npm then refuses it as absent. Move it now and then too,
+because it also holds back the repairs of these packages.
+
 The `pandamstyle` job gives the only verdict. It also needs the `static` job,
 for the agent proof matrix only: the result of that job does not change this
 one. [`pms/join-groups.js`](pms/join-groups.js) joins the uploaded evidence into
