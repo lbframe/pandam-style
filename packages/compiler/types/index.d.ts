@@ -649,6 +649,13 @@ export type ResourceDefinition = Readonly<
         >;
       }
     | {
+        /** Two color tokens, for `scrollbarColor`. */
+        kind: 'scrollbarColors';
+        value:
+          | ResourceReference
+          | readonly [Readonly<{ thumb: ResourceColor; track: ResourceColor }>];
+      }
+    | {
         kind: 'content';
         value:
           | ResourceReference

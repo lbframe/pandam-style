@@ -378,6 +378,14 @@ const FORM_FUNCTIONS = new Set([
   ...GRADIENTS,
   ...MATH_FUNCTIONS,
 ]);
+// #582: the data records `auto none` on the shorthand, for all five.
+const INTRINSIC_SIZES = [
+  'contain-intrinsic-size',
+  'contain-intrinsic-width',
+  'contain-intrinsic-height',
+  'contain-intrinsic-block-size',
+  'contain-intrinsic-inline-size',
+];
 const FORM_PROPERTIES = new Set([
   'overflow',
   'text-overflow',
@@ -399,6 +407,7 @@ const FORM_PROPERTIES = new Set([
   'transition-property',
   'transition',
   'aspect-ratio',
+  ...INTRINSIC_SIZES,
   ...ALIGNMENT_PROPERTIES,
   ...CORNER_RADII,
 ]);
@@ -915,6 +924,14 @@ function valueForms(property, tokens, start, end, out, context) {
       ) {
         add('ratio-number-value');
       }
+      break;
+    case 'contain-intrinsic-size':
+    case 'contain-intrinsic-width':
+    case 'contain-intrinsic-height':
+    case 'contain-intrinsic-block-size':
+    case 'contain-intrinsic-inline-size':
+      if (idents.includes('auto') && idents.includes('none'))
+        add('auto-none', INTRINSIC_SIZES[0]);
       break;
     case 'text-decoration': {
       let colorOrStyle = false;

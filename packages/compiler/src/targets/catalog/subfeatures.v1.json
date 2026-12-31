@@ -39,7 +39,8 @@
     {
       "disposition": "not-css-syntax",
       "rationale": "Whether the value of this property animates. A transition or animation declared elsewhere decides it; the emitted declaration applies its value either way.",
-      "paths": ["css.properties.content-visibility.is_animatable"]
+      "paths": ["css.properties.content-visibility.is_animatable",
+        "css.properties.zoom.is_animatable"]
     },
     {
       "disposition": "not-css-syntax",

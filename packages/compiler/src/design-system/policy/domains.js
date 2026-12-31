@@ -51,6 +51,7 @@ import {
 import { token, tokenPathOf } from '../tokens/ref';
 import { isResourceReference, resourceHint } from './composite-forms';
 import { unsafeValueClass } from './value-safety';
+import { LAYOUT_READERS } from './layout-domains';
 import { readGridLines, unresolvedGridNames } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
 import { readPosition } from './media-domains';
@@ -340,7 +341,11 @@ function numericText(type, word) {
 const positionSize = (word) => numericText('<length-percentage>', word);
 // Grammar branch -> the reader of its approved literals. It returns `{ canonical }`
 // or `{ rule }`, a rule of `READER_NOTES` or of the grammar.
-const LITERAL_READERS = new Map([...MOTION_READERS, ...TYPOGRAPHY_READERS]);
+const LITERAL_READERS = new Map([
+  ...LAYOUT_READERS,
+  ...MOTION_READERS,
+  ...TYPOGRAPHY_READERS,
+]);
 const readerTools = {
   numeric: numericText,
   isProperty: (key) => descriptorOf(key)?.status === 'standard',

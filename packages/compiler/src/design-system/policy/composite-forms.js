@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { LAYOUT_RESOURCE_KINDS } from './layout-domains.js';
 import { GRID_RESOURCE_KINDS } from './grid-domains.js';
 import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
 import { MOTION_RESOURCE_KINDS } from './motion-domains.js';
@@ -91,6 +92,8 @@ export const resourceKinds = Object.freeze({
   // CE-06.2: font settings, counters, quotes and generated content
   // (policy/typography-domains.js).
   ...TYPOGRAPHY_RESOURCE_KINDS,
+  // #582: the colors of a scrollbar (policy/layout-domains.js).
+  ...LAYOUT_RESOURCE_KINDS,
 });
 
 /** A kind that no style can select: only the definition knows its resources. */

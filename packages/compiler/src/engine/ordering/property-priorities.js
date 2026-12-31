@@ -273,8 +273,8 @@ longHandLogical.add('contain');
 
 shorthandsOfLonghands.add('contain-intrinsic-size');
 longHandLogical.add('contain-intrinsic-block-size');
-longHandLogical.add('contain-intrinsic-width');
-longHandLogical.add('contain-intrinsic-height');
+longHandPhysical.add('contain-intrinsic-width');
+longHandPhysical.add('contain-intrinsic-height');
 longHandLogical.add('contain-intrinsic-inline-size');
 
 shorthandsOfLonghands.add('container');

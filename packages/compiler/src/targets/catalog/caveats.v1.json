@@ -1584,6 +1584,22 @@
       "disposition": "irrelevant",
       "effectiveFrom": "17",
       "rationale": "The note is about ::before and ::after in a 3D rendering context, fixed in Safari 17."
+    },
+    {
+      "path": "css.properties.zoom",
+      "engines": ["firefox"],
+      "note": "3972f7191ef457bd",
+      "disposition": "irrelevant",
+      "effectiveFrom": "131",
+      "rationale": "The note is about SVG elements in releases below 131."
+    },
+    {
+      "path": "css.properties.zoom",
+      "engines": ["firefox_android"],
+      "note": "3ff9d1dc94a8008d",
+      "disposition": "irrelevant",
+      "effectiveFrom": "131",
+      "rationale": "The note is about SVG elements in releases below 131."
     }
   ],
   "compatData": {

@@ -79,7 +79,7 @@ import { EFFECT_ROWS } from './effect-domains';
 import { MOTION_ROWS } from './motion-domains';
 import { TYPOGRAPHY_ROWS } from './typography-domains';
 
-export const CATALOG_VERSION = 9;
+export const CATALOG_VERSION = 10;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
