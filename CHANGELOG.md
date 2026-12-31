@@ -107,6 +107,9 @@ with the text before and after.
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
   the old one, such as a font token that goes from `Ac` to `BB`.
+- `rsbuild dev` compiles each page again after an install of another version of a design-system
+  package (#597). The stylesheet was the new one, and the pages could keep the classes and the
+  generated module of the old version until a restart.
 - Rsbuild with a web and a node environment: a save during a compilation could stay refused with
   `mixed-host-revisions` until the next save (#563). Rspack can tell one of the two compilers alone
   of a change. The other one now starts again by itself, with the files that it missed.
