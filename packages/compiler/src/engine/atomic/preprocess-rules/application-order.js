@@ -191,17 +191,23 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
   ],
   borderBlockWidth: (rawValue: TStyleValue): TReturn => [
     ['borderBlockWidth', rawValue],
+    ['borderBlockStartWidth', null],
     ['borderTopWidth', null],
+    ['borderBlockEndWidth', null],
     ['borderBottomWidth', null],
   ],
   borderBlockStyle: (rawValue: TStyleValue): TReturn => [
     ['borderBlockStyle', rawValue],
+    ['borderBlockStartStyle', null],
     ['borderTopStyle', null],
+    ['borderBlockEndStyle', null],
     ['borderBottomStyle', null],
   ],
   borderBlockColor: (rawValue: TStyleValue): TReturn => [
     ['borderBlockColor', rawValue],
+    ['borderBlockStartColor', null],
     ['borderTopColor', null],
+    ['borderBlockEndColor', null],
     ['borderBottomColor', null],
   ],
   borderColor: (value: TStyleValue): TReturn => [
@@ -503,6 +509,7 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
   ],
   insetBlock: (value: TStyleValue): TReturn => [
     ['insetBlock', value],
+    ['insetBlockStart', null],
     ['top', null],
     ['bottom', null],
   ],
@@ -548,6 +555,7 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
   ],
   marginBlock: (value: TStyleValue): TReturn => [
     ['marginBlock', value],
+    ['marginBlockStart', null],
     ['marginTop', null],
     ['marginBottom', null],
   ],
@@ -634,13 +642,14 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
   },
   paddingInline: (rawValue: TStyleValue): TReturn => [
     ['paddingInline', rawValue],
-    ['paddingStart', null],
+    ['paddingInlineStart', null],
     ['paddingLeft', null],
-    ['paddingEnd', null],
+    ['paddingInlineEnd', null],
     ['paddingRight', null],
   ],
   paddingBlock: (rawValue: TStyleValue): TReturn => [
     ['paddingBlock', rawValue],
+    ['paddingBlockStart', null],
     ['paddingTop', null],
     ['paddingBottom', null],
   ],

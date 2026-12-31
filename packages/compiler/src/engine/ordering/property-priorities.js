@@ -21,6 +21,27 @@ const blockBorderLonghands = new Set(
     ['color', 'style', 'width'].map((part) => `border-block-${side}-${part}`),
   ),
 );
+// #595: the records and lists of a border share the level of a shorthand, and
+// two of them can set one longhand. The more specific one comes later: a whole
+// border, an axis, one part of four sides, that part of an axis, a logical side,
+// a physical side (docs/reference/property-values.md). The steps are below 0.01,
+// the smallest difference between two conditions, so a condition still decides
+// first. They are parts of 1,024, which keep each sum exact.
+// `border-inline-color` needs none: it is also written without a list, and its
+// name comes after `border-color`.
+const borderSteps = new Map([
+  ['border-block', 1 / 1024],
+  ['border-inline', 1 / 1024],
+  ['border-inline-style', 1 / 1024],
+  ['border-inline-width', 1 / 1024],
+  ...['block', 'inline'].flatMap((axis) =>
+    ['start', 'end'].map((side) => [`border-${axis}-${side}`, 2 / 1024]),
+  ),
+  ...['top', 'right', 'bottom', 'left'].map((side) => [
+    `border-${side}`,
+    3 / 1024,
+  ]),
+]);
 // The longhands of `white-space` (CSS Text 4). `white-space` keeps its place
 // among the longhands, so its own longhands sit one step above it.
 const whiteSpaceLonghands = new Set(['text-wrap-mode', 'white-space-collapse']);
@@ -909,7 +930,7 @@ export default function getPriority(key: string): number {
   if (pseudoClassPriority) return pseudoClassPriority;
 
   const defaultPriority = getDefaultPriority(key);
-  if (defaultPriority) return defaultPriority;
+  if (defaultPriority) return defaultPriority + (borderSteps.get(key) ?? 0);
 
   return 3000;
 }

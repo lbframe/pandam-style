@@ -157,6 +157,8 @@ const expectDigest = (name, value, expected) => {
   else process.stdout.write(`differential ${name} ${digestOf(value)}\n`);
 };
 
+// The `application-order` digest was taken again for #595: only the entries that
+// remove a longhand changed. The rules and the stylesheet are the earlier ones.
 test.each([
   [
     'property-specificity',
@@ -164,7 +166,7 @@ test.each([
   ],
   [
     'application-order',
-    '6bbf68d655c9f1b34d7024794f0be5942effd142b858081ba32f9b5422dd3f8e',
+    'f2aff7b1b9b197f8b01760d82e64d7fb29553aa03d14389962b0178425f31707',
   ],
   [
     'legacy-expand-shorthands',

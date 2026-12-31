@@ -26,6 +26,7 @@ moves to this version, and the [changelog](../../CHANGELOG.md) lists every chang
 | One verdict of the types and the compiler | #74 |
 | Incremental builds that give the bytes of a new process | #75 |
 | Variables only for tokens that something reads | #76 |
+| One order of the border records and their parts | #595 |
 
 The hosts and modes are those of the
 [installation contract](../agent-install.md#qualified-hosts). They did not change.

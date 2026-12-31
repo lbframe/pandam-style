@@ -36,6 +36,19 @@ with the text before and after.
   None has a default. [Property values](docs/reference/property-values.md) has the values, and
   what is refused.
 - Three kinds of resource are new: `scrollbarColors`, `hyphen` and `svgMarker` (#582).
+- Two border properties that set the same side have one order in the default style resolution
+  (#595): the more specific one wins, in one style, in `props()`, in recipes and in resources.
+  Before, the alphabet decided between two records, such as `border` and `borderInline`, and
+  between a record and a part, such as `borderTop` and `borderWidth`. So `borderTop`, then
+  `borderColor`, keeps the color of the record. A stylesheet with a record of a side or an axis,
+  or a list on `borderInlineStyle` or `borderInlineWidth`, can have its rules in another place.
+  Elements without two such properties render as before, and every other stylesheet is the same.
+  [Which declaration wins](docs/reference/property-values.md#which-declaration-wins) has the order,
+  and [Changes between versions](docs/reference/version-changes.md#what-changes-on-the-screen) says
+  how to find these elements.
+- In `application-order`, `margin`, `padding`, `inset`, `borderColor`, `borderStyle`, `borderWidth` and
+  their axes now remove each earlier logical longhand (#595). `paddingInlineStart` stayed after a
+  later `padding`. The page says which pairs the two other style resolutions do not promise.
 
 ### Browsers
 

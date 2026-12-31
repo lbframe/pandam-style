@@ -113,7 +113,7 @@ const COMPOSITES = [
     ],
   ],
   ['backgroundImage', [['$resource', 'fade']]],
-  // The axis and side records, whose order among themselves is the one of #488.
+  // The axis and side records, whose order among themselves is the one of #595.
   ...[
     'borderBlock',
     'borderInline',
@@ -158,14 +158,17 @@ function namespaces(mode) {
 // Taken again for CE-07.3: only the place of `:active` and `:hover:not(:disabled)`
 // changed in the stylesheet, two conditions of one weight on one property. The
 // classes and the rules are the earlier ones, and the specificity decides that pair.
+// Taken again for #595. In the default mode only the priority and the place of the
+// axis and side records and of the inline lists changed. In `application-order`
+// only entries that remove a longhand were added; the stylesheet is the same.
 test.each([
   [
     'property-specificity',
-    '8a1a623b21bdc6b8fdd1030f54368a028ccaaa3bf236896dc7689dbfd8a5f321',
+    'a7e57cba76c6cd8b4b9cb574e03d459d8f6659b7a3978346a0495f3470f81661',
   ],
   [
     'application-order',
-    'bbbb4dcdca543f79ac592eebe7d2f7f4ed7b277b7fda7e3bbff9d6cbbf643379',
+    '07834ee0207be59ea3291757535a6770c4589bae379860c1695c84c4857dd4da',
   ],
   [
     'legacy-expand-shorthands',
