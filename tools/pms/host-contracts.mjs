@@ -8,13 +8,15 @@
 // CE-15.2 (#583): what each announced host does, from the archives, with the
 // project of host-pages.mjs when its definition or one page changes:
 //
-// - a font and an image of the definition reach the page under a policy, and the
-//   identity of the package of the definition is the one that is installed;
+// - a font of the definition and an image of its package reach the page under a
+//   policy, and the identity of the package is the one that is installed;
+// - with an asset prefix they do too, in a build and in development, which shows
+//   an edit and names a file that is gone (a host with `prefix`);
 // - a page with the references of two design systems is refused;
 // - a component file of a format that the compiler cannot read is named, and a
 //   page outside the roots that shows the path of the module is not.
 //
-// Each step is one build. The checks of the first one must see a proxy that
+// Each step has one build. The checks of the first one must see a proxy that
 // breaks what they look at.
 
 import assert from 'node:assert/strict';
@@ -56,28 +58,34 @@ const styles = create({ extra: { paddingLeft: token('spacing.extra')${style} } }
 export default function Extra() { return <p id="extra" {...props(styles.extra${props})}>extra</p>; }
 `;
 
-/** Another version of the package, and the files that the definition names. */
-function deliver(host, files, withFiles) {
-  const brand = 'design/node_modules/@acme/brand/';
+const BRAND = 'design/node_modules/@acme/brand/';
+const PICTURE = `${BRAND}files/a.svg`;
+
+/** Another version of the package, with an image, and a font of the project. */
+function deliver(host, files) {
   host.write(
-    `${brand}package.json`,
-    replaceOne(files[`${brand}package.json`], '"1.0.0"', '"1.1.0"'),
+    `${BRAND}package.json`,
+    replaceOne(files[`${BRAND}package.json`], '"1.0.0"', '"1.1.0"'),
   );
   host.write(
-    `${brand}index.js`,
-    replaceOne(files[`${brand}index.js`], '#0055ff', '#0055fe'),
+    `${BRAND}index.js`,
+    replaceOne(
+      replaceOne(files[`${BRAND}index.js`], '#0055ff', '#0055fe'),
+      '  tokens: {',
+      `  resources: { picture: { kind: 'asset', visibility: 'public', value: { file: './files/a.svg', svg: true } } },
+  tokens: {`,
+    ),
   );
-  if (!withFiles) return;
   host.write('design/files/a.ttf', FONT);
-  host.write('design/files/a.svg', IMAGE);
+  host.write(PICTURE, IMAGE);
   host.write(
     'design/system.js',
     replaceOne(
       files['design/system.js'],
       '  tokens: {\n',
-      `  resources: {
+      `  approvedResources: ['brand.picture'],
+  resources: {
     face: { kind: 'fontFace', value: { family: 'Delivered', faces: [{ src: [{ file: './files/a.ttf' }] }] } },
-    picture: { kind: 'asset', visibility: 'public', value: { file: './files/a.svg', svg: true } },
   },
   tokens: {
     fontFamilies: { delivered: { value: [['$resource', 'face'], 'monospace'] } },
@@ -88,7 +96,7 @@ function deliver(host, files, withFiles) {
     'src/Extra.jsx',
     extra(host.design, {
       style:
-        ", fontFamily: token('fontFamilies.delivered'), backgroundImage: ['$resource', 'picture']",
+        ", fontFamily: token('fontFamilies.delivered'), backgroundImage: ['$resource', 'brand.picture']",
     }),
   );
 }
@@ -101,6 +109,7 @@ async function deliveryProblems({
   url,
   base,
   hostStyles,
+  image = IMAGE,
 }) {
   const live = await open(browser, url);
   const { page, answers, styles } = live;
@@ -117,7 +126,7 @@ async function deliveryProblems({
       problems.font.push(`the font is ${faces.join() || 'not declared'}`);
     for (const [type, expected] of [
       ['font', FONT],
-      ['image', IMAGE],
+      ['image', image],
     ]) {
       const loaded = answers.filter(
         (answer) => answer.type === type && !answer.url.startsWith('data:'),
@@ -130,7 +139,7 @@ async function deliveryProblems({
       }
       const [{ url: file }] = loaded;
       if (!new URL(file).pathname.startsWith(base))
-        problems[type].push(`${file} is not below the base path`);
+        problems[type].push(`${file} is not below ${base}`);
       const bytes = Buffer.from(await (await fetch(file)).arrayBuffer());
       if (!bytes.equals(expected))
         problems[type].push(`${file} has other bytes`);
@@ -230,7 +239,8 @@ const named = (text, format) =>
 /**
  * The steps, after the ones of `qualifyHostPages`. `files` are those of the
  * project and `reset` writes them again. `open`, `until` and `proxy` are the
- * tools of its checks, and `row` writes a line of the report.
+ * tools of its checks, `hostStyles` and `developmentStyles` those of the host in
+ * each mode, and `row` writes a line of the report.
  */
 export async function qualifyContracts({
   host,
@@ -242,85 +252,135 @@ export async function qualifyContracts({
   until,
   proxy,
   hostStyles,
+  developmentStyles,
   row,
 }) {
   const before = packageIdentity(host);
   let started = performance.now();
   reset();
-  deliver(host, files, host.resourceFiles !== false);
+  deliver(host, files);
   await host.build();
   const identity = packageIdentity(host);
   // The identity is the one of the installed package, not a constant.
   assert.equal(identity.version, '1.1.0');
   assert.notEqual(identity.digest, before.digest);
-  if (host.resourceFiles === false) {
-    deliver(host, files, true);
-    const refused = await refusalOf(host);
-    assert.match(refused, /does not carry the font and image files/);
-    row('files refused, another version of the package', started, {
-      package: identity,
+  const server = await host.start();
+  const check = (origin) =>
+    deliveryProblems({
+      browser,
+      open,
+      until,
+      url: origin + base,
+      base,
+      hostStyles,
     });
-  } else {
-    const server = await host.start();
-    const check = (origin) =>
+  try {
+    assert.deepEqual(
+      await check(server.origin),
+      { font: [], image: [], policy: [] },
+      `${host.name}: the font and the image of the definition`,
+    );
+    // [the check, the change that it must see]
+    for (const [name, change] of [
+      [
+        'policy',
+        (kind, text) =>
+          kind === 'policy'
+            ? replaceOne(text, "font-src 'self'", "font-src 'none'")
+            : text,
+      ],
+      [
+        'policy',
+        (kind, text) =>
+          kind === 'policy'
+            ? replaceOne(text, "img-src 'self'", "img-src 'none'")
+            : text,
+      ],
+      [
+        'font',
+        (kind, text) =>
+          kind === 'css' ? text.replace(/\.ttf/g, '.none') : text,
+      ],
+      [
+        'image',
+        (kind, text) =>
+          kind === 'css' ? text.replace(/\.svg/g, '.none') : text,
+      ],
+    ]) {
+      const broken = await proxy(server.origin, change);
+      try {
+        const problems = await check(broken.origin);
+        assert.ok(
+          problems[name].length > 0,
+          `${host.name}: no check of the ${name} sees ${change}`,
+        );
+      } finally {
+        await broken.stop();
+      }
+    }
+  } finally {
+    await server.stop();
+  }
+  row('a font and an image, another version of the package', started, {
+    package: identity,
+  });
+
+  if (host.prefix) {
+    started = performance.now();
+    reset();
+    for (const [file, text] of Object.entries(host.prefix.files))
+      host.write(file, text);
+    deliver(host, files);
+    const seen = (origin, styles, image) =>
       deliveryProblems({
         browser,
         open,
         until,
         url: origin + base,
-        base,
-        hostStyles,
+        base: host.prefix.path,
+        hostStyles: styles,
+        image,
       });
+    const none = { font: [], image: [], policy: [] };
+    await host.build();
+    const built = await host.start();
     try {
-      assert.deepEqual(
-        await check(server.origin),
-        { font: [], image: [], policy: [] },
-        `${host.name}: the font and the image of the definition`,
-      );
-      // [the check, the change that it must see]
-      for (const [name, change] of [
-        [
-          'policy',
-          (kind, text) =>
-            kind === 'policy'
-              ? replaceOne(text, "font-src 'self'", "font-src 'none'")
-              : text,
-        ],
-        [
-          'policy',
-          (kind, text) =>
-            kind === 'policy'
-              ? replaceOne(text, "img-src 'self'", "img-src 'none'")
-              : text,
-        ],
-        [
-          'font',
-          (kind, text) =>
-            kind === 'css' ? text.replace(/\.ttf/g, '.none') : text,
-        ],
-        [
-          'image',
-          (kind, text) =>
-            kind === 'css' ? text.replace(/\.svg/g, '.none') : text,
-        ],
-      ]) {
-        const broken = await proxy(server.origin, change);
-        try {
-          const problems = await check(broken.origin);
-          assert.ok(
-            problems[name].length > 0,
-            `${host.name}: no check of the ${name} sees ${change}`,
-          );
-        } finally {
-          await broken.stop();
-        }
-      }
+      assert.deepEqual(await seen(built.origin, hostStyles), none, host.name);
     } finally {
-      await server.stop();
+      await built.stop();
     }
-    row('a font and an image, another version of the package', started, {
-      package: identity,
-    });
+    const live = await host.dev();
+    try {
+      const shows = (image, label) =>
+        until(async () => {
+          const problems = await seen(live.origin, developmentStyles, image);
+          assert.deepEqual(problems, none);
+          return true;
+        }, `${host.name} development: ${label}`);
+      await shows(IMAGE, 'the font and the image');
+      const other = Buffer.from(String(IMAGE).replace('#008000', '#000080'));
+      host.write(PICTURE, other);
+      await shows(other, 'an edit of the image');
+      fs.rmSync(path.join(host.root, PICTURE));
+      await until(async () => {
+        const answer = await fetch(live.origin + base);
+        const said = await answer.text();
+        return (
+          answer.status === 500 &&
+          ['No file is there', './files/a.svg', 'brand.picture'].every((part) =>
+            said.includes(part),
+          )
+        );
+      }, `${host.name} development: the name of the image that is gone`);
+      host.write(PICTURE, IMAGE);
+      await shows(IMAGE, 'the image that is back');
+    } finally {
+      await live.stop();
+    }
+    row(
+      'a font and an image, with an asset prefix and in development',
+      started,
+    );
   }
 
   started = performance.now();
@@ -378,12 +438,19 @@ export async function qualifyContracts({
       'docs/Guide.mdx',
       `# Guide\n\nUse \`${shown}\` here.\n\n\`\`\`js\n${shown}\n\`\`\`\n`,
     );
+    // Below a root, a page that does not import the module is no source.
+    host.write('src/Guide.mdx', '# Guide\n');
     host.write(
       'src/Extra.jsx',
-      extra(host.design, { before: "import '../docs/Guide.mdx';" }),
+      extra(host.design, {
+        before: "import '../docs/Guide.mdx';\nimport './Guide.mdx';",
+      }),
     );
     await host.build();
-    row('a page outside the roots shows the path', started);
+    row(
+      'a page outside the roots shows the path, another is below one',
+      started,
+    );
   }
   reset();
 }

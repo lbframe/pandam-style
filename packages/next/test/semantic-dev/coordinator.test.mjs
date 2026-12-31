@@ -967,42 +967,189 @@ test('strict production preview cannot commit until explicit public completion a
   }
 });
 
-// CE-09.2 (#67): the immutable transport holds text, and five members of it.
-test('a font or an image file of the definition is refused, and an address is served', async () => {
+const PNG = (text) => Buffer.from(`\x89PNG\r\n\x1a\n\xff${text}`, 'latin1');
+const FONT = Buffer.from('wOF2\xfeone', 'latin1');
+// Each file that the stylesheet names, as Turbopack reads it, by its type.
+const named = (owner) => {
+  const { stylesCSS } = current(owner);
+  return Object.fromEntries(
+    [
+      ...fs
+        .readFileSync(stylesCSS, 'utf8')
+        .matchAll(/url\("(\.\/assets\/[a-f0-9]{20}\.([a-z0-9]+))"\)/g),
+    ].map(([, file, type]) => [
+      type,
+      fs.readFileSync(path.resolve(path.dirname(stylesCSS), file)),
+    ]),
+  );
+};
+/** A definition with a font, and an image of a package that is a source. */
+function withFiles() {
   const item = fixture();
+  const write = (file, content) => {
+    fs.mkdirSync(path.dirname(item.file(file)), { recursive: true });
+    fs.writeFileSync(item.file(file), content);
+  };
+  fs.symlinkSync(
+    new URL('../../../../node_modules', import.meta.url).pathname,
+    item.file('node_modules'),
+    'dir',
+  );
+  write('brand/package.json', '{"name":"brand","version":"1.0.0"}');
+  write('brand/files/hero.png', PNG('one'));
+  write(
+    'brand/index.mjs',
+    `import { definePackage } from '@pandamstyle/compiler/config';
+export default definePackage({ format: 1, url: import.meta.url,
+  resources: { hero: { kind: 'asset', visibility: 'public', value: { file: './files/hero.png' } } } });
+`,
+  );
+  write('design/m.woff2', FONT);
+  write(
+    'design/system.mjs',
+    `import brand from '../brand/index.mjs';
+export default { ...${JSON.stringify(definition)},
+  packages: { brand }, approvedResources: ['brand.hero'],
+  tokens: { fontFamilies: { body: { value: [['$resource', 'mono'], 'monospace'], visibility: 'public' } } },
+  resources: { mono: { kind: 'fontFace', value: { family: 'M', faces: [{ src: [{ file: './m.woff2' }] }] } } },
+};
+`,
+  );
+  write(
+    'semantic/page.js',
+    `import { create, props, token } from '../generated/design.js';
+const styles = create({ box: { backgroundImage: ['$resource', 'brand.hero'], fontFamily: token('fontFamilies.body') } });
+export const box = props(styles.box);
+`,
+  );
+  return { ...item, write, definition: 'design/system.mjs' };
+}
+
+test('a build has the fonts and the images beside the stylesheet, and refuses one that changed', async () => {
+  const item = withFiles();
+  const { definition: file } = item;
   try {
-    fs.writeFileSync(
-      item.file('hero.png'),
-      Buffer.from('\x89PNG\r\n\x1a\n1', 'latin1'),
+    const strict = { definition: file, publicationMode: 'strict' };
+    let owner = await item.owner(strict, { command: 'build' });
+    try {
+      assert.deepEqual(named(owner), { png: PNG('one'), woff2: FONT });
+      await owner.transform(request(owner, item));
+      await owner.recordProductionBoundary();
+      await owner.finishProduction();
+      assert.deepEqual(status(owner).error, null);
+      assert.deepEqual(named(owner), { png: PNG('one'), woff2: FONT });
+    } finally {
+      await owner.close();
+    }
+    const before = canonical(item);
+    owner = await item.owner(strict, { command: 'build' });
+    try {
+      await owner.transform(request(owner, item));
+      item.write('brand/files/hero.png', PNG('two'));
+      await owner.recordProductionBoundary();
+      await assert.rejects(owner.finishProduction(), (error) =>
+        ['PMS_STALE_REVISION', 'PMS_STALE_PUBLICATION'].includes(codeOf(error)),
+      );
+      assert.deepEqual(canonical(item), before);
+    } finally {
+      await owner.close();
+    }
+  } finally {
+    item.cleanup();
+  }
+});
+
+test('development follows the fonts and the images: an edit, a removal by name, a return', async () => {
+  const item = withFiles();
+  const owner = await item.owner({ definition: item.definition });
+  // The watcher finds each change: no source is saved, and nothing asks.
+  const until = async (ready) => {
+    for (const end = Date.now() + 10000; !ready(); ) {
+      assert.ok(Date.now() < end, JSON.stringify(status(owner)));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const shows = (type, bytes) =>
+    until(
+      () =>
+        status(owner).state === 'ready' &&
+        named(owner)[type]?.equals(bytes) === true,
     );
-    fs.writeFileSync(
-      item.file('semantic/hero.js'),
-      "import { create } from '../generated/design.js';\nexport const s = create({ a: { backgroundImage: ['$resource', 'hero'] } });\n",
-    );
-    const withHero = (value) => ({
-      publicationMode: 'strict',
-      definition: {
-        ...definition,
-        resourceOrigins: ['https://cdn.example.com'],
-        resources: { hero: { kind: 'asset', value } },
-      },
-    });
-    await assert.rejects(
-      item.owner(withHero({ file: 'hero.png' }), { command: 'build' }),
-      (error) =>
-        error.code === 'PMS_UNSUPPORTED_FEATURE' &&
-        error.details.reason === 'resource-files',
-    );
-    const owner = await item.owner(
+  try {
+    assert.deepEqual(named(owner), { png: PNG('one'), woff2: FONT });
+    const { dependencies } = await owner.transform(request(owner, item));
+    for (const file of ['design/m.woff2', 'brand/files/hero.png'])
+      assert.ok(
+        dependencies.includes(fs.realpathSync(item.file(file))),
+        JSON.stringify(dependencies),
+      );
+    for (const [file, type, one, two] of [
+      ['brand/files/hero.png', 'png', PNG('one'), PNG('two')],
+      ['design/m.woff2', 'woff2', FONT, Buffer.from('wOF2two')],
+    ]) {
+      item.write(file, two);
+      await shows(type, two);
+      fs.rmSync(item.file(file));
+      await until(() => status(owner).state !== 'ready');
+      assert.match(
+        JSON.stringify(status(owner).error),
+        new RegExp(path.basename(file).replace('.', '\\.')),
+      );
+      assert.match(JSON.stringify(status(owner).error), /file-missing/);
+      item.write(file, one);
+      await shows(type, one);
+    }
+    // The definition names a file before it is there.
+    const text = fs.readFileSync(item.file(item.definition), 'utf8');
+    item.write(item.definition, text.replace('m.woff2', 'n.woff2'));
+    await until(() => /n\.woff2/.test(JSON.stringify(status(owner).error)));
+    item.write('design/n.woff2', Buffer.from('wOF2new'));
+    await shows('woff2', Buffer.from('wOF2new'));
+    // The same revision, however often it is asked for.
+    const { revision } = status(owner);
+    await owner.synchronize();
+    await owner.synchronize();
+    assert.deepEqual(status(owner).revision, revision);
+  } finally {
+    await owner.close();
+    item.cleanup();
+  }
+});
+
+test('the files of a definition that is a value are followed too, and an address is no file', async () => {
+  const item = fixture();
+  fs.writeFileSync(item.file('hero.png'), PNG('one'));
+  fs.writeFileSync(
+    item.file('semantic/hero.js'),
+    "import { create } from '../generated/design.js';\nexport const s = create({ a: { backgroundImage: ['$resource', 'hero'] } });\n",
+  );
+  const withHero = (value) => ({
+    definition: {
+      ...definition,
+      resourceOrigins: ['https://cdn.example.com'],
+      resources: { hero: { kind: 'asset', value } },
+    },
+  });
+  try {
+    let owner = await item.owner(withHero({ file: 'hero.png' }));
+    try {
+      assert.deepEqual(named(owner), { png: PNG('one') });
+      fs.writeFileSync(item.file('hero.png'), PNG('two'));
+      await owner.synchronize();
+      assert.deepEqual(named(owner), { png: PNG('two') });
+    } finally {
+      await owner.close();
+    }
+    owner = await item.owner(
       withHero({ url: 'https://cdn.example.com/hero.png' }),
-      { command: 'build' },
     );
     try {
-      const { stylesCSS } = current(owner);
+      const descriptor = current(owner);
       assert.match(
-        fs.readFileSync(stylesCSS, 'utf8'),
+        fs.readFileSync(descriptor.stylesCSS, 'utf8'),
         /url\("https:\/\/cdn\.example\.com\/hero\.png"\)/,
       );
+      assert.equal(Object.hasOwn(descriptor, 'assets'), false);
     } finally {
       await owner.close();
     }

@@ -313,6 +313,23 @@ test('real uncovered Next source passes through original bytes and original map'
   earlyDependencies(result, f.options);
 });
 
+test('the module that Turbopack makes of an MDX page below a root passes through, a file of that name does not', async (t) => {
+  const f = await realFixture(t);
+  const name = 'semantic/Guide.mdx.tsx';
+  const compiled = 'export default () => null;\n';
+  const stale = await f.run(name, compiled);
+  assert.match(stale.error.message, /PMS_STALE_REVISION/);
+  fs.writeFileSync(f.item.file('semantic/Guide.mdx'), '# Guide\n');
+  const page = await f.run(name, compiled);
+  assert.equal(page.error, null);
+  assert.equal(page.code, compiled);
+  const text = source() + "export * from '../generated/design.js';\n";
+  fs.writeFileSync(f.item.file(name), text);
+  const file = await f.run(name, text);
+  assert.equal(file.error, null);
+  snapshotImports(file.code, f.item.file(name), current(f.owner));
+});
+
 test('UNIT node_modules resource passes through original bytes and map without IPC or dependency registration', async (t) => {
   const item = fixture();
   t.after(() => item.cleanup());

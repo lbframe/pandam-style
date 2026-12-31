@@ -1300,8 +1300,8 @@ of the compiler. Fonts are woff2, woff, ttf or otf, and images png, jpeg, webp, 
 The file is copied to `assets/` beside `styles.css`, under a name made from its bytes. The name of
 the source is in no output. An edit of the file is an edit of the design system: a development
 server takes it, and a file that is missing or of another type refuses the revision. Vite, Rsbuild
-and Next with webpack serve the file under the base path of the application, never as `data:`. Next
-with Turbopack refuses a definition with a file that a style uses: give it an address there.
+and Next, with webpack or Turbopack, serve the file under the base path or the asset prefix of the
+application, never as `data:`.
 
 **An SVG** is an image and also a document. As an image it runs no script and loads
 nothing. Opened at its own address it is a page of your site, with its scripts. Write `svg: true`

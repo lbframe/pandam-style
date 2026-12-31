@@ -118,7 +118,7 @@ spec:
       source:
         path: docs/reference/packages.md
         section: files
-        sha256: 2862d14b6674d9821af5045e0f23bd6a81f427afef1e922c4f42dd9fe22dc750
+        sha256: b86584682b99b3ba4cb88b2a3067ff0c1dffd04c8d377024bffc27aae09893c5
     - id: reference-package-versions
       key: requirement.reference-package-versions
       value: implemented
