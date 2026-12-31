@@ -1,0 +1,94 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-comparison",
+ "task": "CE-14.2",
+ "record": "content",
+ "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
+ "inputs": "733898f87fa6156e227e5ae0636ac32067758316ba73e350158f4adc2d439831",
+ "archives": {
+  "@pandamstyle/compiler": {
+   "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+   "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572",
+   "integrity": "sha512-PkNTe+I/v4rzzKzPWAzwUqMQh39SkS3fcXDPMEipkk5oSLFrwZWee5srOo+l5MHLkEp7iUrlftMI9Hgd00QPNw=="
+  },
+  "@pandamstyle/core": {
+   "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+   "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32",
+   "integrity": "sha512-Z5ajy3VZQ2bT8ktBoBBMNRHyYy6SlLlDZJp1ObJNJgu+DA7tjkP5AXGB+a4ZfjmmwOqCJOTYTdP+59MoS0rvkQ=="
+  },
+  "@pandamstyle/vite": {
+   "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+   "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043",
+   "integrity": "sha512-2dw8vXDPDJSEwHo9JRek6hkkKgBdBTxdcUYbvHVh864tRl1ZvZa2MiVMxVYjjtMSlJdtvYdAF6DklmQ4um4X9g=="
+  }
+ },
+ "engine": {
+  "browser": "chromium",
+  "version": "159.0.8154.58",
+  "playwright": "playwright-core@1.60.0"
+ },
+ "summary": [
+  {
+   "page": "content",
+   "profile": "web",
+   "assertions": 15,
+   "pass": 14,
+   "failing": ["CONTENT-V1"],
+   "states": 15,
+   "differentPixels": 0,
+   "differentBoxes": 0
+  }
+ ],
+ "profiles": [
+  {
+   "page": "content",
+   "profile": "web",
+   "assertions": [
+    {"id":"CONTENT-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement combination:selector:::marker+property:font-weight is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:break-after/avoid is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:text-wrap/pretty is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.measure","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.measure. (<app>/src/Content.jsx:52:21)"},{"item":"tokens.sizes.title-measure","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.title-measure. (<app>/src/Content.jsx:42:21)"},{"item":"tokens.fontSizes.display","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: fontSizes.display. (<app>/src/Content.jsx:44:13)"},{"item":"tokens.fontSizes.display-compact","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: fontSizes.display-compact. (<app>/src/Content.jsx:45:16)"},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.visited","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"visited\". (<app>/src/Content.jsx:121:42)"},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.marker","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"marker\". (<app>/src/Content.jsx:88:5)"},{"item":"conditions.compact","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"compact\". (<app>/src/Content.jsx:45:7)"},{"item":"conditions.print","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"print\". (<app>/src/Content.jsx:30:7)"},{"item":"resources.hero","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"hero\", at backgroundImage. (<app>/src/Content.jsx:29:27)"},{"item":"resources.text","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"text\", at fontFeatureSettings. (<app>/src/Content.jsx:82:64)"}]}]},
+    {"id":"CONTENT-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}},{"kind":"noExtraEffect","ok":true,"measured":{"extra":[]}}]},
+    {"id":"CONTENT-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"columns","ok":true,"measured":2}]},
+    {"id":"CONTENT-L2","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"columns","ok":true,"measured":1}]},
+    {"id":"CONTENT-L3","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"columns","ok":true,"measured":2}]},
+    {"id":"CONTENT-T1","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"preservesBreaks","ok":true,"measured":{"lines":3,"authorBreaks":[{"break":0,"honored":true},{"break":1,"honored":true}]}}]},
+    {"id":"CONTENT-T2","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"lineCount","ok":true,"measured":2},{"kind":"balancedLines","ok":true,"measured":{"lines":2,"ratio":0.844}}]},
+    {"id":"CONTENT-S1","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"cta","values":{"background-color":"rgb(48, 68, 49)"}}]}]},
+    {"id":"CONTENT-S2","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"cta","values":{"display":"none"}}]}]},
+    {"id":"CONTENT-S3","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"inline-link","values":{"text-decoration-line":"underline","text-underline-offset":"3px"}}]}]},
+    {"id":"CONTENT-K1","oracle":"ORC-KEYBOARD","case":"positive","reference":"pass","status":"pass","results":[{"kind":"focusOrder","ok":true,"measured":["cta","inline-link"]},{"kind":"focusVisible","ok":true,"measured":[{"stop":0,"id":"cta","matches":true},{"stop":1,"id":"inline-link","matches":true}]},{"kind":"paintedIndicator","ok":true,"measured":[{"stop":0,"id":"cta","focused":[{"outlineStyle":"solid","outlineWidth":"3px","outlineOffset":"3px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(255, 255, 255)"},{"style":"none","width":"0px","color":"rgb(255, 255, 255)"},{"style":"none","width":"0px","color":"rgb(255, 255, 255)"},{"style":"none","width":"0px","color":"rgb(255, 255, 255)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(255, 255, 255)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(255, 255, 255)"},{"style":"none","width":"0px","color":"rgb(255, 255, 255)"},{"style":"none","width":"0px","color":"rgb(255, 255, 255)"},{"style":"none","width":"0px","color":"rgb(255, 255, 255)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":5,"isolationReason":"isolated","counterfactualPixels":1120},{"stop":1,"id":"inline-link","focused":[{"outlineStyle":"auto","outlineWidth":"1px","outlineOffset":"1px","outlineColor":"rgb(16, 16, 16)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(47, 91, 58)"},{"style":"none","width":"0px","color":"rgb(47, 91, 58)"},{"style":"none","width":"0px","color":"rgb(47, 91, 58)"},{"style":"none","width":"0px","color":"rgb(47, 91, 58)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(47, 91, 58)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(47, 91, 58)"},{"style":"none","width":"0px","color":"rgb(47, 91, 58)"},{"style":"none","width":"0px","color":"rgb(47, 91, 58)"},{"style":"none","width":"0px","color":"rgb(47, 91, 58)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":5,"isolationReason":"isolated","counterfactualPixels":869}]}]},
+    {"id":"CONTENT-A1","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"heading"}]},
+    {"id":"CONTENT-A2","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"contrastMin","ok":true,"measured":{"fg":[47,91,58,1],"rendered":true,"chain":[{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[255,255,255,1],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false}],"canvas":[255,255,255,1],"ratio":7.840503591389664,"reason":"composited"}}]},
+    {"id":"CONTENT-A3","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"list"}]},
+    {"id":"CONTENT-P1","oracle":"ORC-CSP","case":"positive","reference":"pass","status":"pass","results":[{"kind":"violations","ok":true,"measured":{"count":0,"samples":[]}},{"kind":"styleElements","ok":true,"measured":0},{"kind":"styleAttributes","ok":true,"measured":0},{"kind":"runtimeStyleInsertions","ok":true,"measured":0},{"kind":"inlineCustomProperties","ok":true,"measured":0}]}
+   ],
+   "cascade": {
+    "documents": [{"document":"reference.html","conditions":["(max-width: 650px)","(max-width: 900px)",":focus-visible",":hover",":visited","print"],"elements":21}],
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": [],
+    "added": []
+   },
+   "loads": [
+    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"b95615c9f609894ffa3868922b4ae8e0"}],"migrated":[{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":340,"styled":317,"rules":463}}
+   ],
+   "states": [
+    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":1152000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"cta","pixels":0,"of":1152000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"cta","pixels":0,"of":1152000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"inline-link","pixels":0,"of":1152000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"print","target":null,"pixels":0,"of":1152000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-650","state":"rest","target":null,"pixels":0,"of":585000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-650","state":"pointer-hover","target":"cta","pixels":0,"of":585000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-650","state":"keyboard-focus","target":"cta","pixels":0,"of":585000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-650","state":"keyboard-focus","target":"inline-link","pixels":0,"of":585000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-650","state":"print","target":null,"pixels":0,"of":585000,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-651","state":"rest","target":null,"pixels":0,"of":585900,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-651","state":"pointer-hover","target":"cta","pixels":0,"of":585900,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-651","state":"keyboard-focus","target":"cta","pixels":0,"of":585900,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-651","state":"keyboard-focus","target":"inline-link","pixels":0,"of":585900,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"at-651","state":"print","target":null,"pixels":0,"of":585900,"elements":21,"structure":"same","boxes":[],"styles":0}
+   ],
+   "styleDifferences": []
+  }
+ ]
+}

@@ -134,7 +134,7 @@ const arms = (condition) =>
  * Reads the sources of `sources` and the generated modules of the build in
  * `root`. `find` returns the lines that wrote one declaration of one class.
  */
-export function sourceIndex({ sources, root, definition, page }) {
+export function sourceIndex({ sources, root, definition, pages }) {
   const { conditions } = definition;
   const files = new Map();
   const read = (file) => {
@@ -171,9 +171,11 @@ export function sourceIndex({ sources, root, definition, page }) {
     ).map((leaf) => ({ ...leaf, file, under: [...under, ...leaf.under] }));
   };
   const places = [
-    ...styleRefs(
-      ast(fs.readFileSync(path.join(root, '.pandamstyle/js', page), 'utf8')),
-    ).map((ref) => ({ ...ref, file: page })),
+    ...pages.flatMap((page) =>
+      styleRefs(
+        ast(fs.readFileSync(path.join(root, '.pandamstyle/js', page), 'utf8')),
+      ).map((ref) => ({ ...ref, file: page })),
+    ),
     ...styleRefs(ast(fs.readFileSync(path.join(root, MODULE), 'utf8'))),
   ];
   const written = ({ place, file }) => {

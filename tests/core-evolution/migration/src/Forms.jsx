@@ -6,15 +6,21 @@
  */
 
 import { Head } from './Document.jsx';
-import { create, patterns, props, recipes, token } from './ds.js';
-
-const formStack = patterns.stack({ gap: token('spacing.lg') });
-const fieldStack = patterns.stack({ gap: token('spacing.xs') });
+import { create, props, recipes, token } from './ds.js';
 
 const styles = create({
-  form: { maxWidth: token('sizes.form'), padding: token('spacing.xl') },
+  form: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: token('spacing.lg'),
+    maxWidth: token('sizes.form'),
+    padding: token('spacing.xl'),
+  },
   title: { margin: token('spacing.zero'), fontSize: token('fontSizes.xl') },
   field: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: token('spacing.xs'),
     margin: token('spacing.zero'),
     padding: token('spacing.zero'),
     borderStyle: 'none',
@@ -138,7 +144,7 @@ const styles = create({
 
 function Field({ name, id, label, children }) {
   return (
-    <div {...props(fieldStack, styles.field)} data-testid={`field-${name}`}>
+    <div {...props(styles.field)} data-testid={`field-${name}`}>
       <label {...props(styles.label)} htmlFor={id}>
         {label}
       </label>
@@ -153,7 +159,7 @@ export function Forms() {
       <Head title="Forms reference" />
       <body {...props(recipes.page({ surface: 'paper' }))}>
         <form
-          {...props(formStack, styles.form)}
+          {...props(styles.form)}
           aria-labelledby="form-title"
           data-testid="form"
           noValidate
@@ -227,7 +233,7 @@ export function Forms() {
             I accept the terms
           </label>
           <fieldset
-            {...props(fieldStack, styles.field)}
+            {...props(styles.field)}
             data-testid="fieldset-disabled"
             disabled
           >

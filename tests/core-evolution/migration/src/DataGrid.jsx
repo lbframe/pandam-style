@@ -63,6 +63,8 @@ const styles = create({
       rowHover: token('colors.quiet'),
       selected: {
         base: token('colors.selected'),
+        // `rowHover` is stronger than `selected`, and the row stays selected.
+        rowHover: token('colors.selected'),
         forcedColors: token('colors.systemHighlight'),
       },
     },

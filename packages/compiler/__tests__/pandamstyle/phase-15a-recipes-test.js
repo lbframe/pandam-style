@@ -390,6 +390,29 @@ describe('Phase 15A: compiler-visible slots and revisions', () => {
       h.session.close();
     }
   });
+  test.each([
+    [
+      'a recipe that is not declared',
+      'const slots = recipes.other(); export const result = props(slots.root);',
+      'unknown recipe "other"',
+    ],
+    [
+      'a recipe whose slot has no member',
+      'const slots = recipes.card(); export const result = props(slots.root.absent);',
+      'the selection of recipe "card" has no style member',
+    ],
+  ])('%s is named by the refusal of props()', (_label, source, reason) => {
+    const h = openExistingProject(fixture(recipe, source));
+    try {
+      const refusal = h
+        .revise()
+        .diagnostics.find((d) => d.code === 'PMS_UNVERIFIED_PROPS_SOURCE');
+      expect(refusal.context.reason).toBe(reason);
+      expect(refusal.message).toContain(reason);
+    } finally {
+      h.session.close();
+    }
+  });
   test('compound edit, compound removal and slot removal equal fresh publication without stale CSS', () => {
     const h = openExistingProject(fixture(), {
       publishVariant: 'session_incremental_publish_css',

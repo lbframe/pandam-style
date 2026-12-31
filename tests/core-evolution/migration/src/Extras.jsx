@@ -6,11 +6,13 @@
  */
 
 import { Head } from './Document.jsx';
-import { create, props, recipes, themes, token } from './ds.js';
+import { create, patterns, props, recipes, themes, token } from './ds.js';
 
-// Neither reference page has a shadow, a gradient, a theme or a conditional
+// `app-shell` and `forms` have no shadow, gradient, theme, pattern or conditional
 // token. This page holds one of each for the edits of the incremental session.
 // It is compared with no reference.
+
+const cardStack = patterns.stack({ gap: token('spacing.xs') });
 
 const styles = create({
   card: {
@@ -26,7 +28,7 @@ export function Extras() {
     <html lang="en">
       <Head title="Extras" />
       <body {...props(recipes.page({ surface: 'paper' }))}>
-        <section {...props(themes.dusk, styles.card)}>
+        <section {...props(themes.dusk, cardStack, styles.card)}>
           <div {...props(styles.band)} />
         </section>
       </body>

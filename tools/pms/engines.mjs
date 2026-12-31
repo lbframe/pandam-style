@@ -134,6 +134,7 @@ export async function launchEngine(name, directory = process.env.PMS_ENGINES) {
     engine = {
       version: browser.version(),
       newPage: (options) => browser.newPage(options),
+      newContext: (options) => browser.newContext(options),
       close: () => browser.close(),
     };
   }
@@ -151,6 +152,8 @@ export async function launchEngine(name, directory = process.env.PMS_ENGINES) {
     chromium: engine.chromium ?? null,
     newPage: ({ javaScript }) =>
       engine.newPage({ javaScriptEnabled: javaScript }),
+    // Electron has windows only.
+    newContext: engine.newContext ?? null,
     colorScheme: (page, colorScheme) => page.emulateMedia({ colorScheme }),
     beforeScripts: (page, script) => page.addInitScript(script),
     close: engine.close,

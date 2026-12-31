@@ -9,9 +9,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { pandamstyle } from '@pandamstyle/vite';
 
-// The corpus serves the pages under `default-src 'none'`, so the pages are
-// rendered to static HTML: Vite builds the render entry and the stylesheet,
-// and prerender.mjs writes the documents.
+// The corpus serves nine pages under `default-src 'none'`: they are static HTML,
+// which prerender.mjs writes with the server build. The tenth, `ssr`, is
+// rendered by server.mjs and hydrated by the client build.
 export default defineConfig({
   plugins: [
     pandamstyle({
@@ -22,11 +22,26 @@ export default defineConfig({
     }),
     react(),
   ],
-  build: {
-    ssr: 'src/render.jsx',
-    ssrEmitAssets: true,
-    copyPublicDir: true,
-    outDir: 'dist',
-    emptyOutDir: true,
+  builder: { sharedPlugins: true },
+  environments: {
+    client: {
+      build: {
+        outDir: 'dist',
+        rolldownOptions: {
+          input: 'src/entry-client.jsx',
+          output: {
+            entryFileNames: 'client/[name].js',
+            chunkFileNames: 'client/[name].js',
+          },
+        },
+      },
+    },
+    ssr: {
+      build: {
+        outDir: 'dist-server',
+        copyPublicDir: false,
+        rolldownOptions: { input: 'src/render.jsx' },
+      },
+    },
   },
 });

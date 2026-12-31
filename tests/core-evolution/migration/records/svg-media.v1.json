@@ -1,0 +1,83 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-comparison",
+ "task": "CE-14.2",
+ "record": "svg-media",
+ "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
+ "inputs": "733898f87fa6156e227e5ae0636ac32067758316ba73e350158f4adc2d439831",
+ "archives": {
+  "@pandamstyle/compiler": {
+   "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+   "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572",
+   "integrity": "sha512-PkNTe+I/v4rzzKzPWAzwUqMQh39SkS3fcXDPMEipkk5oSLFrwZWee5srOo+l5MHLkEp7iUrlftMI9Hgd00QPNw=="
+  },
+  "@pandamstyle/core": {
+   "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+   "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32",
+   "integrity": "sha512-Z5ajy3VZQ2bT8ktBoBBMNRHyYy6SlLlDZJp1ObJNJgu+DA7tjkP5AXGB+a4ZfjmmwOqCJOTYTdP+59MoS0rvkQ=="
+  },
+  "@pandamstyle/vite": {
+   "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+   "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043",
+   "integrity": "sha512-2dw8vXDPDJSEwHo9JRek6hkkKgBdBTxdcUYbvHVh864tRl1ZvZa2MiVMxVYjjtMSlJdtvYdAF6DklmQ4um4X9g=="
+  }
+ },
+ "engine": {
+  "browser": "chromium",
+  "version": "159.0.8154.58",
+  "playwright": "playwright-core@1.60.0"
+ },
+ "summary": [
+  {
+   "page": "svg-media",
+   "profile": "web",
+   "assertions": 15,
+   "pass": 15,
+   "failing": [],
+   "states": 4,
+   "differentPixels": 0,
+   "differentBoxes": 0
+  }
+ ],
+ "profiles": [
+  {
+   "page": "svg-media",
+   "profile": "web",
+   "assertions": [
+    {"id":"MEDIA-V1","oracle":"ORC-VOCAB","case":"positive","status":"pass","results":[{"kind":"accepted","ok":true,"measured":{"diagnostics":[]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.icon-md","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.icon-md. (<app>/src/SvgMedia.jsx:33:18)"},{"item":"tokens.sizes.icon-button","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.icon-button. (<app>/src/SvgMedia.jsx:22:18)"},{"item":"tokens.sizes.qr","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.qr. (<app>/src/SvgMedia.jsx:84:18)"},{"item":"tokens.sizes.media","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.media. (<app>/src/SvgMedia.jsx:66:18)"},{"item":"tokens.aspectRatios.wide","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: ratios.wide. (<app>/src/SvgMedia.jsx:73:24)"},{"item":"tokens.strokeWidths.icon","refused":true,"named":true,"message":"PMS_UNSUPPORTED_PROPERTY: Property not covered by the profile: strokeWidth. (<app>/src/SvgMedia.jsx:37:18)"},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"resources.media","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"media\", at [0].image[1] of resource \"media-mask\"."},{"item":"resources.media-mask","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"media-mask\", at mask. (<app>/src/SvgMedia.jsx:99:25)"}]}]},
+    {"id":"MEDIA-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}},{"kind":"noExtraEffect","ok":true,"measured":{"extra":[]}}]},
+    {"id":"MEDIA-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":320,"height":180}}]},
+    {"id":"MEDIA-L2","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":220,"height":220}}]},
+    {"id":"MEDIA-L3","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":18,"height":18}}]},
+    {"id":"MEDIA-L4","oracle":"ORC-LAYOUT","case":"boundary","status":"pass","results":[{"kind":"sameBoxAsReference","ok":true,"measured":{"reference":[24,128,320,180],"migrated":[24,128,320,180]}}]},
+    {"id":"MEDIA-T1","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"noOverflow","ok":true,"measured":{"scrollWidth":320,"clientWidth":320,"textRight":253.40625,"right":344}}]},
+    {"id":"MEDIA-S1","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"icon-button","values":{"background-color":"rgb(237, 242, 232)"}}]}]},
+    {"id":"MEDIA-S2","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"media-img","values":{"object-fit":"cover","object-position":"50% 30%"}}]}]},
+    {"id":"MEDIA-S3","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"icon","values":{"stroke-width":"2px","stroke-linecap":"round","fill":"none"}}]}]},
+    {"id":"MEDIA-K1","oracle":"ORC-KEYBOARD","case":"positive","reference":"pass","status":"pass","results":[{"kind":"focusOrder","ok":true,"measured":["icon-button"]},{"kind":"focusVisible","ok":true,"measured":[{"stop":0,"id":"icon-button","matches":true}]},{"kind":"paintedIndicator","ok":true,"measured":[{"stop":0,"id":"icon-button","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(0, 0, 0)"},{"style":"none","width":"0px","color":"rgb(0, 0, 0)"},{"style":"none","width":"0px","color":"rgb(0, 0, 0)"},{"style":"none","width":"0px","color":"rgb(0, 0, 0)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(0, 0, 0)"},{"style":"none","width":"0px","color":"rgb(0, 0, 0)"},{"style":"none","width":"0px","color":"rgb(0, 0, 0)"},{"style":"none","width":"0px","color":"rgb(0, 0, 0)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":6,"isolationReason":"isolated","counterfactualPixels":305}]}]},
+    {"id":"MEDIA-A1","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"image"},{"kind":"name","ok":true,"measured":"Requests over time"}]},
+    {"id":"MEDIA-A2","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"button"},{"kind":"name","ok":true,"measured":"Refresh"},{"kind":"targetSizeMin","ok":true,"measured":{"width":32,"height":32}}]},
+    {"id":"MEDIA-A3","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"forcedColorsVisible","ok":true,"measured":{"boundaryPixels":{"reference":98,"migrated":98}}}]},
+    {"id":"MEDIA-P1","oracle":"ORC-CSP","case":"positive","reference":"pass","status":"pass","results":[{"kind":"violations","ok":true,"measured":{"count":0,"samples":[]}},{"kind":"styleElements","ok":true,"measured":0},{"kind":"styleAttributes","ok":true,"measured":0},{"kind":"runtimeStyleInsertions","ok":true,"measured":0},{"kind":"inlineCustomProperties","ok":true,"measured":0}]}
+   ],
+   "cascade": {
+    "documents": [{"document":"reference.html","conditions":["(forced-colors: active)","(max-width: 900px)",":focus-visible",":hover"],"elements":16}],
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": [],
+    "added": [{"document":"reference.html","element":"div[masked]","property":"-webkit-mask-position-x","migrated":"0%","under":[]},{"document":"reference.html","element":"div[masked]","property":"-webkit-mask-position-y","migrated":"0%","under":[]},{"document":"reference.html","element":"div[masked]","property":"mask-origin","migrated":"border-box","under":[]},{"document":"reference.html","element":"div[masked]","property":"mask-clip","migrated":"border-box","under":[]},{"document":"reference.html","element":"div[masked]","property":"mask-composite","migrated":"add","under":[]}]
+   },
+   "loads": [
+    {"document":"reference.html","reference":[{"address":"/media.svg","kind":"image","status":200,"sha256":"7afd018d9e8419be2899213867c560b9"},{"address":"/media.svg","kind":"image","status":200,"sha256":"7afd018d9e8419be2899213867c560b9"},{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"0a0d13729ae505ab14c9481915500951"}],"migrated":[{"address":"/media.svg","kind":"image","status":200,"sha256":"7afd018d9e8419be2899213867c560b9"},{"address":"/pandamstyle/assets/7afd018d9e8419be2899.svg","kind":"image","status":200,"sha256":"7afd018d9e8419be2899213867c560b9"},{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":380,"styled":353,"rules":463}}
+   ],
+   "states": [
+    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":921600,"elements":16,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"icon-button","pixels":0,"firstPixels":141,"renderings":2,"of":921600,"elements":16,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"icon-button","pixels":0,"of":921600,"elements":16,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":921600,"elements":16,"structure":"same","boxes":[],"styles":0}
+   ],
+   "styleDifferences": []
+  }
+ ]
+}

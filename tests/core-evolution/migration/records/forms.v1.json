@@ -1,60 +1,15 @@
 {
  "schemaVersion": 1,
- "kind": "core-evolution-migration",
- "task": "CE-15.0",
- "packagesTree": "3d3becc41477bb6e6250a5ea946065c74df0d8d5",
- "engine": {
-  "browser": "chromium",
-  "version": "159.0.8154.58",
-  "playwright": "playwright-core@1.60.0"
- },
- "inputs": {
-  "corpus": {
-   "CE-CORPUS-APP-SHELL-01": "6a818af4133588d9fb8e2e03dca07955eadd0271a45fa154bea33daddc88e1f7",
-   "CE-CORPUS-FORMS-01": "e0a03ea1addd4c0bca8c9d5f4383e6d51e76d27b5656488e1b9d11d76db97454"
-  },
-  "files": {
-   "tests/core-evolution/check-references.mjs": "a8019a9f45855bc2fd1c1acb4d87eed55923e1eb9e80d2210eb8bd45ef38fb7c",
-   "tests/core-evolution/corpus/fixtures/app-shell/reference.css": "49b3ef9339b6be682a74eb13d719f9286556073d601da33cb24ecb17628ed4e2",
-   "tests/core-evolution/corpus/fixtures/app-shell/reference.html": "8595956a713d1252cec74863a8dff1aaad7accd2fd163e90727174dbe0a4fe36",
-   "tests/core-evolution/corpus/fixtures/forms/reference.css": "971753a50b3120ad67f5dca472f7b0e1c842838ac33248e541860d3dceeec9d3",
-   "tests/core-evolution/corpus/fixtures/forms/reference.html": "da196ff885606c2252955a529eb846ef8e08a9b36086d45b0d44c11d33176e84",
-   "tests/core-evolution/migration/accounting-rules.mjs": "b433201f40b13238ecd87acf82d3d288406cd7ae4330002a6610e61f1036fb36",
-   "tests/core-evolution/migration/build.mjs": "0cbc878e6d0101503acb4ad9cffb73ffa7ddf96e7a98e26c8bd53e19c2b82152",
-   "tests/core-evolution/migration/check-record.mjs": "3e988769b0c058cc2c19085610f050fbf2ae1eaa278fe72f1e00bffa42e59154",
-   "tests/core-evolution/migration/compare.mjs": "65b06b10af67b0a8ddad78de8fdcf13d43b5634bc1f8b42e7f932c5a4becfe0b",
-   "tests/core-evolution/migration/design.pages.js": "1410f48663caeac2ed2e06c81383185d72c9acececf76db636a17299e81dac1f",
-   "tests/core-evolution/migration/design.pandamstyle.config.js": "c2e0265cc203f29164ef11056776c07260b64ef9583a9db3860b970794f84e87",
-   "tests/core-evolution/migration/diagnostics.mjs": "3f67f34d90bd09ffb3dfb2cc27a492e9e7ec6d5fbbb6553fdd8f87a1b70d6e32",
-   "tests/core-evolution/migration/inputs.mjs": "aaeacaf4d5176e087a70a0f1d045ebc9b124e152de7467d31b0c74c4cb35325a",
-   "tests/core-evolution/migration/package.json": "44be83645891e11bbb70091b58272011e2be172bd6e9f9e54a1e9fb8a4faf12d",
-   "tests/core-evolution/migration/pages.mjs": "5c4ba43e928a8e3e2afbc977b9b0753cf03c5b3abb1d97cdaa7e7aa94b1e1afc",
-   "tests/core-evolution/migration/prerender.mjs": "46f2ceb209936db160f8c6bae1c5527b51ef7b33154b4384a216d0390dbb5c98",
-   "tests/core-evolution/migration/run.mjs": "1d64b2f2991bd079da65a05c148b4fad8a68d6cf4dd9f1a823c4e236fe86a98e",
-   "tests/core-evolution/migration/session.mjs": "dd1d5498a5eabf125fe2baf17d3c73c3d298f75d46485570a3df0895c00f65ab",
-   "tests/core-evolution/migration/src/AppShell.jsx": "6181664247435f0706db55ac45a01df0b74e1a1c206078158c5e71d2f0bf164d",
-   "tests/core-evolution/migration/src/ComponentLibrary.jsx": "b58d2cde6815e4d0f1661846ebaf0aa7b5274298d9640f80e9152c1084429e26",
-   "tests/core-evolution/migration/src/Content.jsx": "688403a0998536f00f40f2c096f17052e77c1d974348ba626eca392bfb294965",
-   "tests/core-evolution/migration/src/DataGrid.jsx": "cda909fa09b1617c093f682b5ab24ce0a6d3f5a0a3c268e7fc32d25a2a5e671a",
-   "tests/core-evolution/migration/src/Document.jsx": "78424fa3157189943bbe997e1508cd424f36c5ef6af28508e8ef609039ee5c2e",
-   "tests/core-evolution/migration/src/Extras.jsx": "ea35dc8c94ce02c8e0bf8a742ad8a3215cd172806227202a8e1717bd991d3946",
-   "tests/core-evolution/migration/src/Forms.jsx": "91c3ef7c52eeb10b3d27cea59a217ae8b92ff477baf8469f0fefbc01f9bdd698",
-   "tests/core-evolution/migration/src/InteractionStates.jsx": "07778270b7dd95d9083305ad924ce05ed3090b23370773770c517300a3c79aed",
-   "tests/core-evolution/migration/src/Notices.jsx": "65d6452e5a63f32de549479e515ae02c99f79bde2c7c4ef6bc1acfa5665b08c5",
-   "tests/core-evolution/migration/src/RtlVertical.jsx": "e1b132e0dd3e4edc0b3f0adb904101744ad4390f75ea42c901a5907124f0745a",
-   "tests/core-evolution/migration/src/Ssr.jsx": "57ef8a13658d4e13e17940ea641aa2ee8cc8a0a999cd52cb32bf221ccd81463f",
-   "tests/core-evolution/migration/src/SvgMedia.jsx": "c2e5a3ca2e76482e838711210bf54492d585b91a2f83379b83a686490168a6e3",
-   "tests/core-evolution/migration/src/ds.js": "4a3272ace0f2a98812dd05d699ad7618044e6313093a986e9237adad36f8b99f",
-   "tests/core-evolution/migration/src/render.jsx": "578444e51140af4095cad40b320cd3285f976e6e25a926ccf962f7c0cb1ea4b1",
-   "tests/core-evolution/migration/vite.config.js": "9a29d2934eb66cd37c7a251ac0a735ca78dfe42667bc966811dc3edb08f2889a",
-   "tests/core-evolution/reference-judge.mjs": "43b7e86716d18ebea815ebb7ff1799c2ec756cb362a72faed0f9a8a5f7c47392"
-  }
- },
+ "kind": "core-evolution-comparison",
+ "task": "CE-14.2",
+ "record": "forms",
+ "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
+ "inputs": "733898f87fa6156e227e5ae0636ac32067758316ba73e350158f4adc2d439831",
  "archives": {
   "@pandamstyle/compiler": {
    "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
-   "sha256": "7b0249bf649e498ac23c4b794ab06f71164198eaeefcb803ab9a677cc9b41e60",
-   "integrity": "sha512-kRPCizdkuWTryCKesQPwO2OnhAgEWx61IPeFaz8Wx/ysaFT9oy8KzqV8aMXUVpTklXXy6vSNCz/9o4CA570r9A=="
+   "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572",
+   "integrity": "sha512-PkNTe+I/v4rzzKzPWAzwUqMQh39SkS3fcXDPMEipkk5oSLFrwZWee5srOo+l5MHLkEp7iUrlftMI9Hgd00QPNw=="
   },
   "@pandamstyle/core": {
    "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
@@ -63,369 +18,34 @@
   },
   "@pandamstyle/vite": {
    "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
-   "sha256": "f94bd075dd5363d5360220ca0c4b8994ff47a2630fe4bb88d52d5f84344e7d72",
-   "integrity": "sha512-aKzIA73xBuihRObZNe2IyZNspGBwIE3r0NYADj7BHxnyW3jK12crSjSacJhGc9ws0RL9A9VcQQ8sEe2CnROtWg=="
+   "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043",
+   "integrity": "sha512-2dw8vXDPDJSEwHo9JRek6hkkKgBdBTxdcUYbvHVh864tRl1ZvZa2MiVMxVYjjtMSlJdtvYdAF6DklmQ4um4X9g=="
   }
  },
- "summary": {
-  "pages": [
-   {
-    "page": "app-shell",
-    "profile": "desktop-renderer",
-    "assertions": {"total":26,"pass":25,"fail":1,"notEvaluated":0,"failing":["SHELL-V1"],"referenceNotPassing":[]},
-    "states": 52,
-    "differentPixels": 0,
-    "statesWithDifferentPixels": 0,
-    "statesWithDifferentBoxes": 0,
-    "statesWithDifferentStyles": 0,
-    "declarationsDifferent": 0,
-    "declarationsRewritten": 0,
-    "declarationsOfAnotherTarget": 0
-   },
-   {
-    "page": "app-shell",
-    "profile": "web",
-    "assertions": {"total":21,"pass":21,"fail":0,"notEvaluated":0,"failing":[],"referenceNotPassing":[]},
-    "states": 52,
-    "differentPixels": 0,
-    "statesWithDifferentPixels": 0,
-    "statesWithDifferentBoxes": 0,
-    "statesWithDifferentStyles": 52,
-    "declarationsDifferent": 0,
-    "declarationsRewritten": 0,
-    "declarationsOfAnotherTarget": 2
-   },
-   {
-    "page": "forms",
-    "profile": "web",
-    "assertions": {"total":38,"pass":37,"fail":1,"notEvaluated":0,"failing":["FORMS-V1"],"referenceNotPassing":[]},
-    "states": 46,
-    "differentPixels": 0,
-    "statesWithDifferentPixels": 0,
-    "statesWithDifferentBoxes": 0,
-    "statesWithDifferentStyles": 46,
-    "declarationsDifferent": 0,
-    "declarationsRewritten": 15,
-    "declarationsOfAnotherTarget": 0
-   }
-  ],
-  "session": {"edits":19,"accepted":17,"refused":2,"different":0,"withoutEffect":1}
+ "engine": {
+  "browser": "chromium",
+  "version": "159.0.8154.58",
+  "playwright": "playwright-core@1.60.0"
  },
- "probes": [
+ "summary": [
   {
-   "id": "font-inherit",
-   "code": 1,
-   "messages": [
-    "PMS_INVALID_PROPERTY_DOMAIN: \"font\" is a refused composite form; declare its longhands."
-   ]
-  },
-  {
-   "id": "style-of-another-module",
-   "code": 1,
-   "messages": [
-    "PMS_UNVERIFIED_PROPS_SOURCE: props() argument 0 has no demonstrated PandamStyle provenance (the base of \".band\" has no demonstrated provenance). The fork runtime accepts uncompiled objects and would emit inline styles, so only compiled styles, themes, recipe selections and proven compositions are admitted. (<app>/src/Extras.jsx:32:26)"
-   ]
-  },
-  {
-   "id": "recipe-value-not-approved",
-   "code": 1,
-   "messages": [
-    "PMS_FORBIDDEN_VALUE: A recipe style requires a literal or declared token admitted by the property. Refused: \"none\", at base.transform.disabled.base of recipe \"button\".",
-    "PMS_FORBIDDEN_VALUE: A recipe style requires a literal or declared token admitted by the property. Refused: \"none\", at base.transform.disabled.active of recipe \"button\"."
-   ]
-  },
-  {
-   "id": "recipe-token-not-declared",
-   "code": 1,
-   "messages": [
-    "PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.controlTall\", at base.minHeight.base of recipe \"button\"."
-   ]
-  },
-  {
-   "id": "resource-not-declared",
-   "code": 1,
-   "messages": [
-    "PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-wide\", at gridTemplateColumns. (<app>/src/AppShell.jsx:18:29)"
-   ]
-  },
-  {
-   "id": "token-of-a-resource-not-declared",
-   "code": 1,
-   "messages": [
-    "PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.railWide\", at [0] of resource \"shell-rail\"."
-   ]
-  },
-  {
-   "id": "system-color-without-a-policy",
-   "code": 1,
-   "messages": [
-    "PMS_TARGET_CAPABILITY_INCOMPATIBLE: value:token(colors.systemMark)/mark is incompatible on safari 18.2 (no-support), safari_ios 18.2 (no-support) in target profile pandamstyle:default@1, and no enhancement policy covers it.",
-    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement combination:selector:::marker+property:font-weight is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.",
-    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:break-after/avoid is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.",
-    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:text-wrap/pretty is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."
-   ]
-  },
-  {
-   "id": "system-color-token-renamed",
-   "code": 1,
-   "messages": [
-    "PMS_INVALID_ENHANCEMENT_POLICY: Enhancement policy value:token(colors.systemMark)/mark matches no token: \"colors.systemMark\" is not declared. If the token was renamed, write its new name in the key."
-   ]
-  },
-  {
-   "id": "system-color-literal",
-   "code": 1,
-   "messages": [
-    "PMS_INVALID_PROPERTY_DOMAIN: \"Mark\" cannot be approved for borderColor: the color literals it takes are currentColor, transparent, Canvas, CanvasText, ButtonFace, ButtonText, Highlight, HighlightText. Declare any other color, a system color included, as a token in tokens.colors."
-   ]
-  },
-  {
-   "id": "target-warning-not-printed",
-   "code": 0,
-   "messages": [],
-   "failing": ["value:token(colors.systemMark)/mark"]
-  },
-  {
-   "id": "active-over-disabled",
-   "code": 0,
-   "different": [
-    {"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}
-   ]
-  },
-  {
-   "id": "contrast-over-forced-colors",
-   "code": 0,
-   "different": [
-    {"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},
-    {"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}
-   ]
+   "page": "forms",
+   "profile": "web",
+   "assertions": 38,
+   "pass": 37,
+   "failing": ["FORMS-V1"],
+   "states": 46,
+   "differentPixels": 0,
+   "differentBoxes": 0
   }
  ],
- "pages": [
-  {
-   "page": "app-shell",
-   "profile": "desktop-renderer",
-   "assertions": [
-    {"id":"SHELL-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for combination:selector:::marker+property:font-weight has no effect: it is native on every announced profile.","info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for value:break-after/avoid has no effect: it is native on every announced profile.","info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for value:text-wrap/pretty has no effect: it is native on every announced profile.","info PMS_TARGET_ENHANCEMENT_INEFFECTIVE: Enhancement policy for value:token(colors.systemMark)/mark has no effect: it is native on every announced profile."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.sidebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.sidebar\", at [0] of resource \"shell\"."},{"item":"tokens.sizes.rail","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.rail\", at [0] of resource \"shell-rail\"."},{"item":"tokens.sizes.titlebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.titlebar\", at [0] of resource \"shell-rows\"."},{"item":"tokens.sizes.icon-xs","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.icon-xs. (<app>/src/AppShell.jsx:81:18)"},{"item":"tokens.sizes.dot","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.dot. (<app>/src/AppShell.jsx:104:18)"},{"item":"tokens.sizes.toast","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.toast. (<app>/src/AppShell.jsx:162:21)"},{"item":"tokens.sizes.touch-target","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.touch-target\", at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"tokens.zIndices.sticky","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.sticky. (<app>/src/AppShell.jsx:128:19)"},{"item":"tokens.zIndices.toast","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: zIndices.toast. (<app>/src/AppShell.jsx:158:19)"},{"item":"tokens.radii.round","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: radii.round. (<app>/src/AppShell.jsx:106:25)"},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.active","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.transform.active of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.currentPage","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"currentPage\". (<app>/src/AppShell.jsx:67:7)"},{"item":"conditions.narrow","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A conditional token value uses an undeclared condition. Refused: condition \"narrow\", at token \"colors.tint\"."},{"item":"conditions.coarsePointer","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"conditions.reducedMotion","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"reducedMotion\". (<app>/src/AppShell.jsx:113:7)"},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"resources.shell","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell\", at gridTemplateColumns. (<app>/src/AppShell.jsx:17:27)"},{"item":"resources.shell-rail","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-rail\", at gridTemplateColumns. (<app>/src/AppShell.jsx:18:29)"},{"item":"resources.shell-rows","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-rows\", at gridTemplateRows. (<app>/src/AppShell.jsx:20:37)"},{"item":"resources.pulse","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"pulse\", at animationName. (<app>/src/AppShell.jsx:112:27)"}]}]},
-    {"id":"SHELL-V2","oracle":"ORC-VOCAB","case":"boundary","status":"pass","results":[{"kind":"rejectedWithout","ok":true,"measured":{"code":1,"messages":["PMS_TARGET_CAPABILITY_INCOMPATIBLE: WebkitAppRegion (-webkit-app-region) is electron CSS: declare the targets as pandamstyle:electron@1 only, or remove its approval. pandamstyle:default@1 is not that profile."]}}]},
-    {"id":"SHELL-V3","oracle":"ORC-VOCAB","case":"negative","status":"pass","results":[{"kind":"accepted","ok":false,"measured":{"item":"tokens.sizes.sidebar","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.sidebar\", at [0] of resource \"shell\"."}}]},
-    {"id":"SHELL-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
-    {"id":"SHELL-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":740}}]},
-    {"id":"SHELL-L2","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":76,"height":660}}]},
-    {"id":"SHELL-L3","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":660}}]},
-    {"id":"SHELL-L4","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"stuckAfterScroll","ok":true,"measured":{"scrolled":107,"offset":0}}]},
-    {"id":"SHELL-L5","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"fixedToViewport","ok":true,"measured":{"right":16,"bottom":16}}]},
-    {"id":"SHELL-L6","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":6,"height":6}}]},
-    {"id":"SHELL-L7","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":14,"height":14}}]},
-    {"id":"SHELL-L8","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"noHorizontalOverflow","ok":true,"measured":{"scrollWidth":769,"clientWidth":769}},{"kind":"scrollable","ok":true,"measured":{"x":false,"y":true}}]},
-    {"id":"SHELL-L9","oracle":"ORC-LAYOUT","case":"negative","status":"pass","results":[{"kind":"box","ok":false,"measured":{"width":1120,"height":16}}]},
-    {"id":"SHELL-T1","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"lineCount","ok":true,"measured":1},{"kind":"truncated","ok":true,"measured":{"overflow":true,"textOverflow":"ellipsis"}}]},
-    {"id":"SHELL-S1","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"nav-projects","values":{"background-color":"rgb(227, 232, 220)"}}]}]},
-    {"id":"SHELL-S2","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"primary-action","values":{"transform":"matrix(1, 0, 0, 1, 0, 1)"}}]}]},
-    {"id":"SHELL-S3","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"nav-inbox","values":{"min-height":"44px"}}]}]},
-    {"id":"SHELL-S4","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"animationNone","ok":true,"measured":[{"subject":"presence-dot","animationName":"none"}]}]},
-    {"id":"SHELL-S5","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"nav-projects","values":{"outline-style":"solid","outline-width":"2px","outline-offset":"2px"}}]}]},
-    {"id":"SHELL-S6","oracle":"ORC-STATE","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"titlebar-action","values":{"-webkit-app-region":"no-drag"}}]}]},
-    {"id":"SHELL-K1","oracle":"ORC-KEYBOARD","case":"positive","reference":"pass","status":"pass","results":[{"kind":"focusOrder","ok":true,"measured":["titlebar-action","nav-inbox","nav-projects","nav-archive","primary-action"]},{"kind":"focusVisible","ok":true,"measured":[{"stop":0,"id":"titlebar-action","matches":true},{"stop":1,"id":"nav-inbox","matches":true},{"stop":2,"id":"nav-projects","matches":true},{"stop":3,"id":"nav-archive","matches":true},{"stop":4,"id":"primary-action","matches":true}]},{"kind":"paintedIndicator","ok":true,"measured":[{"stop":0,"id":"titlebar-action","focused":[{"outlineStyle":"auto","outlineWidth":"1px","outlineOffset":"0px","outlineColor":"rgb(16, 16, 16)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(0, 0, 0)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":6,"isolationReason":"isolated","counterfactualPixels":324},{"stop":1,"id":"nav-inbox","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":18,"isolationReason":"isolated","counterfactualPixels":1039},{"stop":2,"id":"nav-projects","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":18,"isolationReason":"isolated","counterfactualPixels":1039},{"stop":3,"id":"nav-archive","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":13,"isolationReason":"isolated","counterfactualPixels":1039},{"stop":4,"id":"primary-action","focused":[{"outlineStyle":"auto","outlineWidth":"1px","outlineOffset":"0px","outlineColor":"rgb(16, 16, 16)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(0, 0, 0)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":7,"isolationReason":"isolated","counterfactualPixels":356}]}]},
-    {"id":"SHELL-A1","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"navigation"},{"kind":"name","ok":true,"measured":"Primary"}]},
-    {"id":"SHELL-A2","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"status"}]},
-    {"id":"SHELL-A3","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"targetSizeMin","ok":true,"measured":{"width":215,"height":44}}]},
-    {"id":"SHELL-A4","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"forcedColorsVisible","ok":true,"measured":{"boundaryPixels":{"reference":512,"migrated":512}}}]},
-    {"id":"SHELL-P1","oracle":"ORC-CSP","case":"positive","reference":"pass","status":"pass","results":[{"kind":"violations","ok":true,"measured":{"count":0,"samples":[]}},{"kind":"styleElements","ok":true,"measured":0},{"kind":"styleAttributes","ok":true,"measured":0},{"kind":"runtimeStyleInsertions","ok":true,"measured":0},{"kind":"inlineCustomProperties","ok":true,"measured":0}]}
-   ],
-   "cascade": {
-    "conditions": ["(forced-colors: active)","(max-width: 900px)","(pointer: coarse)","(prefers-reduced-motion: reduce)",":active",":focus-visible",":hover"],
-    "elements": 41,
-    "different": [],
-    "rewritten": [],
-    "otherTarget": [],
-    "extra": []
-   },
-   "states": [
-    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"pointer-hover","target":"nav-projects","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"pointer-active","target":"primary-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"touch","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":2,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"primary-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"wide","state":"scrolled","target":"content","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"rest","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"pointer-hover","target":"nav-projects","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"pointer-active","target":"primary-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"touch","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"keyboard-focus","target":"primary-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"high-contrast","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"reduced-motion","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"narrow","state":"scrolled","target":"content","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"rest","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"pointer-active","target":"primary-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"touch","target":"nav-inbox","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"high-contrast","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"reduced-motion","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-900","state":"scrolled","target":"content","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"rest","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"pointer-active","target":"primary-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"touch","target":"nav-inbox","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"high-contrast","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"reduced-motion","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0},
-    {"viewport":"at-901","state":"scrolled","target":"content","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":true,"styles":0}
-   ],
-   "styleDifferences": []
-  },
-  {
-   "page": "app-shell",
-   "profile": "web",
-   "assertions": [
-    {"id":"SHELL-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
-    {"id":"SHELL-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":740}}]},
-    {"id":"SHELL-L2","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":76,"height":660}}]},
-    {"id":"SHELL-L3","oracle":"ORC-LAYOUT","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":232,"height":660}}]},
-    {"id":"SHELL-L4","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"stuckAfterScroll","ok":true,"measured":{"scrolled":107,"offset":0}}]},
-    {"id":"SHELL-L5","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"fixedToViewport","ok":true,"measured":{"right":16,"bottom":16}}]},
-    {"id":"SHELL-L6","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":6,"height":6}}]},
-    {"id":"SHELL-L7","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":14,"height":14}}]},
-    {"id":"SHELL-L8","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"noHorizontalOverflow","ok":true,"measured":{"scrollWidth":769,"clientWidth":769}},{"kind":"scrollable","ok":true,"measured":{"x":false,"y":true}}]},
-    {"id":"SHELL-T1","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"lineCount","ok":true,"measured":1},{"kind":"truncated","ok":true,"measured":{"overflow":true,"textOverflow":"ellipsis"}}]},
-    {"id":"SHELL-S1","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"nav-projects","values":{"background-color":"rgb(227, 232, 220)"}}]}]},
-    {"id":"SHELL-S2","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"primary-action","values":{"transform":"matrix(1, 0, 0, 1, 0, 1)"}}]}]},
-    {"id":"SHELL-S3","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"nav-inbox","values":{"min-height":"44px"}}]}]},
-    {"id":"SHELL-S4","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"animationNone","ok":true,"measured":[{"subject":"presence-dot","animationName":"none"}]}]},
-    {"id":"SHELL-S5","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"nav-projects","values":{"outline-style":"solid","outline-width":"2px","outline-offset":"2px"}}]}]},
-    {"id":"SHELL-K1","oracle":"ORC-KEYBOARD","case":"positive","reference":"pass","status":"pass","results":[{"kind":"focusOrder","ok":true,"measured":["titlebar-action","nav-inbox","nav-projects","nav-archive","primary-action"]},{"kind":"focusVisible","ok":true,"measured":[{"stop":0,"id":"titlebar-action","matches":true},{"stop":1,"id":"nav-inbox","matches":true},{"stop":2,"id":"nav-projects","matches":true},{"stop":3,"id":"nav-archive","matches":true},{"stop":4,"id":"primary-action","matches":true}]},{"kind":"paintedIndicator","ok":true,"measured":[{"stop":0,"id":"titlebar-action","focused":[{"outlineStyle":"auto","outlineWidth":"1px","outlineOffset":"0px","outlineColor":"rgb(16, 16, 16)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(0, 0, 0)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":6,"isolationReason":"isolated","counterfactualPixels":324},{"stop":1,"id":"nav-inbox","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":18,"isolationReason":"isolated","counterfactualPixels":1039},{"stop":2,"id":"nav-projects","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":18,"isolationReason":"isolated","counterfactualPixels":1039},{"stop":3,"id":"nav-archive","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"},{"style":"none","width":"0px","color":"rgb(31, 36, 33)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":13,"isolationReason":"isolated","counterfactualPixels":1039},{"stop":4,"id":"primary-action","focused":[{"outlineStyle":"auto","outlineWidth":"1px","outlineOffset":"0px","outlineColor":"rgb(16, 16, 16)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(0, 0, 0)","boxShadow":"none","borders":[{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"},{"style":"outset","width":"2px","color":"rgb(0, 0, 0)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":7,"isolationReason":"isolated","counterfactualPixels":356}]}]},
-    {"id":"SHELL-A1","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"navigation"},{"kind":"name","ok":true,"measured":"Primary"}]},
-    {"id":"SHELL-A2","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"role","ok":true,"measured":"status"}]},
-    {"id":"SHELL-A3","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"targetSizeMin","ok":true,"measured":{"width":215,"height":44}}]},
-    {"id":"SHELL-A4","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"forcedColorsVisible","ok":true,"measured":{"boundaryPixels":{"reference":512,"migrated":512}}}]},
-    {"id":"SHELL-P1","oracle":"ORC-CSP","case":"positive","reference":"pass","status":"pass","results":[{"kind":"violations","ok":true,"measured":{"count":0,"samples":[]}},{"kind":"styleElements","ok":true,"measured":0},{"kind":"styleAttributes","ok":true,"measured":0},{"kind":"runtimeStyleInsertions","ok":true,"measured":0},{"kind":"inlineCustomProperties","ok":true,"measured":0}]}
-   ],
-   "cascade": {
-    "conditions": ["(forced-colors: active)","(max-width: 900px)","(pointer: coarse)","(prefers-reduced-motion: reduce)",":active",":focus-visible",":hover"],
-    "elements": 41,
-    "different": [],
-    "rewritten": [],
-    "otherTarget": [{"element":"header[titlebar]","property":"app-region","reference":"drag","migrated":null,"under":[],"combinations":96},{"element":"button[titlebar-action]","property":"app-region","reference":"no-drag","migrated":null,"under":[],"combinations":96}],
-    "extra": []
-   },
-   "states": [
-    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"pointer-hover","target":"nav-projects","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"pointer-active","target":"primary-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"touch","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":3,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"keyboard-focus","target":"primary-action","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"wide","state":"scrolled","target":"content","pixels":0,"of":873600,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"rest","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"pointer-hover","target":"nav-projects","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"pointer-active","target":"primary-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"touch","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":2,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"keyboard-focus","target":"primary-action","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"high-contrast","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"reduced-motion","target":null,"pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"narrow","state":"scrolled","target":"content","pixels":0,"of":516000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"rest","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"pointer-active","target":"primary-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"touch","target":"nav-inbox","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"keyboard-focus","target":"nav-projects","pixels":0,"firstPixels":2,"renderings":2,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"keyboard-focus","target":"nav-archive","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"high-contrast","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"reduced-motion","target":null,"pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-900","state":"scrolled","target":"content","pixels":0,"of":630000,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"rest","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"pointer-hover","target":"nav-projects","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"pointer-hover","target":"nav-inbox","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"pointer-active","target":"primary-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"touch","target":"nav-inbox","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"keyboard-focus","target":"titlebar-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"keyboard-focus","target":"nav-inbox","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"keyboard-focus","target":"nav-projects","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"keyboard-focus","target":"nav-archive","pixels":0,"firstPixels":2,"renderings":2,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"keyboard-focus","target":"primary-action","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"high-contrast","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"reduced-motion","target":null,"pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5},
-    {"viewport":"at-901","state":"scrolled","target":"content","pixels":0,"of":630700,"elements":41,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":5}
-   ],
-   "styleDifferences": [
-    {"element":"header[titlebar]","property":"app-region","reference":"drag","migrated":"none","states":52},
-    {"element":"header[titlebar]","property":"window-drag","reference":"move","migrated":"none","states":52},
-    {"element":"span[titlebar-name]","property":"app-region","reference":"drag","migrated":"none","states":52},
-    {"element":"span[titlebar-name]","property":"window-drag","reference":"move","migrated":"none","states":52},
-    {"element":"button[titlebar-action]","property":"app-region","reference":"no-drag","migrated":"none","states":52}
-   ]
-  },
+ "profiles": [
   {
    "page": "forms",
    "profile": "web",
    "assertions": [
-    {"id":"FORMS-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement combination:selector:::marker+property:font-weight is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:token(colors.systemMark)/mark is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:break-after/avoid is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.","warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:text-wrap/pretty is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.control","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.control\", at base.minHeight.base of recipe \"button\"."},{"item":"tokens.sizes.touch-target","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.touch-target\", at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"tokens.sizes.checkbox","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.checkbox. (<app>/src/Forms.jsx:115:18)"},{"item":"tokens.sizes.form","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.form. (<app>/src/Forms.jsx:15:27)"},{"item":"tokens.opacities.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"opacities.disabled\", at base.opacity.disabled of recipe \"button\"."},{"item":"tokens.colors.danger","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"colors.danger\", at variants.tone.danger.borderColor of recipe \"libraryButton\"."},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.active","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.transform.active of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.invalid","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"invalid\". (<app>/src/Forms.jsx:36:7)"},{"item":"conditions.readOnly","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"readOnly\". (<app>/src/Forms.jsx:67:7)"},{"item":"conditions.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors.disabled of recipe \"button\"."},{"item":"conditions.placeholder","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"placeholder\". (<app>/src/Forms.jsx:74:5)"},{"item":"conditions.fileButton","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"fileButton\". (<app>/src/Forms.jsx:95:5)"},{"item":"conditions.coarsePointer","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"conditions.reducedMotion","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"reducedMotion\". (<app>/src/AppShell.jsx:111:7)"},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"conditions.moreContrast","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"moreContrast\". (<app>/src/Forms.jsx:37:7)"},{"item":"resources.spin","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"spin\", at animationName. (<app>/src/Forms.jsx:129:34)"}]}]},
-    {"id":"FORMS-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
+    {"id":"FORMS-V1","oracle":"ORC-VOCAB","case":"positive","status":"fail","results":[{"kind":"accepted","ok":false,"measured":{"diagnostics":["warning PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:token(colors.systemMark)/mark is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.control","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.control\", at base.minHeight.base of recipe \"button\"."},{"item":"tokens.sizes.touch-target","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.touch-target\", at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"tokens.sizes.checkbox","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.checkbox. (<app>/src/Forms.jsx:121:18)"},{"item":"tokens.sizes.form","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: Unknown token: sizes.form. (<app>/src/Forms.jsx:16:21)"},{"item":"tokens.opacities.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"opacities.disabled\", at base.opacity.disabled of recipe \"button\"."},{"item":"tokens.colors.danger","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"colors.danger\", at variants.tone.danger.borderColor of recipe \"libraryButton\"."},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.active","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.transform.active of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"conditions.invalid","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"invalid\". (<app>/src/Forms.jsx:42:7)"},{"item":"conditions.readOnly","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"readOnly\". (<app>/src/Forms.jsx:73:7)"},{"item":"conditions.disabled","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors.disabled of recipe \"button\"."},{"item":"conditions.placeholder","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"placeholder\". (<app>/src/Forms.jsx:80:5)"},{"item":"conditions.fileButton","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"fileButton\". (<app>/src/Forms.jsx:101:5)"},{"item":"conditions.coarsePointer","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.minHeight.coarsePointer of recipe \"button\"."},{"item":"conditions.reducedMotion","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"reducedMotion\". (<app>/src/Forms.jsx:138:7)"},{"item":"conditions.forcedColors","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.borderColor.forcedColors of recipe \"button\"."},{"item":"conditions.moreContrast","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown condition \"moreContrast\". (<app>/src/Forms.jsx:43:7)"},{"item":"resources.spin","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"spin\", at animationName. (<app>/src/Forms.jsx:135:34)"}]}]},
+    {"id":"FORMS-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}},{"kind":"noExtraEffect","ok":true,"measured":{"extra":[]}}]},
     {"id":"FORMS-C2","oracle":"ORC-CSS","case":"boundary","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}}]},
     {"id":"FORMS-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"minBox","ok":true,"measured":{"width":409.71875,"height":40}}]},
     {"id":"FORMS-L2","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"minBox","ok":true,"measured":{"width":409.71875,"height":48}}]},
@@ -464,133 +84,65 @@
     {"id":"FORMS-P1","oracle":"ORC-CSP","case":"positive","reference":"pass","status":"pass","results":[{"kind":"violations","ok":true,"measured":{"count":0,"samples":[]}},{"kind":"styleElements","ok":true,"measured":0},{"kind":"styleAttributes","ok":true,"measured":0},{"kind":"runtimeStyleInsertions","ok":true,"measured":0},{"kind":"inlineCustomProperties","ok":true,"measured":0}]}
    ],
    "cascade": {
-    "conditions": ["(forced-colors: active)","(max-width: 900px)","(pointer: coarse)","(prefers-contrast: more)","(prefers-reduced-motion: reduce)",":active",":focus-visible",":hover"],
-    "elements": 31,
+    "documents": [{"document":"reference.html","conditions":["(forced-colors: active)","(max-width: 900px)","(pointer: coarse)","(prefers-contrast: more)","(prefers-reduced-motion: reduce)",":active",":focus-visible",":hover"],"elements":31}],
     "different": [],
-    "rewritten": [{"element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[],"combinations":192},{"element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[],"combinations":192}],
+    "rewritten": [{"document":"reference.html","element":"input[input-name]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-name]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-name]","property":"font-language-override","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-email]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-email]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-email]","property":"font-language-override","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-code]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-code]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"input[input-code]","property":"font-language-override","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"textarea[input-notes]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"textarea[input-notes]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"textarea[input-notes]","property":"font-language-override","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"select[select-plan]","property":"font-variant-emoji","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"select[select-plan]","property":"font-size-adjust","reference":"inherit","migrated":null,"under":[]},{"document":"reference.html","element":"select[select-plan]","property":"font-language-override","reference":"inherit","migrated":null,"under":[]}],
     "otherTarget": [],
-    "extra": [{"element":"form[form]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"form[form]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-name]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-name]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-email]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-email]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-code]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-code]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-notes]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-notes]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"div[field-file]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"div[field-file]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192},{"element":"fieldset[fieldset-disabled]","property":"align-items","reference":null,"migrated":"stretch","under":[],"combinations":192},{"element":"fieldset[fieldset-disabled]","property":"justify-content","reference":null,"migrated":"flex-start","under":[],"combinations":192}]
+    "extra": [],
+    "added": []
    },
-   "states": [
-    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"pointer-hover","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"pointer-hover","target":"input-email","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"pointer-hover","target":"submit","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"pointer-hover","target":"disabled","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"pointer-active","target":"submit","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"pointer-active","target":"busy","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"pointer-active","target":"disabled","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"touch","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-email","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-code","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-notes","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-file","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-check","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"submit","pixels":0,"firstPixels":2,"renderings":2,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"keyboard-focus","target":"busy","pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"error","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"loading","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"disabled","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"increased-contrast","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"rest","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"pointer-hover","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"pointer-hover","target":"input-email","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"pointer-hover","target":"submit","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"pointer-hover","target":"disabled","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"pointer-active","target":"submit","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"pointer-active","target":"busy","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"pointer-active","target":"disabled","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"touch","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-email","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-code","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-notes","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-file","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-check","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"submit","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"keyboard-focus","target":"busy","pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"error","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"loading","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"disabled","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"high-contrast","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"increased-contrast","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14},
-    {"viewport":"tight","state":"reduced-motion","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","sameBoxAsReference":true,"boxes":[],"computedUnchanged":false,"styles":14}
+   "loads": [
+    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"971753a50b3120ad67f5dca472f7b0e1"}],"migrated":[{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":404,"styled":369,"rules":463}}
    ],
-   "styleDifferences": [
-    {"element":"form[form]","property":"align-items","reference":"normal","migrated":"stretch","states":46},
-    {"element":"form[form]","property":"justify-content","reference":"normal","migrated":"flow-start","states":46},
-    {"element":"div[field-name]","property":"align-items","reference":"normal","migrated":"stretch","states":46},
-    {"element":"div[field-name]","property":"justify-content","reference":"normal","migrated":"flow-start","states":46},
-    {"element":"div[field-email]","property":"align-items","reference":"normal","migrated":"stretch","states":46},
-    {"element":"div[field-email]","property":"justify-content","reference":"normal","migrated":"flow-start","states":46},
-    {"element":"div[field-code]","property":"align-items","reference":"normal","migrated":"stretch","states":46},
-    {"element":"div[field-code]","property":"justify-content","reference":"normal","migrated":"flow-start","states":46},
-    {"element":"div[field-notes]","property":"align-items","reference":"normal","migrated":"stretch","states":46},
-    {"element":"div[field-notes]","property":"justify-content","reference":"normal","migrated":"flow-start","states":46},
-    {"element":"div[field-file]","property":"align-items","reference":"normal","migrated":"stretch","states":46},
-    {"element":"div[field-file]","property":"justify-content","reference":"normal","migrated":"flow-start","states":46},
-    {"element":"fieldset[fieldset-disabled]","property":"align-items","reference":"normal","migrated":"stretch","states":46},
-    {"element":"fieldset[fieldset-disabled]","property":"justify-content","reference":"normal","migrated":"flow-start","states":46}
-   ]
+   "states": [
+    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"input-email","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"submit","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"disabled","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-active","target":"submit","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-active","target":"busy","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-active","target":"disabled","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"touch","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-email","pixels":0,"firstPixels":1,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-code","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-notes","pixels":0,"firstPixels":5,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-file","pixels":0,"firstPixels":5,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-check","pixels":0,"firstPixels":5,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"submit","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"busy","pixels":0,"firstPixels":30,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"error","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"loading","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"disabled","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"high-contrast","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"increased-contrast","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"reduced-motion","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"rest","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"pointer-hover","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"pointer-hover","target":"input-email","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"pointer-hover","target":"submit","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"pointer-hover","target":"disabled","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"pointer-active","target":"submit","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"pointer-active","target":"busy","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"pointer-active","target":"disabled","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"touch","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-email","pixels":0,"firstPixels":2,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-code","pixels":0,"firstPixels":11,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-notes","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-file","pixels":0,"firstPixels":13,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-check","pixels":0,"firstPixels":9,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"submit","pixels":0,"firstPixels":24,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"busy","pixels":0,"firstPixels":22,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"error","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"loading","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"disabled","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"high-contrast","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"increased-contrast","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"reduced-motion","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0}
+   ],
+   "styleDifferences": []
   }
- ],
- "session": {
-  "host": "vite development server",
-  "excluded": {
-   "build-report.json": "counters of the last incremental run, and absolute paths"
-  },
-  "summary": {"edits":19,"accepted":17,"refused":2,"different":0,"withoutEffect":1},
-  "rows": [
-   {"edit":"none: the start of the session","changed":24,"different":[]},
-   {"edit":"token value","changed":6,"compared":24,"different":[]},
-   {"edit":"theme value","changed":8,"compared":24,"different":[]},
-   {
-    "edit": "branch of a conditional token",
-    "changed": 6,
-    "compared": 24,
-    "different": []
-   },
-   {"edit":"track list","changed":8,"compared":24,"different":[]},
-   {"edit":"shadow","changed":8,"compared":24,"different":[]},
-   {"edit":"gradient","changed":8,"compared":24,"different":[]},
-   {"edit":"approval added, and used","changed":8,"compared":24,"different":[]},
-   {
-    "edit": "approval removed, with its use",
-    "changed": 8,
-    "compared": 24,
-    "different": []
-   },
-   {
-    "edit": "approval removed while a page uses it",
-    "refused": true,
-    "code": {"session":"PMS_UNSUPPORTED_PROPERTY","clean":"PMS_UNSUPPORTED_PROPERTY"},
-    "message": "PMS_UNSUPPORTED_PROPERTY: Property not covered by the profile: resize. (<app>/src/Forms.jsx:87:13)",
-    "different": []
-   },
-   {"edit":"the approval restored","changed":0,"compared":24,"different":[]},
-   {"edit":"style of a page","changed":5,"compared":24,"different":[]},
-   {"edit":"recipe","changed":6,"compared":24,"different":[]},
-   {"edit":"pattern parameter","changed":2,"compared":24,"different":[]},
-   {
-    "edit": "resource renamed, with its use",
-    "changed": 6,
-    "compared": 24,
-    "different": []
-   },
-   {"edit":"condition","changed":8,"compared":24,"different":[]},
-   {
-    "edit": "unknown token in a page",
-    "refused": true,
-    "code": {"session":"PMS_UNKNOWN_TOKEN","clean":"PMS_UNKNOWN_TOKEN"},
-    "message": "PMS_UNKNOWN_TOKEN: Unknown token: sizes.notice. (<app>/src/AppShell.jsx:162:21)",
-    "different": []
-   },
-   {"edit":"the refused edit corrected","changed":5,"compared":24,"different":[]},
-   {"edit":"file added, and used","changed":3,"compared":25,"different":[]},
-   {"edit":"file removed, with its use","changed":3,"compared":24,"different":[]}
-  ]
- }
+ ]
 }

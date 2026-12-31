@@ -455,7 +455,17 @@ export const propertyDomains = {
   writingMode: { values: ['vertical-rl'] },
 };
 
-export const enhancements = [
+/** What Safari or Firefox lacks at the floor of the default targets. */
+export const webEnhancements = [
+  {
+    // Used under forced-colors. The policy names the token as the diagnostic
+    // prints it.
+    feature: 'value:token(colors.systemMark)/mark',
+    fallback: {
+      kind: 'degrade',
+      note: 'Safari has neither Mark nor forced colors',
+    },
+  },
   {
     feature: 'combination:selector:::marker+property:font-weight',
     fallback: { kind: 'degrade', note: 'Safari keeps the weight of the item' },

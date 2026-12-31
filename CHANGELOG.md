@@ -130,6 +130,9 @@ with the text before and after.
   located diagnostic. A `counterStyle` with a list as its value has one too. The generated
   types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
   type is accepted as before.
+- `props(card.root)` on a recipe that the definition does not declare says
+  `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
+  without the name.
 
 ### CSS properties
 
