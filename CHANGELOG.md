@@ -211,6 +211,11 @@ with the text before and after.
   `:hover:not(:disabled)` and `:active:not(:disabled)`, have a fixed order: a style
   changes where the declared values chose the other one. Every other style keeps its
   CSS. The generated types gain ` | null` once.
+- In a relationship, an attribute of the marked element wins over its pseudo-classes, as
+  [the reference](docs/reference/compiler-api.md#markers-and-relationships) said (#575). With
+  `rowHover` and `rowSelected` on one property, a row that is selected and hovered took the style of
+  `rowHover`. Without both on one property, the classes and the page stay the same, and a rule with
+  such an attribute can have another place in `styles.css`. A project without one keeps its output.
 
 ### Animation
 

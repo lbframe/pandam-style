@@ -861,6 +861,53 @@ test('nested conditions, markers and the states around an element keep the order
   );
 });
 
+// #575: `names` of the states of one element, from the one that loses.
+test('the states of a related element take the order of the own states', () => {
+  const on = '[aria-selected="true"]';
+  const states = {
+    negated: `:not(${on})`,
+    hover: ':hover',
+    active: ':active',
+    disabled: ':disabled',
+    attribute: on,
+    guarded: `${on}:not(:disabled)`,
+    two: `${on}[data-b]`,
+    attributeHover: `${on}:hover`,
+    attributeActive: `${on}:active:not([data-b])`,
+  };
+  const names = Object.keys(states);
+  const relations = [
+    'ancestor',
+    'parent',
+    'descendant',
+    'child',
+    'sibling-before',
+    'previous-sibling',
+    'sibling-after',
+    'next-sibling',
+  ];
+  for (const relation of [null, ...relations])
+    for (const styleResolution of MODES)
+      for (const values of VALUE_ORDERS) {
+        const conditions = Object.fromEntries(
+          [...names]
+            .reverse()
+            .map((name) => [
+              name,
+              relation === null
+                ? states[name]
+                : { marker: 'card', relation, selector: states[name] },
+            ]),
+        );
+        const { order } = placedByName(conditions, {
+          values,
+          styleResolution,
+          markers: ['card'],
+        });
+        expect([relation, order]).toEqual([relation, names]);
+      }
+});
+
 test('a guarded button shows hover, focus and active in the documented order', () => {
   const COLORS = ['rgb(200, 0, 0)', 'rgb(0, 128, 0)', 'rgb(0, 0, 200)'];
   const pages = [];

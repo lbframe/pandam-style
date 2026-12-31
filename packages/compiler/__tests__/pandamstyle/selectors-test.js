@@ -291,11 +291,56 @@ test('relationship, state and pseudo-element priorities are one table', () => {
     'previous-sibling': 33.3,
     'sibling-after': 41.3,
     'next-sibling': 43.3,
-    attr: 10.4,
+    attr: 11.8,
     strongest: 11.6,
     wrapped: 10.4,
     nested: 10.4,
   });
+});
+
+// #575: as on the element itself, and as compiler-api.md says it.
+test('in a relationship, an attribute that must hold outweighs every pseudo-class', () => {
+  const on = '[aria-selected="true"]';
+  const groups = {
+    // What is inside a functional pseudo-class does not count.
+    without: [
+      ...PSEUDO_CLASSES.map((name) => ':' + name),
+      `:not(${on})`,
+      `:hover:not(${on})`,
+      `:active:not(:is(${on}))`,
+      ':nth-child(2)',
+    ],
+    with: [
+      on,
+      `${on}:hover`,
+      `:hover${on}`,
+      `${on}:not(:disabled)`,
+      `:not(:disabled)${on}`,
+      `${on}:not([data-b])`,
+      `${on}[data-b]`,
+      '[data-x="a]b"]',
+      '[data-x=":active("]:hover',
+    ],
+  };
+  let below = 0;
+  for (const name of Object.keys(RELATIONS)) {
+    const weights = Object.entries(groups).map(([group, states]) => {
+      const names = states.map((_, i) => `${group}${i}`);
+      const d = build(
+        Object.fromEntries(
+          names.map((key, i) => [key, relation(name, states[i])]),
+        ),
+      );
+      return names.map((key) => priorityOf(d, key));
+    });
+    const [without, held] = weights;
+    // Under the next relationship, whatever the state.
+    expect(Math.min(...without)).toBeGreaterThan(below);
+    expect(Math.min(...held)).toBeGreaterThan(Math.max(...without));
+    // One weight: the states that must hold decide between them.
+    expect(new Set(held).size).toBe(1);
+    below = Math.max(...held);
+  }
 });
 
 test('the three resolution modes give one selector and one order', () => {
@@ -989,6 +1034,86 @@ test('focus-visible follows the keyboard and is not hidden by hover', () => {
     [RED, RED],
     [RED, RED],
   ]);
+}, 240000);
+
+test('a marked element that is hovered and selected shows the selected style', () => {
+  const names = Object.keys(RELATIONS);
+  const selectors = {
+    hover: ':hover',
+    selected: '[aria-selected="true"]',
+    guarded: '[aria-selected="true"]:not(:disabled)',
+  };
+  const d = build(
+    Object.fromEntries(
+      names.flatMap((name) =>
+        Object.entries(selectors).map(([key, selector]) => [
+          `${key}-${name}`,
+          relation(name, selector),
+        ]),
+      ),
+    ),
+    { tokens: { colors } },
+  );
+  const cases = names.flatMap((name) =>
+    ['selected', 'guarded'].map((key) => ({ name, key, id: `${key}-${name}` })),
+  );
+  const { compiled } = d.create(
+    Object.fromEntries(
+      cases.map(({ name, id }) => [
+        id,
+        {
+          color: {
+            default: token('colors.blue'),
+            [id]: token('colors.green'),
+            [`hover-${name}`]: token('colors.red'),
+          },
+        },
+      ]),
+    ),
+  );
+  const markers = { card: markerClassOf('card') };
+  const pages = [false, true].map((useLayers) => ({
+    html: document_(
+      'div{display:block;padding:4px}' + sheet(d.injected, useLayers),
+      cases
+        .map(({ name, id }) =>
+          stage(
+            id,
+            'data',
+            MATCHES[name][0],
+            'card',
+            false,
+            d.props(compiled[id]).className,
+            markers,
+          ),
+        )
+        .join(''),
+    ),
+    steps: cases.flatMap(({ name, id }) => {
+      const marked = `${id}-${MATCHES[name][0]}`;
+      const read = {
+        read: `getComputedStyle(document.getElementById('${id}-X')).color`,
+      };
+      const select = (value) => ({
+        run: `document.getElementById('${marked}').setAttribute('aria-selected', '${value}')`,
+      });
+      return [
+        { hover: '#start' },
+        read,
+        { hover: `#${marked}` },
+        read,
+        select(true),
+        read,
+        { hover: '#start' },
+        read,
+        select(false),
+        read,
+      ];
+    }),
+  }));
+  // At rest, hovered, both, selected, at rest.
+  const expected = cases.flatMap(() => [BLUE, RED, GREEN, GREEN, BLUE]);
+  expect(drive(pages)).toEqual([expected, expected]);
 }, 240000);
 
 test('the winner is the same for every state subset, mode and layer setting', () => {
