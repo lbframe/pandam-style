@@ -168,37 +168,13 @@ async function rsbuild() {
   let server;
   return {
     async start() {
-      // The compiler's failed hook is the rejection witness. Rsbuild may
-      // resolve startDevServer even when its first watchRun failed.
-      const starting = run.instance
-        .startDevServer()
-        .then(({ server: actual }) => {
-          server = actual;
-        });
-      void starting.catch(() => {});
-      const compiled = await waitFor(
-        () => run.failures[0] ?? findRevision('settled'),
-        'Rsbuild first compile result',
-      );
-      if (compiled instanceof Error) {
-        await starting.catch(() => {});
-        throw compiled;
-      }
-      await starting;
-      return { revision: compiled };
-    },
-    async invalidate() {
-      const compiler = run.compiler;
-      assert.ok(compiler.watching);
-      const failureCount = run.failures.length;
-      compiler.watching.invalidate();
-      const compiled = await waitFor(
-        () => run.failures[failureCount] ?? findRevision('settled'),
-        'second watchRun on the same Rspack compiler',
-      );
-      assert.equal(run.compiler, compiler);
-      assert.ok(!findRevision('settled'), 'the rejected host never compiled');
-      if (compiled instanceof Error) throw compiled;
+      ({ server } = await run.instance.startDevServer());
+      return {
+        revision: await waitFor(
+          () => findRevision('settled'),
+          'Rsbuild first compile result',
+        ),
+      };
     },
     async close() {
       await server?.close();
@@ -219,8 +195,6 @@ process.on('message', async (command) => {
       rejected = false;
       run = await createHost();
       result = await run.start();
-    } else if (command === 'invalidate') {
-      await run.invalidate();
     } else {
       assert.equal(command, 'close');
       await (rejected && run.closeRejected ? run.closeRejected() : run.close());

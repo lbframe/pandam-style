@@ -290,6 +290,71 @@ test(
 );
 
 test(
+  'T4.13(a) the start of a second server ends with the error of the lease',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const owner = await start(t, fixture);
+    await waitFor(() => settled(owner.run).length, 'the first owner');
+    owner.run.restoreSignals();
+    const names = await files(fixture.runtimeDir);
+    let listening;
+    const competing = await host(fixture, 'development', {
+      setup(api) {
+        api.onBeforeStartDevServer(({ server }) => {
+          listening = server.httpServer;
+        });
+      },
+    });
+    fixture.cleanups.push(competing.restoreSignals);
+    await assert.rejects(
+      competing.instance.startDevServer(),
+      (error) => error.diagnostics?.[0].context.reason === 'output-owned',
+    );
+    assert.equal(listening.listening, false);
+    assert.equal(competing.failures.length, 1);
+    assert.equal(settled(competing).length, 0);
+    assert.deepEqual(await files(fixture.runtimeDir), names);
+    assert.equal(await leaseCount(fixture), 1);
+    outcome(await workspace(t, fixture).attach(), 'success');
+  },
+);
+
+test(
+  'a server that does not compile starts without a session',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const run = await host(fixture, 'development');
+    fixture.cleanups.push(run.restoreSignals);
+    const server = await run.instance.createDevServer({ runCompile: false });
+    fixture.cleanups.push(() => server.close());
+    await server.listen();
+    assert.equal(await leaseCount(fixture), 0);
+  },
+);
+
+test(
+  'the start of a server ends when another plugin stops the first compilation',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const { run } = await start(t, fixture, {
+      setup(api) {
+        api.onAfterCreateCompiler(({ compiler }) =>
+          compiler.hooks.watchRun.tapPromise(
+            { name: 'stops-first', stage: -Infinity },
+            () => Promise.reject(new Error('injected first')),
+          ),
+        );
+      },
+    });
+    assert.match(run.failures[0].message, /injected first/);
+    assert.equal(await leaseCount(fixture), 0);
+  },
+);
+
+test(
   'T4.13(a) explicitly drives the same Rspack after a failed watchRun',
   linux,
   async (t) => {
@@ -304,7 +369,11 @@ test(
       names.find((name) => name.endsWith('.key')),
     );
     const key = await fs.readFile(keyPath);
-    const competing = await start(t, fixture);
+    // Rsbuild keeps a watch build after the error; it ends a server.
+    const competing = { run: await host(fixture, 'development') };
+    fixture.cleanups.push(competing.run.restoreSignals);
+    const building = await competing.run.instance.build({ watch: true });
+    fixture.cleanups.push(() => building.close());
     const error = await waitFor(
       () => competing.run.failures[0],
       'the competing watchRun failure',
@@ -330,7 +399,7 @@ test(
       'watchRun failure code',
     );
     assert.equal(settled(competing.run).length, 0);
-    await competing.server.close();
+    await building.close();
     competing.run.restoreSignals();
     await owner.server.close();
     assert.equal(await leaseCount(fixture), 0);
@@ -404,18 +473,13 @@ test(
     t.after(() => {
       nodeFs.watch = original;
     });
-    const { run, server } = await start(t, fixture, {
-      options: { definition: definitionFile },
-    });
-    const error = await waitFor(
-      () => run.failures[0],
-      'the injected watcher failure',
+    await assert.rejects(
+      start(t, fixture, { options: { definition: definitionFile } }),
+      /injected second watch failure/,
     );
-    assert.match(error.message, /injected second watch failure/);
     assert.deepEqual(watched, [{ closed: true }]);
     assert.equal(await leaseCount(fixture), 0);
     assert.deepEqual(await files(fixture.runtimeDir), []);
-    await server.close();
   },
 );
 
@@ -630,6 +694,7 @@ function verifyRsbuildWatchTrace(roots) {
       const events = [];
       const settlements = () => settled({ events });
       let publicWatcher;
+      let server;
       const run = await host(fixture, 'development', {
         options: {
           ...(roots && { roots }),
@@ -657,6 +722,9 @@ function verifyRsbuildWatchTrace(roots) {
           dev: { client: { path: '/_pms_hmr' } },
         },
         setup(api) {
+          api.onBeforeStartDevServer((context) => {
+            ({ server } = context);
+          });
           api.onAfterCreateCompiler(({ compiler }) => {
             compiler.hooks.invalid.tap('owner-watcher-trace', (file) =>
               trace.record('invalid', file),
@@ -683,7 +751,7 @@ function verifyRsbuildWatchTrace(roots) {
           );
         },
       });
-      let server;
+      let starting;
       let socket;
       const messages = [];
       const intercept = t.mock.method(chokidar, 'watch', (paths, options) => {
@@ -714,7 +782,10 @@ function verifyRsbuildWatchTrace(roots) {
         return watcher;
       };
       try {
-        ({ server } = await run.instance.startDevServer());
+        // The start ends with the session, behind the gate.
+        starting = run.instance.startDevServer();
+        starting.catch(() => {});
+        await waitFor(() => server?.httpServer.listening, 'the open server');
         await waitFor(() => publicWatcher, 'the public watcher ready event');
         assert.ok(Object.hasOwn(publicWatcher.getWatched(), publicDir));
         const port = server.httpServer.address().port;
@@ -735,6 +806,7 @@ function verifyRsbuildWatchTrace(roots) {
           'before watchRun commits',
         );
         gate.resolve();
+        await starting;
         const first = await waitFor(
           () => settlements()[0],
           'the initial compile',

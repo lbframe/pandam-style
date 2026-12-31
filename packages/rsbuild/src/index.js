@@ -816,6 +816,18 @@ export function pandamstyle(options = {}) {
             );
         } else bridgeWarning({ started: false, reason: result.reason });
       }
+      // The first compilation opens the session. Rsbuild only logs its error, so
+      // the start of a server waits for the session, and ends with that error.
+      let sessionEnded;
+      let sessionOpened;
+      api.onAfterCreateCompiler(() => {
+        sessionOpened = new Promise((resolve) => (sessionEnded = resolve));
+      });
+      api.onAfterStartDevServer(async () => {
+        // Nothing to wait for with `runCompile: false`.
+        const error = await sessionOpened;
+        if (error) throw error;
+      });
       async function commit(watches) {
         assertOpen();
         if (commitPromise) return commitPromise;
@@ -842,11 +854,13 @@ export function pandamstyle(options = {}) {
             openWatchers();
             await followResourceFiles();
             assertOpen();
+            sessionEnded();
             await startAgentBridge();
             assertOpen();
             state = 'committed';
           } catch (error) {
             await release();
+            sessionEnded(error);
             throw error;
           }
         })();
@@ -1335,6 +1349,8 @@ export function pandamstyle(options = {}) {
                 : undefined,
             );
             compiler.hooks.failed.tap(NAME, (error) => {
+              // Another plugin can fail before the session opens.
+              sessionEnded();
               compilationDied(error);
               void enqueue(abort).catch(() => {});
             });
