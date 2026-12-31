@@ -17,9 +17,15 @@
  * `{ run: expression }` (a promise is awaited),
  * `{ media: [{ name, value }], type: 'print' }` (the emulated media features
  * and, if it is given, the media type, until the next such step),
- * `{ touch: boolean }` (a touch screen in place of the mouse) or
- * `{ read: expression }`. The program prints the values of the `read` steps, one
- * list per page.
+ * `{ touch: boolean }` (a touch screen in place of the mouse),
+ * `{ pixel: selector }` (the painted color in the middle of an element, as
+ * `[red, green, blue]`) or `{ read: expression }`. The program prints the values
+ * of the `read` and `pixel` steps, one list per page.
+ *
+ * A page can be `{ url, served, steps }` instead: the browser opens `url`, and
+ * each request gets `served[address]`, `{ type, body, headers }` with the body in
+ * base64, or a 404. No request leaves the browser, so an address can be of any
+ * origin. A request that a policy refuses is never made.
  */
 
 import { spawn } from 'node:child_process';
@@ -28,6 +34,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { inflateSync } from 'node:zlib';
 
 const [executable, jobFile] = process.argv.slice(2);
 const job = JSON.parse(fs.readFileSync(jobFile, 'utf8'));
@@ -86,11 +93,12 @@ async function connect() {
   );
   const waiting = new Map();
   socket.addEventListener('message', ({ data }) => {
-    const { id, result, error } = JSON.parse(data);
+    const { id, result, error, method, params } = JSON.parse(data);
+    if (method === 'Fetch.requestPaused') answerRequest(params);
     waiting.get(id)?.(error == null ? result : { error });
   });
   let last = 0;
-  return async (method, params) => {
+  const send = async (method, params) => {
     const answer = await new Promise((resolve) => {
       last += 1;
       waiting.set(last, resolve);
@@ -100,10 +108,41 @@ async function connect() {
       throw new Error(`${method}: ${answer.error.message}`);
     return answer;
   };
+  let served = {};
+  function answerRequest({ requestId, request }) {
+    const file = Object.hasOwn(served, request.url)
+      ? served[request.url]
+      : null;
+    send('Fetch.fulfillRequest', {
+      requestId,
+      responseCode: file == null ? 404 : 200,
+      responseHeaders: Object.entries({
+        'content-type': file?.type ?? 'text/plain',
+        ...file?.headers,
+      }).map(([name, value]) => ({ name, value })),
+      body: file?.body ?? '',
+    }).catch(() => {
+      // The page has left before its answer.
+    });
+  }
+  const serve = async (files) => {
+    served = files ?? {};
+    await send(files == null ? 'Fetch.disable' : 'Fetch.enable', {});
+  };
+  return { send, serve };
+}
+
+/** The color of a PNG of one pixel, which has no neighbor to filter with. */
+function colorOf(png) {
+  const data = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at))
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT')
+      data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  return [...inflateSync(Buffer.concat(data)).subarray(1, 4)];
 }
 
 async function main() {
-  const send = await connect();
+  const { send, serve } = await connect();
   const evaluate = async (expression) => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', {
       expression,
@@ -128,8 +167,9 @@ async function main() {
   const output = [];
   for (const [index, page] of job.pages.entries()) {
     const file = path.join(work, `page-${index}.html`);
-    fs.writeFileSync(file, page.html);
-    const url = pathToFileURL(file).href;
+    if (page.url == null) fs.writeFileSync(file, page.html);
+    const url = page.url ?? pathToFileURL(file).href;
+    await serve(page.served);
     await send('Page.navigate', { url });
     await until(() =>
       evaluate(
@@ -173,6 +213,15 @@ async function main() {
         await send('Emulation.setTouchEmulationEnabled', {
           enabled: step.touch,
         });
+      } else if (step.pixel != null) {
+        const { x, y } = await evaluate(
+          `(() => { const r = ${found(step.pixel)}.getBoundingClientRect(); ` +
+            'return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()',
+        );
+        const { data } = await send('Page.captureScreenshot', {
+          clip: { x, y, width: 1, height: 1, scale: 1 },
+        });
+        values.push(colorOf(Buffer.from(data, 'base64')));
       } else if (step.run != null) {
         await evaluate(step.run);
       } else {
