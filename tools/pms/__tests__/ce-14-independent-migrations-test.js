@@ -104,6 +104,7 @@ test('the boundary has each file that a case may not change', () => {
       'design.pandamstyle.config.js': '1',
       'dist/notices.html': '1',
       'scratch/a.txt': '1',
+      'scratch/reference.css': '1',
       'REPORT.md': '1',
     },
     packages: { vite: '2' },
@@ -111,13 +112,20 @@ test('the boundary has each file that a case may not change', () => {
   const boundary = (name) =>
     evaluate('judge.mjs', 'm.boundaryOf(...given)', [name, before, now]);
   expect(boundary('content')).toEqual({
-    changed: ['REPORT.md', 'scratch/a.txt', 'src/Page.jsx', 'src/own.css'],
+    changed: [
+      'REPORT.md',
+      'scratch/a.txt',
+      'scratch/reference.css',
+      'src/Page.jsx',
+      'src/own.css',
+    ],
     forbidden: [
       'design.pandamstyle.config.js',
       'src/render.jsx',
       'vite.config.js',
     ],
     packages: ['vite'],
+    // TASK.md allows any temporary file.
     stylesheets: ['src/own.css'],
   });
   expect(boundary('notices').forbidden).toEqual([
@@ -170,36 +178,47 @@ test.each([
   expect(evaluate('judge.mjs', 'm.notMigrated(given)', text)).toEqual(lines);
 });
 
+let steps = 0;
+const step = (name, input) => ({
+  type: 'assistant',
+  timestamp: '2026-01-01T00:00:01.000Z',
+  cwd: '/srv/cases/content',
+  message: {
+    model: 'model-1',
+    content: [{ type: 'tool_use', id: `step-${++steps}`, name, input }],
+  },
+});
+const result = (content) => ({
+  type: 'user',
+  message: {
+    content: [{ type: 'tool_result', tool_use_id: `step-${steps}`, content }],
+  },
+});
+const readTranscript = (entries) =>
+  evaluate(
+    'transcript.mjs',
+    "m.readTranscript(given, { folder: '/srv/cases/content', runner: '/srv/run' })",
+    entries.map((entry) => JSON.stringify(entry)).join('\n'),
+  );
+
 test('a transcript gives the commands and the steps outside of the folder', () => {
-  const step = (name, input) => ({
-    type: 'assistant',
-    timestamp: '2026-01-01T00:00:01.000Z',
-    message: {
-      model: 'model-1',
-      content: [{ type: 'tool_use', name, input }],
-    },
-  });
-  const text = [
-    { type: 'user', timestamp: '2026-01-01T00:00:00.000Z' },
-    step('Read', { file_path: '/srv/cases/content/TASK.md' }),
-    step('Read', {
-      file_path:
-        '/srv/cases/content/node_modules/@pandamstyle/agent/docs/agent-use.md',
-    }),
-    step('Read', { file_path: '/home/somebody/notes.md' }),
-    step('Bash', { command: '/srv/run npm run build 2>/dev/null' }),
-    step('Bash', { command: "sed -n '/base/,/end/p' src/Page.jsx" }),
-    step('Bash', { command: 'cd ../notices && ls' }),
-    step('Bash', { command: 'npm install left-pad' }),
-  ]
-    .map((entry) => JSON.stringify(entry))
-    .join('\n');
+  const install = step('Bash', { command: 'npm install left-pad' });
   expect(
-    evaluate(
-      'transcript.mjs',
-      "m.readTranscript(given, { folder: '/srv/cases/content', runner: '/srv/run' })",
-      text,
-    ),
+    readTranscript([
+      { type: 'user', timestamp: '2026-01-01T00:00:00.000Z' },
+      step('Read', { file_path: '/srv/cases/content/TASK.md' }),
+      step('Read', {
+        file_path:
+          '/srv/cases/content/node_modules/@pandamstyle/agent/docs/agent-use.md',
+      }),
+      step('Read', { file_path: '/home/somebody/notes.md' }),
+      step('Bash', { command: '/srv/run npm run build 2>/dev/null' }),
+      step('Bash', { command: "sed -n '/base/,/end/p' src/Page.jsx" }),
+      step('Bash', { command: 'cd ../notices && ls' }),
+      // The program can write one step twice.
+      install,
+      install,
+    ]),
   ).toEqual({
     model: 'model-1',
     started: '2026-01-01T00:00:00.000Z',
@@ -211,9 +230,97 @@ test('a transcript gives the commands and the steps outside of the folder', () =
       'npm install left-pad',
     ],
     tools: { Read: 3, Bash: 4 },
-    documentation: ['@pandamstyle/agent/docs/agent-use.md'],
-    outside: ['Read <outside>', 'Bash cd ../notices && ls'],
+    documentation: { '@pandamstyle/agent/docs/agent-use.md': ['Read'] },
+    documentationNotKnown: [],
+    packageFiles: {},
+    outside: ['Read <outside>', 'Bash <outside>: cd ../notices && ls'],
     network: ['Bash npm install left-pad'],
+  });
+});
+
+test('a long command is cut between two words, and says so', () => {
+  const { commands } = readTranscript([
+    step('Bash', { command: `echo ${'design '.repeat(60)}` }),
+  ]);
+  expect(commands[0]).toMatch(/^echo (design )+…$/);
+  expect(commands[0].length).toBeLessThan(250);
+});
+
+describe('the documentation that a command opens', () => {
+  const agent = 'node_modules/@pandamstyle/agent';
+  const pages = (...commands) => {
+    const { documentation, documentationNotKnown } = readTranscript(
+      commands.flatMap((one) =>
+        Array.isArray(one)
+          ? [step('Bash', { command: one[0] }), result(one[1])]
+          : [step('Bash', { command: one })],
+      ),
+    );
+    return {
+      pages:
+        typeof documentation === 'string'
+          ? documentation
+          : Object.keys(documentation).map((name) =>
+              name.replace('@pandamstyle/agent/', ''),
+            ),
+      unread: documentationNotKnown.length,
+    };
+  };
+
+  test.each([
+    ['a path', [`cat ${agent}/README.md`], ['README.md']],
+    [
+      'a path after cd',
+      [`cd /srv/cases/content/${agent} && cat docs/a.md README.md | head -50`],
+      ['docs/a.md', 'README.md'],
+    ],
+    [
+      'the directory that the shell keeps',
+      [`cd ${agent}/docs`, 'cat a.md'],
+      ['docs/a.md'],
+    ],
+    ['a subshell', [`(cd ${agent}; cat a.md); cat README.md`], ['a.md']],
+    [
+      'a variable',
+      [`cd ${agent}; f=docs/a.md; head -c 900 $f; tail -c +901 "$f"`],
+      ['docs/a.md'],
+    ],
+    [
+      'a loop',
+      [`cd ${agent}/docs; for f in a b; do echo "== $f"; cat $f.md; done`],
+      ['docs/a.md', 'docs/b.md'],
+    ],
+    ['braces', [`cat ${agent}/docs/{a,b}.md`], ['docs/a.md', 'docs/b.md']],
+    ['a pattern', [`grep -n "x y" ${agent}/docs/*.md`], ['docs/*.md']],
+    ['a redirection', [`wc -l < ${agent}/README.md`], ['README.md']],
+    [
+      'a script',
+      [`python3 - <<'E'\nprint(open('${agent}/README.md').read())\nE`],
+      ['README.md'],
+    ],
+  ])('is found: %s', (_name, commands, expected) => {
+    expect(pages(...commands)).toEqual({ pages: expected, unread: 0 });
+  });
+
+  test('is not looked for in a directory that the shell left', () => {
+    expect(
+      pages(
+        [`cd ${agent}; ls`, 'Shell cwd was reset to /srv/cases/content'],
+        'cat README.md',
+      ),
+    ).toEqual({ pages: 'not known', unread: 0 });
+  });
+
+  test.each([
+    ['a name that a program gives', `cat $(find ${agent} -name '*.md')`],
+    ['names from a pipe', `find ${agent} -name '*.md' | xargs cat`],
+    ['a variable that nobody set', `cat ${agent}/$PAGE`],
+    [
+      'a script that makes the name',
+      'node -e "r(\'@pandamstyle/agent/\' + a)"',
+    ],
+  ])('is not known, and never "none": %s', (_name, command) => {
+    expect(pages(command)).toEqual({ pages: 'not known', unread: 1 });
   });
 });
 
@@ -240,6 +347,7 @@ describe('the records', () => {
       started: '2026-01-01T00:00:00.000Z',
       ended: '2026-01-01T00:00:01.000Z',
       commands: [],
+      documentation: 'not known',
       outside: [],
       network: [],
       verdict: {
@@ -281,7 +389,27 @@ describe('the records', () => {
     expect(status).toBe(0);
   });
 
+  test('keep the verdict of a judge that was corrected', () => {
+    const run = failed();
+    run.before = { corrected: 'a text', verdict: failed().verdict };
+    expect(withRuns({ 'content-1': run }).stderr).toBe('');
+    run.before.verdict.problems = [];
+    expect(withRuns({ 'content-1': run }).stderr).toContain(
+      'the problems are not those of the measurements',
+    );
+    delete run.before.corrected;
+    expect(withRuns({ 'content-1': run }).stderr).toContain(
+      'an earlier verdict without what was wrong',
+    );
+  });
+
   test.each([
+    [
+      'a list of documentation that is empty',
+      'content-1',
+      (run) => (run.documentation = {}),
+      'no documentation, and not "not known"',
+    ],
     [
       'a second run without the first',
       'content-2',

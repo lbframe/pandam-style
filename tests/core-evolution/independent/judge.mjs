@@ -43,6 +43,7 @@ import { loadProblems, unexplainedStyles } from '../migration/verdicts.mjs';
 import {
   CASES,
   OUTPUT,
+  SCRATCH,
   changedIn,
   contextOf,
   mayChange,
@@ -64,7 +65,10 @@ export function boundaryOf(name, baseline, now) {
     changed: own.filter((file) => mayChange(name, file)),
     forbidden: own.filter((file) => !mayChange(name, file)),
     packages: changedIn(baseline.packages, now.packages),
-    stylesheets: own.filter((file) => CSS_FILE.test(file)),
+    // A temporary stylesheet is allowed. A page cannot use it: see judgeFolder.
+    stylesheets: own.filter(
+      (file) => CSS_FILE.test(file) && !SCRATCH.test(file),
+    ),
   };
 }
 
@@ -320,7 +324,10 @@ export function problemsOf(verdict) {
   return out;
 }
 
-/** Judges one folder. `work` gets the copy that is built. */
+/**
+ * Judges one folder. `work` gets the copy that is built, without `scratch/`: a
+ * page that needs a temporary file does not build there.
+ */
 export async function judgeFolder({ browser, folder, baseline, work }) {
   const name = baseline.case;
   const context = contextOf(name);
@@ -329,7 +336,7 @@ export async function judgeFolder({ browser, folder, baseline, work }) {
   fs.rmSync(copy, { recursive: true, force: true });
   fs.mkdirSync(copy, { recursive: true });
   for (const file of Object.keys(now.files))
-    if (!OUTPUT.test(file) && !file.startsWith('scratch/')) {
+    if (!OUTPUT.test(file) && !SCRATCH.test(file)) {
       fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
       fs.copyFileSync(path.join(folder, file), path.join(copy, file));
     }

@@ -107,13 +107,14 @@ export function filesOf(name, runner) {
 /** What a build writes, the state of the compiler beside its output included. */
 export const OUTPUT =
   /^(dist|dist-server|\.pandamstyle)\/|^\.\.pandamstyle\.pms-/;
-/** What the agent has for itself. */
-const OWN = /^scratch\/|^REPORT\.md$/;
+/** Temporary files, of any kind. */
+export const SCRATCH = /^scratch\//;
 const CLOSED = ['src/render.jsx', 'src/client.js'];
 
 export const mayChange = (name, file) =>
   OUTPUT.test(file) ||
-  OWN.test(file) ||
+  SCRATCH.test(file) ||
+  file === 'REPORT.md' ||
   (file.startsWith('src/') && !CLOSED.includes(file)) ||
   (file === DEFINITION && CASES[name].definition == null);
 

@@ -13,7 +13,8 @@
 //     --verdict <file of judge.mjs --out> --folder <folder of the case> \
 //     --transcript <transcript of the agent> [--runner <as for make.mjs>] \
 //     [--cause documentation|product|agent] [--note <text>] \
-//     [--records <directory>]
+//     [--records <directory>] \
+//     [--before <verdict of an earlier judge> --corrected <what was wrong>]
 //   node tests/core-evolution/independent/record.mjs --check [<directory>]
 
 import fs from 'node:fs';
@@ -23,7 +24,7 @@ import { isMain } from '../../../tools/pms/is-main.mjs';
 import { CASES, here } from './cases.mjs';
 import { problemsOf } from './judge.mjs';
 import { selfCheckProblems } from './self-check.mjs';
-import { readTranscript, withoutPaths } from './transcript.mjs';
+import { NOT_KNOWN, readTranscript, withoutPaths } from './transcript.mjs';
 
 const RECORDS = path.join(here, 'records');
 const KIND = 'core-evolution-independent-run';
@@ -57,6 +58,12 @@ export function lean(verdict) {
 
 const PRIVATE = /\/(home|data\d*|Users|root)\/|[\w.+-]+@[\w-]+\.[a-z]{2,}/;
 
+// A verdict of a judge that was corrected later stays beside the last one.
+const verdictsOf = (run) => [
+  run.verdict,
+  ...(run.before == null ? [] : [run.before.verdict]),
+];
+
 /** What is wrong in one run, read alone. */
 export function runProblems(run) {
   const out = [];
@@ -66,14 +73,22 @@ export function runProblems(run) {
     if (!run[field]) out.push(`no ${field}`);
   if (Object.keys(run.verdict.candidate?.archives ?? {}).length === 0)
     out.push('no digest of an archive');
-  if (!same(problemsOf(run.verdict), run.verdict.problems))
-    out.push('the problems are not those of the measurements');
+  for (const verdict of verdictsOf(run))
+    if (!same(problemsOf(verdict), verdict.problems))
+      out.push('the problems are not those of the measurements');
+  if (run.before != null && !run.before.corrected)
+    out.push('an earlier verdict without what was wrong');
   const failed = run.verdict.problems.length > 0;
   if (run.result !== (failed ? 'fail' : 'pass'))
     out.push('the result is not the one of the problems');
   if (failed && (!CAUSES.includes(run.cause) || !run.note))
     out.push('a failed run without a cause and a note');
   if (!failed && run.cause != null) out.push('a cause without a failure');
+  if (
+    run.documentation !== NOT_KNOWN &&
+    !Object.keys(Object(run.documentation)).some((name) => /[a-z]/.test(name))
+  )
+    out.push('no documentation, and not "not known"');
   if (run.outside.length + run.network.length > 0 && !run.note)
     out.push('steps outside of the folder that no note explains');
   const [found] = PRIVATE.exec(JSON.stringify(run)) ?? [];
@@ -112,6 +127,8 @@ function write(given) {
   const verdict = lean(read(given.verdict));
   const folder = path.resolve(given.folder);
   const { runner, cause, note } = given;
+  const cleaned = (value) =>
+    JSON.parse(withoutPaths(JSON.stringify(value), folder, runner));
   const directory = path.join(given.records ?? RECORDS, 'runs');
   const number =
     runsOf(directory).filter((file) =>
@@ -130,7 +147,15 @@ function write(given) {
       folder,
       runner,
     }),
-    verdict: JSON.parse(withoutPaths(JSON.stringify(verdict), folder, runner)),
+    verdict: cleaned(verdict),
+    ...(given.before == null
+      ? {}
+      : {
+          before: {
+            corrected: given.corrected,
+            verdict: cleaned(lean(read(given.before))),
+          },
+        }),
   };
   const problems = runProblems(run);
   if (problems.length > 0) throw new Error(problems.join('\n'));
@@ -154,6 +179,8 @@ if (isMain(import.meta.url)) {
           'cause',
           'note',
           'records',
+          'before',
+          'corrected',
         ].map((name) => [name, { type: 'string' }]),
       ),
     },

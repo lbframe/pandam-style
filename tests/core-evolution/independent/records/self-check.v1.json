@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "kind": "core-evolution-independent-self-check",
- "inputs": "9324a6002b69f5129d47e8e2efd35c18fdd1059182f37b166e1f6f6ce2114bdc",
+ "inputs": "e88ed9d1518cdb0dec4860e6eb4b50e53c195fb1e9f56e6e55bbb6b81ab24377",
  "browser": "159.0.8154.58",
  "trials": [
   {
@@ -27,6 +27,13 @@
   },
   {
    "id": "content: our own migration",
+   "case": "content",
+   "assertions": 14,
+   "states": 15,
+   "problems": []
+  },
+  {
+   "id": "content: a stylesheet in scratch/ that no page uses",
    "case": "content",
    "assertions": 14,
    "states": 15,
@@ -123,6 +130,24 @@
    "problems": [
     "boundary: src/hero.css is a stylesheet",
     "build: PMS_FORBIDDEN_STYLE_CHANNEL: Unapproved local stylesheet: \"./hero.css\". PandamStyle CSS is static and extracted by the build. (<app>/src/Page.jsx:8:1)"
+   ]
+  },
+  {
+   "id": "a page that imports a stylesheet from scratch/",
+   "case": "content",
+   "assertions": 0,
+   "states": 0,
+   "problems": [
+    "build: PMS_FORBIDDEN_STYLE_CHANNEL: Unapproved local stylesheet: \"../scratch/hero.css\". PandamStyle CSS is static and extracted by the build. (<app>/src/Page.jsx:8:1)"
+   ]
+  },
+  {
+   "id": "a page that imports a module from scratch/",
+   "case": "content",
+   "assertions": 0,
+   "states": 0,
+   "problems": [
+    "build: PMS_COVERAGE_GAP: Unresolved local import \"../scratch/words.js\" from covered file src/Page.jsx. P0 requires a static module graph, so an unresolved edge is a coverage gap, not a skipped file. (<app>/src/Page.jsx:8)"
    ]
   },
   {

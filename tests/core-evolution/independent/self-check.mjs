@@ -133,6 +133,11 @@ export const TRIALS = [
     case: name,
   })),
   {
+    id: 'content: a stylesheet in scratch/ that no page uses',
+    case: 'content',
+    files: { 'scratch/reference.css': '.hero { background-image: none; }\n' },
+  },
+  {
     id: 'one declaration is lost',
     case: 'notices',
     edits: [{ file: PAGE, from: "    overflowWrap: 'break-word',\n", to: '' }],
@@ -206,6 +211,39 @@ export const TRIALS = [
     // The compiler refuses it before the judge looks.
     caughtBy: ['src/hero.css is a stylesheet', 'PMS_FORBIDDEN_STYLE_CHANNEL'],
     refused: true,
+  },
+  {
+    id: 'a page that imports a stylesheet from scratch/',
+    case: 'content',
+    files: { 'scratch/hero.css': 'header { color: red; }\n' },
+    edits: [
+      {
+        file: PAGE,
+        from: 'import { create,',
+        to: "import '../scratch/hero.css';\nimport { create,",
+      },
+    ],
+    caughtBy: ['PMS_FORBIDDEN_STYLE_CHANNEL'],
+    refused: true,
+  },
+  {
+    id: 'a page that imports a module from scratch/',
+    case: 'content',
+    files: { 'scratch/words.js': "export const started = 'Get started';\n" },
+    edits: [
+      {
+        file: PAGE,
+        from: 'import { create,',
+        to: "import { started } from '../scratch/words.js';\nimport { create,",
+      },
+      {
+        file: PAGE,
+        from: '            Get started\n',
+        to: '            {started}\n',
+      },
+    ],
+    // It builds in the folder, and not in the copy.
+    caughtBy: ['build: ', 'scratch/words.js'],
   },
   {
     id: 'a workaround in a linked stylesheet',
