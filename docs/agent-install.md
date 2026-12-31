@@ -211,6 +211,10 @@ export default defineConfig({
 });
 ```
 
+Styles are in JavaScript and TypeScript modules: `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts` and
+`.tsx`. Each host refuses a `.vue`, `.svelte`, `.astro` or `.mdx` file below a root that
+imports the generated module, with `PMS_UNSUPPORTED_FEATURE` and the name of the file.
+
 The definition imports author helpers from `@pandamstyle/compiler/config`;
 generated application modules import from the configured generated file.
 Consult the [definition format](reference/definition-format.md) only when defining

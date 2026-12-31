@@ -18,6 +18,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { sourceFormatRefusal } from '@pandamstyle/compiler/host';
 
 const modules = fileURLToPath(
   new URL('../../../node_modules', import.meta.url),
@@ -34,7 +35,15 @@ export const ${name} = [
 ];
 `;
 
-function project(t, { wrap = 'balance', enhancements = [], config = '' } = {}) {
+function project(
+  t,
+  {
+    wrap = 'balance',
+    enhancements = [],
+    config = '',
+    roots = ['src/a.js', 'src/b.js'],
+  } = {},
+) {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'pms-vite-findings-')),
   );
@@ -64,7 +73,7 @@ function project(t, { wrap = 'balance', enhancements = [], config = '' } = {}) {
     'vite.config.js',
     `import { pandamstyle } from '@pandamstyle/vite';
 export default { root: import.meta.dirname, plugins: [
-  pandamstyle({ definition: './ds.js', roots: ['src/a.js', 'src/b.js'], agent: false }),
+  pandamstyle({ definition: './ds.js', roots: ${JSON.stringify(roots)}, agent: false }),
 ], ${config} };`,
   );
   /** The lines that PandamStyle printed for a build started in `cwd`. */
@@ -182,21 +191,107 @@ test('the paths of the build report start at the project root from any directory
   for (const other of reports.slice(1)) assert.deepEqual(other, first);
 });
 
-test('a Vue file of the project is refused by its name', async (t) => {
-  const { root, build } = project(t);
-  fs.writeFileSync(
-    path.join(root, 'src/lib/View.vue'),
-    '<template></template>',
-  );
+test('a Vue file is refused by its name when it imports the generated module', async (t) => {
+  const { root, build } = project(t, { roots: ['src'] });
+  const view = (script) =>
+    fs.writeFileSync(
+      path.join(root, 'src/lib/View.vue'),
+      `<script setup>\n${script}\n</script>\n<template></template>\n`,
+    );
   fs.appendFileSync(
     path.join(root, 'src/lib/shared.js'),
     "export { default as View } from './View.vue';\n",
   );
+  view("import { props } from '../../.pandamstyle/design.pandamstyle';");
   await assert.rejects(build(), ({ code, stderr }) => {
     assert.equal(code, 1);
-    assert.match(stderr, /PMS_UNSUPPORTED_FEATURE/);
-    assert.match(stderr, /Vue single-file component/);
-    assert.match(stderr, /src\/lib\/View\.vue/);
+    assert.match(
+      stderr,
+      /PMS_UNSUPPORTED_FEATURE: src\/lib\/View\.vue is a Vue file/,
+    );
+    assert.match(stderr, /\.js, \.jsx, \.mjs, \.cjs, \.ts, \.tsx/);
     return true;
   });
+  // Without a plugin for Vue, the rest is the error of Vite.
+  view('const own = 1;');
+  await assert.rejects(build(), ({ stderr }) => {
+    assert.match(stderr, /View\.vue/);
+    assert.doesNotMatch(stderr, /PMS_/);
+    return true;
+  });
+});
+
+test('a file of another format is refused for its import alone', () => {
+  const root = path.resolve('/project');
+  const refusal = (file, source) =>
+    sourceFormatRefusal({
+      root,
+      roots: [path.join(root, 'src')],
+      file: path.join(root, file),
+      source,
+      designModule: path.join(root, '.pandamstyle/design.js'),
+    });
+  const design = '../.pandamstyle/design.js';
+  for (const [extension, name] of [
+    ['vue', 'a Vue file'],
+    ['svelte', 'a Svelte file'],
+    ['astro', 'an Astro file'],
+    ['mdx', 'an MDX file'],
+    ['VUE', 'a Vue file'],
+  ]) {
+    const error = refusal(
+      `src/A.${extension}`,
+      `import { props } from '${design}';`,
+    );
+    const [diagnostic] = error.diagnostics;
+    assert.equal(error.code, 'PMS_UNSUPPORTED_FEATURE');
+    assert.equal(diagnostic.rule, 'host.source-format');
+    assert.equal(diagnostic.source, `src/A.${extension}`);
+    assert.ok(diagnostic.message.startsWith(`src/A.${extension} is ${name} `));
+  }
+  // [the text, whether it is refused, the file]
+  for (const [source, isRefused, file = 'src/A.vue'] of [
+    [
+      `<script>import {\n  create,\n  props,\n} from "${design}"</script>`,
+      true,
+    ],
+    [`const { props } = await import('${design}');`, true],
+    [`import '${design}';`, true],
+    [`export { props } from '${design}';`, true],
+    ["import { props } from '../.pandamstyle/design';", true],
+    ["import { props } from '~/.pandamstyle/design.js?x';", true],
+    [
+      "import { props } from '../../.pandamstyle/design.js';",
+      true,
+      'src/a/A.vue',
+    ],
+    [
+      "import { props } from '../.pandamstyle/design.js';",
+      false,
+      'src/a/A.vue',
+    ],
+    ["import { props } from '../.pandamstyle/design-other.js';", false],
+    ["import { props } from './design.js';", false],
+    [`const text = '${design}';`, false],
+    [`// import { props } from '${design}';`, false],
+    [`<!-- import { props } from '${design}' -->`, false],
+    [`/* import { props } from '${design}' */`, false],
+    [`import { props } from '${design}';`, false, 'other/A.vue'],
+    [`import { props } from '${design}';`, false, 'src/A.jsx'],
+    [
+      "```js\nimport { props } from '../.pandamstyle/design.js';\n```",
+      false,
+      'src/A.mdx',
+    ],
+    [
+      "```js\nexample\n```\n\nimport { props } from '../.pandamstyle/design.js';",
+      true,
+      'src/A.mdx',
+    ],
+  ])
+    assert.equal(
+      refusal(file, source) != null,
+      isRefused,
+      `${file}: ${source}`,
+    );
 });

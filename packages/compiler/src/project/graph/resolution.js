@@ -33,11 +33,13 @@ import {
   withParseOwner,
   workEliminated,
 } from '../../observability/metrics';
+import { OTHER_FORMATS } from '../resources/source-format';
 
 export const DESIGN_SYSTEM_MARKER = '__pandamstyle';
 
 const SOURCE_EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.mjs', '.cjs'];
 const HOST_RESOURCE_EXTENSIONS = new Set([
+  ...OTHER_FORMATS,
   '.json',
   '.css',
   '.scss',
@@ -82,7 +84,9 @@ function isLocalResourceRequest(request) {
   const extension = path.extname(pathname).toLowerCase();
   // The bundler owns known resource imports such as JSON and images. They are
   // local host resources, but they are not JavaScript modules in the style
-  // graph. Unknown extensions remain unresolved and keep the coverage check
+  // graph. A component file of another format is one too: read as JavaScript, it
+  // is a syntax error, and the host names it if it needs this compiler (#583).
+  // Unknown extensions remain unresolved and keep the coverage check
   // closed. `.pandamstyle` is intentionally not a resource: the compiler uses
   // that suffix as an extensionless hint for its generated JS module.
   return HOST_RESOURCE_EXTENSIONS.has(extension);

@@ -9,7 +9,8 @@
 // project of host-pages.mjs when its definition or one page changes:
 //
 // - the identity of the package of the definition is the one that is installed;
-// - a page with the references of two design systems is refused.
+// - a page with the references of two design systems is refused;
+// - a component file of a format that the compiler cannot read is named.
 //
 // Each step is one build.
 
@@ -123,6 +124,12 @@ function runIn(host, name, text) {
   assert.equal(status, 0, stderr);
 }
 
+const FORMATS = ['vue', 'svelte', 'astro', 'mdx'];
+const named = (text, format) =>
+  text.includes('PMS_UNSUPPORTED_FEATURE') &&
+  text.includes(`src/View.${format} is a`) &&
+  text.includes('.js, .jsx, .mjs, .cjs, .ts, .tsx');
+
 /**
  * The steps, after the ones of `qualifyHostPages`. `files` are those of the
  * project and `reset` writes them again. `row` writes a line of the report.
@@ -161,5 +168,27 @@ export async function qualifyContracts({ host, files, reset, row }) {
     assert.ok(mixed.includes(part), `${host.name}: no ${part} in ${mixed}`);
   row('a page with two design systems is refused', started);
 
+  started = performance.now();
+  reset();
+  for (const format of FORMATS)
+    host.write(
+      `src/View.${format}`,
+      `<script>\nimport { props } from '../.pandamstyle/${host.design}';\n</script>\n\n# {title}\n\n<p {...props()}>{{ text }}</p>\n`,
+    );
+  // A bundler can stop at the first file, so each build imports the others.
+  let left = FORMATS;
+  while (left.length > 0) {
+    host.write(
+      'src/Extra.jsx',
+      extra(host.design, {
+        before: left.map((format) => `import './View.${format}';`).join('\n'),
+      }),
+    );
+    const text = await refusalOf(host);
+    const next = left.filter((format) => !named(text, format));
+    assert.ok(next.length < left.length, `${host.name}: ${text}`);
+    left = next;
+  }
+  row('a file of another format is named', started);
   reset();
 }

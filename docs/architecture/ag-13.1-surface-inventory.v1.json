@@ -349,6 +349,7 @@
       "@pandamstyle/compiler/host": [
         "createDefinitionLoader",
         "createHostBridge",
+        "sourceFormatRefusal",
         "watchPackages"
       ],
       "@pandamstyle/compiler (bin lib/cli.mjs)": [
@@ -917,6 +918,7 @@
         "file @pandamstyle/next src/transport-client.cjs",
         "file @pandamstyle/next src/transport-codec.cjs",
         "file @pandamstyle/next src/loader.cjs",
+        "file @pandamstyle/next src/format-loader.cjs",
         "file @pandamstyle/next src/turbopack-loader.cjs",
         "file @pandamstyle/next src/source-map.cjs",
         "file @pandamstyle/next src/react-compiler-contract.js",
@@ -1082,14 +1084,15 @@
       "id": "EXP-compiler-host",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/compiler/host`: `createHostBridge`, `createDefinitionLoader`, `watchPackages`",
+      "surface": "`@pandamstyle/compiler/host`: `createHostBridge`, `createDefinitionLoader`, `sourceFormatRefusal`, `watchPackages`",
       "location": "packages/compiler/src/api/host.js",
-      "function": "Narrow host view of a session (artifact reads, prepared publication), and the load and the watch of a definition that names packages.",
+      "function": "Narrow host view of a session (artifact reads, prepared publication), the load and the watch of a definition that names packages, and the refusal of a component file of another format.",
       "workflow": "host integration (all hosts)",
       "evidence": "imported by packages/vite/src/index.js:14, packages/rsbuild/src/index.js:14, packages/next/src/{state,coordinator}.js:13",
       "ships": [
         "export @pandamstyle/compiler ./host createHostBridge",
         "export @pandamstyle/compiler ./host createDefinitionLoader",
+        "export @pandamstyle/compiler ./host sourceFormatRefusal",
         "export @pandamstyle/compiler ./host watchPackages"
       ],
       "check": {

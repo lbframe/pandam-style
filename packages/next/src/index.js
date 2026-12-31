@@ -21,6 +21,10 @@ import { validateTurbopackAgent } from './agent-options.js';
 
 const require = createRequire(import.meta.url);
 const loader = fileURLToPath(new URL('./loader.cjs', import.meta.url));
+const formatLoader = fileURLToPath(
+  new URL('./format-loader.cjs', import.meta.url),
+);
+const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx)$/i;
 const adapter = fileURLToPath(new URL('./adapter.js', import.meta.url));
 
 // CE-01.2 (AC3): the canonical stylesheet must reach the page with the
@@ -320,6 +324,22 @@ function configure(options) {
               exclude: [...owner.roots, /[\\/]node_modules[\\/]/],
             }),
           );
+          result.module.rules.push({
+            test: OTHER_FORMAT,
+            include: owner.roots,
+            exclude: /[\\/]node_modules[\\/]/,
+            enforce: 'pre',
+            use: [
+              {
+                loader: formatLoader,
+                options: {
+                  root,
+                  roots: owner.roots,
+                  designModule: owner.designPath,
+                },
+              },
+            ],
+          });
           result.plugins.push(
             new webpackContext.webpack.NormalModuleReplacementPlugin(
               /\.[cm]?[jt]sx?$/,

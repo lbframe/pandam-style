@@ -158,7 +158,7 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/next'),
     slug: 'next',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|host-error|project|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|host-error|project|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|format-loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
       'src/index.js',
@@ -169,6 +169,7 @@ const EXPECTED = {
       'src/host-error.js',
       'src/project.js',
       'src/loader.cjs',
+      'src/format-loader.cjs',
       'src/cli.js',
       'src/coordinator.js',
       'src/supervisor.js',
@@ -1301,7 +1302,7 @@ const require = createRequire(import.meta.url);
 assert.deepEqual(Object.keys(core).sort(), ['ABI_VERSION', 'PmsSelectionError', 'assertAbi', 'defineRecipeSelector', 'defineResponsiveRecipeSelector', 'props']);
 assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes', 'DIAGNOSTICS_RESULT_KIND', 'DIAGNOSTICS_RESULT_SCHEMA_VERSION', 'PmsError', 'createProjectSession']);
 assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'definePackage', 'patternStyles', 'token']);
-assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createDefinitionLoader', 'createHostBridge', 'watchPackages']);
+assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createDefinitionLoader', 'createHostBridge', 'sourceFormatRefusal', 'watchPackages']);
 const agentExports = Object.keys(agentApi).sort();
 assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.equal(compiler.COMPILER_ABI_VERSION, core.ABI_VERSION);
