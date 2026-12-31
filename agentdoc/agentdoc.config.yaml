@@ -3074,7 +3074,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/recipes/responsive.js
         sha256: c1ca76df5f8b0b307abe870cd037175660e72e3ec3308ee11a0dc5a95a6d2d9d
       - path: packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js
-        sha256: 2c2868e1870555aed0f7d3cc34ae4c0e14098f624d735fb0b21bab13cd1525dc
+        sha256: 7e9d93bfa7f9915f4a852abbf66f77006e37c4bbd895a3347e9faa1a88117f3d
       - path: packages/compiler/__tests__/pandamstyle/responsive-render-test.js
         sha256: 436fb46cd5fb33c4cbe2277297cbad000a6e0dbd612b835f6d36fc00ebbde94f
   - fact: requirement-satisfaction
