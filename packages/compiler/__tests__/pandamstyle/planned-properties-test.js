@@ -233,6 +233,25 @@ const REFUSED = {
     ['markerMid', 'url("https://example.test/a#b")'],
     ['markerEnd', 'context-stroke'],
   ],
+  effects: [
+    ['maskMode', 'alpha, luminance'],
+    ['maskType', 'match-source'],
+    ['imageOrientation', '90deg'],
+    ['imageOrientation', 'flip'],
+    ['printColorAdjust', 'auto'],
+    ['transformBox', 'padding-box'],
+    ['willChange', 'none'],
+    ['willChange', 'all'],
+    ['willChange', 'will-change'],
+    ['willChange', 'willChange'],
+    ['willChange', 'opacity, willChange'],
+    ['willChange', 'opacity, opacity'],
+    ['willChange', 'contents, contents'],
+    ['willChange', 'opacity, auto'],
+    ['willChange', 'some-name'],
+    ['willChange', '--own'],
+    ['willChange', 'opacity,'],
+  ],
 };
 test.each(Object.values(REFUSED).flat())(
   '%s refuses the approval of %j',
@@ -308,6 +327,36 @@ test('a value or a token category that is not approved is refused where it is', 
       sized.create({ box: { containIntrinsicWidth: token('spacing.gap') } }),
     ).context.property,
   ).toBe('containIntrinsicWidth');
+});
+
+test('will-change names properties as a style does, and CSS as CSS does', () => {
+  for (const [value, text] of [
+    ['backgroundColor, opacity', 'background-color,opacity'],
+    [
+      'scroll-position, contents, transform',
+      'scroll-position,contents,transform',
+    ],
+    ['WebkitTextStrokeWidth', '-webkit-text-stroke-width'],
+    ['scroll-position, contents', 'scroll-position,contents'],
+  ])
+    for (const mode of MODES) {
+      const own = build(approve('willChange', value), {
+        styleResolution: mode,
+      });
+      expect(
+        rulesOf(own, { willChange: value }).map((css) =>
+          css.replace(/, /g, ','),
+        ),
+      ).toEqual([`.x{will-change:${text}}`]);
+    }
+  for (const [value, canonical] of [
+    ['background-color', 'backgroundColor'],
+    ['opacity,contents', 'contents, opacity'],
+  ]) {
+    const refusal = refusalOf(() => build(approve('willChange', value)));
+    expect(refusal.rule).toBe('property-domains.non-canonical');
+    expect(refusal.message).toContain(JSON.stringify(canonical));
+  }
 });
 
 // ----------------------------------------------------------- the resources ---

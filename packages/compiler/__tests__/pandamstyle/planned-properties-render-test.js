@@ -94,12 +94,17 @@ const FIXTURES = {
       '<circle class="X"/><ellipse class="X"/><rect class="X" width="50" height="40"/>' +
       '<polyline class="X" points="10,10 60,20 90,70"/><text x="100" y="80">ab<tspan class="X">cd</tspan></text><text class="X">word</text></svg>',
   ],
+  effects: [
+    '<div class="masked X">masked</div><img class="X" alt="" src="data:,">',
+    '<svg width="99" height="99"><mask class="X" id="m"/><rect class="turned X" x="20" y="10" width="30" height="15" stroke-width="4" stroke="red"/></svg>',
+  ],
 };
 const BASE_CSS =
   '.flow{inline-size:200px;font:16px/20px monospace}.flow i{inline-size:30px;block-size:25px}' +
   '.l{float:left}.r{float:right}.narrow{inline-size:120px;font:16px/20px monospace}' +
   '.deco{padding:3px;border:2px solid}.skip{contain:size;position:absolute}' +
   '.para{inline-size:70px;font:16px/24px sans-serif}.big{font:30px/50px serif}' +
+  '.masked{mask-image:linear-gradient(red,blue)}.turned{transform-origin:50% 50%;rotate:30deg}' +
   '.port{overflow:scroll;width:90px;height:90px}b{display:block;width:300px;height:300px}';
 
 /** A shorthand, then what is relative to the writing mode, then the sides. */
@@ -236,7 +241,7 @@ function read(){
       byId('other').textContent=scene.other;
       views(scene,run.classes[index],data.night).forEach((found,view)=>{
         compared+=1;
-        if(found!==plain[index][view]&&wrong.length<20){
+        if(found!==plain[index][view]&&wrong.length<2000){
           const a=found.split('\\n'),b=plain[index][view].split('\\n');
           const line=a.findIndex((text,k)=>text!==b[k]);
           const x=a[line].split('|'),y=b[line].split('|');const k=x.findIndex((t,n)=>t!==y[n]);
@@ -250,21 +255,44 @@ function read(){
 </script>`);
 }
 
-const shown = (cases) => (index) => plainOf(cases[index].requests);
-
 // ---------------------------------------------------------------- the tests ---
 
-test('each property renders as its plain CSS, and its loss is seen', () => {
-  const cases = [...single, ...seeded(COUNT)];
-  const { compared, wrong, silent } = measured(cases, [
+const cases = [...single, ...seeded(COUNT)];
+let found;
+beforeAll(() => {
+  found = measured(cases, [
     compiledIn('property-specificity', cases, [true, false]),
   ]);
-  expect(
-    wrong.map((own) => ({ ...own, case: shown(cases)(own.index) })),
-  ).toEqual([]);
-  // Two sheets, four flows, two themes.
-  expect(compared).toBe(cases.length * 16);
-  // Each case is seen to differ when no rule of the compiler is there.
-  expect(silent.map(shown(cases))).toEqual([]);
-  process.stdout.write(`planned: ${cases.length} cases, ${compared} layouts\n`);
 }, 180000);
+
+const about = (isOwn) =>
+  found.wrong
+    .filter(({ index }) => isOwn(cases[index]))
+    .slice(0, 5)
+    .map((own) => ({ ...own, case: plainOf(cases[own.index].requests) }));
+const isOne = ({ requests }, property) =>
+  requests.length === 1 && requests[0].property === property;
+
+test.each(planned.OWN)(
+  '%s renders as its plain CSS, and its loss is seen',
+  (property) => {
+    const own = cases.filter((one) => isOne(one, property));
+    expect(own.length).toBeGreaterThan(0);
+    expect(about((one) => isOne(one, property))).toEqual([]);
+    // Without a rule of the compiler, each case differs in each view.
+    expect(
+      found.silent
+        .filter((index) => isOne(cases[index], property))
+        .map((index) => plainOf(cases[index].requests)),
+    ).toEqual([]);
+  },
+);
+
+test('several of them on one element render as the plain CSS', () => {
+  expect(about(({ requests }) => requests.length > 1)).toEqual([]);
+  // Two sheets, four flows, two themes.
+  expect(found.compared).toBe(cases.length * 16);
+  process.stdout.write(
+    `planned: ${cases.length} cases, ${found.compared} layouts\n`,
+  );
+});

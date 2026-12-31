@@ -91,6 +91,20 @@ const LITERALS = {
     markerMid: ['none'],
     markerEnd: ['none'],
   },
+  effects: {
+    maskMode: ['alpha', 'luminance', 'match-source'],
+    maskType: ['alpha', 'luminance'],
+    imageOrientation: ['none', 'from-image'],
+    printColorAdjust: ['exact', 'economy'],
+    transformBox: [
+      'content-box',
+      'border-box',
+      'fill-box',
+      'stroke-box',
+      'view-box',
+    ],
+    willChange: ['opacity', 'scroll-position', 'contents', 'auto'],
+  },
 };
 
 /** name -> [property, kind, value, plain CSS]. */
@@ -221,6 +235,12 @@ const OTHER = {
   markerStart: 'url("#other")',
   markerMid: 'url("#other")',
   markerEnd: 'url("#other")',
+  maskMode: 'alpha',
+  maskType: 'alpha',
+  imageOrientation: 'none',
+  printColorAdjust: 'exact',
+  transformBox: 'fill-box',
+  willChange: 'transform',
 };
 /** Another one, for a case whose own value is the first. */
 const SECOND = {
@@ -237,6 +257,11 @@ const SECOND = {
   textAnchor: 'end',
   colorInterpolation: 'sRGB',
   colorInterpolationFilters: 'linearRGB',
+  maskMode: 'luminance',
+  maskType: 'luminance',
+  imageOrientation: 'from-image',
+  printColorAdjust: 'economy',
+  transformBox: 'view-box',
 };
 
 const VALUES = {
@@ -278,6 +303,10 @@ const DEFINITION = {
 
 /** What some default target lacks: a property, or `property: value`. */
 const LACKED = [
+  'maskMode',
+  'printColorAdjust',
+  'transformBox: content-box',
+  'transformBox: stroke-box',
   'alignmentBaseline',
   'baselineShift',
   'fontSizeAdjust',

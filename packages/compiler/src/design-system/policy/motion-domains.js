@@ -24,6 +24,7 @@ const FACTORS = '<number>{2}';
 const AXIS_ANGLE = '[ x | y ] <angle>';
 const NAMES = '<single-transition-property>#';
 const EASINGS = '<easing-function>#';
+const FEATURES = '<animateable-feature>#';
 
 const row = (key, grammar, family = 'transforms', extra = {}) => ({
   key,
@@ -53,6 +54,16 @@ export const MOTION_ROWS = Object.freeze([
   row('perspective', 'none | <length [0,\u221E]>'),
   row('perspectiveOrigin', '<position>'),
   row('backfaceVisibility', 'visible | hidden'),
+  // #582.
+  row(
+    'transformBox',
+    'content-box | border-box | fill-box | stroke-box | view-box',
+  ),
+  row(
+    'willChange',
+    `auto | scroll-position | contents | ${FEATURES}`,
+    'transitions',
+  ),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -101,6 +112,28 @@ function readPropertyNames(value, tools) {
     names.every(tools.isProperty)
     ? { canonical: names.join(', ') }
     : { rule: 'property-names' };
+}
+
+const HINTS = ['scroll-position', 'contents'];
+
+/** What `will-change` announces: two hints, and properties of the catalog. */
+function readFeatures(value, tools) {
+  const names = String(value)
+    .split(',')
+    .map((name) => name.trim());
+  const hints = names.filter((name) => HINTS.includes(name));
+  const others = names.filter((name) => !HINTS.includes(name));
+  const { rule, canonical } =
+    others.length === 0 ? {} : readPropertyNames(others.join(','), tools);
+  return rule != null ||
+    canonical?.split(', ').includes('willChange') ||
+    new Set(hints).size !== hints.length
+    ? { rule: 'announced-names' }
+    : {
+        canonical: [...hints, ...(canonical == null ? [] : [canonical])].join(
+          ', ',
+        ),
+      };
 }
 
 const STEP_POSITIONS = [
@@ -175,6 +208,8 @@ function readEasings(value, tools) {
 export const READER_NOTES = Object.freeze({
   'property-names':
     'it takes all, none, or different properties of the catalog as a style writes them, such as "opacity, backgroundColor"',
+  'announced-names':
+    'it takes auto, or scroll-position, contents and different properties of the catalog as a style writes them, such as "scroll-position, opacity"',
   easing:
     'it takes an easing keyword, cubic-bezier() with x from 0 to 1, or steps(), and for a transition a list of them. Declare a linear() easing as a token in tokens.easings',
 });
@@ -182,6 +217,7 @@ export const READER_NOTES = Object.freeze({
 /** Grammar branch -> its reader. */
 export const MOTION_READERS = new Map([
   [NAMES, readPropertyNames],
+  [FEATURES, readFeatures],
   [EASINGS, readEasings],
   [PAIR, pairOf(LENGTH_PERCENTAGE)],
   [FACTORS, pairOf('<number>')],

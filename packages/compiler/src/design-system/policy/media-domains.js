@@ -78,6 +78,8 @@ export const MEDIA_ROWS = Object.freeze([
     'auto | smooth | crisp-edges | pixelated',
     'image-rendering',
   ),
+  // #582: no engine takes the angle and `flip`.
+  keywords('imageOrientation', 'from-image | none', 'image-rendering'),
   keywords('clipRule', 'nonzero | evenodd'),
   keywords('shapeOutside', 'none', 'shapes'),
   {
