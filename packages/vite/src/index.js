@@ -1127,9 +1127,20 @@ export function pandamstyle(options = {}) {
     }, 300);
   }
 
+  // The stamps of the files ask for a load in doubt too: a package that was
+  // written just before the server started. A page has nothing to load then.
+  const sameDefinition = async (definition) =>
+    isDeepStrictEqual(definition, owner.definition) &&
+    (packageFiles.length === 0 || !(await owner.host.resourceFiles()).changed);
+
   async function applyDefinitionChange(load = loadCurrentDefinition) {
     definitionTaken();
-    return applyDesignSystemChange({ definition: await load() });
+    const failed = definitionFault != null;
+    const definition = await load();
+    if (!failed && (await sameDefinition(definition))) {
+      eventsTaken([DEFINITION_EVENT]);
+      refreshSucceeded();
+    } else await applyDesignSystemChange({ definition });
   }
 
   // A save of the definition, or of a module that it imports. Such a module can
@@ -1157,11 +1168,7 @@ export function pandamstyle(options = {}) {
         if (changed.length > 0) await applyDesignSystemChange({ changed });
         throw error;
       }
-      if (
-        !failed &&
-        packageFiles.length === 0 &&
-        isDeepStrictEqual(definition, owner.definition)
-      ) {
+      if (!failed && (await sameDefinition(definition))) {
         eventsTaken([DEFINITION_EVENT]);
         refreshSucceeded();
         return true;
