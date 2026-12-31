@@ -136,6 +136,8 @@ function compileAll(styles, options) {
   });
 }
 
+// The `application-order` digest was taken again for #595: only the entries that
+// remove a longhand changed. The rules and the stylesheet are the earlier ones.
 test.each([
   [
     'property-specificity',
@@ -143,7 +145,7 @@ test.each([
   ],
   [
     'application-order',
-    '2ab52b06bf29a09f7c144792b482412e3529a856c189a2d3684120353a137e0a',
+    '55fe0000ac6007a9ee2ab9fbb000949534959282f2ac084c094e19d9cc507723',
   ],
   [
     'legacy-expand-shorthands',

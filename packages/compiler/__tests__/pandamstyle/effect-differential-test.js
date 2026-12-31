@@ -138,6 +138,8 @@ function namespaces(mode) {
 // Taken again for CE-07.3: only the place of `:active` and `:hover:not(:disabled)`
 // changed in the stylesheet, two conditions of one weight on one property. The
 // classes and the rules are the earlier ones, and the specificity decides that pair.
+// The `application-order` digest was taken again for #595: only the entries that
+// remove a longhand changed. The rules and the stylesheet are the earlier ones.
 test.each([
   [
     'property-specificity',
@@ -145,7 +147,7 @@ test.each([
   ],
   [
     'application-order',
-    'a5d4ce86c6af0dd4625655146c18ad03d876f8d8f493ad4c42e919d415b8fed1',
+    'd03b68d52a45b93784c61ec191665858d6b171f6f5ae8b65266019f495267fec',
   ],
   [
     'legacy-expand-shorthands',
