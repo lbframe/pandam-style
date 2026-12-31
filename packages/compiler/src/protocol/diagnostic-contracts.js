@@ -465,6 +465,17 @@ const contracts = new Map([
   ['PMS_COVERAGE_GAP/coverage.local-imports', unresolvedModule],
   ['PMS_COVERAGE_GAP/coverage.dynamic-modules', unresolvedModule],
   [
+    'PMS_COVERAGE_GAP/coverage.relay-depth',
+    {
+      ...coverageGap,
+      subject: ['source', 'exported', 'local'],
+      reason: 'relay-depth-exceeded',
+      kind: 'use-forwarded-binding',
+      target: ['source', 'exported', 'maxRelayDepth'],
+      step: 'edit-source',
+    },
+  ],
+  [
     'PMS_COVERAGE_GAP/coverage.source-syntax',
     {
       ...coverageGap,

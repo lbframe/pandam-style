@@ -143,7 +143,10 @@ with the text before and after.
   the new stylesheet does not have.
 - `engineOptions.maxRelayDepth` now has an effect on the compiled page. The compiler always
   followed 16 re-exporting modules. A project that sets a lower number, and has a longer
-  chain, must raise it: styles behind that chain are no longer compiled.
+  chain, must raise it.
+- An import of `create` or another helper through more modules than `maxRelayDepth` is refused,
+  `PMS_COVERAGE_GAP`, rule `coverage.relay-depth`, with the chain and the number to try
+  (#558). Its styles were not compiled, `check` said nothing, and the page threw an error.
 - A correction of `designSystemFile` alone is enough. A session could still refuse the
   imports of the right name until it read the whole project again.
 - The order of the rules no longer follows the locale of the machine. An English machine

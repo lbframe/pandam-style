@@ -651,10 +651,8 @@
       },
       "now": {
         "expect": {
-          "accepted": true,
-          "cssNotContains": [
-            "opacity:.5"
-          ]
+          "code": "PMS_COVERAGE_GAP",
+          "rule": "coverage.relay-depth"
         }
       },
       "after": {
