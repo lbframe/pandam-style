@@ -3,16 +3,16 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-42",
   "capability": "CAP-42",
-  "state": "partial",
+  "state": "proved",
   "deferred": "Additional source formats: moved to #460 by the scope decision of 2026-12-28. JavaScript and TypeScript modules stay the accepted sources.",
   "sets": {
     "existing-host-mode-requalification": "proved",
     "accepted-source-format-matrix": "deferred, not supported",
-    "unsupported-format-diagnostics": "partial"
+    "unsupported-format-diagnostics": "proved"
   },
   "classes": {
-    "E1": "partial",
-    "E5": "partial"
+    "E1": "proved",
+    "E5": "proved"
   },
   "proofs": [
     {
@@ -50,37 +50,39 @@
     },
     {
       "file": "packages/vite/test/build-findings.test.mjs",
-      "test": "a Vue file of the project is refused by its name",
+      "test": "a Vue file is refused by its name when it imports the generated module",
       "classes": [
         "E1"
       ],
       "sets": [
         "unsupported-format-diagnostics"
       ],
-      "proves": "Vite refuses a Vue file with its name."
-    }
-  ],
-  "gaps": [
-    {
-      "sets": [
-        "unsupported-format-diagnostics"
-      ],
-      "classes": [
-        "E1"
-      ],
-      "state": "partial",
-      "missing": "Only Vite with `.vue`. Rsbuild and Next give the error of their bundler, and no adapter names `.svelte`, `.astro` or `.mdx`."
+      "proves": "Vite names a Vue file that imports the generated module, and leaves another one to its bundler."
     },
     {
+      "file": "packages/vite/test/build-findings.test.mjs",
+      "test": "a file of another format is refused for its import alone",
+      "classes": [
+        "E1"
+      ],
       "sets": [
         "unsupported-format-diagnostics"
       ],
+      "proves": "One check names `.vue`, `.svelte`, `.astro` and `.mdx` files for all hosts, and lets a comment, an example and another module pass."
+    },
+    {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "const next = left.filter((format) => !named(text, format));",
       "classes": [
+        "E1",
         "E5"
       ],
-      "state": "missing",
-      "missing": "The refusal is not run from the archives."
+      "sets": [
+        "unsupported-format-diagnostics"
+      ],
+      "proves": "Vite, Rsbuild, Next with webpack and with Turbopack name each of the four files, from the archives."
     }
   ],
+  "gaps": [],
   "without": []
 }

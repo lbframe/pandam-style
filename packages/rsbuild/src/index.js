@@ -14,6 +14,7 @@ import { Codes, PmsError, createProjectSession } from '@pandamstyle/compiler';
 import {
   createDefinitionLoader,
   createHostBridge,
+  sourceFormatRefusal,
   watchPackages,
 } from '@pandamstyle/compiler/host';
 
@@ -21,6 +22,7 @@ const NAME = 'pandamstyle-rsbuild';
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
+const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx)$/i;
 const WATCH_GLOB = /[*?{}[\]()!+|]/;
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const member = (set, kind) => set.files.find((file) => file.kind === kind);
@@ -1558,6 +1560,17 @@ export function pandamstyle(options = {}) {
           return asset.content;
         }),
       );
+      api.transform({ test: OTHER_FORMAT, order: 'pre' }, (context) => {
+        const refusal = sourceFormatRefusal({
+          root,
+          roots,
+          file: canonical(context.resourcePath),
+          source: context.code,
+          designModule: designFile,
+        });
+        if (refusal != null) throw refusal;
+        return context.code;
+      });
       api.transform({ test: SOURCE, order: 'pre' }, async (context) =>
         inRound(context, async () => {
           const target = environmentRounds.get(context.environment.name);

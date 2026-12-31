@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "core-evolution-effective-coverage.v1.schema.json",
-  "title": "CE-15.0 effective coverage of the calibrated designs (closed surface)",
+  "title": "CE-14.1 effective coverage of the calibrated designs (closed surface)",
   "x-closed-surface": true,
   "type": "object",
   "properties": {
@@ -12,7 +12,7 @@
       "const": "core-evolution-effective-coverage"
     },
     "task": {
-      "const": "CE-15.0"
+      "const": "CE-14.1"
     },
     "generatedBy": {
       "enum": ["node tools/coverage/cli.mjs effective"]
@@ -123,26 +123,10 @@
             "additionalProperties": false
           }
         },
-        "noneByOwner": {
+        "noneByDisposition": {
           "type": "object",
           "propertyNames": {
-            "enum": [
-              "62",
-              "63",
-              "64",
-              "65",
-              "66",
-              "67",
-              "68",
-              "69",
-              "70",
-              "71",
-              "72",
-              "73",
-              "80",
-              "82",
-              "no-ticket"
-            ]
+            "enum": ["invalid-input", "refused"]
           },
           "additionalProperties": {
             "type": "integer",
@@ -165,7 +149,7 @@
       "required": [
         "all",
         "byInput",
-        "noneByOwner",
+        "noneByDisposition",
         "withTargetFinding",
         "cases",
         "candidatesCompiled"
@@ -323,7 +307,7 @@
             ]
           },
           "form": {
-            "enum": ["record", "tuple", "tracks"]
+            "enum": ["record", "content", "tuple", "fontFace", "tracks"]
           },
           "needs": {
             "type": "array",
@@ -335,7 +319,9 @@
           "rule": {
             "enum": [
               "shorthand-as-longhands",
-              "prefixed-form-written-by-compiler"
+              "prefixed-form-written-by-compiler",
+              "inherited-font-as-longhands",
+              "empty-clip-as-clip-path"
             ]
           },
           "targets": {
@@ -347,41 +333,37 @@
               "maxLength": 128
             }
           },
+          "only": {
+            "const": "pandamstyle:electron@1"
+          },
           "reason": {
             "enum": [
               "important",
-              "font-asset",
-              "font-face-descriptor",
               "undefined-custom-property",
-              "css-wide-shorthand",
-              "transition-property-list",
-              "list-property",
-              "generated-content",
-              "font-rendering-property",
-              "decoration-style",
               "invalid-css",
               "focus-ring-kept",
-              "deprecated-property",
               "vendor-property"
             ]
           },
-          "owner": {
+          "disposition": {
+            "enum": ["invalid-input", "refused"]
+          },
+          "decision": {
             "enum": [
-              62,
-              63,
-              64,
-              65,
-              66,
-              67,
-              68,
-              69,
-              70,
-              71,
-              72,
-              73,
-              80,
-              82,
-              "no-ticket"
+              "docs/research/ce-07.3-design-note.md, \"!important\"",
+              "SF-03",
+              "docs/research/ce-05.1-design-note.md, point 4",
+              "CE-FX-PROP-webkit-tap-highlight-color (disposition-only); docs/research/ce-05.3-design-note.md, point 7"
+            ]
+          },
+          "withoutImportance": {
+            "enum": [
+              "default",
+              "token",
+              "approval",
+              "composite",
+              "resource",
+              "rewrite"
             ]
           },
           "refusal": {

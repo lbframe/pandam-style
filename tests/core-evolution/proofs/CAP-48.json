@@ -3,14 +3,14 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-48",
   "capability": "CAP-48",
-  "state": "partial",
+  "state": "pending",
   "sets": {
     "exact-consistent-archive-versions": "proved",
-    "migration-and-changelog": "partial",
+    "migration-and-changelog": "proved",
     "published-archive-verification": "pending"
   },
   "classes": {
-    "E5": "partial"
+    "E5": "pending"
   },
   "proofs": [
     {
@@ -56,19 +56,20 @@
         "migration-and-changelog"
       ],
       "proves": "Each row of the migration page is compiled, before and after."
-    }
-  ],
-  "gaps": [
+    },
     {
-      "sets": [
-        "migration-and-changelog"
-      ],
+      "file": "tools/pms/package-qualification.js",
+      "text": "assert.equal(report.candidate, 'installed archive');",
       "classes": [
         "E5"
       ],
-      "state": "partial",
-      "missing": "The migration is compiled from the workspace, not from an installed archive."
-    },
+      "sets": [
+        "migration-and-changelog"
+      ],
+      "proves": "The installed archive compiles each row of the page, while the sources are away."
+    }
+  ],
+  "gaps": [
     {
       "sets": [
         "published-archive-verification"

@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: 37cae4d775602cfe8a0926d7d9259101c03da4e5da03e71b3426cabd0522d3bb
+        sha256: 72993e05ff523659030ada8a8105b69aa675a24bff479099c58b006cdd7b08ee
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -90,7 +90,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 4501be5d1543495bf0d43c53bc73cf01b38a3cd90ea48c7d38b112a3ef802d6e
+        sha256: 6e4d3cdc44547ef140589299ab51a1703c04a5ed6e82a0f4db43003367e98fb5
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented

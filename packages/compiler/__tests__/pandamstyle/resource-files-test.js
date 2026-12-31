@@ -13,11 +13,14 @@
 
 'use strict';
 
+const { spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { openAgentProject } = require('./agent-helpers');
+const { blockFont } = require('./block-font');
 const {
   comparePublished,
   differential,
@@ -27,6 +30,7 @@ const {
 } = require('./session-helpers');
 
 const compiler = loadCompiler();
+const BROWSER = process.env.PMS_CHROMIUM ?? 'chromium';
 const ref = (name) => ['$resource', name];
 const sha256 = (bytes) =>
   crypto.createHash('sha256').update(bytes).digest('hex');
@@ -949,3 +953,173 @@ test('an agent learns the name of a public image and nothing else', async () => 
     await project.close();
   }
 }, 60000);
+
+/** What `job` reads in Chrome. */
+function inBrowser(job) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-files-'));
+  try {
+    const file = path.join(dir, 'job.json');
+    fs.writeFileSync(file, JSON.stringify(job));
+    const child = spawnSync(
+      process.execPath,
+      [path.join(__dirname, 'selectors-browser.mjs'), BROWSER, file],
+      { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 28 },
+    );
+    if (child.status !== 0)
+      throw new Error(
+        `CE-09.2 needs Chrome (PMS_CHROMIUM=${BROWSER}): ${child.stderr || child.error}`,
+      );
+    return JSON.parse(child.stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * One published project below a base path, opened in Chrome from a page that is
+ * deeper than the stylesheet. The policy is written from the published facts.
+ * An address outside `served` is a 404.
+ */
+describe('in the browser', () => {
+  const APP = 'https://app.example.com';
+  const BASE = `${APP}/sub/app/`;
+  const IMAGES = 'https://img.example.com';
+  const PICTURE = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#008000"/></svg>',
+  );
+  const FONT = blockFont();
+  const PAINTED = [0, 128, 0];
+  const EMPTY = [255, 255, 255];
+  const base64 = (bytes) => Buffer.from(bytes).toString('base64');
+
+  const LOCAL = {
+    face: font({ file: './files/a.ttf' }),
+    hero: asset({ file: 'files/a.svg', svg: true }),
+  };
+  const REMOTE = {
+    face: font({ url: `${CDN}/fonts/a.ttf` }),
+    hero: asset({ url: `${IMAGES}/a.svg`, svg: true }),
+  };
+  const publish = (resources) => {
+    const project = open(resources, {
+      files: { 'files/a.ttf': FONT, 'files/a.svg': PICTURE },
+      more: { resourceOrigins: [CDN, IMAGES] },
+      families: [ref('face'), 'monospace'],
+      use: "backgroundImage: ['$resource', 'hero'], fontFamily: token('fontFamilies.probe')",
+    });
+    expect(
+      project.revise().diagnostics.filter((d) => d.severity === 'error'),
+    ).toEqual([]);
+    return project;
+  };
+
+  /** The policy that the facts of the report ask for. */
+  const policyOf = ({ loads }) => {
+    const words = (kind) => {
+      const { self, origins } = loads[kind];
+      return [...(self ? ["'self'"] : []), ...origins].join(' ');
+    };
+    return {
+      'default-src': "'none'",
+      'style-src': "'self'",
+      'font-src': words('font'),
+      'img-src': words('image'),
+    };
+  };
+
+  function read(project, policy, { files = 'sub/app/pandamstyle/' } = {}) {
+    const css = project.css();
+    // The fixture has other pages, so the classes come from what they set.
+    const [, variable] = /(--[\w-]+):"?Probe/.exec(css);
+    const classOf = (declaration) => {
+      const at = css.indexOf(`{${declaration}`);
+      expect([declaration, at]).not.toEqual([declaration, -1]);
+      return /\.([\w-]+)[^.}]*$/.exec(css.slice(0, at))[1];
+    };
+    const text = classOf(`font-family:var(${variable})`);
+    const image = classOf('background-image:url(');
+    const page = `${BASE}account/settings`;
+    const served = {
+      [page]: {
+        type: 'text/html',
+        headers: {
+          'content-security-policy': Object.entries(policy)
+            .map((words) => words.join(' '))
+            .join(';'),
+        },
+        body: base64(
+          `<!doctype html><link rel="stylesheet" href="${BASE}pandamstyle/styles.css"><p><span id="text" class="${text}">iiiiiiii</span></p><p id="image" class="${image}">&nbsp;</p>`,
+        ),
+      },
+      [`${BASE}pandamstyle/styles.css`]: {
+        type: 'text/css',
+        body: base64(css),
+      },
+      [`${CDN}/fonts/a.ttf`]: {
+        type: 'font/ttf',
+        headers: { 'access-control-allow-origin': APP },
+        body: base64(FONT),
+      },
+      [`${IMAGES}/a.svg`]: { type: 'image/svg+xml', body: base64(PICTURE) },
+    };
+    for (const name of project.assets())
+      served[`${APP}/${files}${name}`] = {
+        type: name.endsWith('.svg') ? 'image/svg+xml' : 'font/ttf',
+        body: base64(fs.readFileSync(path.join(project.outDir, name))),
+      };
+    const [[loaded, width, color]] = inBrowser({
+      pages: [
+        {
+          url: page,
+          served,
+          steps: [
+            { run: 'document.fonts.ready.then(() => 0)' },
+            {
+              read: "[...document.fonts].map(({ family, status }) => [family.replaceAll('\"', ''), status])",
+            },
+            {
+              read: "document.querySelector('#text').getBoundingClientRect().width / parseFloat(getComputedStyle(document.querySelector('#text')).fontSize)",
+            },
+            { pixel: '#image' },
+          ],
+        },
+      ],
+    });
+    return { loaded, width: Number(width.toFixed(1)), color };
+  }
+  // Each character of the font is half an em wide.
+  const SHOWN = { loaded: [['Probe', 'loaded']], width: 4, color: PAINTED };
+
+  test.each([
+    ['the files of the project below a base path', LOCAL],
+    ['the font and the image of two declared origins', REMOTE],
+  ])(
+    'the published facts are a policy that loads %s',
+    (_, resources) => {
+      const project = publish(resources);
+      const policy = policyOf(project.report());
+      expect(read(project, policy)).toEqual(SHOWN);
+      // Without its word in the policy, each one is refused, and only that one.
+      expect(read(project, { ...policy, 'font-src': "'none'" })).toEqual({
+        loaded: [['Probe', 'error']],
+        width: expect.any(Number),
+        color: PAINTED,
+      });
+      expect(read(project, { ...policy, 'img-src': "'none'" })).toEqual({
+        ...SHOWN,
+        color: EMPTY,
+      });
+    },
+    180000,
+  );
+
+  test('a file at the root of the server is not the file of a base path', () => {
+    const project = publish(LOCAL);
+    const policy = policyOf(project.report());
+    expect(read(project, policy, { files: '' })).toEqual({
+      loaded: [['Probe', 'error']],
+      width: expect.any(Number),
+      color: EMPTY,
+    });
+  }, 60000);
+});

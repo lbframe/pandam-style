@@ -12,6 +12,8 @@ export {
   createDefinitionLoader,
   watchPackages,
 } from '../project/resources/definition.js';
+// #583: a component file of another format.
+export { sourceFormatRefusal } from '../project/resources/source-format.js';
 
 const HOST_OPERATIONS = Object.freeze([
   'readArtifact',

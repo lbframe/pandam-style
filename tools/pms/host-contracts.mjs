@@ -1,0 +1,370 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// CE-15.2 (#583): what each announced host does, from the archives, with the
+// project of host-pages.mjs when its definition or one page changes:
+//
+// - a font and an image of the definition reach the page under a policy, and the
+//   identity of the package of the definition is the one that is installed;
+// - a page with the references of two design systems is refused;
+// - a component file of a format that the compiler cannot read is named.
+//
+// Each step is one build. The checks of the first one must see a proxy that
+// breaks what they look at.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { inflateRawSync } from 'node:zlib';
+
+// The font of packages/compiler/__tests__/pandamstyle/block-font.js.
+const FONT = inflateRawSync(
+  Buffer.from(
+    [
+      '7ZMxTxRBFMd/b9/s5SQXXBpsjBkIsTJoloRQSDRiZwQiFhZG2Zwnl3DLXeTQszEWVGDB',
+      'BzDhC+AXMMSCWFjaklAQKmMs14TGDJnd1XjeF7BgXjHvzfvPvLyZ3yDAEG9R7MLS9bg+',
+      '9vgSsAcs19Ok8/Lw1TFIDeTHSuv1c/1kPkJwCow3G8mzpDo3C3oZmG42G0k4KjdAHwIT',
+      'zbTbC4+IQXtArdWuJ4wwAroJVNOk1yGkAvoOsGtJ2qhsj34A9fW7nfZ61+0yBcb6PEYy',
+      '2SGEYCt4BNwrZnlCLNfoH/J3sHh/yXIb65xaNwNq+fJbI1mwn59e7NJ8tYaR43yuEmCw',
+      'vAm/26vzt5zLtWPhVxvN45w76as4xGdOZSKPzu3/thjkINhHQUSKeMc/pOfh193yRUuO',
+      'nl68+RP0GwPDzUimnh5Pyh8SCs4kKwjrpxFQn5GMuFBA/i+8SjGlOhishWHaE2ouIES5',
+      '2vsBw0Slb4i4UvoVIiZZJGWdO7RoU2eVBzRYYYMWCS8Gsv/GWnb53t/PQB+cAQ==',
+    ].join(''),
+    'base64',
+  ),
+);
+const IMAGE = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#008000"/></svg>',
+);
+
+const replaceOne = (text, from, to) => {
+  assert.equal(text.split(from).length, 2, `one place in the text: ${from}`);
+  return text.replace(from, () => to);
+};
+
+const extra = (design, { before = '', style = '', props = '' }) =>
+  `import { create, props, token } from '../.pandamstyle/${design}';
+${before}
+const styles = create({ extra: { paddingLeft: token('spacing.extra')${style} } });
+export default function Extra() { return <p id="extra" {...props(styles.extra${props})}>extra</p>; }
+`;
+
+/** Another version of the package, and the files that the definition names. */
+function deliver(host, files, withFiles) {
+  const brand = 'design/node_modules/@acme/brand/';
+  host.write(
+    `${brand}package.json`,
+    replaceOne(files[`${brand}package.json`], '"1.0.0"', '"1.1.0"'),
+  );
+  host.write(
+    `${brand}index.js`,
+    replaceOne(files[`${brand}index.js`], '#0055ff', '#0055fe'),
+  );
+  if (!withFiles) return;
+  host.write('design/files/a.ttf', FONT);
+  host.write('design/files/a.svg', IMAGE);
+  host.write(
+    'design/system.js',
+    replaceOne(
+      files['design/system.js'],
+      '  tokens: {\n',
+      `  resources: {
+    face: { kind: 'fontFace', value: { family: 'Delivered', faces: [{ src: [{ file: './files/a.ttf' }] }] } },
+    picture: { kind: 'asset', visibility: 'public', value: { file: './files/a.svg', svg: true } },
+  },
+  tokens: {
+    fontFamilies: { delivered: { value: [['$resource', 'face'], 'monospace'] } },
+`,
+    ),
+  );
+  host.write(
+    'src/Extra.jsx',
+    extra(host.design, {
+      style:
+        ", fontFamily: token('fontFamilies.delivered'), backgroundImage: ['$resource', 'picture']",
+    }),
+  );
+}
+
+/** What is wrong with the font and the image of the page, by check. */
+async function deliveryProblems({
+  browser,
+  open,
+  until,
+  url,
+  base,
+  hostStyles,
+}) {
+  const live = await open(browser, url);
+  const { page, answers, styles } = live;
+  try {
+    const faces = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts]
+        .filter(({ family }) => /Delivered/.test(family))
+        .map(({ status }) => status);
+    });
+    await live.settle();
+    const problems = { font: [], image: [], policy: [] };
+    if (faces.join() !== 'loaded')
+      problems.font.push(`the font is ${faces.join() || 'not declared'}`);
+    for (const [type, expected] of [
+      ['font', FONT],
+      ['image', IMAGE],
+    ]) {
+      const loaded = answers.filter(
+        (answer) => answer.type === type && !answer.url.startsWith('data:'),
+      );
+      if (loaded.length !== 1 || loaded[0].status !== 200) {
+        problems[type].push(
+          `answers: ${JSON.stringify(loaded.map(({ url: file, status }) => [status, file]))}`,
+        );
+        continue;
+      }
+      const [{ url: file }] = loaded;
+      if (!new URL(file).pathname.startsWith(base))
+        problems[type].push(`${file} is not below the base path`);
+      const bytes = Buffer.from(await (await fetch(file)).arrayBuffer());
+      if (!bytes.equals(expected))
+        problems[type].push(`${file} has other bytes`);
+    }
+    problems.policy = await styles.problems(until, hostStyles);
+    return problems;
+  } finally {
+    await page.close();
+  }
+}
+
+const identityOf = (host) => {
+  const [manifest, report] = ['manifest.json', 'build-report.json'].map(
+    (file) =>
+      JSON.parse(
+        fs.readFileSync(path.join(host.root, '.pandamstyle', file), 'utf8'),
+      ).packages,
+  );
+  assert.deepEqual(report, manifest, 'the report names other packages');
+  return manifest;
+};
+
+/** The package that is installed, by its name, its version and its content. */
+export function packageIdentity(host) {
+  const [{ digest, ...identity }, ...others] = identityOf(host);
+  const installed = JSON.parse(
+    fs.readFileSync(
+      path.join(host.root, 'design/node_modules/@acme/brand/package.json'),
+      'utf8',
+    ),
+  );
+  assert.deepEqual(others, []);
+  assert.deepEqual(identity, {
+    prefix: 'brand',
+    name: installed.name,
+    version: installed.version,
+  });
+  assert.match(digest, /^(?:sha256:)?[0-9a-f]{16,64}$/);
+  return { ...identity, digest };
+}
+
+/** What the host says of a build that it must refuse. */
+async function refusalOf(host) {
+  try {
+    await host.build();
+  } catch (error) {
+    return String(error?.message ?? error);
+  }
+  throw new assert.AssertionError({ message: `${host.name} accepts the page` });
+}
+
+// Runs in the project: the installed compiler publishes a second design system.
+const SECOND = `import { createProjectSession } from '@pandamstyle/compiler';
+import { token } from '@pandamstyle/compiler/config';
+const session = createProjectSession({
+  projectId: 'second-system',
+  rootDir: new URL('./second', import.meta.url).pathname,
+  roots: ['src'],
+  outDir: 'generated',
+  designSystemFile: 'design.js',
+  definition: {
+    systemId: 'second@1',
+    tokens: { colors: { ink: { value: '#123456' } } },
+    recipes: { tag: { base: { color: token('colors.ink') } } },
+  },
+});
+const { revision } = await session.initialize();
+const { ok, diagnostics } = await session.validate(revision);
+if (!ok) throw new Error(JSON.stringify(diagnostics));
+await session.compile(revision);
+await session.close();
+`;
+// Code that no compiler of the project reads: only `props()` can refuse it.
+const AT_RUN_TIME = (design) => `import assert from 'node:assert/strict';
+import { props, recipes } from './.pandamstyle/${design}';
+import { recipes as others } from './second/generated/design.js';
+for (const one of [recipes.button(), others.tag()]) assert.ok(props(one).className);
+assert.throws(() => props(recipes.button(), others.tag()), /different design systems/);
+`;
+
+/** Runs a module in the project, with its installed packages. */
+function runIn(host, name, text) {
+  host.write(name, text);
+  const { status, stderr } = spawnSync(process.execPath, [name], {
+    cwd: host.root,
+    encoding: 'utf8',
+  });
+  assert.equal(status, 0, stderr);
+}
+
+const FORMATS = ['vue', 'svelte', 'astro', 'mdx'];
+const named = (text, format) =>
+  text.includes('PMS_UNSUPPORTED_FEATURE') &&
+  text.includes(`src/View.${format} is a`) &&
+  text.includes('.js, .jsx, .mjs, .cjs, .ts, .tsx');
+
+/**
+ * The steps, after the ones of `qualifyHostPages`. `files` are those of the
+ * project and `reset` writes them again. `open`, `until` and `proxy` are the
+ * tools of its checks, and `row` writes a line of the report.
+ */
+export async function qualifyContracts({
+  host,
+  browser,
+  base,
+  files,
+  reset,
+  open,
+  until,
+  proxy,
+  hostStyles,
+  row,
+}) {
+  const before = packageIdentity(host);
+  let started = performance.now();
+  reset();
+  deliver(host, files, host.resourceFiles !== false);
+  await host.build();
+  const identity = packageIdentity(host);
+  // The identity is the one of the installed package, not a constant.
+  assert.equal(identity.version, '1.1.0');
+  assert.notEqual(identity.digest, before.digest);
+  if (host.resourceFiles === false) {
+    deliver(host, files, true);
+    const refused = await refusalOf(host);
+    assert.match(refused, /does not carry the font and image files/);
+    row('files refused, another version of the package', started, {
+      package: identity,
+    });
+  } else {
+    const server = await host.start();
+    const check = (origin) =>
+      deliveryProblems({
+        browser,
+        open,
+        until,
+        url: origin + base,
+        base,
+        hostStyles,
+      });
+    try {
+      assert.deepEqual(
+        await check(server.origin),
+        { font: [], image: [], policy: [] },
+        `${host.name}: the font and the image of the definition`,
+      );
+      // [the check, the change that it must see]
+      for (const [name, change] of [
+        [
+          'policy',
+          (kind, text) =>
+            kind === 'policy'
+              ? replaceOne(text, "font-src 'self'", "font-src 'none'")
+              : text,
+        ],
+        [
+          'policy',
+          (kind, text) =>
+            kind === 'policy'
+              ? replaceOne(text, "img-src 'self'", "img-src 'none'")
+              : text,
+        ],
+        [
+          'font',
+          (kind, text) =>
+            kind === 'css' ? text.replace(/\.ttf/g, '.none') : text,
+        ],
+        [
+          'image',
+          (kind, text) =>
+            kind === 'css' ? text.replace(/\.svg/g, '.none') : text,
+        ],
+      ]) {
+        const broken = await proxy(server.origin, change);
+        try {
+          const problems = await check(broken.origin);
+          assert.ok(
+            problems[name].length > 0,
+            `${host.name}: no check of the ${name} sees ${change}`,
+          );
+        } finally {
+          await broken.stop();
+        }
+      }
+    } finally {
+      await server.stop();
+    }
+    row('a font and an image, another version of the package', started, {
+      package: identity,
+    });
+  }
+
+  started = performance.now();
+  reset();
+  host.write('second/src/index.js', 'export {};\n');
+  runIn(host, 'second.mjs', SECOND);
+  runIn(host, 'two-systems.mjs', AT_RUN_TIME(host.design));
+  host.write(
+    'src/Extra.jsx',
+    extra(host.design, {
+      before:
+        "import { recipes as others } from '../second/generated/design.js';",
+      props: ', others.tag()',
+    }),
+  );
+  const mixed = await refusalOf(host);
+  for (const part of [
+    'PMS_GENERATED_ARTIFACT_MISMATCH',
+    'second/generated/design.js',
+    'src/Extra.jsx',
+  ])
+    assert.ok(mixed.includes(part), `${host.name}: no ${part} in ${mixed}`);
+  row('a page with two design systems is refused', started);
+
+  started = performance.now();
+  reset();
+  for (const format of FORMATS)
+    host.write(
+      `src/View.${format}`,
+      `<script>\nimport { props } from '../.pandamstyle/${host.design}';\n</script>\n\n# {title}\n\n<p {...props()}>{{ text }}</p>\n`,
+    );
+  // A bundler can stop at the first file, so each build imports the others.
+  let left = FORMATS;
+  while (left.length > 0) {
+    host.write(
+      'src/Extra.jsx',
+      extra(host.design, {
+        before: left.map((format) => `import './View.${format}';`).join('\n'),
+      }),
+    );
+    const text = await refusalOf(host);
+    const next = left.filter((format) => !named(text, format));
+    assert.ok(next.length < left.length, `${host.name}: ${text}`);
+    left = next;
+  }
+  row('a file of another format is named', started);
+  reset();
+}

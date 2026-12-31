@@ -14,6 +14,9 @@ import transport from './transport-client.cjs';
 const loader = fileURLToPath(
   new URL('./turbopack-loader.cjs', import.meta.url),
 );
+const formatLoader = fileURLToPath(
+  new URL('./format-loader.cjs', import.meta.url),
+);
 const observers = new Map();
 
 /**
@@ -184,6 +187,32 @@ export async function configureTurbopack(options, config, phase) {
       },
     ]),
   );
+  // Turbopack has no type for these files, so a loader runs only with `as`. The
+  // condition keeps each file that does not name the generated module as it is.
+  const designModule = path.join(
+    description.outDir,
+    options.designSystemFile ?? 'design.js',
+  );
+  const named = [path.dirname(designModule), designModule]
+    .map((file) => escaped(path.basename(file).replace(/\.[cm]?js$/, '')))
+    .join('/');
+  const formatRule = {
+    condition: {
+      all: [
+        ...condition.all,
+        { content: new RegExp(`['"][^'"]*${named}(?:\\.[cm]?js)?['"]`) },
+      ],
+    },
+    loaders: [
+      {
+        loader: formatLoader,
+        options: { root, roots: description.roots, designModule },
+      },
+    ],
+    as: '*.js',
+  };
+  for (const pattern of ['*.vue', '*.svelte', '*.astro', '*.mdx'])
+    rules[pattern] = formatRule;
   // Preserve each resource extension. `as: '*.js'` changes client reference
   // names for JSX in the measured Next target.
   return {

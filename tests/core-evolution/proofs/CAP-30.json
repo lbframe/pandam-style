@@ -12,7 +12,7 @@
   "classes": {
     "E2": "proved",
     "E3": "proved",
-    "E4": "partial",
+    "E4": "proved",
     "E5": "partial"
   },
   "proofs": [
@@ -130,49 +130,69 @@
         "asset-csp-facts"
       ],
       "proves": "A page loads the published copy of an image under `img-src 'self'`."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/resource-files-test.js",
+      "test": "in the browser > the published facts are a policy that loads %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash",
+        "asset-csp-facts"
+      ],
+      "proves": "Chrome shows the font and the image under the policy that the published facts give, below a base path and from two declared origins, and refuses each one without its word."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/resource-files-test.js",
+      "test": "in the browser > a file at the root of the server is not the file of a base path",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "asset-url-base-path-hash"
+      ],
+      "proves": "An address that ignores the base path loads nothing."
+    },
+    {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "await check(server.origin),",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash",
+        "asset-csp-facts"
+      ],
+      "proves": "Vite, Rsbuild and Next with webpack serve the font and the image from the archives, with the bytes of the definition, below a base path, under `font-src` and `img-src`: four broken answers are seen."
+    },
+    {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "assert.match(refused, /does not carry the font and image files/);",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash"
+      ],
+      "proves": "Next with Turbopack refuses such a definition, and says what to do."
     }
   ],
   "gaps": [
     {
       "sets": [
         "self-hosted-font-face",
-        "asset-url-base-path-hash"
-      ],
-      "classes": [
-        "E5"
-      ],
-      "state": "partial",
-      "missing": "These builds use the workspace. The check of the archives that delivers a font and an image is a command, not a job of the CI, and Turbopack publishes no file."
-    },
-    {
-      "sets": [
-        "asset-url-base-path-hash"
-      ],
-      "classes": [
-        "E4"
-      ],
-      "state": "partial",
-      "missing": "The page is at the root of its server: no browser test has a base path."
-    },
-    {
-      "sets": [
-        "asset-csp-facts"
-      ],
-      "classes": [
-        "E4"
-      ],
-      "state": "partial",
-      "missing": "No browser test loads a font under a policy, or an image from another declared origin."
-    },
-    {
-      "sets": [
+        "asset-url-base-path-hash",
         "asset-csp-facts"
       ],
       "classes": [
         "E5"
       ],
       "state": "partial",
-      "missing": "The policy of the host pages covers styles, not `font-src` or `img-src`."
+      "missing": "Turbopack has no font and no image of a definition: its transport to the bundler holds text, so a file needs webpack or an `https:` address."
     }
   ],
   "without": []
