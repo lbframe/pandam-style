@@ -1,7 +1,9 @@
 # Architecture rationale
 
 The [core evolution scope decision of 2026-12-28](architecture/core-evolution-scope-2026-12-28.md)
-records the current execution scope of the reviewed plan.
+records the current execution scope of the reviewed plan. The
+[decision of 2026-12-31](architecture/core-evolution-scope-2026-12-31.md) leaves out 18 properties
+that one of the three browsers lacks.
 
 ## Constraint before composition
 

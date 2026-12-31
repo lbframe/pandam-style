@@ -167,6 +167,31 @@ describe('the proof records of the core evolution', () => {
       /the properties that lack something/,
     ],
     [
+      'a property left out that the record does not name',
+      'CAP-14',
+      (record) => {
+        record.leftOut = record.leftOut.replace('`mask-border`, ', '');
+      },
+      /what the scope decision leaves out is not what it names/,
+    ],
+    [
+      'a property that is missing without a decision',
+      'CAP-04',
+      (record) => {
+        record.leftOut =
+          'Left out until Chrome, Firefox and Safari have it, by the scope decision of 2026-12-31 (#601): `order`.';
+      },
+      /what the scope decision leaves out is not what it names/,
+    ],
+    [
+      'a property left out that keeps its capability partial',
+      'CAP-08',
+      (record) => {
+        record.state = 'partial';
+      },
+      /the state is "partial", and it has to be "proved"/,
+    ],
+    [
       'a property that is told as admitted',
       'properties.v1',
       (record) => {

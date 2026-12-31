@@ -3,7 +3,8 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-14",
   "capability": "CAP-14",
-  "state": "partial",
+  "state": "proved",
+  "leftOut": "Left out until Chrome, Firefox and Safari have them, by the scope decision of 2026-12-31 (#601): `mask-border`, `mask-border-outset`, `mask-border-repeat`, `mask-border-slice`, `mask-border-source`, `mask-border-width`.",
   "sets": {
     "layered-backgrounds": "proved",
     "gradient-resources": "proved",

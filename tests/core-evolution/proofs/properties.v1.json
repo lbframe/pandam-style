@@ -412,6 +412,7 @@
       "grid-auto-rows": "grid-geometry",
       "grid-template-rows": "grid-geometry",
       "hyphenate-character": "planned-properties",
+      "hyphenate-limit-chars": "planned-properties",
       "image-orientation": "planned-properties",
       "inset-block": "layout-geometry",
       "inset-inline": "layout-geometry",
@@ -2691,8 +2692,12 @@
     {
       "name": "hyphenate-limit-chars",
       "capability": "CAP-13",
-      "admission": [],
-      "proof": null
+      "admission": [
+        "approval"
+      ],
+      "proof": {
+        "test": "planned-properties"
+      }
     },
     {
       "name": "hyphens",
@@ -5123,10 +5128,6 @@
     },
     {
       "name": "hanging-punctuation",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "hyphenate-limit-chars",
       "capability": "CAP-13"
     },
     {

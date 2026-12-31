@@ -3,16 +3,17 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-17",
   "capability": "CAP-17",
-  "state": "partial",
+  "state": "proved",
+  "leftOut": "Left out until Chrome, Firefox and Safari have it, by the scope decision of 2026-12-31 (#601): `d`.",
   "sets": {
-    "svg-paint-geometry": "partial",
+    "svg-paint-geometry": "proved",
     "dash-width-vector-effect": "proved",
     "svg-text-presentation": "proved"
   },
   "classes": {
-    "E2": "partial",
-    "E3": "partial",
-    "E4": "partial"
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
   },
   "proofs": [
     {
@@ -101,20 +102,7 @@
       "proves": "The boxes and the computed values of each SVG element are those of the plain CSS."
     }
   ],
-  "gaps": [
-    {
-      "sets": [
-        "svg-paint-geometry"
-      ],
-      "classes": [
-        "E2",
-        "E3",
-        "E4"
-      ],
-      "state": "partial",
-      "missing": "`d` is not admitted: Safari does not have it."
-    }
-  ],
+  "gaps": [],
   "without": [],
   "properties": {
     "notAdmitted": [

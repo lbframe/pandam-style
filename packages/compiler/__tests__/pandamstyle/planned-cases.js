@@ -6,7 +6,7 @@
  */
 
 /**
- * The planned properties of #582: what `planned-properties-test.js` approves
+ * The planned properties of #582, and `hyphenateLimitChars` of #601: what `planned-properties-test.js` approves
  * and what `planned-properties-render-test.js` shows in Chromium. The CSS of
  * each request is written here, never derived from the compiler.
  */
@@ -44,6 +44,7 @@ const LITERALS = {
     fontSizeAdjust: [0.4, 'from-font', 'none'],
     fontVariant: ['none', 'normal'],
     hyphenateCharacter: ['auto'],
+    hyphenateLimitChars: [12, '5 2', '8 auto 3', 'auto 4', 'auto'],
     textAutospace: ['normal', 'no-autospace'],
     textBoxTrim: ['trim-start', 'trim-end', 'trim-both', 'none'],
     textBoxEdge: ['text', 'cap alphabetic', 'ex text', 'auto'],
@@ -209,6 +210,7 @@ const OTHER = {
   fontSizeAdjust: '0.9',
   fontVariant: 'all-petite-caps',
   hyphenateCharacter: '"+"',
+  hyphenateLimitChars: '30',
   textAutospace: 'no-autospace',
   textBoxTrim: 'trim-end',
   textBoxEdge: 'ex alphabetic',
@@ -310,6 +312,7 @@ const LACKED = [
   'alignmentBaseline',
   'baselineShift',
   'fontSizeAdjust',
+  'hyphenateLimitChars',
   'textAutospace',
   'textBoxTrim',
   'textBoxEdge',

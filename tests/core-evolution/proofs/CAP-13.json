@@ -3,7 +3,8 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-13",
   "capability": "CAP-13",
-  "state": "partial",
+  "state": "proved",
+  "leftOut": "Left out until Chrome, Firefox and Safari have them, by the scope decision of 2026-12-31 (#601): `baseline-source`, `font-language-override`, `font-variant-emoji`, `font-width`, `hanging-punctuation`, `initial-letter`, `ruby-overhang`, `text-justify`.",
   "sets": {
     "font-features-variations": "proved",
     "text-decoration-longhands": "proved",
@@ -137,7 +138,6 @@
       "font-variant-emoji",
       "font-width",
       "hanging-punctuation",
-      "hyphenate-limit-chars",
       "initial-letter",
       "ruby-overhang",
       "text-justify"
