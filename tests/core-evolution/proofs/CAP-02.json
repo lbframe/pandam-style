@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-02",
+  "capability": "CAP-02",
+  "state": "partial",
+  "sets": {
+    "css-wide-keyword-per-property": "proved",
+    "finite-keyword-domain-negative": "proved",
+    "revert-layer-semantics": "partial"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "partial",
+    "E4": "partial"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/numeric-domains-test.js",
+      "test": "approved author literals > %s = %j is admitted",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "css-wide-keyword-per-property"
+      ],
+      "proves": "`inherit` is admitted where a definition approves it."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "the four keywords of CSS compute as plain CSS on every property",
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "css-wide-keyword-per-property"
+      ],
+      "proves": "`inherit`, `initial`, `unset` and `revert` on each row that admits them, emitted and computed in Chromium."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "alignment keywords belong to their property > %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "finite-keyword-domain-negative"
+      ],
+      "proves": "A keyword of one property is refused in another one."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-domains-test.js",
+      "test": "refusals > a page cannot write %s: %j",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "finite-keyword-domain-negative"
+      ],
+      "proves": "A page cannot write a keyword that is not approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/property-domains-test.js",
+      "test": "the propertyDomains schema > %s: %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "revert-layer-semantics"
+      ],
+      "proves": "A definition cannot approve `revert-layer`."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "revert-layer-semantics"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "state": "missing",
+      "missing": "`revert-layer` is refused everywhere, by decision of CE-07.3: its result changes between the native and the lowered layers. No layer semantics is offered."
+    }
+  ],
+  "without": [
+    {
+      "sets": [
+        "finite-keyword-domain-negative"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A refused value has no output."
+    }
+  ]
+}

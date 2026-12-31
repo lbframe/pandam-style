@@ -14,9 +14,12 @@
  * The job is `{ pages: [{ html, steps }] }`. A step is `{ hover: selector }`,
  * `{ tab: selector }` (focus by a real Tab key), `{ click: selector }`,
  * `{ press: selector }` (until the next `{ release: selector }`),
- * `{ run: expression }`, `{ media: [{ name, value }] }` (the emulated media
- * features, until the next such step) or `{ read: expression }`. The program
- * prints the values of the `read` steps, one list per page.
+ * `{ run: expression }` (a promise is awaited),
+ * `{ media: [{ name, value }], type: 'print' }` (the emulated media features
+ * and, if it is given, the media type, until the next such step),
+ * `{ touch: boolean }` (a touch screen in place of the mouse) or
+ * `{ read: expression }`. The program prints the values of the `read` steps, one
+ * list per page.
  */
 
 import { spawn } from 'node:child_process';
@@ -104,6 +107,7 @@ async function main() {
   const evaluate = async (expression) => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', {
       expression,
+      awaitPromise: true,
       returnByValue: true,
     });
     if (exceptionDetails != null)
@@ -161,7 +165,14 @@ async function main() {
           throw new Error(`Tab did not reach ${step.tab}`);
         await evaluate(`${found(step.tab)}.setAttribute('tabindex', '0')`);
       } else if (step.media != null) {
-        await send('Emulation.setEmulatedMedia', { features: step.media });
+        await send('Emulation.setEmulatedMedia', {
+          media: step.type ?? '',
+          features: step.media,
+        });
+      } else if (step.touch != null) {
+        await send('Emulation.setTouchEmulationEnabled', {
+          enabled: step.touch,
+        });
       } else if (step.run != null) {
         await evaluate(step.run);
       } else {

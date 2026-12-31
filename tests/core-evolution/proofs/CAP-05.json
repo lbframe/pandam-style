@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-05",
+  "capability": "CAP-05",
+  "state": "proved",
+  "sets": {
+    "track-resource-232px-minmax-0-1fr": "proved",
+    "placement-span-areas": "proved",
+    "subgrid-target": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/grid-domains-test.js",
+      "test": "resources > tracks %s",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "track-resource-232px-minmax-0-1fr",
+        "subgrid-target"
+      ],
+      "proves": "`232px minmax(0, 1fr)`, repeats, names and subgrid are emitted as written."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/grid-domains-test.js",
+      "test": "resources > areas and automatic tracks",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "placement-span-areas"
+      ],
+      "proves": "Named areas and automatic tracks are emitted as written."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/grid-domains-test.js",
+      "test": "placement and flow > %s takes %j",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "placement-span-areas"
+      ],
+      "proves": "Lines, spans and areas are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/grid-domains-test.js",
+      "test": "placement and flow > %s refuses %j: %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "placement-span-areas"
+      ],
+      "proves": "A placement that CSS does not know is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/grid-domains-test.js",
+      "test": "targets > %s: subgrid is refused where a target lacks it",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "subgrid-target"
+      ],
+      "proves": "A target without subgrid refuses the tracks."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/grid-geometry-test.js",
+      "test": "tracks and boxes match plain CSS at %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "track-resource-232px-minmax-0-1fr",
+        "placement-span-areas",
+        "subgrid-target"
+      ],
+      "proves": "Tracks and boxes of grids, placements and subgrids, at 500 and 1280 pixels, in three writing modes."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

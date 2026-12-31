@@ -672,6 +672,23 @@ test.each([
 );
 
 test.each([
+  ['flex', '1 1 0%'],
+  ['flex', '1 1 0'],
+  ['flex', [1, 1, '1 1 0%']],
+  ['flex', [1, 1, '0%', 1]],
+  ['margin', '4px auto'],
+  ['border', '1px solid red'],
+])(
+  '%s refuses %j: a composite is a record, never a text',
+  (property, value) => {
+    const errors = diagnostics(() => compile({ n: { [property]: value } }));
+    expect(errors.length).toBeGreaterThan(0);
+    for (const { code } of errors)
+      expect(code).toMatch(/^PMS_(FORBIDDEN_VALUE|UNSUPPORTED_PROPERTY_FORM)$/);
+  },
+);
+
+test.each([
   ['gridGap', 'gap'],
   ['marginStart', 'marginInlineStart'],
   ['paddingHorizontal', 'paddingInline'],

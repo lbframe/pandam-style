@@ -80,7 +80,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/layout-domains.js
         sha256: 2fe7790733d2955ee10a57b721d3e9d44a2294a7bd0c2c325f2eacd76a218acb
       - path: packages/compiler/__tests__/pandamstyle/layout-geometry-test.js
-        sha256: 2d9fc4122443087fe01cbd6f6fc3e399b50ac025cfdf39c3496b2446f09f4dab
+        sha256: 7ac201746b3baa6d688aa27d8f8a433359ec050e135aea111fe09853d45b6f40
       - path: packages/compiler/src/design-system/policy/grid-domains.js
         sha256: f5ed60c175db73fe19b4a1e9e6167cff577fa0714fba2e414006cadb81111125
       - path: packages/compiler/__tests__/pandamstyle/grid-domains-test.js
@@ -116,7 +116,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/border-domains-test.js
         sha256: ec74825f65ebbbec683629a2a8b41e83ad8528665fa24659f93456796229c4e8
       - path: packages/compiler/__tests__/pandamstyle/border-cascade-test.js
-        sha256: 37f05063f33866ad0b18b55898e4c5fc73ae5aa12464f6665f26c2057b26a1e3
+        sha256: 7518d32e8e7aba28a96d5fa6f8e0220d6a9756dc16a58387e79231f492328a8a
       - path: packages/compiler/__tests__/pandamstyle/focus-treatment-test.js
         sha256: 999e369ce03cfee88b28b22cdaf8158f8e5b24052ab192c6cb3b1e2440b40bef
       - path: packages/compiler/src/engine/ordering/property-priorities.js
@@ -151,7 +151,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/ordering/state-order.js
         sha256: 6e3c52c990c88e50a9b243191d4cf9f2a0be8ea944e1d9b43ba3bd656f002d30
       - path: packages/compiler/__tests__/pandamstyle/cascade-test.js
-        sha256: 03c79ec13ead33bcebe3c7455fc514d01a02fbcce1b837c1d6fc21eb79f0e6ed
+        sha256: ffb020e66122d877da76b69cb8fbf98807a4e83b7a3a46b9d78ab16b65987a3f
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.reference-responsive-recipes-page-style
@@ -294,7 +294,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/typography-incremental-test.js
         sha256: 3ee8905e0061a816c6a4ab414cfaa95943ad3bbaf8a3e752a8cb2b85ca123e2c
       - path: packages/compiler/__tests__/pandamstyle/typography-render-test.js
-        sha256: 415001e021232e4e4af8e7c0864b52a1d6960f14361905b60623399ac6ef4058
+        sha256: f896d82ad531369bfb3537659309355072e46b13408a308e757462aa76bac621
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.agent-cli-options
@@ -431,7 +431,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/composite-forms.js
         sha256: f2660ee071df548c8314b022008ca330f987f06b2979a5b6ad5ab78dc8620523
       - path: packages/compiler/__tests__/pandamstyle/composite-normalization-test.js
-        sha256: 1e46e08cee764c813170e1728ecc006a99f94dd6261811a3878baba4a0057ab7
+        sha256: 88df9dc7a5a975495bbd79e61fe60d4662f2cfd8e7df18fd91b1437dc6083467
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: 79b6c4668fcdfd8808ea114c0c10f8a06e7d83e7075cd2b6a93cd5eebaf7a816
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -3111,7 +3111,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/layout-patterns-test.js
         sha256: 5599ff0fabf4986b41d2bebb9691f089c9ef94b8bd85458ce5fe0f4fb810d64f
       - path: packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js
-        sha256: 6fe188aee59bd4a4cd0cd17775bc2b80b11b2efba6281eb8415abe146fb65528
+        sha256: 66020703b39f965881bbd1ede84c7032566fb7d39495a40c782f0fdb6be9109e
       - path: packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js
         sha256: 7378a3e90a794e312e02e2d43556b34640dc8f3a6d6344d7dcd8266405fb186b
       - path: packages/compiler/src/engine/lowering/styles.js

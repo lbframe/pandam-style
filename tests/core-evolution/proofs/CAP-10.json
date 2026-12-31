@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-10",
+  "capability": "CAP-10",
+  "state": "partial",
+  "sets": {
+    "focus-visible-ring-forced-colors": "proved",
+    "appearance-accent-system-colors": "proved",
+    "reduced-motion-contrast-modes": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+      "test": "focus: no value turns the ring off > %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "focus-visible-ring-forced-colors"
+      ],
+      "proves": "No value removes the focus ring."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+      "test": "focus: no value turns the ring off > a system writes its ring once, under the conditions of CE-07.2",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "focus-visible-ring-forced-colors"
+      ],
+      "proves": "The ring of the system has its two rules."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/focus-treatment-test.js",
+      "test": "forced-colors: %s > the %s treatment paints around every focused control",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "focus-visible-ring-forced-colors"
+      ],
+      "proves": "The ring is painted on each control, with and without forced colors."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "focus-visible follows the keyboard and is not hidden by hover",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "focus-visible-ring-forced-colors"
+      ],
+      "proves": "The ring follows a real Tab key."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-domains-test.js",
+      "test": "accepted > %s: %j is one rule in the three modes",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "appearance-accent-system-colors"
+      ],
+      "proves": "`appearance`, `accent-color` and `color-scheme` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+      "test": "native controls > every scene behaves as the plain CSS",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "appearance-accent-system-colors"
+      ],
+      "proves": "Native controls paint and behave as with plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/motion-render-test.js",
+      "test": "${CASES} requests compute the values of the plain CSS, with and without reduced motion",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "reduced-motion-contrast-modes"
+      ],
+      "proves": "Motion under `prefers-reduced-motion`."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "print, contrast and pointer conditions apply where plain CSS applies them",
+      "classes": [
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "reduced-motion-contrast-modes"
+      ],
+      "proves": "`prefers-contrast` and `forced-colors`: named, emitted, and applied while they are active."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "dynamic-range-limit",
+      "print-color-adjust"
+    ],
+    "withoutBrowserProof": []
+  }
+}

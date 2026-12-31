@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-07",
+  "capability": "CAP-07",
+  "state": "partial",
+  "sets": {
+    "overflow-axis-computed-interaction": "proved",
+    "scroll-snap-overscroll-gutter": "proved",
+    "clipping-containment": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-domains-test.js",
+      "test": "the opt-in rows > %s takes what is approved, only",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "overflow-axis-computed-interaction",
+        "scroll-snap-overscroll-gutter"
+      ],
+      "proves": "Each row is emitted as approved and refuses the rest."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-domains-test.js",
+      "test": "order, resets and removals > the longhand wins over its shorthand by priority",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "overflow-axis-computed-interaction"
+      ],
+      "proves": "One axis wins over the shorthand."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-geometry-test.js",
+      "test": "mixed overflow axes compute as plain CSS does, %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "overflow-axis-computed-interaction"
+      ],
+      "proves": "`visible` beside another axis computes as in plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-geometry-test.js",
+      "test": "scrolling and boxes match plain CSS in a %ix%i window",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "overflow-axis-computed-interaction",
+        "scroll-snap-overscroll-gutter"
+      ],
+      "proves": "Scroll positions after keys and scripts, snapping, overscroll and gutter."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "the opt-in rows > %s takes what is approved, only",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "clipping-containment"
+      ],
+      "proves": "`contain` and `content-visibility` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "clipping-containment"
+      ],
+      "proves": "Each value of `contain`, also as the containing block of a fixed box."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "contain-intrinsic-block-size",
+      "contain-intrinsic-height",
+      "contain-intrinsic-inline-size",
+      "contain-intrinsic-size",
+      "contain-intrinsic-width",
+      "overflow-anchor",
+      "scrollbar-color",
+      "scrollbar-width"
+    ],
+    "withoutBrowserProof": []
+  }
+}

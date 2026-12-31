@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-08",
+  "capability": "CAP-08",
+  "state": "partial",
+  "sets": {
+    "logical-physical-spacing": "proved",
+    "auto-negative-margin-applicability": "proved",
+    "negative-padding-rejection": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "signed offsets and auto, physical and logical > %s is signed and takes auto",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "logical-physical-spacing",
+        "auto-negative-margin-applicability"
+      ],
+      "proves": "A margin takes a sign and `auto`."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "signed offsets and auto, physical and logical > %s is never negative and never auto",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "negative-padding-rejection"
+      ],
+      "proves": "A padding refuses both."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/composite-normalization-test.js",
+      "test": "%s normalizes %j in canonical component order",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "logical-physical-spacing"
+      ],
+      "proves": "Shorthands of spacing give their longhands in order."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "a `spacing` token keyword is usable only where the row takes it > %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "auto-negative-margin-applicability"
+      ],
+      "proves": "`auto` in a token is usable where the row takes it."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "auto-negative-margin-applicability"
+      ],
+      "proves": "The emitted `auto` of each side is the one that Chromium reads."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "logical-physical-spacing",
+        "auto-negative-margin-applicability"
+      ],
+      "proves": "Each side, with a token, a negative token and `auto`, in four writing modes."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "negative-padding-rejection"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A refused value has no output."
+    }
+  ],
+  "properties": {
+    "notAdmitted": [
+      "margin-trim"
+    ],
+    "withoutBrowserProof": []
+  }
+}

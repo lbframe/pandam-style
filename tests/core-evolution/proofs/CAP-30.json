@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-30",
+  "capability": "CAP-30",
+  "state": "partial",
+  "sets": {
+    "self-hosted-font-face": "partial",
+    "asset-url-base-path-hash": "partial",
+    "asset-csp-facts": "partial"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "partial",
+    "E5": "partial"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-test.js",
+      "test": "the faces of a font are published when a token names it, in the base or in a theme",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "self-hosted-font-face"
+      ],
+      "proves": "A face is published with its token."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-cascade-test.js",
+      "test": "fonts, counters, pseudo-elements and the direction of the root reach the browser",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "self-hosted-font-face"
+      ],
+      "proves": "The browser loads the font."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/resource-files-test.js",
+      "test": "files > each type is loaded by its name beside the stylesheet",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash"
+      ],
+      "proves": "A file has a name with a digest."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/resource-files-test.js",
+      "test": "addresses > only an exact https: address of a declared origin passes",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "asset-csp-facts"
+      ],
+      "proves": "An address needs a declared origin."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/resource-files-test.js",
+      "test": "addresses > its text is escaped and quoted, and the facts have its origin",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "asset-csp-facts"
+      ],
+      "proves": "The origins that a policy needs are published facts."
+    },
+    {
+      "file": "packages/vite/test/resource-files.test.mjs",
+      "test": "a build emits the files beside its stylesheet",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash"
+      ],
+      "proves": "A Vite build has the font and the image that its stylesheet names, below a base path."
+    },
+    {
+      "file": "packages/rsbuild/test/resource-files.test.mjs",
+      "test": "a build has the exact files below the asset prefix",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash"
+      ],
+      "proves": "An Rsbuild build has them below its prefix."
+    },
+    {
+      "file": "tools/pms/host-pages.mjs",
+      "text": "problems.policy = (await plain.styles.served())",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "asset-csp-facts"
+      ],
+      "proves": "Each host serves its pages from the archives under a strict policy for styles."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "self-hosted-font-face",
+        "asset-url-base-path-hash"
+      ],
+      "classes": [
+        "E5"
+      ],
+      "state": "partial",
+      "missing": "These builds use the workspace. The check of the archives that delivers a font and an image is a command, not a job of the CI, and Turbopack publishes no file."
+    },
+    {
+      "sets": [
+        "asset-url-base-path-hash"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "state": "missing",
+      "missing": "No browser test paints an image from its published file below a base path."
+    },
+    {
+      "sets": [
+        "asset-csp-facts"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "state": "missing",
+      "missing": "No browser test loads a font or an image under a policy written from the published origins."
+    },
+    {
+      "sets": [
+        "asset-csp-facts"
+      ],
+      "classes": [
+        "E5"
+      ],
+      "state": "partial",
+      "missing": "The policy of the host pages covers styles, not `font-src` or `img-src`."
+    }
+  ],
+  "without": []
+}

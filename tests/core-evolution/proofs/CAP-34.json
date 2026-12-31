@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-34",
+  "capability": "CAP-34",
+  "state": "proved",
+  "sets": {
+    "text-layer-animation-declaration-bundles": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js",
+      "test": "a bundle is its declarations at the place where it is used",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "text-layer-animation-declaration-bundles"
+      ],
+      "proves": "A bundle gives the rules of its declarations."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js",
+      "test": "the later of a bundle and an own declaration wins, also in props",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "text-layer-animation-declaration-bundles"
+      ],
+      "proves": "A bundle has no rank of its own."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/declaration-bundles-test.js",
+      "test": "a bundle opens nothing that the policy or the visibility closes",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "text-layer-animation-declaration-bundles"
+      ],
+      "proves": "A bundle is under the same policy."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

@@ -188,6 +188,8 @@ const kebab = (key) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const THEMED = {
   textDecorationThickness: [token('spacing.line'), 'var(--line)'],
   textEmphasisColor: [token('colors.mark'), 'var(--mark)'],
+  lineHeight: [token('lineHeights.open'), 'var(--open)'],
+  letterSpacing: [token('letterSpacings.wide'), 'var(--wide)'],
 };
 
 function plainOf(style, selector) {
@@ -211,12 +213,16 @@ const system = compiler.buildDesignSystem({
   tokens: {
     spacing: { line: { value: '2px' } },
     colors: { mark: { value: '#c80000' } },
+    lineHeights: { open: { value: '1.9' } },
+    letterSpacings: { wide: { value: '0.2em' } },
   },
   themes: {
     night: {
       tokens: {
         spacing: { line: { value: '5px' } },
         colors: { mark: { value: '#00c800' } },
+        lineHeights: { open: { value: '2.6' } },
+        letterSpacings: { wide: { value: '-1px' } },
       },
     },
   },
@@ -279,8 +285,8 @@ const FIXTURES = {
 const BASE_CSS =
   'p,pre,ol,.row{inline-size:260px;margin:4px 0}.row{display:flex;gap:4px}' +
   'td{inline-size:90px;outline:1px solid}input,select,button,textarea,pre{font:inherit}' +
-  '.root{counter-reset:section 2 figure 9 own 1;--line:2px;--mark:#c80000}' +
-  '.root.night{--line:5px;--mark:#00c800}';
+  '.root{counter-reset:section 2 figure 9 own 1;--line:2px;--mark:#c80000;--open:1.9;--wide:0.2em}' +
+  '.root.night{--line:5px;--mark:#00c800;--open:2.6;--wide:-1px}';
 
 const one = (fixture, text, style) => ({ fixture, text, style });
 const literal = Object.entries(LITERALS).flatMap(([key, values]) =>
@@ -295,6 +301,8 @@ const structured = [
     textDecorationLine: 'line-through',
   },
   { textEmphasisColor: THEMED.textEmphasisColor[0], textEmphasisStyle: 'dot' },
+  { lineHeight: THEMED.lineHeight[0] },
+  { letterSpacing: THEMED.letterSpacing[0] },
 ];
 const REQUESTS = [...literal, ...structured];
 
@@ -327,6 +335,8 @@ const READ = [
     'counterSet',
     'textEmphasisColor',
     'fontVariationSettings',
+    'lineHeight',
+    'letterSpacing',
   ]),
 ];
 

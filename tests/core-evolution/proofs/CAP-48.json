@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-48",
+  "capability": "CAP-48",
+  "state": "partial",
+  "sets": {
+    "exact-consistent-archive-versions": "proved",
+    "migration-and-changelog": "partial",
+    "published-archive-verification": "pending"
+  },
+  "classes": {
+    "E5": "partial"
+  },
+  "proofs": [
+    {
+      "file": "tools/pms/__tests__/candidate-archives.test.mjs",
+      "test": "rejects a packed version outside the release set",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "exact-consistent-archive-versions"
+      ],
+      "proves": "An archive of another version is refused."
+    },
+    {
+      "file": "tools/pms/__tests__/candidate-archives.test.mjs",
+      "test": "rejects a non-exact internal dependency in an actual archive",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "exact-consistent-archive-versions"
+      ],
+      "proves": "The packages depend on each other by exact version."
+    },
+    {
+      "file": "tools/pms/package-qualification.js",
+      "text": "const installedArchives = assertInstalledArchives(",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "exact-consistent-archive-versions"
+      ],
+      "proves": "An installed application has the bytes of the archives."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/version-changes-test.js",
+      "test": "changes between versions > %s: what is seen now and what to write",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "migration-and-changelog"
+      ],
+      "proves": "Each row of the migration page is compiled, before and after."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "migration-and-changelog"
+      ],
+      "classes": [
+        "E5"
+      ],
+      "state": "partial",
+      "missing": "The migration is compiled from the workspace, not from an installed archive."
+    },
+    {
+      "sets": [
+        "published-archive-verification"
+      ],
+      "classes": [
+        "E5"
+      ],
+      "state": "pending",
+      "missing": "#84: no record of a check of the archives on npm is in the repository, and alpha.3 is not published."
+    }
+  ],
+  "without": []
+}

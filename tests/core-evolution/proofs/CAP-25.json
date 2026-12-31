@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-25",
+  "capability": "CAP-25",
+  "state": "proved",
+  "sets": {
+    "recursive-media-supports-container": "proved",
+    "print-and-input-capability-queries": "proved",
+    "condition-ordering-intersections": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
+      "test": "named intersections preserve class identity across block, map and alias forms",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "recursive-media-supports-container"
+      ],
+      "proves": "Nested and named forms give the same rule."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
+      "test": "selectors and queries bound recursive groups at eight",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "recursive-media-supports-container"
+      ],
+      "proves": "The depth has a bound."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/width-order-test.js",
+      "test": "Chromium computes the expected value of nested width conditions",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "recursive-media-supports-container",
+        "condition-ordering-intersections"
+      ],
+      "proves": "Media, container and support queries around widths."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "print, contrast and pointer conditions apply where plain CSS applies them",
+      "classes": [
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "print-and-input-capability-queries"
+      ],
+      "proves": "Print, a coarse pointer and a fine one: named, emitted, and applied while they are active."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
+      "test": "intersections sort by kind and CSS, include all members in identity and permit concurrent capabilities",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "condition-ordering-intersections"
+      ],
+      "proves": "The order of an intersection is fixed."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/width-order-test.js",
+      "test": "Chromium computes the value of the expected width",
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "condition-ordering-intersections"
+      ],
+      "proves": "The narrowest matching width wins in the emitted stylesheet."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

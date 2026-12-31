@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-41",
+  "capability": "CAP-41",
+  "state": "proved",
+  "sets": {
+    "single-target-transform-before-identity": "proved",
+    "prefix-policy": "proved",
+    "obsolete-engine-incompatibility": "proved"
+  },
+  "classes": {
+    "E1": "proved",
+    "E3": "proved",
+    "E4": "proved",
+    "E5": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-transform-test.js",
+      "test": "the transform table (catalog/transforms.v1.json) > is admissible, and its entries are exactly the reviewed inventory",
+      "classes": [
+        "E1"
+      ],
+      "sets": [
+        "single-target-transform-before-identity",
+        "prefix-policy"
+      ],
+      "proves": "The table of prefixes is the reviewed one."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-transform-test.js",
+      "test": "end to end (TX-5, TX-6) > CSS bytes do not depend on targets",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "single-target-transform-before-identity"
+      ],
+      "proves": "One output for all the targets."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-transform-test.js",
+      "test": "end to end (TX-5, TX-6) > TX-5: artifacts.json hashes the transformed bytes and the source map keeps the create() origin",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "single-target-transform-before-identity"
+      ],
+      "proves": "The digest is the one of the bytes after the transform."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-transform-test.js",
+      "test": "the rewrite class > over the whole admitted structural vocabulary, the stage only inserts table variants",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "prefix-policy"
+      ],
+      "proves": "Only the prefixes of the table are added."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js",
+      "test": "TX-1 user-select pair (%s mode) > the pair and the variant alone compute exactly like the base",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "single-target-transform-before-identity",
+        "prefix-policy"
+      ],
+      "proves": "A prefixed pair computes as its base."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-resolution-test.js",
+      "test": "engines PandamStyle does not announce > obsolete engines are excluded with a warning",
+      "classes": [
+        "E1"
+      ],
+      "sets": [
+        "obsolete-engine-incompatibility"
+      ],
+      "proves": "An obsolete engine is not a target."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-outcome-test.js",
+      "test": "featureOutcome: recognition, fixed records and platform scope > an obsolete-engine prefix is incompatible everywhere",
+      "classes": [
+        "E1",
+        "E3"
+      ],
+      "sets": [
+        "obsolete-engine-incompatibility"
+      ],
+      "proves": "An obsolete prefix has one outcome."
+    },
+    {
+      "file": "packages/rsbuild/test/dx-runtime.test.mjs",
+      "test": "a host browserslist cannot redefine the delivered stylesheet (CE-01.2)",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "single-target-transform-before-identity"
+      ],
+      "proves": "A list of browsers of the host does not change the stylesheet."
+    },
+    {
+      "file": "verify-pms.sh",
+      "text": "['canonical', 'declaration-equivalent'].includes(report.cssIdentity?.status)",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "single-target-transform-before-identity",
+        "prefix-policy"
+      ],
+      "proves": "The stylesheet that webpack and Rsbuild deliver from the archives has our declarations and prefixes."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "obsolete-engine-incompatibility"
+      ],
+      "classes": [
+        "E4",
+        "E5"
+      ],
+      "why": "An engine that is not announced does not run."
+    }
+  ]
+}

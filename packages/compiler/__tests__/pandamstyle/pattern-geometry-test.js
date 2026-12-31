@@ -44,7 +44,7 @@ const base = definitionOf(PATTERNS, {
   propertyDomains: {
     flexWrap: { values: ['wrap'] },
     aspectRatio: { values: ['auto'], tokens: ['ratios'] },
-    objectFit: { values: ['cover'] },
+    objectFit: { values: ['cover', 'contain'] },
     gridColumn: { values: ['auto', 'span 2', '1 / -1'] },
     alignSelf: { values: ['flex-start', 'stretch'] },
     justifySelf: { values: ['stretch'] },
@@ -706,6 +706,25 @@ add(
   ({ a }) =>
     `<div style="writing-mode:horizontal-tb;inline-size:160px"><img m x width="800" height="800" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='800'/%3E" class="${a}"></div>`,
   'ratio',
+);
+add(
+  'an image whose ratio and fit follow the width',
+  {
+    a: [
+      [
+        {
+          aspectRatio: { base: token('ratios.video'), wide: 'auto' },
+          objectFit: { base: 'cover', wide: 'contain' },
+          width: '100%',
+          blockSize: { base: 'auto', wide: dot },
+        },
+      ],
+      'aspect-ratio:16 / 9;width:100%;height:auto;object-fit:cover',
+      'aspect-ratio:auto;height:40px;object-fit:contain',
+    ],
+  },
+  ({ a }) =>
+    `<div style="writing-mode:horizontal-tb;inline-size:160px"><img m width="800" height="800" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='800'/%3E" class="${a}"></div>`,
 );
 add(
   'grid by child width',

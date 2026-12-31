@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-32",
+  "capability": "CAP-32",
+  "state": "proved",
+  "sets": {
+    "responsive-variant-finite-selection": "proved",
+    "compound-responsive-interaction": "proved",
+    "bounded-expansion-failure": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js",
+      "test": "a definition > refuses %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "responsive-variant-finite-selection"
+      ],
+      "proves": "The conditions of a recipe are a finite list."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js",
+      "test": "a selection > a map with one value in all states is the static selection",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "responsive-variant-finite-selection"
+      ],
+      "proves": "A map selects rules that exist."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js",
+      "test": "a selection > false is a value, and compounds match by state",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "compound-responsive-interaction"
+      ],
+      "proves": "A compound matches in each state."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-render-test.js",
+      "test": "at every width an element is exactly what its static selection gives",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "responsive-variant-finite-selection",
+        "compound-responsive-interaction"
+      ],
+      "proves": "Each width, with compounds and slots."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js",
+      "test": "a definition > refuses a seventh condition and too many rules, with the numbers",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "bounded-expansion-failure"
+      ],
+      "proves": "The product has a bound, and the refusal has the numbers."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "bounded-expansion-failure"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A refused value has no output."
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-15",
+  "capability": "CAP-15",
+  "state": "proved",
+  "sets": {
+    "multi-shadow-tokens": "proved",
+    "filter-composition-resources": "proved",
+    "backdrop-filter-target-fallback": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+      "test": "filters and shadows > %s",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "multi-shadow-tokens",
+        "filter-composition-resources"
+      ],
+      "proves": "Lists of shadows and of filters keep their order."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+      "test": "targets > Safari below 18 runs the prefixed backdrop filter, and Chrome below 120 no mask",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "backdrop-filter-target-fallback"
+      ],
+      "proves": "The outcome of a target without the unprefixed property."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-transform-test.js",
+      "test": "the rewrite class > %s is paired",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "backdrop-filter-target-fallback"
+      ],
+      "proves": "`backdrop-filter` is emitted with its prefixed form."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-render-test.js",
+      "test": "${CASES} cases paint the pixels of the plain CSS in ${STATES.length} states",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "multi-shadow-tokens",
+        "filter-composition-resources",
+        "backdrop-filter-target-fallback"
+      ],
+      "proves": "Pixels of shadows, filters and backdrop filters."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js",
+      "test": "TX-1c backdrop-filter pair: computes exactly like the base",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "backdrop-filter-target-fallback"
+      ],
+      "proves": "The pair computes as the base alone."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

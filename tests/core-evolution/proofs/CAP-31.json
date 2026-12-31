@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-31",
+  "capability": "CAP-31",
+  "state": "proved",
+  "sets": {
+    "expanded-domain-in-recipes-slots-compounds": "proved",
+    "default-slot-conflict-stability": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/phase-15a-recipes-test.js",
+      "test": "Phase 15A: recipe compiler domains > sparse slots compile to complete finite refs; compounds are linear and ordered",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "expanded-domain-in-recipes-slots-compounds",
+        "default-slot-conflict-stability"
+      ],
+      "proves": "Slots, defaults and compounds are finite and ordered."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+      "test": "composition > conditions, recipes, slots and themes select the same rules as a page",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "expanded-domain-in-recipes-slots-compounds"
+      ],
+      "proves": "The new rows give the same rules in a recipe and in a page."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/phase-15a-recipes-test.js",
+      "test": "Phase 15A: recipe compiler domains > slot compounds preserve private token authority and independent condition conflicts",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "default-slot-conflict-stability"
+      ],
+      "proves": "A conflict stays in its slot and its condition."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-render-test.js",
+      "test": "at every width an element is exactly what its static selection gives",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "expanded-domain-in-recipes-slots-compounds"
+      ],
+      "proves": "Recipes with slots and compounds of generated styles, in Chromium."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js",
+      "test": "each pattern renders as the CSS written by hand, and keeps its rule",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "expanded-domain-in-recipes-slots-compounds"
+      ],
+      "proves": "Patterns inside a recipe, beside plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "a slot keeps its default and its conflicts as plain CSS",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "default-slot-conflict-stability"
+      ],
+      "proves": "The default of a slot and its conflicts, beside plain CSS."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

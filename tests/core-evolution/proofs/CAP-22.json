@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-22",
+  "capability": "CAP-22",
+  "state": "proved",
+  "sets": {
+    "nested-theme-override-reset": "proved",
+    "stable-identity-after-extension": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/phase-15c-themes-types-test.js",
+      "test": "Phase 15 advanced theme graph and generated types > inherits token overrides and resolves inherited semantic remaps in child scope",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "nested-theme-override-reset"
+      ],
+      "proves": "A child theme keeps the overrides of its parent."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/phase-15c-themes-types-test.js",
+      "test": "Phase 15 advanced theme graph and generated types > rejects unknown parents, inheritance cycles, and cross-category remaps with source context",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "nested-theme-override-reset"
+      ],
+      "proves": "A wrong graph of themes is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js",
+      "test": "nested and combined themes compute the expected colors in Chromium",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "nested-theme-override-reset"
+      ],
+      "proves": "A theme inside another one, and what it resets."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/phase-15c-themes-types-test.js",
+      "test": "Phase 15 advanced theme graph and generated types > theme output and generated declarations are stable when theme definitions are reordered",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "stable-identity-after-extension"
+      ],
+      "proves": "The order of the themes changes no byte."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "a page keeps its values when the system is extended after it",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "stable-identity-after-extension"
+      ],
+      "proves": "A page of before the extension, with the stylesheet of after it."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-13",
+  "capability": "CAP-13",
+  "state": "partial",
+  "sets": {
+    "font-features-variations": "proved",
+    "text-decoration-longhands": "proved",
+    "line-clamp-bundle": "proved",
+    "list-counter-resources": "proved",
+    "rtl-vertical-writing": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/typography-domains-test.js",
+      "test": "%s takes an approved %j, in each place",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "font-features-variations",
+        "text-decoration-longhands",
+        "list-counter-resources",
+        "rtl-vertical-writing"
+      ],
+      "proves": "Each row is emitted as approved in a style, a recipe and a condition."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/typography-domains-test.js",
+      "test": "%s refuses the approval of %j",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "font-features-variations",
+        "text-decoration-longhands",
+        "list-counter-resources",
+        "rtl-vertical-writing"
+      ],
+      "proves": "A value that CSS does not know is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/typography-render-test.js",
+      "test": "every row and every resource renders as its plain CSS",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "font-features-variations",
+        "text-decoration-longhands",
+        "list-counter-resources",
+        "rtl-vertical-writing"
+      ],
+      "proves": "Boxes, computed values and pixels, in Latin, Chinese, Hebrew and Arabic text."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/typography-render-test.js",
+      "test": "the font answers each feature, each axis and each width by a number",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "font-features-variations"
+      ],
+      "proves": "A font made for the test shows that each feature reaches it."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-domains-test.js",
+      "test": "refusals > a definition cannot approve %s: %j",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "line-clamp-bundle"
+      ],
+      "proves": "A clamp that is zero, a fraction, a length or a keyword of CSS is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-domains-test.js",
+      "test": "declarations > bundles keep their declarations under every condition",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "line-clamp-bundle"
+      ],
+      "proves": "A clamp is emitted whole."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-layout-test.js",
+      "test": "in a %s window > clamp and ellipsis in %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "line-clamp-bundle"
+      ],
+      "proves": "The clamp cuts at its line."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "-webkit-text-fill-color",
+      "-webkit-text-stroke",
+      "-webkit-text-stroke-color",
+      "-webkit-text-stroke-width",
+      "baseline-source",
+      "font-language-override",
+      "font-palette",
+      "font-size-adjust",
+      "font-variant",
+      "font-variant-emoji",
+      "font-width",
+      "hanging-punctuation",
+      "hyphenate-character",
+      "hyphenate-limit-chars",
+      "initial-letter",
+      "ruby-overhang",
+      "text-autospace",
+      "text-box",
+      "text-box-edge",
+      "text-box-trim",
+      "text-justify"
+    ],
+    "withoutBrowserProof": [
+      "-webkit-font-smoothing"
+    ]
+  }
+}

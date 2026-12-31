@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-11",
+  "capability": "CAP-11",
+  "state": "partial",
+  "sets": {
+    "cursor-pointer-default-not-allowed-text": "proved",
+    "user-select-text-touch-action": "proved",
+    "electron-app-region-drag-no-drag": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-domains-test.js",
+      "test": "accepted > original requests: cursor, and userSelect text, under conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "cursor-pointer-default-not-allowed-text",
+        "user-select-text-touch-action"
+      ],
+      "proves": "The requested values, under conditions."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-domains-test.js",
+      "test": "accepted > %s: %j is one rule in the three modes",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "user-select-text-touch-action"
+      ],
+      "proves": "`pointer-events` and `touch-action` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+      "test": "native controls > a cursor reaches every control in every state",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "cursor-pointer-default-not-allowed-text"
+      ],
+      "proves": "The computed cursor of each control, enabled and disabled."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+      "test": "native controls > user-select: text selects inside an unselectable parent",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "user-select-text-touch-action"
+      ],
+      "proves": "A real drag selects the text."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+      "test": "native controls > pointer-events: none lets a real click through",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "user-select-text-touch-action"
+      ],
+      "proves": "A real click reaches the element below."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+      "test": "native controls > touch-action: a touch drag scrolls only where it may",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "user-select-text-touch-action"
+      ],
+      "proves": "A real touch drag."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-domains-test.js",
+      "test": "%s belongs to the qualified Electron profile > admitted under it, without a target finding",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "electron-app-region-drag-no-drag"
+      ],
+      "proves": "`drag` and `no-drag` exist under the Electron profile only."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+      "test": "native controls > the engine computes the drag region of the Electron extension",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "electron-app-region-drag-no-drag"
+      ],
+      "proves": "Chromium computes the region."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "-webkit-user-drag"
+    ],
+    "withoutBrowserProof": []
+  }
+}

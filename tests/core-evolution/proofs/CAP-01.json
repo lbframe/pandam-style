@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-01",
+  "capability": "CAP-01",
+  "state": "partial",
+  "sets": {
+    "registry-disposition-per-entry": "proved",
+    "descriptor-catalog-admission": "proved",
+    "unknown-and-vendor-property-diagnostics": "proved"
+  },
+  "classes": {
+    "E1": "proved",
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "docs/research/core-evolution-registry.v1.json",
+      "key": "entries",
+      "classes": [
+        "E1"
+      ],
+      "sets": [
+        "registry-disposition-per-entry",
+        "unknown-and-vendor-property-diagnostics"
+      ],
+      "proves": "Each upstream and vendor name has one recorded disposition, derived from the pinned sources."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/property-descriptors-test.js",
+      "test": "descriptors agree with their other sources > every row is a CE-00.1 registry entry with its family and authoring key",
+      "classes": [
+        "E1"
+      ],
+      "sets": [
+        "registry-disposition-per-entry",
+        "descriptor-catalog-admission"
+      ],
+      "proves": "No row of the catalog exists outside the registry."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/property-descriptors-test.js",
+      "test": "Alpha 1 policy with consumer privacy projection > the 1,001 recognized names Alpha 1 did not support",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "registry-disposition-per-entry"
+      ],
+      "proves": "The set of names that are recognized and not supported is the recorded one."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/property-descriptors-test.js",
+      "test": "the effective property table > every admitted row has a domain; other rows have none",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "descriptor-catalog-admission"
+      ],
+      "proves": "Admission and domain of a row never disagree."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/property-descriptors-test.js",
+      "test": "Alpha 1 policy with consumer privacy projection > unsupported-property diagnostics carry their disposition",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "unknown-and-vendor-property-diagnostics"
+      ],
+      "proves": "The refusal of an unsupported name says why."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/property-descriptors-test.js",
+      "test": "platform extensions stay rejected under a matching profile > %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "unknown-and-vendor-property-diagnostics"
+      ],
+      "proves": "A vendor extension without a finite domain is refused, also under its platform."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/value-safety-test.js",
+      "test": "S2: every emitted rule re-reads as its source declares > %s",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "descriptor-catalog-admission"
+      ],
+      "proves": "Each value of each default row, in four contexts, is emitted as its source declares."
+    },
+    {
+      "file": "tools/pms/qualify-engines.mjs",
+      "text": "compareCases(engine, cases)",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "descriptor-catalog-admission"
+      ],
+      "proves": "The values of the default catalog compute as the same plain CSS in Chromium and in Electron."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "registry-disposition-per-entry"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A disposition has no output."
+    },
+    {
+      "sets": [
+        "unknown-and-vendor-property-diagnostics"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A refused value has no output."
+    }
+  ],
+  "properties": {
+    "notAdmitted": [
+      "box-decoration-break",
+      "clear",
+      "float",
+      "zoom"
+    ],
+    "withoutBrowserProof": []
+  }
+}

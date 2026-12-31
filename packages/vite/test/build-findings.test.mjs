@@ -181,3 +181,22 @@ test('the paths of the build report start at the project root from any directory
   );
   for (const other of reports.slice(1)) assert.deepEqual(other, first);
 });
+
+test('a Vue file of the project is refused by its name', async (t) => {
+  const { root, build } = project(t);
+  fs.writeFileSync(
+    path.join(root, 'src/lib/View.vue'),
+    '<template></template>',
+  );
+  fs.appendFileSync(
+    path.join(root, 'src/lib/shared.js'),
+    "export { default as View } from './View.vue';\n",
+  );
+  await assert.rejects(build(), ({ code, stderr }) => {
+    assert.equal(code, 1);
+    assert.match(stderr, /PMS_UNSUPPORTED_FEATURE/);
+    assert.match(stderr, /Vue single-file component/);
+    assert.match(stderr, /src\/lib\/View\.vue/);
+    return true;
+  });
+});

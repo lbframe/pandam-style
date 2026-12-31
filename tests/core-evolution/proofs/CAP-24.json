@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-24",
+  "capability": "CAP-24",
+  "state": "proved",
+  "sets": {
+    "owned-selector-grammar": "proved",
+    "group-peer-marker-relations": "proved",
+    "raw-condition-bypass-negative": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
+      "test": "refuses invalid or unanchored selector %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "owned-selector-grammar"
+      ],
+      "proves": "A selector that leaves its element is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
+      "test": "direction and specificity reach every branch and vendor sibling, outside the query",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "owned-selector-grammar"
+      ],
+      "proves": "Each branch has the same specificity."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "the winner is the same for every state subset, mode and layer setting",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "owned-selector-grammar"
+      ],
+      "proves": "The winner of each subset of states."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "refuses the relationship %j (%s)",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "group-peer-marker-relations"
+      ],
+      "proves": "A relationship without a declared marker is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "each relationship lowers to one selector that names its marker",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "group-peer-marker-relations"
+      ],
+      "proves": "One selector for each relationship."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "relationships match the nodes plain CSS matches, with real states",
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "group-peer-marker-relations"
+      ],
+      "proves": "The emitted rules of ancestor, parent, sibling and descendant, with a real pointer and focus."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
+      "test": "the page, recipe and pattern refuse the raw key %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "raw-condition-bypass-negative"
+      ],
+      "proves": "A raw selector or query is refused in each role."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "raw-condition-bypass-negative"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A refused value has no output."
+    }
+  ]
+}

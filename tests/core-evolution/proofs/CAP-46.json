@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-46",
+  "capability": "CAP-46",
+  "state": "proved",
+  "sets": {
+    "mixed-domain-resource-target-projections": "proved",
+    "no-permissive-type-escape": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/projection-conformance-test.js",
+      "test": "one verdict on every fact > the compiler, the types and the manifest agree",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "mixed-domain-resource-target-projections"
+      ],
+      "proves": "One verdict in the compiler, in the types and in the manifest."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/projection-conformance-test.js",
+      "test": "the contract of an extension > no registration forgets a projection",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "mixed-domain-resource-target-projections"
+      ],
+      "proves": "A new kind that forgets a projection fails."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/projection-conformance-test.js",
+      "test": "what no type can stop (#536, note 3) > %s has a diagnostic",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "no-permissive-type-escape"
+      ],
+      "proves": "What a type lets through is refused by the compiler."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/projection-conformance-test.js",
+      "test": "what a consumer output holds > no private name, and no resource of the system",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "no-permissive-type-escape"
+      ],
+      "proves": "The published types hold no private name."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

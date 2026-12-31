@@ -991,6 +991,184 @@ test('focus-visible follows the keyboard and is not hidden by hover', () => {
   ]);
 }, 240000);
 
+test('print, contrast and pointer conditions apply where plain CSS applies them', () => {
+  const queries = {
+    print: '@media print',
+    more: '@media (prefers-contrast: more)',
+    forced: '@media (forced-colors: active)',
+    coarse: '@media (pointer: coarse)',
+    fine: '@media (pointer: fine)',
+    anyCoarse: '@media (any-pointer: coarse)',
+    canHover: '@media (hover: hover)',
+  };
+  const names = [...Object.keys(queries), 'printMore'];
+  const d = build(
+    { ...queries, printMore: { all: ['print', 'more'] } },
+    {
+      tokens: { borderWidths: { off: { value: '1px' }, on: { value: '7px' } } },
+    },
+  );
+  const { compiled } = d.create(
+    Object.fromEntries(
+      names.map((name) => [
+        name,
+        {
+          // Forced colors replace a color, and not a width.
+          borderTopWidth: {
+            default: token('borderWidths.off'),
+            [name]: token('borderWidths.on'),
+          },
+        },
+      ]),
+    ),
+  );
+  const plain = names
+    .map((name) => {
+      const rule = `.p-${name}{border-top-width:7px}`;
+      const wrap = name === 'printMore' ? ['print', 'more'] : [name];
+      return (
+        `.p-${name}{border-top-width:1px}` +
+        wrap.reduce((css, query) => `${queries[query]}{${css}}`, rule)
+      );
+    })
+    .join('');
+  const read = {
+    read: "[...document.querySelectorAll('i')].map((e) => getComputedStyle(e).borderTopWidth === '7px')",
+  };
+  const contrast = { name: 'prefers-contrast', value: 'more' };
+  const steps = [
+    { media: [] },
+    read,
+    { media: [], type: 'print' },
+    read,
+    { media: [contrast] },
+    read,
+    { media: [contrast], type: 'print' },
+    read,
+    { media: [{ name: 'forced-colors', value: 'active' }] },
+    read,
+    { media: [] },
+    { touch: true },
+    read,
+    { touch: false },
+    read,
+  ];
+  const page = (css, classOf) => ({
+    html: document_(
+      css + 'i{border:0 solid}',
+      names.map((name) => `<i class="${classOf(name)}"></i>`).join(''),
+    ),
+    steps,
+  });
+  const [ours, theirs] = drive([
+    page(sheet(d.injected), (name) => d.props(compiled[name]).className),
+    page(plain, (name) => `p-${name}`),
+  ]);
+  expect(ours).toEqual(theirs);
+  const applied = ours.map((row) => names.filter((_, i) => row[i]));
+  const [none, print, more, both, forced, touch, again] = applied;
+  expect(again).toEqual(none);
+  expect(print).toEqual(['print', ...none]);
+  expect(more).toEqual(['more', ...none]);
+  expect(both).toEqual(['print', 'more', ...none, 'printMore']);
+  expect(forced).toContain('forced');
+  expect(touch).toEqual(expect.arrayContaining(['coarse', 'anyCoarse']));
+  expect(none).not.toContain('coarse');
+}, 60000);
+
+const READ_PLACES =
+  "Object.fromEntries([...document.querySelectorAll('[data-place]')].map((place) => [place.dataset.place, [...place.children].map((e) => { const s = getComputedStyle(e); return [s.borderTopWidth, s.paddingLeft]; })]))";
+
+test('container conditions apply where plain CSS applies them, with container units', () => {
+  const queries = {
+    box: '@container box (min-width: 200px)',
+    other: '@container other (min-width: 200px)',
+    wide: '@container (min-width: 400px)',
+    on: '@container style(--on: yes)',
+    stuck: '@container scroll-state(stuck: top)',
+  };
+  const names = Object.keys(queries);
+  const d = build(queries, {
+    tokens: {
+      borderWidths: { off: { value: '1px' }, on: { value: '7px' } },
+      spacing: { part: { value: '10cqi' } },
+    },
+  });
+  const { compiled } = d.create(
+    Object.fromEntries(
+      names.map((name) => [
+        name,
+        {
+          borderTopWidth: {
+            default: token('borderWidths.off'),
+            [name]: token('borderWidths.on'),
+          },
+          paddingLeft: token('spacing.part'),
+        },
+      ]),
+    ),
+  );
+  const plain = names
+    .map(
+      (name) =>
+        `.p-${name}{border-top-width:1px;padding-left:10cqi}` +
+        `${queries[name]}{.p-${name}{border-top-width:7px}}`,
+    )
+    .join('');
+  const places = {
+    small: 'container:box/inline-size;width:150px',
+    named: 'container:box/inline-size;width:300px',
+    renamed: 'container:other/inline-size;width:500px',
+    styled: 'container:none/inline-size;width:100px;--on:yes',
+    bar: 'container:none/inline-size scroll-state;width:120px;position:sticky;top:0',
+  };
+  const page = (css, classOf) => ({
+    html: document_(
+      css + 'i{display:block;border:0 solid}',
+      '<div id="scroller" style="height:200px;overflow:auto"><p style="height:80px;margin:0"></p>' +
+        Object.entries(places)
+          .map(
+            ([place, style]) =>
+              `<div data-place="${place}" style="${style}">${names
+                .map((name) => `<i class="${classOf(name)}"></i>`)
+                .join('')}</div>`,
+          )
+          .join('') +
+        '<p style="height:2000px"></p></div>',
+    ),
+    steps: [
+      { read: READ_PLACES },
+      { run: "document.querySelector('#scroller').scrollTop = 900" },
+      // The state of a scroller is known once a frame was drawn after it.
+      {
+        run: 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))',
+      },
+      { read: READ_PLACES },
+    ],
+  });
+  const [ours, theirs] = drive([
+    page(sheet(d.injected), (name) => d.props(compiled[name]).className),
+    page(plain, (name) => `p-${name}`),
+  ]);
+  expect(ours).toEqual(theirs);
+  const [before, after] = ours.map((places_) =>
+    Object.fromEntries(
+      Object.entries(places_).map(([place, rows]) => [
+        place,
+        [names.filter((_, i) => rows[i][0] === '7px'), rows[0][1]],
+      ]),
+    ),
+  );
+  expect(before).toEqual({
+    small: [[], '15px'],
+    named: [['box'], '30px'],
+    renamed: [['other', 'wide'], '50px'],
+    styled: [['on'], '10px'],
+    bar: [[], '12px'],
+  });
+  expect(after).toEqual({ ...before, bar: [['stuck'], '12px'] });
+}, 60000);
+
 test('the winner is the same for every state subset, mode and layer setting', () => {
   const d = build(definition.conditions, { tokens: { colors } });
   const style = {

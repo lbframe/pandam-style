@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-35",
+  "capability": "CAP-35",
+  "state": "partial",
+  "sets": {
+    "versioned-definition-imports-namespaces": "proved",
+    "cross-system-runtime-reference-negative": "partial",
+    "package-provenance": "partial"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E5": "partial"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/design-packages-test.js",
+      "test": "one system > packages give what one author writes by hand, in %s",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "versioned-definition-imports-namespaces"
+      ],
+      "proves": "A package gives the output of the same definition written by hand."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/design-packages-test.js",
+      "test": "hostile packages > %j is no prefix",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "versioned-definition-imports-namespaces"
+      ],
+      "proves": "A namespace is one identifier."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/design-packages-test.js",
+      "test": "one system > a page cannot mix two systems, also with the same package in both",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "cross-system-runtime-reference-negative"
+      ],
+      "proves": "The emitted references of two systems, given to `props()`: refused at run time."
+    },
+    {
+      "file": "packages/core/__tests__/core-test.js",
+      "test": "@pandamstyle/core ABI v1 > cross-system composition and malformed runtime sources fail closed",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "cross-system-runtime-reference-negative"
+      ],
+      "proves": "The run-time refusal has a code. The compiler has no refusal of its own for this."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/design-packages-test.js",
+      "test": "a published project > the identity is in the manifest and in the report, and no path is",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "package-provenance"
+      ],
+      "proves": "The name, version and digest of a package are published."
+    },
+    {
+      "file": "tools/pms/host-pages.mjs",
+      "text": "import brand from '@acme/brand';",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "versioned-definition-imports-namespaces"
+      ],
+      "proves": "Each host builds and serves a definition with a package, from the archives."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "cross-system-runtime-reference-negative"
+      ],
+      "classes": [
+        "E5"
+      ],
+      "state": "missing",
+      "missing": "No installed application is refused for a page with two systems."
+    },
+    {
+      "sets": [
+        "package-provenance"
+      ],
+      "classes": [
+        "E5"
+      ],
+      "state": "missing",
+      "missing": "No check of an installed application reads the identity of the package."
+    }
+  ],
+  "without": []
+}

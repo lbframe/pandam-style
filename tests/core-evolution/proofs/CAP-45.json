@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-45",
+  "capability": "CAP-45",
+  "state": "pending",
+  "sets": {
+    "calibrated-classifier-343-1559": "proved",
+    "full-denominator-zero-unexpressible": "proved",
+    "render-behavior-fidelity": "pending"
+  },
+  "classes": {
+    "E1": "proved",
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "pending"
+  },
+  "proofs": [
+    {
+      "file": "tools/pms/__tests__/effective-coverage-test.js",
+      "test": "the effective coverage record is fresh and complete (CE-15.0)",
+      "classes": [
+        "E1",
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "calibrated-classifier-343-1559",
+        "full-denominator-zero-unexpressible"
+      ],
+      "proves": "Each declaration of the two consumer sets is classified once and compiled by the built compiler."
+    },
+    {
+      "file": "tests/core-evolution/migration/accounting.v1.json",
+      "key": "pages",
+      "classes": [
+        "E1",
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "Each declaration of the ten reference pages has its place in the migration and its computed value."
+    },
+    {
+      "file": "tests/core-evolution/migration/record.v1.json",
+      "key": "pages",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "The application shell and the forms page, from the archives, have the pixels of the reference."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "state": "pending",
+      "missing": "#83: the states and widths of the eight other reference pages. SHELL-V1 and FORMS-V1 fail for one information diagnostic."
+    }
+  ],
+  "without": [
+    {
+      "sets": [
+        "calibrated-classifier-343-1559",
+        "full-denominator-zero-unexpressible"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "why": "A count of declarations has no rendering."
+    }
+  ]
+}

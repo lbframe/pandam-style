@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-28",
+  "capability": "CAP-28",
+  "state": "partial",
+  "sets": {
+    "shorthand-reset-logical-physical-conflicts": "partial",
+    "condition-layer-precedence": "proved",
+    "important-policy": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "partial"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-domains-test.js",
+      "test": "order, resets and removals > a physical axis wins over a logical one, which keeps its name",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "shorthand-reset-logical-physical-conflicts"
+      ],
+      "proves": "The order of physical and logical names."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/composite-normalization-test.js",
+      "test": "native logical and physical sides keep distinct conflict slots in either order",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "shorthand-reset-logical-physical-conflicts"
+      ],
+      "proves": "A logical and a physical side keep their own place."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "props and the plain declarations compute the same values, inheritance and direction included",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "shorthand-reset-logical-physical-conflicts"
+      ],
+      "proves": "Margins of each form, in four writing modes."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
+      "test": "%s: the pairs that differ from plain CSS are the listed ones",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "shorthand-reset-logical-physical-conflicts"
+      ],
+      "proves": "The border pairs that differ are a closed list."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "the order of two %s conditions is fixed, whatever they declare",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "condition-layer-precedence"
+      ],
+      "proves": "The order of two conditions is documented and fixed."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "disabled wins over hover, focus and active in a browser, with both of its arms",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "condition-layer-precedence"
+      ],
+      "proves": "A real pointer and key on disabled controls, with and without layers."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "all and an important value have one reason in a style and in a definition",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "important-policy"
+      ],
+      "proves": "`!important` and `all` are refused with their reason."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "a rule of a third party wins as documented, and an important one always does",
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "important-policy"
+      ],
+      "proves": "What an important rule of a third party does."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "shorthand-reset-logical-physical-conflicts"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "state": "partial",
+      "missing": "Pairs of border declarations in `border-cascade-known.v1.json` still compute another value than plain CSS (#488)."
+    }
+  ],
+  "without": []
+}

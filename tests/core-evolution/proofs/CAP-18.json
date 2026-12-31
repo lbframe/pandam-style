@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-18",
+  "capability": "CAP-18",
+  "state": "partial",
+  "sets": {
+    "transform-functions-individual-transforms": "proved",
+    "animation-transition-longhands": "proved",
+    "transform-none-disabled-reduced-motion": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/motion-domains-test.js",
+      "test": "%s takes an approved %j",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "transform-functions-individual-transforms",
+        "animation-transition-longhands",
+        "transform-none-disabled-reduced-motion"
+      ],
+      "proves": "Each row is emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/motion-domains-test.js",
+      "test": "%s: none needs no resource beside one",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "transform-none-disabled-reduced-motion"
+      ],
+      "proves": "`none` undoes a transform and an animation."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/motion-domains-test.js",
+      "test": "%s refuses the approval of %j: %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "transform-functions-individual-transforms",
+        "animation-transition-longhands"
+      ],
+      "proves": "A value that CSS does not know is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/motion-render-test.js",
+      "test": "${CASES} requests compute the values of the plain CSS, with and without reduced motion",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "transform-functions-individual-transforms",
+        "animation-transition-longhands",
+        "transform-none-disabled-reduced-motion"
+      ],
+      "proves": "Functions, individual transforms, transitions and animations."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/motion-render-test.js",
+      "test": "a disabled control does not move under the pointer, and an enabled one does",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "transform-none-disabled-reduced-motion"
+      ],
+      "proves": "A real pointer on a disabled and on an enabled control."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "transform-box",
+      "will-change"
+    ],
+    "withoutBrowserProof": []
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-21",
+  "capability": "CAP-21",
+  "state": "proved",
+  "sets": {
+    "conditional-token-base-precedence": "proved",
+    "cross-theme-resolution": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js",
+      "test": "a condition map is a token value with a default and a stable order",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "conditional-token-base-precedence"
+      ],
+      "proves": "The order of the branches does not depend on how they are written."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js",
+      "test": "the last of many base branches stays below a theme",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "conditional-token-base-precedence",
+        "cross-theme-resolution"
+      ],
+      "proves": "A theme wins over each branch of the base."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js",
+      "test": "refuses %s, with its place, in a token and in a theme",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "conditional-token-base-precedence",
+        "cross-theme-resolution"
+      ],
+      "proves": "A wrong map is refused in both places."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js",
+      "test": "nested and combined themes compute the expected colors in Chromium",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "conditional-token-base-precedence",
+        "cross-theme-resolution"
+      ],
+      "proves": "The computed colors under themes and conditions."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

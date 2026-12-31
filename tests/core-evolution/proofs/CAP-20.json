@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-20",
+  "capability": "CAP-20",
+  "state": "proved",
+  "sets": {
+    "category-grammar-compositional-references": "proved",
+    "missing-category-cycle-diagnostics": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+      "test": "typed grammar facts are category-scoped, references stay private, and composites use the longhand verdict",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "category-grammar-compositional-references",
+        "missing-category-cycle-diagnostics"
+      ],
+      "proves": "A token of another category and an unknown one are refused by name."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js",
+      "test": "generated definitions resolve as an independent reading of them",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "category-grammar-compositional-references"
+      ],
+      "proves": "References through tokens, themes and conditions resolve as an independent model."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js",
+      "test": "cycles through branches and themes are refused with their path",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "missing-category-cycle-diagnostics"
+      ],
+      "proves": "A cycle is refused with its path."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "missing-category-cycle-diagnostics"
+      ],
+      "classes": [
+        "E3"
+      ],
+      "why": "A refused value has no output."
+    }
+  ]
+}

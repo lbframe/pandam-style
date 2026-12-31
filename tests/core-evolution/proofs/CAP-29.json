@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-29",
+  "capability": "CAP-29",
+  "state": "proved",
+  "sets": {
+    "reset-preflight-policy": "proved",
+    "scoped-global-resources": "proved",
+    "external-css-layer-interop": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-test.js",
+      "test": "the reset is a small set that the stylesheet shows, and nothing without the option",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "reset-preflight-policy"
+      ],
+      "proves": "The reset is an option, with a closed list of rules."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-cascade-test.js",
+      "test": "the reset undoes no state that the browser gives to an element",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "reset-preflight-policy"
+      ],
+      "proves": "Native states stay under the reset."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-test.js",
+      "test": "a global rule has the declarations of a style, on elements and without specificity",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "scoped-global-resources"
+      ],
+      "proves": "A global rule is written with the rows of a style."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-test.js",
+      "test": "a page and a recipe have no way to write a global rule",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "scoped-global-resources"
+      ],
+      "proves": "Only the definition writes one."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-cascade-test.js",
+      "test": "global rules, the reset and classes compute as the plain declarations, themes and directions included",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "reset-preflight-policy",
+        "scoped-global-resources"
+      ],
+      "proves": "Computed values of the three beside plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-test.js",
+      "test": "every global rule is below the first class and above the token variables",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "external-css-layer-interop"
+      ],
+      "proves": "The place of the global rules in the layers."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/global-rules-cascade-test.js",
+      "test": "a third party meets the global rules and the classes as documented",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "external-css-layer-interop"
+      ],
+      "proves": "A stylesheet of a third party, in a layer and without."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}
