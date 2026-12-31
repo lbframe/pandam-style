@@ -1039,7 +1039,7 @@ const GUARDS = {
   'a double negation': (state) => `:not(:not(${state}))`,
   'a negated list': (state) => `:not(:is(:not(${state}), [data-a]))`,
   'the state beside it': (state) => `${state}:has([data-a]:disabled)`,
-  'two arms': (state) => `${state}:not([data-a]), ${state}[data-b]`,
+  'two arms': (state) => `${state}:not([data-a]), ${state}:not([data-b])`,
   'a recent selector': (state) =>
     `${state}:not([data-a]), ${state}:not([data-b], [data-c])`,
 };
@@ -1104,7 +1104,7 @@ const VALUE_ORDERS = [
   (i, size) => (i * 11 + 3) % size,
 ];
 /** `names` is written from the condition that loses to the one that wins. */
-function expectOrder(conditions, names, options = {}) {
+function expectOrder(conditions, names, { levels = 1, ...options } = {}) {
   for (const styleResolution of MODES)
     for (const values of VALUE_ORDERS)
       for (const written of [names, [...names].reverse()]) {
@@ -1112,7 +1112,7 @@ function expectOrder(conditions, names, options = {}) {
           Object.fromEntries(written.map((name) => [name, conditions[name]])),
           { values, styleResolution, ...options },
         );
-        expect([weights.size, order]).toEqual([1, names]);
+        expect([weights.size, order]).toEqual([levels, names]);
       }
 }
 const guarded = (guard) =>
@@ -1135,7 +1135,7 @@ test.each(
 test('a state under one guard keeps its place against each state under another', () => {
   // An attribute that must hold is heavier than each state.
   const guards = Object.values(GUARDS).filter(
-    (guard) => !/^:x\[|, :x\[/.test(guard(':x')),
+    (guard) => !guard(':x').startsWith(':x['),
   );
   const conditions = {};
   STATES.forEach((state, i) =>
@@ -1243,6 +1243,8 @@ test.each(Object.entries(INSIDE))(
         Object.entries(states).map(([name, state]) => [name, inside(state)]),
       ),
       Object.keys(states),
+      // On the element itself, an attribute has a level of its own (#578).
+      { levels: inside('').startsWith(':has(') ? 1 : 2 },
     );
   },
 );
@@ -1283,6 +1285,93 @@ test('an attribute inside a functional pseudo-class wins in a browser', () => {
   expect(computed(documents).map(([[color]]) => color)).toEqual(
     documents.map(() => 'rgb(0, 128, 0)'),
   );
+});
+
+// #578: one meaning has one weight, wherever its attribute is written.
+const WRITINGS = {
+  attribute: [HELD, `:is(${HELD})`, `:where(${HELD})`, `:not(:not(${HELD}))`],
+  'an attribute and a state': [
+    `${HELD}:checked`,
+    `:checked${HELD}`,
+    `:is(${HELD}):checked`,
+    `:checked:is(${HELD})`,
+  ],
+  'an attribute and two states': [
+    `${HELD}:checked:required`,
+    `:checked${HELD}:required`,
+    `:checked:required${HELD}`,
+  ],
+  'an attribute and a guard': [
+    `${HELD}:not([data-b])`,
+    `:not([data-b])${HELD}`,
+  ],
+  'a text with colons': ['[data-text=":a:b"]', '[data-text]'],
+};
+const weigh = (selector) => {
+  const { injected } = compiler
+    .buildDesignSystem({ ...definition, conditions: { it: selector } })
+    .create({ n: { color: { it: token('colors.red') } } });
+  return Object.values(injected).map(({ priority }) => priority);
+};
+test('an attribute has one weight in each place of a selector', () => {
+  const [plain] = weigh(HELD);
+  for (const [name, selectors] of Object.entries(WRITINGS))
+    for (const selector of selectors) {
+      expect([name, selector, weigh(selector)]).toEqual([
+        name,
+        selector,
+        [plain],
+      ]);
+      const nested = weigh(`${selector}::before`);
+      expect(nested).toEqual([plain + 5000]);
+    }
+  // Above each state, and below a pseudo-element with or without a state.
+  expect(plain).toBeGreaterThan(weigh(':checked:required:disabled')[0]);
+  const [element] = weigh('::before');
+  expect(plain).toBeLessThan(element);
+  for (const state of [':hover', ':hover:not(:disabled)', ':has(p)', HELD])
+    expect(weigh(`${state}::before`)[0]).toBeGreaterThan(element);
+  // It need not hold in these: the weight is the one of a function.
+  for (const selector of [
+    `:is(:hover, ${HELD})`,
+    `:not(${HELD})`,
+    `:hover:not(${HELD})`,
+    `:is(${HELD} *)`,
+  ])
+    expect(weigh(selector)).toEqual(weigh(':not(:disabled)'));
+});
+
+test('an attribute wins in a browser wherever it is written, and a state after it', () => {
+  const documents = [];
+  const expected = [];
+  const page = (conditions, order, attributes) => {
+    for (const useLayers of [true, false]) {
+      const built = compiler.buildDesignSystem({ ...definition, conditions });
+      const { compiled, injected } = built.create({
+        n: {
+          color: Object.fromEntries(
+            order.map((name) => [
+              name,
+              token(`colors.${name === 'wins' ? 'green' : 'red'}`),
+            ]),
+          ),
+        },
+      });
+      documents.push(
+        `<!doctype html><style>${compiler.renderCss(built.injected)}${sheet(injected, useLayers)}</style>` +
+          `<input type="checkbox" checked required disabled data-text=":a:b" ${attributes} class="${built.props(compiled.n).className}" data-read>`,
+      );
+      expected.push('rgb(0, 128, 0)');
+    }
+  };
+  // One attribute against a state that CSS counts as much, or more.
+  for (const selectors of Object.values(WRITINGS))
+    for (const wins of selectors)
+      page({ wins, a: ':disabled' }, ['wins', 'a'], 'data-held');
+  // The state beside the attribute decides against the attribute alone.
+  for (const wins of WRITINGS['an attribute and a state'])
+    page({ wins, a: HELD }, ['wins', 'a'], 'data-held');
+  expect(computed(documents).map(([[color]]) => color)).toEqual(expected);
 });
 
 // #575: `names` of the states of one element, from the one that loses.

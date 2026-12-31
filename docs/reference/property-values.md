@@ -490,7 +490,8 @@ scroll offsets, corners, sizes and overscroll:
 When two conditions match, their place in the map or the block does not decide which
 one wins for a property. Their weight does. From light to heavy: `@supports`, the
 pseudo-classes, `@media`, `@container`, an attribute such as
-`[aria-disabled="true"]`, a pseudo-element.
+`[aria-disabled="true"]`, a pseudo-element. An attribute has this weight wherever it is
+written: `:hover[data-open]`, `[data-open]:hover`, `:is([data-open])`.
 
 - Common pseudo-classes, from light to heavy: `:checked`, `:invalid`, `:hover`,
   `:focus-within`, `:focus`, `:focus-visible`, `:active`, `:disabled`. So `disabled`

@@ -65,6 +65,11 @@ with the text before and after.
 - An attribute inside `:has()`, `:is()` or `:where()` wins over the states there (#530):
   `:has([aria-invalid="true"])` over `:has(:focus-visible)`. The states won before.
   [Order of conditions](docs/reference/property-values.md#order-of-conditions) has the rule for a list.
+- A selector has one weight for one meaning (#578). `:hover[aria-selected="true"]` weighed less than
+  `[aria-selected="true"]` alone, so its style was lost, and `[data-open]::before` less than
+  `::before`. The place of an attribute no longer counts, and a pseudo-element keeps its
+  weight after a function. The default conditions, and definitions without such a selector, keep
+  their output.
 
 ### Browsers
 

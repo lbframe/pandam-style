@@ -775,6 +775,9 @@ export const RELATION_PRIORITIES: $ReadOnly<{ [string]: number }> = {
 // a relationship below the next relationship.
 export const ATTRIBUTE_STATE_PRIORITY = 180;
 
+// On the element itself (#578): a level of its own, below a pseudo-element.
+const ATTRIBUTE_PRIORITY = 3000;
+
 type AtRulePriorities = {
   '@supports': 30,
   '@media': 200,
@@ -912,6 +915,18 @@ function getRelationPriority(key: string): number | void {
   return RELATION_PRIORITIES[read.relation] + weight / 100;
 }
 
+const TERMINAL_ELEMENT = /::[\w-]+$/;
+
+// One selector has one weight, wherever its attribute is written (#578): a
+// pseudo-element, then an attribute that must hold, then the pseudo-classes.
+function getSelectorPriority(key: string): number | void {
+  if (!key.startsWith(':') && !key.startsWith('[')) return;
+  const states = key.replace(TERMINAL_ELEMENT, '');
+  if (states !== '' && states !== key)
+    return PSEUDO_ELEMENT_PRIORITY + getPriority(states);
+  if (holdsAttribute(key)) return ATTRIBUTE_PRIORITY;
+}
+
 export default function getPriority(key: string): number {
   if (blockBorderLonghands.has(key) || whiteSpaceLonghands.has(key)) {
     return 3001;
@@ -920,6 +935,9 @@ export default function getPriority(key: string): number {
   if (relationPriority != null) return relationPriority;
   const atRulePriority = getAtRulePriority(key);
   if (atRulePriority) return atRulePriority;
+
+  const selectorPriority = getSelectorPriority(key);
+  if (selectorPriority != null) return selectorPriority;
 
   const compoundPriority = getCompoundPseudoPriority(key);
   if (compoundPriority != null) return compoundPriority;

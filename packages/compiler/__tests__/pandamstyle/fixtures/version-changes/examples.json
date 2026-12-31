@@ -1110,6 +1110,100 @@
       }
     },
     {
+      "id": "attribute-after-state",
+      "title": "an attribute after a pseudo-class",
+      "baseline": "alpha2",
+      "guide": [
+        ":hover[aria-selected=\"true\"]"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "both": ":hover[aria-selected=\"true\"]",
+            "selected": "[aria-selected=\"true\"]"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, both: 0.4, selected: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, selected: { base: 0.8, both: 0.8 }, both: 0.4 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "[aria-selected=\"true\"]"
+          ]
+        }
+      }
+    },
+    {
+      "id": "element-after-function",
+      "title": "a pseudo-element after a function",
+      "baseline": "alpha2",
+      "guide": [
+        ":hover:not(:disabled)::before"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "guarded": ":hover:not(:disabled)::before",
+            "before": "::before"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, guarded: 0.4, before: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, before: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "::before"
+          ]
+        }
+      }
+    },
+    {
       "id": "unread-token",
       "title": "the variable of a token that nothing reads",
       "baseline": "alpha2",
