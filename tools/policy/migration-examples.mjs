@@ -9,6 +9,7 @@
 //
 //   node tools/policy/migration-examples.mjs [--examples <file>]
 //     [--alpha1 <closure>] [--alpha2 <closure>] [--ce021 <pack dir>]
+//     [--candidate <closure>]
 //
 // Runs every example of a file through the public Project Service: its `before`
 // against its baseline compiler, then what the same input gives now (`ce022` or
@@ -26,6 +27,10 @@
 //   --ce021   a CE-02.1 candidate pack directory (`archive.mjs candidate-pack
 //             --dest <dir>` run at the CE-02.1 head); its candidate.json must
 //             name the CE-02.1 commit below, or the tool exits 2
+//
+//   --candidate  a directory with an installed @pandamstyle/compiler, which runs
+//             in the place of the workspace build: package-qualification.js gives
+//             the one of its archives
 //
 // A baseline that is not given is skipped loudly: each of its checks is
 // reported with `skipped` and the reason. Prints JSON; exits 1 on any failed
@@ -119,9 +124,13 @@ const baselines = {
   ),
   ce021: ce021Lib(arg('--ce021') && path.resolve(arg('--ce021'))),
 };
+const installed = arg('--candidate');
 const candidate = {
-  lib: path.join(REPO, 'packages/compiler/lib/index.mjs'),
-  identity: 'workspace build',
+  lib:
+    installed == null
+      ? path.join(REPO, 'packages/compiler/lib/index.mjs')
+      : libOf(path.resolve(installed)),
+  identity: installed == null ? 'workspace build' : 'installed archive',
 };
 
 const pageOf = (calls, imports = 'create, token', prelude = '') =>
@@ -466,7 +475,7 @@ async function main() {
     0,
   );
   process.stdout.write(
-    `${JSON.stringify({ examples: results.length, passed, failed: failed.length, skipped, failures: failed, results }, null, 2)}\n`,
+    `${JSON.stringify({ candidate: candidate.identity, examples: results.length, passed, failed: failed.length, skipped, failures: failed, results }, null, 2)}\n`,
   );
   if (skipped.length > 0) {
     process.stderr.write(

@@ -2227,6 +2227,47 @@ async function runSdkChecks(consumerDir, commandLog) {
   };
 }
 
+const MIGRATION_EXAMPLES =
+  'packages/compiler/__tests__/pandamstyle/fixtures/version-changes';
+
+/** The rows of docs/reference/version-changes.md, with the installed compiler. */
+function runMigrationExamples(consumerDir, commandLog) {
+  const examples = path.join(
+    consumerDir,
+    'migration',
+    MIGRATION_EXAMPLES,
+    'examples.json',
+  );
+  const { stdout, durationMs } = requireSuccess(
+    process.execPath,
+    [
+      path.join(REPO, 'tools/policy/migration-examples.mjs'),
+      '--examples',
+      examples,
+      '--candidate',
+      consumerDir,
+    ],
+    { cwd: consumerDir },
+  );
+  const report = JSON.parse(stdout);
+  assert.equal(report.candidate, 'installed archive');
+  assert.equal(report.failed, 0);
+  // Each row, and the component that was migrated in Alpha 1.
+  assert.equal(report.examples, readJson(examples).examples.length + 1);
+  for (const { id, checks } of report.results)
+    assert(
+      checks.some(({ step, ok }) => step.startsWith('now') && ok === true),
+      `the installed compiler did not run ${id}`,
+    );
+  commandLog.push({
+    name: 'external-migration-examples',
+    command: 'node migration-examples.mjs --candidate <consumer>',
+    exitCode: 0,
+    durationMs,
+  });
+  return { examples: report.examples, passed: report.passed };
+}
+
 function nodeRuntimeMatrix(consumerDir, minimumNodePath, commandLog) {
   makeRuntimeSmoke(consumerDir);
   const runtimes = [
@@ -2918,6 +2959,7 @@ async function runExternalConsumer(
     commandLog,
   );
   const sdk = await runSdkChecks(consumerDir, commandLog);
+  const migration = runMigrationExamples(consumerDir, commandLog);
   const vite = runVitePackageChecks(consumerDir, packages, commandLog);
   const next = runNextPackageChecks(consumerDir, packages, commandLog);
   const rsbuild = runRsbuildPackageChecks(consumerDir, packages, commandLog);
@@ -3069,6 +3111,7 @@ async function runExternalConsumer(
     runtimeMatrix,
     experimentalCompatibility,
     sdk,
+    migration,
     vite,
     next,
     rsbuild,
@@ -3657,6 +3700,17 @@ async function main() {
       ),
     );
 
+    // The sources are away while the installed packages run.
+    // The component of the examples is the pilot, at its place beside them.
+    for (const directory of [MIGRATION_EXAMPLES, 'examples/pilots/vite-react'])
+      fs.cpSync(
+        path.join(REPO, directory),
+        path.join(consumerDir, 'migration', directory),
+        {
+          recursive: true,
+          filter: (file) => path.basename(file) !== 'node_modules',
+        },
+      );
     report.externalConsumer = await withPackageSourcesUnavailable(
       scratchRoot,
       async (parked) => {
