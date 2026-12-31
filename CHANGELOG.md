@@ -60,6 +60,12 @@ with the text before and after.
 - `textShadow` refuses a `shadows` token with `inset` or a spread length, at the place of the use
   (#529). A browser dropped that declaration without a word, and with it the earlier values of a list.
 
+### Order of conditions
+
+- An attribute inside `:has()`, `:is()` or `:where()` wins over the states there (#530):
+  `:has([aria-invalid="true"])` over `:has(:focus-visible)`. The states won before.
+  [Order of conditions](docs/reference/property-values.md#order-of-conditions) has the rule for a list.
+
 ### Browsers
 
 - The styles of PandamStyle work on each host with the header

@@ -11,10 +11,14 @@
  * A guard hides a state from the weights: `:hover:not(:disabled)` and
  * `:active:not(:disabled)` both weigh 40. The key of a selector is therefore the
  * weights of the pseudo-classes that must hold for it to match, the heaviest
- * first, so that a guard does not change the order of the states it guards.
+ * first, so that a guard does not change the order of the states it guards. An
+ * attribute that must hold is heavier than each of them (#530).
  */
 
-import { PSEUDO_CLASS_PRIORITIES } from './property-priorities';
+import {
+  ATTRIBUTE_STATE_PRIORITY,
+  PSEUDO_CLASS_PRIORITIES,
+} from './property-priorities';
 import { withoutStrings } from './rule-text';
 
 const PART =
@@ -55,6 +59,8 @@ function parse(parts) {
         list: parse(parts),
       });
     } else if (COMBINATOR.test(part)) arm.push([]);
+    else if (part[0] === '[')
+      arm[arm.length - 1].push({ name: '[', list: null });
     else if (/^:[^:]/.test(part))
       arm[arm.length - 1].push({ name: part.toLowerCase(), list: null });
     else arm[arm.length - 1].push(null);
@@ -63,8 +69,12 @@ function parse(parts) {
   return arms.map((arm) => arm.filter((compound) => compound.length > 0));
 }
 
+// Two attributes say no more than one: their text decides, as for one alone.
 const heavyFirst = (weights) =>
-  [...weights]
+  weights
+    .filter(
+      (w, i) => w !== ATTRIBUTE_STATE_PRIORITY || weights.indexOf(w) === i,
+    )
     .sort((a, b) => b - a)
     .map((weight) => String(weight).padStart(3, '0'))
     .join('');
@@ -84,6 +94,7 @@ function statesOfPart(part) {
   if (part === null) return NOTHING;
   const { name, list } = part;
   if (name === ':not') return statesOfNone(list);
+  if (name === '[') return { own: [ATTRIBUTE_STATE_PRIORITY], related: [] };
   if (name === ':has') return asRelated(statesOfList(list));
   // `:is()` and `:where()` say nothing but their list. The list of the others
   // is a number, a language, or a number `of` a selector.
@@ -106,10 +117,24 @@ function statesOfArm(arm) {
   );
 }
 
-/** One of the arms must hold: a list weighs as its heaviest one. */
+/**
+ * One of the arms must hold: a list weighs as its heaviest one. An attribute that
+ * one arm does not have need not hold, so the pseudo-classes decide there.
+ */
 function statesOfList(arms) {
-  return arms
-    .map(statesOfArm)
+  const all = arms.map(statesOfArm);
+  const must = (side) => {
+    const isHeld = all.every((arm) =>
+      arm[side].includes(ATTRIBUTE_STATE_PRIORITY),
+    );
+    return (weight) => isHeld || weight !== ATTRIBUTE_STATE_PRIORITY;
+  };
+  const [own, related] = [must('own'), must('related')];
+  return all
+    .map((arm) => ({
+      own: arm.own.filter(own),
+      related: arm.related.filter(related),
+    }))
     .reduce((a, b) => (keyOf(b) > keyOf(a) ? b : a), NOTHING);
 }
 
@@ -126,7 +151,17 @@ function statesOfNone(arms) {
   );
 }
 
+const statesOf = (selector) => statesOfList(parse(selector.match(PART) ?? []));
+
 /** What a selector compares by, before its text. */
 export function stateKey(selector) {
-  return keyOf(statesOfList(parse(selector.match(PART) ?? [])));
+  return keyOf(statesOf(selector));
+}
+
+/** Whether the element that a selector matches must have an attribute. */
+export function holdsAttribute(selector) {
+  return (
+    selector.includes('[') &&
+    statesOf(selector).own.includes(ATTRIBUTE_STATE_PRIORITY)
+  );
 }

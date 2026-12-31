@@ -1133,7 +1133,10 @@ test.each(
 });
 
 test('a state under one guard keeps its place against each state under another', () => {
-  const guards = Object.values(GUARDS);
+  // An attribute that must hold is heavier than each state.
+  const guards = Object.values(GUARDS).filter(
+    (guard) => !/^:x\[|, :x\[/.test(guard(':x')),
+  );
   const conditions = {};
   STATES.forEach((state, i) =>
     guards.forEach((guard, k) => (conditions[`s${i}g${k}`] = guard(state))),
@@ -1207,6 +1210,78 @@ test('nested conditions, markers and the states around an element keep the order
       list: ':is(:hover, :active)',
     },
     ['negated', 'hover', 'around', 'two', 'visible', 'list'],
+  );
+});
+
+// #530: which attributes must hold, inside a functional pseudo-class.
+const HELD = '[data-held]';
+const INSIDE = {
+  has: (state) => `:has(${state})`,
+  'has a child': (state) => `:has(> ${state}:not([data-b]))`,
+  is: (state) => `:is(${state})`,
+  where: (state) => `:where(${state})`,
+  nested: (state) => `:is(:where(${state}))`,
+  negated: (state) => `:not(:not(${state}))`,
+  'has a list': (state) => `:has(:is(${state}))`,
+};
+test.each(Object.entries(INSIDE))(
+  'an attribute that must hold in %s wins over each state there',
+  (_name, inside) => {
+    const states = {
+      none: `:not(${HELD})`,
+      hover: ':hover',
+      // One arm has it: it need not hold, and the state decides.
+      either: `:is(:active, ${HELD})`,
+      disabled: ':disabled',
+      // Two attributes weigh as one, then the text decides.
+      two: `:is(${HELD}[data-b], ${HELD}[data-c])`,
+      attribute: HELD,
+      attributeState: `:focus${HELD}`,
+    };
+    expectOrder(
+      Object.fromEntries(
+        Object.entries(states).map(([name, state]) => [name, inside(state)]),
+      ),
+      Object.keys(states),
+    );
+  },
+);
+
+test('an attribute inside a functional pseudo-class wins in a browser', () => {
+  const states = [':checked', ':required', ':disabled'];
+  const forms = Object.entries(INSIDE);
+  const documents = [];
+  for (const useLayers of [true, false])
+    for (const [, inside] of forms) {
+      const conditions = {
+        held: inside(HELD),
+        ...Object.fromEntries(
+          states.map((state, i) => [`s${i}`, inside(state)]),
+        ),
+      };
+      const built = compiler.buildDesignSystem({ ...definition, conditions });
+      const { compiled, injected } = built.create({
+        n: {
+          color: Object.fromEntries(
+            Object.keys(conditions).map((name) => [
+              name,
+              token(`colors.${name === 'held' ? 'green' : 'red'}`),
+            ]),
+          ),
+        },
+      });
+      const cls = built.props(compiled.n).className;
+      const input = (extra) =>
+        `<input type="checkbox" checked required disabled data-held ${extra}>`;
+      documents.push(
+        `<!doctype html><style>${compiler.renderCss(built.injected)}${sheet(injected, useLayers)}</style>` +
+          (inside('').startsWith(':has(')
+            ? `<div class="${cls}" data-read>${input('')}</div>`
+            : input(`class="${cls}" data-read`)),
+      );
+    }
+  expect(computed(documents).map(([[color]]) => color)).toEqual(
+    documents.map(() => 'rgb(0, 128, 0)'),
   );
 });
 

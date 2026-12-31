@@ -8,6 +8,7 @@
  */
 
 import { readMarkerSelector } from '../../design-system/policy/markers';
+import { holdsAttribute } from './state-order';
 
 // Physical properties that have logical equivalents:
 const longHandPhysical = new Set<string>();
@@ -770,9 +771,9 @@ export const RELATION_PRIORITIES: $ReadOnly<{ [string]: number }> = {
   'next-sibling': 42,
 };
 
-// In a relationship, an attribute that must hold: above every pseudo-class, as
-// on the element itself, and below the next relationship.
-const RELATION_ATTRIBUTE_PRIORITY = 180;
+// Among the states that must hold, an attribute: above every pseudo-class, and in
+// a relationship below the next relationship.
+export const ATTRIBUTE_STATE_PRIORITY = 180;
 
 type AtRulePriorities = {
   '@supports': 30,
@@ -893,7 +894,7 @@ export function getDefaultPriority(key: string): number | void {
 }
 
 // A state weighs as an attribute that must hold, else as its strongest
-// pseudo-class. What is inside a functional pseudo-class does not count.
+// pseudo-class. A pseudo-class inside a functional one does not count.
 function getRelationPriority(key: string): number | void {
   const read = readMarkerSelector(key);
   if (read == null) return;
@@ -901,8 +902,8 @@ function getRelationPriority(key: string): number | void {
   // inside out.
   let top = read.state.replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, '[]');
   while (/\([^()]*\)/.test(top)) top = top.replace(/\([^()]*\)/g, '');
-  const weight = top.includes('[')
-    ? RELATION_ATTRIBUTE_PRIORITY
+  const weight = holdsAttribute(read.state)
+    ? ATTRIBUTE_STATE_PRIORITY
     : Math.max(
         ...(top.match(/:[a-z-]+/gi) ?? ['']).map(
           (name) => PSEUDO_CLASS_PRIORITIES[name.toLowerCase()] ?? 40,

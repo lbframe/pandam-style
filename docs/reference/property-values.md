@@ -527,7 +527,9 @@ pseudo-classes, `@media`, `@container`, an attribute such as
   `:hover:not(:disabled)`. When two selectors have one weight, the states that must
   hold on the element decide, the heaviest first, then those of another element, as in
   `:has(:active)`. A state inside `:not()` does not count. A list counts as its
-  heaviest state. The specificity of CSS stays: `:hover:not(:disabled)` wins over a bare
+  heaviest state. An attribute is heavier than each state there too:
+  `:has([aria-invalid="true"])` wins over `:has(:focus-visible)`. In one list with a state,
+  as in `:is(:hover, [data-hover])`, the attribute need not hold and does not count. The specificity of CSS stays: `:hover:not(:disabled)` wins over a bare
   `:active`, so write the same guard on each state.
 - Two `@supports`, two attributes, or two selectors with the same states, take the
   alphabetical order of their CSS text: the later one wins.
