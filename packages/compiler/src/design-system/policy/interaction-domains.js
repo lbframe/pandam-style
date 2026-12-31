@@ -87,6 +87,12 @@ export const INTERACTION_ROWS = Object.freeze([
     grammar: 'auto | none',
     family: 'color-adaptation',
   },
+  {
+    // #582.
+    key: 'printColorAdjust',
+    grammar: 'economy | exact',
+    family: 'color-adaptation',
+  },
   { key: 'fieldSizing', grammar: 'fixed | content', family: 'form-controls' },
 ]);
 

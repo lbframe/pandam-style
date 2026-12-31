@@ -55,15 +55,15 @@ const SAMPLES = [
     'under right',
   ],
   ...['1px 1px rgb(1, 2, 3)', 'linear-gradient(red, blue)', '"wght" 1'],
+  'red blue',
   ...`dashed none center hidden column round fixed nowrap linear border-box strict
     stable auto all break-word both evenodd multiply inset(50%) padding-box
     grayscale(1) translateY(1px) underline italic bidi-override isolate wrap always
     smooth bottom hide avoid size preserve collapse content crisp-edges rtl
     non-scaling-stroke alphabetic fill reverse paused add allow-discrete preserve-3d
     double optimizeSpeed capitalize from-font small-caps sub historical-forms under
-    inside vertical-rl upright normal 45deg ordinal ruby url(data:,x)`.split(
-    /\s+/,
-  ),
+    inside vertical-rl upright normal 45deg ordinal ruby url(data:,x) left clone
+    exact end alpha dark trim-both text`.split(/\s+/),
 ];
 
 const COLORS = {

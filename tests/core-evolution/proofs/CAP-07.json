@@ -3,7 +3,7 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-07",
   "capability": "CAP-07",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "overflow-axis-computed-interaction": "proved",
     "scroll-snap-overscroll-gutter": "proved",
@@ -84,21 +84,33 @@
         "clipping-containment"
       ],
       "proves": "Each value of `contain`, also as the containing block of a fixed box."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-test.js",
+      "test": "%s, in each mode, a recipe and conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "clipping-containment",
+        "scroll-snap-overscroll-gutter"
+      ],
+      "proves": "`contain-intrinsic-*`, `overflow-anchor`, `scrollbar-color` and `scrollbar-width` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+      "test": "%s renders as its plain CSS, and its loss is seen",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "clipping-containment",
+        "scroll-snap-overscroll-gutter"
+      ],
+      "proves": "The placeholder sizes, the scrollports and the computed values are those of the plain CSS."
     }
   ],
   "gaps": [],
-  "without": [],
-  "properties": {
-    "notAdmitted": [
-      "contain-intrinsic-block-size",
-      "contain-intrinsic-height",
-      "contain-intrinsic-inline-size",
-      "contain-intrinsic-size",
-      "contain-intrinsic-width",
-      "overflow-anchor",
-      "scrollbar-color",
-      "scrollbar-width"
-    ],
-    "withoutBrowserProof": []
-  }
+  "without": []
 }

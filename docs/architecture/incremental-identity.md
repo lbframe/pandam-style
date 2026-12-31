@@ -34,13 +34,15 @@ each input in one project and reads this page. A `-` in the columns `css map`, `
 
 - `registry` is `registryDigest`, in every file and in the first line of `styles.css`.
 - `page` is the compiled code of one page. `artifact set` is `artifactSetDigest`.
+- `css map` holds the place of each class name in the stylesheet. It moves when the new name
+  of a class has another length or another place, so an edit of one value can leave it.
 - `session` is no identity: it says that a page is compiled again.
 
 | Input | registry | module | types | manifest | css | css map | page | artifact set | report | session |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `definition.systemId`, `definition.conditions`, `definition.recipes`, `resources: shadow`, `resources: border`, `resources: font`, `resources: declarations`, `resources: keyframes`, `resources: mask`, `resources: tracks`, `resources: autoTracks`, `resources: clipShape`, `resources: dashArray`, `resources: asset`, `resources: counterStyle`, `resources: fontFeatures`, `resources: fontVariations`, `resources: quotes`, `resources: counter`, `resources: counterGroup` | x | x | x | x | x | x | x | x | x | x |
+| `definition.systemId`, `definition.conditions`, `definition.recipes`, `resources: shadow`, `resources: border`, `resources: font`, `resources: declarations`, `resources: keyframes`, `resources: mask`, `resources: tracks`, `resources: autoTracks`, `resources: clipShape`, `resources: dashArray`, `resources: asset`, `resources: counterStyle`, `resources: fontFeatures`, `resources: fontVariations`, `resources: quotes`, `resources: counter`, `resources: counterGroup`, `resources: hyphen` | x | x | x | x | x | x | x | x | x | x |
 | `definition.markers`, `definition.patterns`, `definition.enhancements`, `definition.packages`, `definition.overrides`, `tokens.radii`, `tokens.fontWeights`, `tokens.lineHeights`, `tokens.letterSpacings`, `tokens.shadows`, `tokens.easings`, `tokens.sizes`, `tokens.filters`, `tokens.transforms`, `tokens.opacities`, `tokens.zIndices`, `tokens.ratios`, `resources: global`, `resources: fontFace`, `resources: variable` | x | x | x | x | x | - | - | x | x | - |
-| `definition.themes`, `bytes of a resource file`, `file of a package`, `resources: gradient`, `resources: animation`, `resources: filter`, `resources: transform`, `resources: areas`, `resources: floatShape` | x | x | x | x | x | - | x | x | x | x |
+| `definition.themes`, `bytes of a resource file`, `file of a package`, `resources: gradient`, `resources: animation`, `resources: filter`, `resources: transform`, `resources: areas`, `resources: floatShape`, `resources: scrollbarColors`, `resources: svgMarker` | x | x | x | x | x | - | x | x | x | x |
 | `definition.propertyDomains`, `version of a package`, `tokens.colors`, `tokens.spacing`, `tokens.fontFamilies`, `tokens.fontSizes`, `tokens.durations`, `tokens.borderWidths`, `resources: background`, `resources: content` | x | x | x | x | x | - | - | x | x | x |
 | `definition.resourceOrigins`, `definition.approvedResources`, `module of a package, the same data` | - | - | - | - | - | - | - | - | - | - |
 | `definition.reset` | x | x | x | x | x | x | - | x | x | - |

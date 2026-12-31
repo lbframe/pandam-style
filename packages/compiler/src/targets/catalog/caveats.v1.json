@@ -1584,6 +1584,86 @@
       "disposition": "irrelevant",
       "effectiveFrom": "17",
       "rationale": "The note is about ::before and ::after in a 3D rendering context, fixed in Safari 17."
+    },
+    {
+      "path": "css.properties.zoom",
+      "engines": ["firefox"],
+      "note": "3972f7191ef457bd",
+      "disposition": "irrelevant",
+      "effectiveFrom": "131",
+      "rationale": "The note is about SVG elements in releases below 131."
+    },
+    {
+      "path": "css.properties.zoom",
+      "engines": ["firefox_android"],
+      "note": "3ff9d1dc94a8008d",
+      "disposition": "irrelevant",
+      "effectiveFrom": "131",
+      "rationale": "The note is about SVG elements in releases below 131."
+    },
+    {
+      "path": "css.properties.font-size-adjust",
+      "engines": ["firefox"],
+      "note": "3d570a41f5b42a69",
+      "disposition": "irrelevant",
+      "effectiveFrom": "40",
+      "rationale": "The note is about the value 0 in releases below 40."
+    },
+    {
+      "path": "css.properties.font-size-adjust",
+      "engines": ["firefox_android"],
+      "note": "70f97a846f9ce127",
+      "disposition": "irrelevant",
+      "effectiveFrom": "40",
+      "rationale": "The note is about the value 0 in releases below 40."
+    },
+    {
+      "path": "css.properties.text-autospace",
+      "engines": [
+        "chrome",
+        "chrome_android",
+        "edge",
+        "firefox",
+        "firefox_android",
+        "safari",
+        "safari_ios",
+        "webview_android"
+      ],
+      "note": "bb72aec00092979b",
+      "disposition": "irrelevant",
+      "rationale": "The note is about the initial value. The compiler emits a value that the design system approves, and no reset of this property."
+    },
+    {
+      "path": "css.properties.rx",
+      "engines": ["safari"],
+      "note": "62ffbbaf145c096e",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
+    },
+    {
+      "path": "css.properties.rx",
+      "engines": ["safari_ios"],
+      "note": "74d648b9f29e672a",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
+    },
+    {
+      "path": "css.properties.ry",
+      "engines": ["safari"],
+      "note": "62ffbbaf145c096e",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
+    },
+    {
+      "path": "css.properties.ry",
+      "engines": ["safari_ios"],
+      "note": "74d648b9f29e672a",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
     }
   ],
   "compatData": {

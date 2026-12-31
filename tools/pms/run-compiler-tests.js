@@ -75,6 +75,7 @@ const IN_BAND_SUITES = [
   'global-rules-cascade-test.js',
   'keyframes-test.js',
   'motion-render-test.js',
+  'planned-properties-render-test.js',
   'resource-files-test.js',
   'responsive-render-test.js',
   'scroll-geometry-test.js',

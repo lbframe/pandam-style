@@ -3,7 +3,7 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-12",
   "capability": "CAP-12",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "text-align-center-right-end": "proved",
     "white-space-pre-pre-wrap-pre-line": "proved",
@@ -83,11 +83,5 @@
     }
   ],
   "gaps": [],
-  "without": [],
-  "properties": {
-    "notAdmitted": [
-      "page"
-    ],
-    "withoutBrowserProof": []
-  }
+  "without": []
 }

@@ -392,6 +392,11 @@ describe('executed claims of the closures', () => {
         'safari:equivalent-fallback/platform-inapplicable',
         'safari_ios:equivalent-fallback/platform-inapplicable',
       ],
+      // Admitted with #582. No review of the note about old versions.
+      'mask-mode': [
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
       'overscroll-behavior': [],
       'transition-behavior': [
         'firefox:unknown/no-data',

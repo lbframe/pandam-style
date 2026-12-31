@@ -60,7 +60,9 @@ export default function transformValue(
     const isCssFunction = cssContentFunctions.some((func) =>
       val.includes(func),
     );
-    const isKeyword = cssContentKeywords.has(val);
+    // `auto` is a keyword of `hyphenate-character` only (#582).
+    const isKeyword =
+      cssContentKeywords.has(val) || (val === 'auto' && key !== 'content');
 
     // A value the author already wrote as CSS is a list of content components:
     // quoted strings, functions and quote keywords. Counting quote characters

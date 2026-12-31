@@ -52,6 +52,34 @@ const SNAP_PAIRS = SNAP.flatMap((block) =>
 const BREAKS =
   'auto | avoid | avoid-page | page | left | right | recto | verso | avoid-column | column';
 
+// #582: `auto` keeps the last size that the browser drew, before the one given.
+const LAST_SIZE = 'auto [ none | <length [0,\u221E]> ]';
+const intrinsicSize = (suffix, more) => ({
+  key: `containIntrinsic${suffix}`,
+  grammar: `none | <length [0,\u221E]> | ${LAST_SIZE}`,
+  family: 'containment',
+  tokens: ['sizes', 'spacing'],
+  scalar: '<length [0,\u221E]>',
+  ...more,
+});
+
+/** Grammar branch -> its reader, as those of `motion-domains.js`. */
+export const LAYOUT_READERS = new Map([
+  [
+    LAST_SIZE,
+    (value, { numeric }) => {
+      const [first, size, ...others] = String(value).trim().split(/\s+/);
+      const text =
+        size?.toLowerCase() === 'none'
+          ? 'none'
+          : numeric('<length [0,\u221E]>', size ?? '');
+      return first.toLowerCase() === 'auto' && text != null && others.length < 1
+        ? { canonical: `auto ${text}` }
+        : { rule: 'grammar-mismatch' };
+    },
+  ],
+]);
+
 const kebab = (key) =>
   key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
@@ -122,6 +150,10 @@ const SCROLL_ROWS = [
     opaqueValues: ['stable both-edges'],
   },
   keywordRow('scrollBehavior', 'auto | smooth'),
+  // #582. The two colors of a scrollbar are a `scrollbarColors` resource.
+  keywordRow('overflowAnchor', 'auto | none'),
+  keywordRow('scrollbarWidth', 'auto | thin | none'),
+  keywordRow('scrollbarColor', 'auto | <color>{2}'),
   ...scrollBox('scrollMargin', { grammar: '<length>', scalar: '<length>' }),
   ...scrollBox('scrollPadding', {
     grammar: 'auto | <length-percentage [0,\u221E]>',
@@ -171,6 +203,8 @@ export const PROPERTY_SPECIFICITY_ONLY = Object.freeze(
     'overflowInline',
     'scrollMarginBlockStart',
     'scrollMarginBlockEnd',
+    'containIntrinsicBlockSize',
+    'containIntrinsicInlineSize',
   ]),
 );
 
@@ -228,8 +262,65 @@ export const LAYOUT_ROWS = Object.freeze([
     family: 'alignment',
     longhands: ['align-self', 'justify-self'],
   },
+  // #582: `footnote` and the page floats have no browser engine.
+  {
+    key: 'float',
+    grammar: 'none | left | right | inline-start | inline-end',
+    family: 'display-box',
+  },
+  {
+    key: 'clear',
+    grammar: 'none | left | right | both | inline-start | inline-end',
+    family: 'display-box',
+  },
+  {
+    key: 'zoom',
+    grammar: '<number [0,\u221E]> | <percentage [0,\u221E]>',
+    family: 'display-box',
+  },
+  {
+    key: 'boxDecorationBreak',
+    grammar: 'slice | clone',
+    family: 'display-box',
+  },
+  // The name of a page: it breaks the print where the name changes.
+  {
+    key: 'page',
+    grammar: 'auto | <custom-ident>',
+    family: 'fragmentation-print',
+  },
+  intrinsicSize('Size', {
+    longhands: over('containIntrinsic', ['Width', 'Height']),
+  }),
+  ...['Width', 'Height', 'BlockSize', 'InlineSize'].map((suffix) =>
+    intrinsicSize(suffix),
+  ),
   ...SCROLL_ROWS,
 ]);
+
+/** #582: `[{ thumb, track }]`, two color tokens. */
+function composeScrollbar(value, tools) {
+  const [colors] = value;
+  const keys =
+    value.length === 1 && colors != null && typeof colors === 'object'
+      ? Reflect.ownKeys(colors)
+      : [];
+  if (keys.length !== 2 || !keys.includes('thumb') || !keys.includes('track')) {
+    tools.refuse([], 'scrollbar-colors');
+    return null;
+  }
+  return ['thumb', 'track']
+    .map((part) => tools.color(colors[part], ['0', part]))
+    .join(' ');
+}
+
+export const LAYOUT_RESOURCE_KINDS = Object.freeze({
+  scrollbarColors: {
+    properties: ['scrollbarColor'],
+    approved: ['scrollbarColor'],
+    compose: composeScrollbar,
+  },
+});
 
 /** The CSS names of these rows. */
 export function layoutPropertyNames() {

@@ -4,8 +4,8 @@
   "task": "CE-14.1",
   "generatedBy": "node tools/coverage/cli.mjs effective",
   "compiler": {
-    "catalogVersion": 9,
-    "catalogDigest": "sha256:4ddd6cdaccf488b7667da7d9e13ef568925e479d7f7c3c4e287f7bed44fd58bd"
+    "catalogVersion": 10,
+    "catalogDigest": "sha256:a8dee40377842afa210aab9f93a581726e37058cc4cca939901b8e889efb5ef0"
   },
   "inputs": [
     {
@@ -62,7 +62,7 @@
       "invalid-input": 3,
       "refused": 8
     },
-    "withTargetFinding": 1,
+    "withTargetFinding": 2,
     "cases": 854,
     "candidatesCompiled": 845
   },
@@ -457,7 +457,7 @@
     {"property":"flex-shrink","value":"0","count":{"W-UTIL-343":1},"result":"default"},
     {"property":"flex-wrap","value":"wrap","count":{"W-UTIL-343":1,"W-MOCKUP-1559":5},"result":"approval"},
     {"property":"font","value":"15px/1.5 var(--font)","count":{"W-MOCKUP-1559":1},"result":"composite","form":"record","needs":["token"]},
-    {"property":"font","value":"inherit","count":{"W-MOCKUP-1559":1},"result":"rewrite","rule":"inherited-font-as-longhands"},
+    {"property":"font","value":"inherit","count":{"W-MOCKUP-1559":1},"result":"rewrite","rule":"inherited-font-as-longhands","targets":["property:font-size-adjust"]},
     {"property":"font-display","value":"swap","descriptor":"font-face","count":{"W-MOCKUP-1559":1},"result":"resource","form":"fontFace"},
     {"property":"font-family","value":"var(--fonts-mono)","count":{"W-UTIL-343":1},"result":"token"},
     {"property":"font-family","value":"var(--fonts-display)","count":{"W-UTIL-343":1},"result":"token"},

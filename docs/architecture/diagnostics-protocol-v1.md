@@ -407,7 +407,8 @@ one of these reasons and the path of the part: `tag`, `tag-pair`, `tag-count`,
 `asset-reference`, `counter-style`,
 `counter-entry`, `counter-count`, `counter-duplicate`, `keyword`,
 `expected-number`, `integer` and `stretch-range`. A text is never repeated for a
-private resource.
+private resource. #582 adds `hyphen`, `scrollbar-colors` and `marker-id`, for the kinds
+`hyphen`, `scrollbarColors` and `svgMarker`.
 
 CE-02.2 value and ownership refusals retain the protocol version.
 

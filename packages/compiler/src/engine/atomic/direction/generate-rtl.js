@@ -76,13 +76,6 @@ function flipShadow(value: string) {
   }
 }
 
-const logicalToPhysical: $ReadOnly<{ [string]: string }> = {
-  start: 'right',
-  end: 'left',
-  'inline-start': 'right',
-  'inline-end': 'left',
-};
-
 // These properties are kept for a polyfill that is only used with `legacy-expand-shorthands`
 const inlinePropertyToRTL: $ReadOnly<{
   [key: string]: ($ReadOnly<[string, string]>) => $ReadOnly<[string, string]>,
@@ -129,12 +122,6 @@ const propertyToRTL: $ReadOnly<{
   'border-bottom-start-radius': ([_k, v]) => ['border-bottom-right-radius', v],
   'border-top-end-radius': ([_key, val]) => ['border-top-left-radius', val],
   'border-bottom-end-radius': ([_k, val]) => ['border-bottom-left-radius', val],
-
-  float: ([key, val]) =>
-    logicalToPhysical[val] != null ? [key, logicalToPhysical[val]] : null,
-
-  clear: ([key, val]) =>
-    logicalToPhysical[val] != null ? [key, logicalToPhysical[val]] : null,
 
   start: ([_key, val]) => ['right', val],
   // 'inset-inline-start': ([key, val]) => ['right', val],

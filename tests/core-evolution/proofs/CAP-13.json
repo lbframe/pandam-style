@@ -103,32 +103,43 @@
         "line-clamp-bundle"
       ],
       "proves": "The clamp cuts at its line."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-test.js",
+      "test": "%s, in each mode, a recipe and conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "font-features-variations"
+      ],
+      "proves": "`font-variant`, `font-palette` and `font-size-adjust` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+      "test": "%s renders as its plain CSS, and its loss is seen",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "font-features-variations"
+      ],
+      "proves": "The lines and the computed values are those of the plain CSS."
     }
   ],
   "gaps": [],
   "without": [],
   "properties": {
     "notAdmitted": [
-      "-webkit-text-fill-color",
-      "-webkit-text-stroke",
-      "-webkit-text-stroke-color",
-      "-webkit-text-stroke-width",
       "baseline-source",
       "font-language-override",
-      "font-palette",
-      "font-size-adjust",
-      "font-variant",
       "font-variant-emoji",
       "font-width",
       "hanging-punctuation",
-      "hyphenate-character",
       "hyphenate-limit-chars",
       "initial-letter",
       "ruby-overhang",
-      "text-autospace",
-      "text-box",
-      "text-box-edge",
-      "text-box-trim",
       "text-justify"
     ],
     "withoutBrowserProof": []

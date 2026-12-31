@@ -89,6 +89,9 @@ const KIND_EXAMPLES = {
   counter: { start: 1, step: 2 },
   counterGroup: [{ counter: ref('counterOne'), value: 3 }],
   content: ['a', { counter: ref('counterOne') }],
+  hyphen: ['-'],
+  svgMarker: [{ id: 'arrow' }],
+  scrollbarColors: [{ thumb: token('colors.a'), track: token('colors.b') }],
 };
 
 /** `[kind, value]`: the other shapes of a kind, one for each form of a member. */

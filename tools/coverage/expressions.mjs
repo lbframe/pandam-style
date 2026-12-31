@@ -243,6 +243,7 @@ const COMPOSITES = {
 const FONT = [
   'font-family',
   'font-size',
+  'font-size-adjust',
   'font-weight',
   'font-style',
   'font-stretch',
