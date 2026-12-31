@@ -47,6 +47,7 @@ const DX_SUITES = [
   'packages/vite/test/dx-runtime.test.mjs',
   'packages/vite/test/rename-pairing.test.mjs',
   'packages/vite/test/first-scan.test.mjs',
+  'packages/vite/test/late-saves.test.mjs',
   'packages/vite/test/refused-edit.test.mjs',
   'packages/vite/test/build-findings.test.mjs',
   'packages/vite/test/build-watch.test.mjs',
@@ -81,6 +82,7 @@ const DX_SUITES = [
   'packages/rsbuild/test/owner-kill.test.mjs',
   'packages/rsbuild/test/standalone-project.test.mjs',
   'tools/pms/__tests__/host-css-identity.test.mjs',
+  'tools/pms/__tests__/host-pages-reload.test.mjs',
   'tools/agent/trials.test.mjs',
 ];
 

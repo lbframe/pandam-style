@@ -84,6 +84,11 @@ with the text before and after.
   tells the unchanged definition as a new file during the start (#481).
 - `vite dev` no longer loads a page again when nothing in the definition or its packages changed
   (#587). The first page of a server that started just after a package was written could load twice.
+- `vite dev` ends as a new server does after each edit (#594). A file that was broken and
+  repaired within 50 ms could stay refused, and so could a package that was removed and came
+  back. A change of the design system during a refusal left the old generated module on the page
+  after the repair. A subpath import of that module, or its own address, kept the first one
+  until the server started again.
 - With Vite, a definition that does not load (a missing file, wrong syntax, a `throw`) gives each
   page and each test `PMS_INVALID_DEFINITION` with the cause and the file, until the correction
   (#560). They kept the last design system, and only the log named the failure. An edit that
@@ -106,6 +111,9 @@ with the text before and after.
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
   the old one, such as a font token that goes from `Ac` to `BB`.
+- `rsbuild dev` compiles each page again after an install of another version of a design-system
+  package (#597). The stylesheet was the new one, and the pages could keep the classes and the
+  generated module of the old version until a restart.
 - Rsbuild with a web and a node environment: a save during a compilation could stay refused with
   `mixed-host-revisions` until the next save (#563). Rspack can tell one of the two compilers alone
   of a change. The other one now starts again by itself, with the files that it missed.
