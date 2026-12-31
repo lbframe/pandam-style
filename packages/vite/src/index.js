@@ -165,6 +165,16 @@ async function written(file) {
   }
 }
 
+// Saves that follow each other at once end with one event, not one for each.
+async function quiet(file) {
+  for (let attempt = 0, last; attempt < 10; attempt += 1) {
+    const stamp = fileStamp(file);
+    if (stamp === last) return;
+    last = stamp;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 function firstDiagnosticCode(error) {
   return Array.isArray(error?.diagnostics)
     ? error.diagnostics.find((item) => typeof item?.code === 'string')?.code
@@ -378,6 +388,8 @@ export function pandamstyle(options = {}) {
   let sharedPluginBuild = false;
   let generatedArtifacts = null;
   let cssArtifact = null;
+  // The last revision that the page was told of.
+  let toldRevision = null;
   // The generated module that the last accepted revision has.
   let designContent = null;
   const cssArtifactCache = new Map();
@@ -397,10 +409,8 @@ export function pandamstyle(options = {}) {
   let definitionFault = null;
   // The bytes of the definition that extend.apply wrote.
   let appliedDefinition = null;
-  // The stamp that a file had before it was last read: each source that Vite told
-  // of, and each file of the definition. One file can be both.
-  const readStamps = new Map();
-  const loadedStamps = new Map();
+  // The stamp that a file had at its last event, or before it was read since.
+  const savedStamps = new Map();
   // The fonts and images that the definition names, missing ones too.
   let resourceFiles = [];
   // CE-10.3: the packages of the definition, and the files that make them.
@@ -553,6 +563,7 @@ export function pandamstyle(options = {}) {
       revision: artifacts.revision,
       href: revisionUrl(artifacts.revision),
     });
+    toldRevision = artifacts.revision;
     return cssArtifact;
   }
 
@@ -582,8 +593,9 @@ export function pandamstyle(options = {}) {
         ...packageFiles,
         ...resourceFiles.filter(isNodeModules),
       ]);
-      // An edit can come between the load and this watcher.
-      if (packagesMoved()) queuePackageEvent(record);
+      // An edit can come between the load and this watcher. A load that failed
+      // changed no watcher, and has not looked at the packages.
+      if (definitionFault == null && packagesMoved()) queuePackageEvent(record);
     }
   }
 
@@ -1400,8 +1412,6 @@ export function pandamstyle(options = {}) {
       .join('\n');
 
   function definitionTaken() {
-    for (const file of definitionFiles())
-      loadedStamps.set(file, fileStamp(file));
     if (owner.firstScan != null) owner.firstScan.definition = definitionStamp();
   }
 
@@ -1451,6 +1461,14 @@ export function pandamstyle(options = {}) {
         error?.diagnostics?.some((item) => item.context?.covered === false)
       );
     }
+  }
+
+  // The session can hold the bytes of a revision that the page was not told of.
+  async function isPublished(file) {
+    const { revision: current } = await currentState();
+    return (
+      sameRevision(toldRevision, current) && (await sessionHolds(current, file))
+    );
   }
 
   // The caller holds the queue. Gives whether the session took anything.
@@ -1792,17 +1810,17 @@ export function pandamstyle(options = {}) {
       } finally {
         generatedArtifacts = null;
         cssArtifact = null;
+        toldRevision = null;
         designContent = null;
         cssArtifactCache.clear();
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
         appliedSources.clear();
         appliedDefinition = null;
+        savedStamps.clear();
         definitionModules = null;
         definitionFault = null;
         askedFiles.clear();
-        readStamps.clear();
-        loadedStamps.clear();
         packageWatcher?.close();
         packageWatcher = null;
         if (directoryReturned != null)
@@ -2117,12 +2135,18 @@ export function pandamstyle(options = {}) {
 
   // The watcher gives no event for a save that follows another one of the same
   // file within 50 ms, so what came first would stay. Its raw events have both.
-  // After an event of a file, they ask whether the session has what is on the
-  // disk, and the save gets the event that it did not have when it has not.
+  // A save whose stamp no event has seen gets an event of its own.
   function followLateSaves(record, watcher) {
     const told = new Map();
     const asked = new Set();
-    const onChange = (file) => told.set(file, performance.now());
+    const onChange = (file) => {
+      told.set(file, performance.now());
+      savedStamps.set(canonicalFile(file), fileStamp(file));
+    };
+    const isFollowed = (file) =>
+      definitionFiles().has(file) ||
+      isProjectSource(file) ||
+      resourceFiles.some((name) => canonicalFile(name) === file);
     const onRaw = (_event, name, { watchedPath = '' } = {}) => {
       for (const file of [watchedPath, path.join(watchedPath, `${name}`)]) {
         // A longer time costs a comparison, and a shorter one loses a save.
@@ -2131,11 +2155,17 @@ export function pandamstyle(options = {}) {
         asked.add(file);
         followUpdate(record, async () => {
           await written(file);
-          const missed = await enqueue(() => {
-            asked.delete(file);
-            return isUnread(canonicalFile(file));
-          });
-          if (missed) watcher.emit('change', file);
+          await quiet(file);
+          asked.delete(file);
+          const stamp = fileStamp(file);
+          const known = canonicalFile(file);
+          // The end of a file has an event of its own.
+          if (
+            stamp != null &&
+            stamp !== savedStamps.get(known) &&
+            isFollowed(known)
+          )
+            watcher.emit('change', file);
         });
       }
     };
@@ -2145,22 +2175,6 @@ export function pandamstyle(options = {}) {
       watcher.off('change', onChange);
       watcher.off('raw', onRaw);
     };
-  }
-
-  // Whether a file was written since it was read. The caller holds the queue. The
-  // end of a file has an event of its own.
-  async function isUnread(file) {
-    const stamp = fileStamp(file);
-    if (stamp == null) return false;
-    if (resourceFiles.some((name) => canonicalFile(name) === file))
-      return (await owner.host.resourceFiles()).changed;
-    if (definitionFiles().has(file) && loadedStamps.get(file) !== stamp)
-      return true;
-    return (
-      isProjectSource(file) &&
-      file !== definitionPath &&
-      readStamps.get(file) !== stamp
-    );
   }
 
   function followWatcher(record, watcher) {
@@ -2217,32 +2231,26 @@ export function pandamstyle(options = {}) {
     const fileRelative = path.relative(root, file).split(path.sep).join('/');
     eventsReceived([fileRelative]);
     await settlePendingFilesystemChanges();
-    await written(file);
-    const stamp = fileStamp(file);
+    savedStamps.set(file, fileStamp(file));
     const source = await ctx.read();
     const filesystemSource = await fsp.readFile(file, 'utf8').catch(() => null);
     const sourceOverlays =
       filesystemSource === source
         ? undefined
         : [{ file: fileRelative, source }];
-    const outcome = await enqueue(async () => {
-      if (
-        readStamps.get(file) === stamp ||
-        (sourceOverlays === undefined && (await alreadyApplied(fileRelative)))
-      )
-        return null;
-      const taken = await processMutation({
-        changed: [fileRelative],
-        added: [],
-        removed: [],
-        renamed: [],
-        sourceOverlays,
-      });
-      readStamps.set(file, stamp);
-      return taken;
-    });
-    // The page has it: repair.apply invalidated its modules and reloaded the
-    // page, or this is the second event of one save.
+    const outcome = await enqueue(async () =>
+      sourceOverlays === undefined &&
+      ((await alreadyApplied(fileRelative)) || (await isPublished(file)))
+        ? null
+        : processMutation({
+            changed: [fileRelative],
+            added: [],
+            removed: [],
+            renamed: [],
+            sourceOverlays,
+          }),
+    );
+    // What took these bytes told the page: repair.apply, or another event.
     if (outcome == null) {
       eventsTaken([fileRelative]);
       return [];

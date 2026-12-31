@@ -70,10 +70,14 @@ async function open(t, root) {
     changes.push(path.relative(root, file)),
   );
   const reloads = [];
+  const faults = [];
+  const publications = [];
   const { hot } = server.environments.client;
   const send = hot.send.bind(hot);
   hot.send = (...message) => {
     if (message[0]?.type === 'full-reload') reloads.push(message[0]);
+    if (message[0]?.type === 'error') faults.push(message[0]);
+    if (message[0] === 'pandamstyle:css-update') publications.push(message[1]);
     return send(...message);
   };
   const until = async (holds, text) => {
@@ -85,12 +89,15 @@ async function open(t, root) {
     server,
     changes,
     reloads,
+    faults,
+    publications,
     get,
     until,
     close,
     updates: () => updates,
     served: () => until(serves, 'the page'),
-    refused: () => until(async () => !(await serves()), 'the refusal'),
+    refused: (text = 'the refusal') =>
+      until(async () => !(await serves()), text),
     /** What the page and the other environments get, and what is on the disk. */
     async state() {
       // The addresses of Vite have the time of an update.
@@ -294,6 +301,179 @@ test('a save has one load of the page, however many events it has', async (t) =>
   fs.rmSync(file);
   await gone;
   assert.deepEqual(host.changes, []);
+});
+
+test('a file that is written again as it is loads no page', async (t) => {
+  const host = await start(t);
+  const file = host.file(PAGE);
+  holdClock(t);
+  edit(file, "size: 'md'", "size: 'sm'");
+  await host.until(() => host.reloads.length > 0, 'the page load');
+  const dropped = dropChanges(t, host.server, file);
+  const before = host.updates();
+  fs.utimesSync(file, new Date(), new Date());
+  await host.until(() => host.updates() > before, 'the event');
+  await delay(200);
+  assert.ok(dropped.length > 0);
+  assert.deepEqual(host.changes, ['src/main.js', 'src/main.js']);
+  assert.equal(host.reloads.length, 1);
+});
+
+test('a file that is not of PandamStyle has the events of Vite alone', async (t) => {
+  const host = await start(t, {
+    prepare: ({ file }) => fs.writeFileSync(file('notes.txt'), 'first'),
+  });
+  const file = host.file('notes.txt');
+  holdClock(t);
+  fs.writeFileSync(file, 'second');
+  await host.until(() => host.changes.length > 0, 'the event');
+  const dropped = dropChanges(t, host.server, file);
+  fs.writeFileSync(file, 'the third');
+  await host.until(() => dropped.length > 0, 'the dropped event');
+  await delay(300);
+  assert.deepEqual(host.changes, ['notes.txt']);
+});
+
+test('many saves have one event each at most, and the page has the last one', async (t) => {
+  const host = await start(t);
+  const file = host.file(PAGE);
+  holdClock(t);
+  const save = (n) =>
+    fs.appendFileSync(file, `globalThis.saved = ${String(n).padStart(2)};\n`);
+  save(0);
+  await host.until(() => host.changes.length > 0, 'the event');
+  dropChanges(t, host.server, file);
+  for (let n = 1; n < 10; n += 1) {
+    save(n);
+    await delay(5);
+  }
+  await host.until(
+    async () => (await host.get(PAGE)).text.includes('saved = 9'),
+    'the last save',
+  );
+  await delay(200);
+  assert.ok(host.changes.length <= 10, `${host.changes.length} events`);
+  await host.asCleanStart();
+});
+
+test('a save of a module of the definition and of a page is published once', async (t) => {
+  const host = await start(t, {
+    prepare({ file }) {
+      fs.writeFileSync(file('src/id.js'), "export const id = 'consumer';\n");
+      edit(file('design.js'), "'consumer'", 'id');
+      edit(
+        file('design.js'),
+        'import ui',
+        "import { id } from './src/id.js';\nimport ui",
+      );
+      edit(file(PAGE), 'void import', "import './id.js';\nvoid import");
+    },
+  });
+  const file = host.file('src/id.js');
+  holdClock(t);
+  edit(file, 'consumer', 'second');
+  await host.until(() => host.reloads.length > 0, 'the page load');
+  await delay(200);
+  assert.equal(host.publications.length, 1);
+  dropChanges(t, host.server, file);
+  edit(file, 'second', 'third');
+  await host.until(() => host.reloads.length > 1, 'the second page load');
+  await delay(200);
+  assert.equal(host.reloads.length, 2);
+  assert.equal(host.publications.length, 2);
+  await host.asCleanStart();
+});
+
+// A definition that names a package no more, while a page still uses it. What
+// is followed for the correction is no reason to load the definition again.
+for (const [name, options, all] of [
+  ['the only package', {}, true],
+  ['one of two packages', {}, false],
+  ['the only package, a link', { linked: true }, true],
+  ['one of two packages, a link', { linked: true }, false],
+])
+  test(`a refused definition without ${name} is loaded for an event alone`, async (t) => {
+    const loads = [];
+    globalThis[Symbol.for(LOADS)] = loads;
+    const host = await start(t, {
+      ...options,
+      prepare: ({ file }) =>
+        edit(
+          file('design.js'),
+          'export default {',
+          `globalThis[Symbol.for('${LOADS}')]?.push(1);\nexport default {`,
+        ),
+    });
+    const design = host.file('design.js');
+    const whole = fs.readFileSync(design, 'utf8');
+    const without = whole
+      .replace(/ {2}packages: .*\n/, all ? '' : '  packages: { ui },\n')
+      .replace(/ {2}approvedResources: .*\n/, '');
+    const away = path.join(host.root, 'away');
+    const entry = host.file('node_modules/@acme/brand');
+    const drop = () => fs.writeFileSync(design, without);
+    const uninstall = () => fs.renameSync(entry, away);
+    const both = () => {
+      uninstall();
+      drop();
+    };
+    const actions = {
+      'uninstalled before': [uninstall, drop],
+      'uninstalled after': [drop, uninstall],
+      'uninstalled with the edit': [both],
+      updated: [
+        drop,
+        () => {
+          fs.cpSync(entry, away, { recursive: true, verbatimSymlinks: true });
+          edit(
+            path.join(entry, 'package.json'),
+            '"@acme/brand"',
+            '"@acme/brand" ',
+          );
+        },
+      ],
+      edited: [
+        drop,
+        () => fs.appendFileSync(path.join(entry, 'palette.js'), '// Edited.\n'),
+      ],
+    };
+    for (const [action, steps] of Object.entries(actions)) {
+      loads.length = 0;
+      for (const step of steps) {
+        step();
+        await delay(200);
+      }
+      await host.refused(`the refusal, ${action}`);
+      await delay(200);
+      const settled = loads.length;
+      await delay(300);
+      assert.equal(loads.length - settled, 0, `${action}: loads at rest`);
+      assert.ok(settled <= 6, `${action}: ${settled} loads`);
+      if (action.startsWith('uninstalled')) fs.renameSync(away, entry);
+      else fs.rmSync(away, { recursive: true, force: true });
+      fs.writeFileSync(design, whole);
+      await host.served();
+      await delay(200);
+    }
+    delete globalThis[Symbol.for(LOADS)];
+    await host.asCleanStart();
+  });
+
+test('an edit of a source loads no definition that fails', async (t) => {
+  const host = await start(t);
+  const away = path.join(host.root, 'away');
+  fs.renameSync(host.at.brand, away);
+  await host.until(() => host.faults.length > 0, 'the fault');
+  await delay(200);
+  host.faults.length = 0;
+  const before = host.updates();
+  edit(host.file(PAGE), "size: 'md'", "size: 'sm'");
+  await host.until(() => host.updates() > before, 'the update');
+  await delay(300);
+  assert.equal(host.faults.length, 0);
+  fs.renameSync(away, host.at.brand);
+  await host.served();
+  await host.asCleanStart();
 });
 
 test('the watcher tells of a save once, and an old one has no event', async (t) => {
