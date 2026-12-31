@@ -48,6 +48,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(resolve_repo_root "${SCRIPT_DIR}")"
 cd "$REPO_ROOT"
 
+# The qualifications install exact direct versions, but the ranges below them
+# would take what npm got a minute ago, which it can fail to serve (#481). So
+# each npm install here sees npm as it was on this day. A pinned version that is
+# newer than the day is refused as absent: then move the day.
+export npm_config_before="${npm_config_before:-2026-12-30T00:00:00.000Z}"
+
 # ---------------------------------------------------- initial git state ---
 # The order here is the contract: resolve the repository, capture the Git state,
 # and only THEN create the run directory.
