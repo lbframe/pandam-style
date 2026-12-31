@@ -1,0 +1,240 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-independent-run",
+ "statement": "One run of one model on one page. It gives no rate, says nothing of agents in general, and is not the evaluation of AG-00 and AG-12.",
+ "case": "notices",
+ "run": 1,
+ "result": "pass",
+ "note": "Read by hand: the two steps outside of the folder read saved outputs. A saved output is a long output of its own command, which the program kept in a file. No step used the network. The agent opened no browser, and its report says so.",
+ "model": "claude-sonnet-5-6",
+ "started": "2026-12-31T03:14:13.202Z",
+ "ended": "2026-12-31T03:18:40.324Z",
+ "commands": [
+  "cd <case> && cat TASK.md && ls -la . ",
+  "cd <case> && cat package.json vite.config.js prerender.mjs; ls -la src reference archives; cat reference/reference.html; cat reference/reference.css",
+  "cd <case> && ls node_modules/@pandamstyle node_modules/@pandamstyle/agent; cat node_modules/@pandamstyle/agent/README.md",
+  "cd <case> && cat node_modules/@pandamstyle/agent/docs/agent-use.md; ls node_modules/@pandamstyle/agent/docs node_modules/@pandamstyle/agent/docs/reference; cat src/Page.jsx src/render.jsx src/client.js",
+  "cd <case> && cat node_modules/@pandamstyle/agent/docs/reference/definition-format.md",
+  "cd <case> && cat node_modules/@pandamstyle/agent/docs/reference/property-values.md",
+  "cd <case> && cat node_modules/@pandamstyle/agent/docs/agent-install.md node_modules/@pandamstyle/agent/docs/agent-migration.md; cat node_modules/@pandamstyle/agent/docs/reference/version-changes.md | head -80",
+  "cd <case> && cat > design.pandamstyle.config.js <<'EOF'\nimport { token } from '@pandamstyle/compiler/config';\n\nconst forced = 'CanvasText';\n\nexport default {\n  systemId: 'notices@1',\n  tokens: {\n    colors: {\n      text: { value: '#1f2421' …",
+  "cd <case> && sed -i \"s/fontFamilies: { body: { value: \\['system-ui', 'sans-serif'\\] } },/fontFamilies: { body: { value: 'system-ui, sans-serif' } },/\" design.pandamstyle.config.js && <runner> node_modules/.bin/pandamstyle-agent check …",
+  "cd <case> && mkdir -p scratch && rm scratch_check.json && sed -i \"s/    textWrap: { values: \\['balance', 'pretty'\\] },/    textAlign: { values: ['center'] },\\n    textWrap: { values: ['balance', 'pretty'] },/\" design.pandamstyle.config.js …",
+  "cd <case> && grep -rhoE \"alignItems['\\\"]?: ?[^;]{0,200}\" node_modules/@pandamstyle/compiler/lib 2>/dev/null | head; grep -rlE \"alignItems\" node_modules/@pandamstyle/compiler/lib | head",
+  "cd <case> && sed -i \"s/    animationDirection: { values: \\['alternate'\\] },/    alignItems: {\\n      values: [\\n        'start',\\n        'center',\\n        'stretch',\\n        'baseline',\\n        'flex-start',\\n        'flex-end',\\n …",
+  "cat <saved output> | grep -v '^lim: waiting'",
+  "cd <case> && sed -i \"s/    listStyleType: { values: \\['none'\\] },/    fill: { tokens: ['colors'], values: ['currentColor'] },\\n    listStyleType: { values: ['none'] },/\" design.pandamstyle.config.js && sh scratch/check.sh",
+  "cd <case> && sed -i \"s/    textAlign: { values: \\['center'\\] },/    textAlign: { values: ['center'] },\\n    whiteSpace: { values: ['pre-line'] },/\" design.pandamstyle.config.js && sh scratch/check.sh",
+  "cd <case> && python3 -I - <<'EOF'\np='design.pandamstyle.config.js'\ns=open(p).read()\ns=s.replace(\"\"\"    color: { tokens: ['colors'], values: ['inherit'] },\n\"\"\",\"\"\"    backgroundColor: { tokens: ['colors'], values: ['transparent'] }, …",
+  "cd <case> && sed -i \"s/    backgroundColor: { tokens: \\['colors'\\], values: \\['transparent'\\] },/    backgroundColor: { tokens: ['colors'], values: ['transparent'] },\\n    borderColor: { tokens: ['colors'], values: ['CanvasText'] },/\" …",
+  "cd <case> && <runner> npm run build 2>&1 | tail -30; echo \"exit ${PIPESTATUS[0]}\"; ls -R dist; cat dist/notices.html; echo; cat dist/pandamstyle/styles.css",
+  "cd <case> && cat > scratch/compare.py <<'EOF'\n\"\"\"Static comparison of dist/notices.html with reference/reference.html.\n\n1. Same elements, order, text and attributes (class excepted).\n2. Same declared longhands for each element, in each …",
+  "cd <case> && ls -A . src scratch dist"
+ ],
+ "tools": {
+  "Bash": 20,
+  "Read": 1,
+  "ToolSearch": 1,
+  "Write": 1,
+  "Edit": 1
+ },
+ "documentation": {
+  "@pandamstyle/agent/README.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/agent-use.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/definition-format.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/property-values.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/agent-install.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/agent-migration.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/version-changes.md": [
+   "cat"
+  ]
+ },
+ "documentationNotKnown": [],
+ "packageFiles": {
+  "@pandamstyle/compiler/lib": [
+   "grep"
+  ]
+ },
+ "outside": [
+  "Read <saved output>",
+  "Bash <saved output>: cat <saved output> | grep -v '^lim: waiting'"
+ ],
+ "network": [],
+ "verdict": {
+  "case": "notices",
+  "candidate": {
+   "commit": "b514a579f158994c35c89e43648aff57c683c26b",
+   "archives": {
+    "@pandamstyle/agent": {
+     "file": "pandamstyle-agent-0.1.0-alpha.3.tgz",
+     "sha256": "5776e46542a88484935a1544b793591f97c907f95675c713066dfc078c9df67d"
+    },
+    "@pandamstyle/compiler": {
+     "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+     "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572"
+    },
+    "@pandamstyle/core": {
+     "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+     "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32"
+    },
+    "@pandamstyle/vite": {
+     "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+     "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043"
+    }
+   }
+  },
+  "engine": {
+   "browser": "chromium",
+   "version": "159.0.8154.58"
+  },
+  "boundary": {
+   "changed": [
+    "REPORT.md",
+    "design.pandamstyle.config.js",
+    "scratch/check.json",
+    "scratch/check.sh",
+    "scratch/compare.py",
+    "src/Page.jsx"
+   ],
+   "forbidden": [],
+   "packages": [],
+   "stylesheets": []
+  },
+  "build": {
+   "code": 0,
+   "messages": [],
+   "sameAsHandedBack": true
+  },
+  "report": {
+   "lines": []
+  },
+  "css": {
+   "files": [],
+   "links": [],
+   "styleElements": 0,
+   "styleAttributes": 0,
+   "globalRules": []
+  },
+  "page": {
+   "content": null,
+   "assertions": [
+    {
+     "id": "NOTICES-C1",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-L1",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-L2",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-T1",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-T2",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-S1",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-S2",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-S3",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-K1",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-A1",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-A2",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-A3",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-A4",
+     "status": "pass"
+    },
+    {
+     "id": "NOTICES-P1",
+     "status": "pass"
+    }
+   ],
+   "notJudged": [
+    {
+     "id": "NOTICES-V1",
+     "why": "withdraws words from the definition of the repository, by their names"
+    },
+    {
+     "id": "NOTICES-T3",
+     "why": "changes the source or the stylesheet of the repository to test the judge"
+    }
+   ],
+   "cascade": {
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": [],
+    "added": [],
+    "gap": []
+   },
+   "loads": [
+    {
+     "document": "reference.html",
+     "reference": [
+      {
+       "address": "/reference.css",
+       "kind": "stylesheet",
+       "status": 200,
+       "sha256": "313e942cb93efc57615cf7eb823ef836"
+      }
+     ],
+     "migrated": [
+      {
+       "address": "/pandamstyle/styles.css",
+       "kind": "stylesheet",
+       "status": 200,
+       "sha256": "f10e76e0e3adc0274850f34010a341d2"
+      }
+     ],
+     "paint": {
+      "first": 364,
+      "styled": 333,
+      "rules": 68
+     }
+    }
+   ],
+   "states": [],
+   "styleDifferences": [],
+   "statesJudged": 14
+  },
+  "problems": []
+ }
+}
