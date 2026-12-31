@@ -165,6 +165,16 @@ async function written(file) {
   }
 }
 
+// Saves that follow each other at once end with one event, not one for each.
+async function quiet(file) {
+  for (let attempt = 0, last; attempt < 10; attempt += 1) {
+    const stamp = fileStamp(file);
+    if (stamp === last) return;
+    last = stamp;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 function firstDiagnosticCode(error) {
   return Array.isArray(error?.diagnostics)
     ? error.diagnostics.find((item) => typeof item?.code === 'string')?.code
@@ -378,6 +388,10 @@ export function pandamstyle(options = {}) {
   let sharedPluginBuild = false;
   let generatedArtifacts = null;
   let cssArtifact = null;
+  // The last revision that the page was told of.
+  let toldRevision = null;
+  // The generated module that the last accepted revision has.
+  let designContent = null;
   const cssArtifactCache = new Map();
   const cssRevisionIndex = new Map();
   let operationTail = Promise.resolve();
@@ -395,6 +409,8 @@ export function pandamstyle(options = {}) {
   let definitionFault = null;
   // The bytes of the definition that extend.apply wrote.
   let appliedDefinition = null;
+  // The stamp that a file had at its last event, or before it was read since.
+  const savedStamps = new Map();
   // The fonts and images that the definition names, missing ones too.
   let resourceFiles = [];
   // CE-10.3: the packages of the definition, and the files that make them.
@@ -542,10 +558,12 @@ export function pandamstyle(options = {}) {
       assets: artifacts.assets ?? [],
     });
     rememberCssArtifact(cssArtifact);
+    designContent = findGeneratedFile(artifacts, 'design-module')?.content;
     emitCustom('pandamstyle:css-update', {
       revision: artifacts.revision,
       href: revisionUrl(artifacts.revision),
     });
+    toldRevision = artifacts.revision;
     return cssArtifact;
   }
 
@@ -560,9 +578,11 @@ export function pandamstyle(options = {}) {
     return null;
   }
 
-  async function followResourceFiles() {
+  const followResourceFiles = async () =>
+    followFiles(await owner.host.resourceFiles());
+
+  function followFiles(watched) {
     const record = owner;
-    const watched = await record.host.resourceFiles();
     resourceFiles = watched.files;
     if (resourceFiles.length > 0) server?.watcher.add([...resourceFiles]);
     packageFiles = watched.packageFiles;
@@ -573,8 +593,9 @@ export function pandamstyle(options = {}) {
         ...packageFiles,
         ...resourceFiles.filter(isNodeModules),
       ]);
-      // An edit can come between the load and this watcher.
-      if (packagesMoved()) queuePackageEvent(record);
+      // An edit can come between the load and this watcher. A load that failed
+      // changed no watcher, and has not looked at the packages.
+      if (definitionFault == null && packagesMoved()) queuePackageEvent(record);
     }
   }
 
@@ -596,6 +617,20 @@ export function pandamstyle(options = {}) {
     }
     packageWatcher?.follow(files);
     return directoryReturned == null ? files : [...files, directoryReturned];
+  }
+
+  // A refused revision can have read less than the one before it. What it did not
+  // reach can hold the correction, so it stays until a revision passes.
+  async function validateAndFollow(target) {
+    const before = packageFiles;
+    const watched = await owner.host.resourceFiles();
+    followFiles({
+      files: watched.files,
+      packageFiles: [...new Set([...before, ...watched.packageFiles])],
+    });
+    const result = await owner.session.validate(target);
+    if (result.ok) followFiles(watched);
+    return result;
   }
 
   const packagesMoved = () => definitionLoader?.moved(packageFiles) === true;
@@ -683,6 +718,14 @@ export function pandamstyle(options = {}) {
     return failure;
   }
 
+  // What corrects a refusal can be what an earlier load had, such as a package
+  // that comes back. So while one stands, no event is one of a known state.
+  async function isRefused() {
+    if (definitionFault != null) return true;
+    const { revision: current } = await currentState();
+    return !(await owner.session.validate(current)).ok;
+  }
+
   function definitionLoads() {
     if (definitionFault != null) throw new PmsError([...definitionFault]);
   }
@@ -725,9 +768,7 @@ export function pandamstyle(options = {}) {
       ...(transaction.definition === undefined ? [] : [DEFINITION_EVENT]),
       RESOURCE_EVENT,
     ]);
-    await followResourceFiles();
-
-    const result = await owner.session.validate(accepted.revision);
+    const result = await validateAndFollow(accepted.revision);
     if (!result.ok) {
       invalidateFiles([...transformedArtifacts.keys()]);
       refreshSucceeded();
@@ -735,6 +776,7 @@ export function pandamstyle(options = {}) {
     }
 
     const receipt = await publish(result.revision);
+    const previousDesign = designContent;
     const changedModules = [];
     for (const [file, previous] of transformedArtifacts) {
       try {
@@ -762,6 +804,9 @@ export function pandamstyle(options = {}) {
       }
     }
     await publishCssForRevision(result.revision);
+    // A change of the design system that was refused passes with a source too.
+    const designMoved = designContent !== previousDesign;
+    if (designMoved) invalidateGeneratedDesignSystem();
     refreshSucceeded();
     return {
       result,
@@ -769,6 +814,7 @@ export function pandamstyle(options = {}) {
       revision: result.revision,
       receipt,
       changedModules,
+      designMoved,
     };
   }
 
@@ -1135,9 +1181,9 @@ export function pandamstyle(options = {}) {
 
   async function applyDefinitionChange(load = loadCurrentDefinition) {
     definitionTaken();
-    const failed = definitionFault != null;
+    const refused = await isRefused();
     const definition = await load();
-    if (!failed && (await sameDefinition(definition))) {
+    if (!refused && (await sameDefinition(definition))) {
       eventsTaken([DEFINITION_EVENT]);
       refreshSucceeded();
     } else await applyDesignSystemChange({ definition });
@@ -1161,6 +1207,7 @@ export function pandamstyle(options = {}) {
       }
       definitionTaken();
       const failed = definitionFault != null;
+      const refused = await isRefused();
       let definition;
       try {
         definition = await loadCurrentDefinition();
@@ -1168,7 +1215,7 @@ export function pandamstyle(options = {}) {
         if (changed.length > 0) await applyDesignSystemChange({ changed });
         throw error;
       }
-      if (!failed && (await sameDefinition(definition))) {
+      if (!refused && (await sameDefinition(definition))) {
         eventsTaken([DEFINITION_EVENT]);
         refreshSucceeded();
         return true;
@@ -1243,7 +1290,8 @@ export function pandamstyle(options = {}) {
     void afterCommit(record, () => {
       eventsReceived([DEFINITION_EVENT, RESOURCE_EVENT]);
       return enqueue(async () => {
-        if (packagesMoved()) await applyDefinitionChange();
+        if (packagesMoved() || (await isRefused()))
+          await applyDefinitionChange();
         else if ((await owner.host.resourceFiles()).changed)
           await applyDesignSystemChange({});
         eventsTaken([DEFINITION_EVENT, RESOURCE_EVENT]);
@@ -1264,8 +1312,7 @@ export function pandamstyle(options = {}) {
       forceFullDiscovery: true,
     });
     revisionTaken(accepted.revision);
-    await followResourceFiles();
-    const result = await record.session.validate(accepted.revision);
+    const result = await validateAndFollow(accepted.revision);
     // Every file was read again, whatever the verdict on them. Only a
     // save of the definition loads the definition.
     for (const event of record.openEvents)
@@ -1414,6 +1461,14 @@ export function pandamstyle(options = {}) {
         error?.diagnostics?.some((item) => item.context?.covered === false)
       );
     }
+  }
+
+  // The session can hold the bytes of a revision that the page was not told of.
+  async function isPublished(file) {
+    const { revision: current } = await currentState();
+    return (
+      sameRevision(toldRevision, current) && (await sessionHolds(current, file))
+    );
   }
 
   // The caller holds the queue. Gives whether the session took anything.
@@ -1568,9 +1623,14 @@ export function pandamstyle(options = {}) {
 
   function invalidateGeneratedDesignSystem() {
     for (const environment of Object.values(server?.environments ?? {})) {
-      const module =
-        environment.moduleGraph.getModuleById?.(RESOLVED_DESIGN_ID);
-      if (module != null) environment.moduleGraph.invalidateModule(module);
+      const { moduleGraph } = environment;
+      // Vite serves the file itself for an address that it resolves alone, such
+      // as a subpath import, and does not watch the output.
+      for (const module of [
+        moduleGraph.getModuleById?.(RESOLVED_DESIGN_ID),
+        ...(moduleGraph.getModulesByFile?.(designModulePath) ?? []),
+      ])
+        if (module != null) moduleGraph.invalidateModule(module);
     }
   }
 
@@ -1750,11 +1810,14 @@ export function pandamstyle(options = {}) {
       } finally {
         generatedArtifacts = null;
         cssArtifact = null;
+        toldRevision = null;
+        designContent = null;
         cssArtifactCache.clear();
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
         appliedSources.clear();
         appliedDefinition = null;
+        savedStamps.clear();
         definitionModules = null;
         definitionFault = null;
         askedFiles.clear();
@@ -2020,7 +2083,9 @@ export function pandamstyle(options = {}) {
   async function savesFollowed() {
     if (!followsSaves()) return;
     await settlePendingFilesystemChanges();
-    await followedSaves;
+    // A late save gets its event while this waits for the one before it.
+    for (let last = null; last !== followedSaves; await last)
+      last = followedSaves;
   }
 
   // Vitest runs a test again when a file that Vite knows below it changes. Each
@@ -2068,6 +2133,50 @@ export function pandamstyle(options = {}) {
     }
   }
 
+  // The watcher gives no event for a save that follows another one of the same
+  // file within 50 ms, so what came first would stay. Its raw events have both.
+  // A save whose stamp no event has seen gets an event of its own.
+  function followLateSaves(record, watcher) {
+    const told = new Map();
+    const asked = new Set();
+    const onChange = (file) => {
+      told.set(file, performance.now());
+      savedStamps.set(canonicalFile(file), fileStamp(file));
+    };
+    const isFollowed = (file) =>
+      definitionFiles().has(file) ||
+      isProjectSource(file) ||
+      resourceFiles.some((name) => canonicalFile(name) === file);
+    const onRaw = (_event, name, { watchedPath = '' } = {}) => {
+      for (const file of [watchedPath, path.join(watchedPath, `${name}`)]) {
+        // A longer time costs a comparison, and a shorter one loses a save.
+        if (!(performance.now() - told.get(file) < 200) || asked.has(file))
+          continue;
+        asked.add(file);
+        followUpdate(record, async () => {
+          await written(file);
+          await quiet(file);
+          asked.delete(file);
+          const stamp = fileStamp(file);
+          const known = canonicalFile(file);
+          // The end of a file has an event of its own.
+          if (
+            stamp != null &&
+            stamp !== savedStamps.get(known) &&
+            isFollowed(known)
+          )
+            watcher.emit('change', file);
+        });
+      }
+    };
+    watcher.on('change', onChange);
+    watcher.on('raw', onRaw);
+    return () => {
+      watcher.off('change', onChange);
+      watcher.off('raw', onRaw);
+    };
+  }
+
   function followWatcher(record, watcher) {
     watcher.unwatch([compilerOutDir, ...compilerScratchPaths()]);
     if (definitionPath != null) watcher.add(definitionPath);
@@ -2100,9 +2209,11 @@ export function pandamstyle(options = {}) {
     watcher.on('unlink', onUnlink);
     watcher.on('change', onChange);
     watcher.on('error', onWatcherError);
+    const closeLateSaves = followLateSaves(record, watcher);
     const closeOthers = record.closeWatcher;
     record.closeWatcher = () => {
       closeOthers?.();
+      closeLateSaves();
       watcher.off('add', onAdd);
       watcher.off('unlink', onUnlink);
       watcher.off('change', onChange);
@@ -2120,6 +2231,7 @@ export function pandamstyle(options = {}) {
     const fileRelative = path.relative(root, file).split(path.sep).join('/');
     eventsReceived([fileRelative]);
     await settlePendingFilesystemChanges();
+    savedStamps.set(file, fileStamp(file));
     const source = await ctx.read();
     const filesystemSource = await fsp.readFile(file, 'utf8').catch(() => null);
     const sourceOverlays =
@@ -2127,7 +2239,8 @@ export function pandamstyle(options = {}) {
         ? undefined
         : [{ file: fileRelative, source }];
     const outcome = await enqueue(async () =>
-      sourceOverlays === undefined && (await alreadyApplied(fileRelative))
+      sourceOverlays === undefined &&
+      ((await alreadyApplied(fileRelative)) || (await isPublished(file)))
         ? null
         : processMutation({
             changed: [fileRelative],
@@ -2137,7 +2250,7 @@ export function pandamstyle(options = {}) {
             sourceOverlays,
           }),
     );
-    // repair.apply invalidated its modules and reloaded the page.
+    // What took these bytes told the page: repair.apply, or another event.
     if (outcome == null) {
       eventsTaken([fileRelative]);
       return [];
@@ -2151,6 +2264,10 @@ export function pandamstyle(options = {}) {
       ...ctx.modules,
       ...invalidateFiles(outcome.changedModules),
     ]);
+    if (outcome.designMoved) {
+      emitReload();
+      return [];
+    }
     if (modules.size === 0 && outcome.changedModules.length > 0) emitReload();
     return [...modules];
   }
