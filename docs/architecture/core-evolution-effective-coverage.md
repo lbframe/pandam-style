@@ -66,14 +66,15 @@ Limits of the measure:
   of flow: nothing is painted, the box keeps its place, and no pointer reaches
   it. The migration run compares both in Chromium. The sets hold no rule, so the
   last `position` under the same conditions says that the box is out of flow.
-- `font-size-adjust`, `font-language-override` and `font-variant-emoji` are no
-  PandamStyle property. `font: inherit` leaves them out: no style can set them.
+- `font-language-override` and `font-variant-emoji` are no PandamStyle property.
+  `font: inherit` leaves them out: no style can set them.
 - Each declaration is alone. Conflicts on one element are not measured.
 - The frames of `@keyframes` and the custom properties are outside the
   denominator. An animation is compiled with a stand-in frame, and a redacted
   font name with a stand-in name.
-- `text-wrap: pretty` compiles, with a warning: the default browser targets lack
-  it. A project that declares those targets gets an error.
+- `text-wrap: pretty`, and `font-size-adjust` among the longhands of
+  `font: inherit`, compile with a warning: the default browser targets lack them.
+  A project that declares those targets gets an error.
 - `text-overflow: ellipsis` also writes `overflow` and `white-space`.
 - A `token` or an `approval` is work for the author of the definition. The
   number of distinct values is not a design system.

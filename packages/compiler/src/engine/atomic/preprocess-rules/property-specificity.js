@@ -154,13 +154,6 @@ const aliases = {
     ['borderEndEndRadius', value],
   ],
 
-  containIntrinsicBlockSize: (value: TStyleValue): TReturn => [
-    ['containIntrinsicHeight', value],
-  ],
-  containIntrinsicInlineSize: (value: TStyleValue): TReturn => [
-    ['containIntrinsicWidth', value],
-  ],
-
   marginStart: (val: TStyleValue): TReturn => [['marginInlineStart', val]],
   marginEnd: (val: TStyleValue): TReturn => [['marginInlineEnd', val]],
   marginHorizontal: (val: TStyleValue): TReturn => [['marginInline', val]],

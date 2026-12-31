@@ -140,7 +140,7 @@ declares no target. The rules of `rewrite`:
   their initial value.
 - `prefixed-form-written-by-compiler`: `-webkit-user-select` as `userSelect`.
 - `inherited-font-as-longhands`: `font: inherit` as each longhand that a style
-  can write. The three that the compiler does not know stay initial.
+  can write. The two that the compiler does not know stay initial.
 - `empty-clip-as-clip-path`: `clip: rect(0,0,0,0)` as `clip-path: inset(50%)`, for
   a box out of flow. This is the same rendering, not the same CSS: `accounting.mjs`
   of the [migration](../../docs/research/ce-14.1-migration.md) proves it.

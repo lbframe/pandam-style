@@ -7,7 +7,7 @@
   "sets": {
     "svg-paint-geometry": "partial",
     "dash-width-vector-effect": "proved",
-    "svg-text-presentation": "partial"
+    "svg-text-presentation": "proved"
   },
   "classes": {
     "E2": "partial",
@@ -74,6 +74,31 @@
         "svg-text-presentation"
       ],
       "proves": "The box and the paint of SVG text with each `dominant-baseline`."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-test.js",
+      "test": "%s, in each mode, a recipe and conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "svg-paint-geometry",
+        "svg-text-presentation"
+      ],
+      "proves": "The geometry, gradient stops, filter colors, markers, and the anchor and baselines of text are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+      "test": "%s renders as its plain CSS, and its loss is seen",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "svg-paint-geometry",
+        "svg-text-presentation"
+      ],
+      "proves": "The boxes and the computed values of each SVG element are those of the plain CSS."
     }
   ],
   "gaps": [
@@ -87,56 +112,13 @@
         "E4"
       ],
       "state": "partial",
-      "missing": "Paint is proved. The geometry properties (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`, `d`), the gradient stops and the markers are not admitted."
-    },
-    {
-      "sets": [
-        "svg-text-presentation"
-      ],
-      "classes": [
-        "E2",
-        "E3"
-      ],
-      "state": "partial",
-      "missing": "Only `dominant-baseline`: `text-anchor`, `alignment-baseline` and `baseline-shift` are not admitted."
-    },
-    {
-      "sets": [
-        "svg-text-presentation"
-      ],
-      "classes": [
-        "E4"
-      ],
-      "state": "partial",
-      "missing": "Only `dominant-baseline`, fill and stroke of SVG text: the other three are not admitted."
+      "missing": "`d` is not admitted: Safari does not have it."
     }
   ],
   "without": [],
   "properties": {
     "notAdmitted": [
-      "alignment-baseline",
-      "baseline-shift",
-      "color-interpolation",
-      "color-interpolation-filters",
-      "cx",
-      "cy",
-      "d",
-      "flood-color",
-      "flood-opacity",
-      "lighting-color",
-      "marker",
-      "marker-end",
-      "marker-mid",
-      "marker-start",
-      "r",
-      "rx",
-      "ry",
-      "shape-rendering",
-      "stop-color",
-      "stop-opacity",
-      "text-anchor",
-      "x",
-      "y"
+      "d"
     ],
     "withoutBrowserProof": []
   }

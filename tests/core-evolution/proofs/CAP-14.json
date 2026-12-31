@@ -76,6 +76,29 @@
         "mask-resources-blend"
       ],
       "proves": "Pixels of layers, gradients, masks and blend modes, with a theme and forced colors."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-test.js",
+      "test": "%s, in each mode, a recipe and conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "mask-resources-blend"
+      ],
+      "proves": "`mask-mode` and `mask-type` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+      "test": "%s renders as its plain CSS, and its loss is seen",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "mask-resources-blend"
+      ],
+      "proves": "Their computed values are those of the plain CSS."
     }
   ],
   "gaps": [],
@@ -87,9 +110,7 @@
       "mask-border-repeat",
       "mask-border-slice",
       "mask-border-source",
-      "mask-border-width",
-      "mask-mode",
-      "mask-type"
+      "mask-border-width"
     ],
     "withoutBrowserProof": []
   }

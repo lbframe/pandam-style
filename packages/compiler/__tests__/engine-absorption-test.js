@@ -280,10 +280,9 @@ describe('PandamStyle absorbed atomic and variable engine', () => {
       { flow: { float: 'inline-start' } },
       engine.normalizeEngineOptions(),
     );
-    const floatRule = Object.values(directionRules).find((rule) =>
-      rule.ltr.includes('float:left'),
-    );
-    expect(floatRule.ltr).toContain('float:left');
-    expect(floatRule.rtl).toContain('float:right');
+    // #582: the browser reads the direction and the writing mode of the element.
+    const [floatRule] = Object.values(directionRules);
+    expect(floatRule.ltr).toContain('float:inline-start');
+    expect(floatRule.rtl).toBe(null);
   });
 });

@@ -278,7 +278,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 9,
+      catalogVersion: 10,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -358,8 +358,8 @@ describe('the effective property table', () => {
       admitted: 134,
       composite: 21,
       platform: 3,
-      // The 127 of #65, 13 of CE-08.2 and 42 of CE-06.2.
-      optIn: 188,
+      // The 127 of #65, 13 of CE-08.2, 42 of CE-06.2 and 53 of #582.
+      optIn: 241,
     });
   });
 
@@ -602,9 +602,9 @@ describe('descriptors agree with their other sources', () => {
     // CE-06.1, 11 opt-in border, outline and table rows from CE-05.1, 7
     // interaction rows from CE-05.3, 17 media and SVG rows from CE-05.4, 8
     // effect rows from CE-05.2, 13 motion and transform rows from CE-08.2 and
-    // 42 typography rows from CE-06.2, and 6 rows from CE-14.1.
+    // 42 typography rows from CE-06.2, and 6 rows from CE-14.1, and 53 planned rows of #582.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      236,
+      289,
     );
   });
 
@@ -737,6 +737,10 @@ describe('descriptors agree with the engine tables', () => {
       // CE-05.1: records of the default mode, and no string value.
       'outline',
       'borderImage',
+      'marker',
+      'fontVariant',
+      'textBox',
+      'WebkitTextStroke',
     ]);
   });
 
@@ -964,8 +968,8 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        // The 158 rows with a domain, composite or platform ones, and 188 opt-in.
-        expect(effective).toHaveLength(346);
+        // The 158 rows with a domain, composite or platform ones, and 241 opt-in.
+        expect(effective).toHaveLength(399);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           134,
         );

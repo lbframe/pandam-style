@@ -10,13 +10,6 @@
 import type { EngineOptions } from '../../types';
 import { defaultOptions } from '../../ordering/defaults';
 
-const logicalToPhysical: $ReadOnly<{ [string]: string }> = {
-  start: 'left',
-  end: 'right',
-  'inline-start': 'left',
-  'inline-end': 'right',
-};
-
 // These properties are kept for a polyfill that is only used with `legacy-expand-shorthands`
 const inlinePropertyToLTR: $ReadOnly<{
   [key: string]: ($ReadOnly<[string, string]>) => $ReadOnly<[string, string]>,
@@ -60,8 +53,6 @@ const propertyToLTR: $ReadOnly<{
   'border-bottom-start-radius': ([_k, v]) => ['border-bottom-left-radius', v],
   'border-top-end-radius': ([_key, v]) => ['border-top-right-radius', v],
   'border-bottom-end-radius': ([_k, v]) => ['border-bottom-right-radius', v],
-  float: ([key, val]) => [key, logicalToPhysical[val] ?? val],
-  clear: ([key, val]) => [key, logicalToPhysical[val] ?? val],
   start: ([_k, val]) => ['left', val],
   // 'inset-inline-start': ([key, val]) => ['left', val],
   end: ([_k, val]) => ['right', val],

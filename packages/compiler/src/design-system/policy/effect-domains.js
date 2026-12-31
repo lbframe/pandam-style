@@ -73,6 +73,9 @@ export const EFFECT_ROWS = Object.freeze([
   row('backgroundOrigin', BOXES.join(' | ')),
   row('backgroundBlendMode', BLEND_MODES.join(' | ')),
   row('mixBlendMode', [...BLEND_MODES, 'plus-lighter'].join(' | ')),
+  // #582. A `mask` resource declares neither, so both stand beside it.
+  row('maskMode', 'match-source | alpha | luminance'),
+  row('maskType', 'luminance | alpha'),
 ]);
 
 const AMOUNT = ['<number [0,\u221E]>', '<percentage [0,\u221E]>'];

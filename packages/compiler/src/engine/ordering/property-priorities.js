@@ -273,8 +273,8 @@ longHandLogical.add('contain');
 
 shorthandsOfLonghands.add('contain-intrinsic-size');
 longHandLogical.add('contain-intrinsic-block-size');
-longHandLogical.add('contain-intrinsic-width');
-longHandLogical.add('contain-intrinsic-height');
+longHandPhysical.add('contain-intrinsic-width');
+longHandPhysical.add('contain-intrinsic-height');
 longHandLogical.add('contain-intrinsic-inline-size');
 
 shorthandsOfLonghands.add('container');
@@ -325,6 +325,14 @@ longHandLogical.add('font-kerning');
 longHandLogical.add('font-language-override');
 longHandLogical.add('font-optical-sizing');
 longHandLogical.add('font-palette');
+// #582: `vertical-align` sets both where it is a shorthand (CSS Inline 3), so a
+// value of their own comes after it.
+longHandPhysical.add('alignment-baseline');
+longHandPhysical.add('baseline-shift');
+// #582: three shorthands with their longhands.
+shorthandsOfLonghands.add('marker');
+shorthandsOfLonghands.add('text-box');
+shorthandsOfLonghands.add('-webkit-text-stroke');
 longHandLogical.add('font-variation-settings');
 longHandLogical.add('font-size-adjust');
 longHandLogical.add('font-smooth'); // Non-standard

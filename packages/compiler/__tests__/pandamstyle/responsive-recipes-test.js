@@ -103,6 +103,12 @@ const RESOURCES = {
   alternates: { kind: 'fontFeatures', value: [['ss01', 1]] },
   grade: { kind: 'fontVariations', value: [['GRAD', 88]] },
   french: { kind: 'quotes', value: [['«', '»']] },
+  dot: { kind: 'hyphen', value: ['\u00b7'] },
+  arrow: { kind: 'svgMarker', value: [{ id: 'arrow' }] },
+  bars: {
+    kind: 'scrollbarColors',
+    value: [{ thumb: token('colors.ink'), track: token('colors.accent') }],
+  },
   section: { kind: 'counter', value: { start: 0, step: 1 } },
   chapter: { kind: 'counterGroup', value: [ref('section')] },
   number: {
@@ -195,6 +201,12 @@ const FAMILIES = {
     clipPath: ref('notch'),
     shapeOutside: ref('round'),
     strokeDasharray: ref('dots'),
+  },
+  'a hyphen, a marker and a scrollbar': {
+    hyphenateCharacter: ref('dot'),
+    marker: ref('arrow'),
+    markerEnd: ref('arrow'),
+    scrollbarColor: ref('bars'),
   },
   'fallback values': {
     height: token('sizes.page'),

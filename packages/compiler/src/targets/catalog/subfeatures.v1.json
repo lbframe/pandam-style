@@ -21,6 +21,16 @@
     },
     {
       "disposition": "base-form-unaffected",
+      "rationale": "`text-box-edge` and `text-box` record their own statement for each of these metrics, which is the one evaluated, so the statement of the shared type is reached by no emitted construct.",
+      "paths": [
+        "css.types.text-edge.alphabetic",
+        "css.types.text-edge.cap",
+        "css.types.text-edge.ex",
+        "css.types.text-edge.text"
+      ]
+    },
+    {
+      "disposition": "base-form-unaffected",
       "rationale": "The compiler emits these properties for shorthand resets. The initial values contain no side-relative position or character-variant function.",
       "paths": [
         "css.properties.background-position-x.side-relative_values",
@@ -39,7 +49,11 @@
     {
       "disposition": "not-css-syntax",
       "rationale": "Whether the value of this property animates. A transition or animation declared elsewhere decides it; the emitted declaration applies its value either way.",
-      "paths": ["css.properties.content-visibility.is_animatable"]
+      "paths": [
+        "css.properties.content-visibility.is_animatable",
+        "css.properties.font-palette.animation_computed",
+        "css.properties.zoom.is_animatable"
+      ]
     },
     {
       "disposition": "not-css-syntax",
@@ -184,6 +198,14 @@
         "css.selectors.active.top-layer_ancestor_matching_boundary",
         "css.selectors.focus-within.top-layer_ancestor_matching_boundary",
         "css.selectors.hover.top-layer_ancestor_matching_boundary"
+      ]
+    },
+    {
+      "disposition": "not-css-syntax",
+      "rationale": "Whether the trim acts on an inline box. The `display` of the element decides it; the emitted declaration is the same, and a block container is trimmed either way.",
+      "paths": [
+        "css.properties.text-box.inline_elements",
+        "css.properties.text-box-trim.inline_elements"
       ]
     },
     {

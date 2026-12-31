@@ -105,14 +105,36 @@
         "reduced-motion-contrast-modes"
       ],
       "proves": "`prefers-contrast` and `forced-colors`: named, emitted, and applied while they are active."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-test.js",
+      "test": "%s, in each mode, a recipe and conditions",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "appearance-accent-system-colors"
+      ],
+      "proves": "`print-color-adjust` is emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/planned-properties-render-test.js",
+      "test": "%s renders as its plain CSS, and its loss is seen",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "appearance-accent-system-colors"
+      ],
+      "proves": "Its computed value is that of the plain CSS."
     }
   ],
   "gaps": [],
   "without": [],
   "properties": {
     "notAdmitted": [
-      "dynamic-range-limit",
-      "print-color-adjust"
+      "dynamic-range-limit"
     ],
     "withoutBrowserProof": []
   }

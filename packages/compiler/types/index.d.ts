@@ -649,6 +649,23 @@ export type ResourceDefinition = Readonly<
         >;
       }
     | {
+        /** What the browser writes where it breaks a word. */
+        kind: 'hyphen';
+        value: ResourceReference | readonly [string];
+      }
+    | {
+        /** The `id` of a `<marker>` element of the page. */
+        kind: 'svgMarker';
+        value: ResourceReference | readonly [Readonly<{ id: string }>];
+      }
+    | {
+        /** Two color tokens, for `scrollbarColor`. */
+        kind: 'scrollbarColors';
+        value:
+          | ResourceReference
+          | readonly [Readonly<{ thumb: ResourceColor; track: ResourceColor }>];
+      }
+    | {
         kind: 'content';
         value:
           | ResourceReference

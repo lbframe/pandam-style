@@ -93,6 +93,29 @@ const SAMPLES = {
   perspectiveOrigin: '20% 30%',
   tabSize: 4,
   textEmphasisPosition: 'under right',
+  zoom: 1.5,
+  containIntrinsicSize: 'auto 60px',
+  containIntrinsicWidth: '70px',
+  containIntrinsicHeight: 'auto 20px',
+  containIntrinsicInlineSize: '90px',
+  containIntrinsicBlockSize: '35px',
+  page: 'cover',
+  WebkitTextStrokeWidth: '3px',
+  WebkitTextStroke: '2px',
+  fontSizeAdjust: 0.4,
+  textBoxEdge: 'cap alphabetic',
+  textBox: 'trim-both cap alphabetic',
+  cx: '10px',
+  cy: '12px',
+  x: '7px',
+  y: '9px',
+  r: '14px',
+  rx: '4px',
+  ry: '6px',
+  baselineShift: '5px',
+  floodOpacity: 0.4,
+  stopOpacity: 0.4,
+  willChange: 'opacity, transform',
   ...Object.fromEntries(
     ' Top Right Bottom Left Block BlockStart BlockEnd Inline InlineStart InlineEnd'
       .split(' ')
@@ -385,6 +408,23 @@ const resources = (token) => {
       'circle(50%) margin-box',
     ),
     one('dashArray', 'strokeDasharray', 'dashes', [1, 4], '1, 4'),
+    one(
+      'scrollbarColors',
+      'scrollbarColor',
+      'scrollbar-color',
+      [{ thumb: ink, track: back }],
+      `${INK} ${BACK}`,
+    ),
+    one('hyphen', 'hyphenateCharacter', 'hyphen', ['\u00b7'], '"\u00b7"'),
+    ...['marker', 'markerStart', 'markerMid', 'markerEnd'].map((property) =>
+      one(
+        'svgMarker',
+        property,
+        `svg ${kebab(property)}`,
+        [{ id: 'arrow' }],
+        'url("#arrow")',
+      ),
+    ),
   ];
 };
 
