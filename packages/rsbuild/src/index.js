@@ -435,10 +435,18 @@ export function pandamstyle(options = {}) {
       const pendingFiles = new Set();
       let pendingDiscovery = false;
       let watchTimer = null;
+      // A notice of the plugin waits for the timer, for every compiler.
+      let announced = false;
+      // The digest of each file when a revision took its change, null for a
+      // deletion. Rspack can report the same change again, to one compiler too.
+      const takenFiles = new Map();
       let reloadTimer = null;
       const compilationRounds = new WeakMap();
       const compilationFiles = new WeakMap();
       const environmentRounds = new Map();
+      // The files of the rounds that are newer than the last compilation of an
+      // environment. Its own watcher may not have told it of them.
+      const missedFiles = new Map();
       let state = 'pending';
       let commitPromise = null;
       let ownerBridge = null;
@@ -528,6 +536,44 @@ export function pandamstyle(options = {}) {
         if (compilationFailure === null)
           compilationRefused('host-compilation', publicCode(error));
       };
+      // The last compilation that it started has an older revision than the one
+      // of the host. One that runs settles again when it ends.
+      const isLate = (compiler) =>
+        round !== null &&
+        !compiler.watching?.running &&
+        !sameRevision(
+          environmentRounds.get(compiler.name)?.revision,
+          round.revision,
+        );
+      // Without the files that it missed, Rspack uses its old modules again.
+      const startCompiler = ({ name, watching, inputFileSystem }) => {
+        const missed = missedFiles.get(name);
+        if (!missed?.size) {
+          watching?.invalidate();
+          return;
+        }
+        const changed = new Set();
+        const removed = new Set();
+        for (const file of missed) {
+          inputFileSystem?.purge?.(file);
+          (fs.existsSync(file) ? changed : removed).add(file);
+        }
+        watching?.invalidateWithChangesAndRemovals(changed, removed);
+      };
+      // Rspack can tell one compiler alone of a change. After a mixed refusal,
+      // only the late one starts again, when no notice came for a moment. It
+      // takes the current revision, and only a new change opens another one: so
+      // it is not late a second time, and this ends.
+      const startCompilers = () => {
+        clearTimeout(watchTimer);
+        watchTimer = setTimeout(() => {
+          if (isClosing()) return;
+          const every = announced;
+          announced = false;
+          for (const item of compilers)
+            if (every || isLate(item)) startCompiler(item);
+        }, 50);
+      };
       const enqueue = (operation) => {
         const result = queue.then(() => {
           assertOpen();
@@ -551,6 +597,7 @@ export function pandamstyle(options = {}) {
           // The session did not take what changed since the refusal.
           throw definitionRefusal ?? error;
         });
+      const fileDigest = (file) => fsp.readFile(file).then(digest, () => null);
       const relative = (file) =>
         path.relative(root, file).split(path.sep).join('/');
       const isLocal = (file) =>
@@ -588,10 +635,13 @@ export function pandamstyle(options = {}) {
       };
 
       // The class of a resource follows the bytes of its file, as its URL does.
+      const definitionInputs = () => [
+        ...(definitionFile ? [definitionFile] : []),
+        ...resourcePaths,
+        ...definitionParts(),
+      ];
       const addDefinitionDependencies = (context) => {
-        if (definitionFile) context.addDependency(definitionFile);
-        for (const file of [...resourcePaths, ...definitionParts()])
-          context.addDependency(file);
+        for (const file of definitionInputs()) context.addDependency(file);
       };
 
       async function abort() {
@@ -809,14 +859,18 @@ export function pandamstyle(options = {}) {
           const discover = pendingDiscovery;
           pendingDiscovery = false;
           const removed = new Set();
+          const isNew = async (file) =>
+            covered(file) &&
+            (!takenFiles.has(file) ||
+              takenFiles.get(file) !== (await fileDigest(file)));
           for (const compiler of compilers) {
             for (const file of compiler.modifiedFiles ?? []) {
               const normalized = canonical(file);
-              if (covered(normalized)) changed.add(normalized);
+              if (await isNew(normalized)) changed.add(normalized);
             }
             for (const file of compiler.removedFiles ?? []) {
               const normalized = canonical(file);
-              if (covered(normalized)) removed.add(normalized);
+              if (await isNew(normalized)) removed.add(normalized);
             }
           }
           const refuseDefinition = (error) => {
@@ -864,6 +918,9 @@ export function pandamstyle(options = {}) {
             !round
           ) {
             await abort();
+            const taken = [];
+            for (const file of new Set([...changed, ...removed]))
+              taken.push([file, await fileDigest(file)]);
             accepted = await project
               .applyChanges({
                 baseRevision: current.revision,
@@ -884,6 +941,10 @@ export function pandamstyle(options = {}) {
                 return refuseDefinition(error);
               });
             revision = accepted.revision;
+            // A discovery takes more files than the ones that were reported.
+            if (discover) takenFiles.clear();
+            for (const [file, sourceDigest] of taken)
+              takenFiles.set(file, sourceDigest);
             await followResourceFiles();
             for (const file of removed) {
               observedFiles.delete(file);
@@ -894,6 +955,15 @@ export function pandamstyle(options = {}) {
             return;
           }
           await abort();
+          // Each module of the application depends on the definition.
+          const missed = [...changed, ...removed];
+          if (nextDefinition !== undefined || resourcesChanged)
+            missed.push(...definitionInputs());
+          for (const { name } of compilers)
+            missedFiles.set(
+              name,
+              new Set([...(missedFiles.get(name) ?? []), ...missed]),
+            );
           const validation = await project.validate(revision);
           const diagnostics = await project.agentResult(revision);
           const set = validation.ok
@@ -994,6 +1064,7 @@ export function pandamstyle(options = {}) {
             compilationEnded();
             compilationRefused('mixed-host-revisions');
             emit('rejected', { reason: 'mixed-host-revisions' });
+            if (api.context.action === 'dev') startCompilers();
             return;
           }
           if (target !== round) {
@@ -1185,6 +1256,7 @@ export function pandamstyle(options = {}) {
               awaited = true;
               compilationRounds.set(compilation, round);
               environmentRounds.set(environment.name, round);
+              missedFiles.delete(environment.name);
               transformedInputs.set(environment.name, new Map());
               compilation.hooks.finishModules.tap(NAME, (modules) => {
                 const transformed = transformedInputs.get(environment.name);
@@ -1205,9 +1277,7 @@ export function pandamstyle(options = {}) {
               });
               for (const sourceRoot of roots)
                 addSourceRootDependency(compilation, sourceRoot);
-              if (definitionFile)
-                compilation.fileDependencies.add(definitionFile);
-              for (const file of [...resourcePaths, ...definitionParts()])
+              for (const file of definitionInputs())
                 compilation.fileDependencies.add(file);
               // The page shows it, over the last version that was accepted.
               if (definitionRefusal !== null)
@@ -1302,11 +1372,8 @@ export function pandamstyle(options = {}) {
               return;
             if (owned) pendingFiles.add(file);
             awaited = true;
-            clearTimeout(watchTimer);
-            watchTimer = setTimeout(() => {
-              if (!isClosing())
-                for (const item of compilers) item.watching?.invalidate();
-            }, 50);
+            announced = true;
+            startCompilers();
           };
           const watchSourceRoot = (sourceRoot) => {
             const directory = fs.statSync(sourceRoot).isDirectory();

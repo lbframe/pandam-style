@@ -646,7 +646,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -899,7 +899,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -936,7 +936,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -973,7 +973,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -1431,7 +1431,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -1504,7 +1504,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -2138,7 +2138,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -2177,7 +2177,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/declared-checks.test.mjs
         sha256: 620592b11fa2c9c4c7ea58acddda50038322c26cd0fa889d65c02f884ac975ac
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
       - path: packages/rsbuild/test/owner-kill.test.mjs
@@ -2194,7 +2194,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
       - path: packages/rsbuild/test/owner-dev.test.mjs
@@ -2230,7 +2230,7 @@ reviewedOverrides:
     reviewWhen: "When Rsbuild watch path resolution, bridge placement or the watcher evidence changes."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: 867b940db5d7f02f1bf72980e386e6e637ebda7b206b6ab4e88fd9e4b6cd86c3
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -2243,7 +2243,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: 867b940db5d7f02f1bf72980e386e6e637ebda7b206b6ab4e88fd9e4b6cd86c3
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -2571,7 +2571,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -2891,7 +2891,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -3388,7 +3388,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -3523,7 +3523,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -3644,7 +3644,7 @@ reviewedOverrides:
       - path: packages/rsbuild/package.json
         sha256: 4c8f235fab814a25d59c393f2ed5b02800b7cbed435c0072de8f2c0e6033b1f9
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
@@ -3902,7 +3902,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
-        sha256: bab364c153ef97a849abc6ddef7c79d69b299876ef98425bb8865ab8e3c9874e
+        sha256: ae43bb7cd4a0c7452fe278aebecb811ff60415f0514d8319f0402fde7dfc883e
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
   - fact: requirement-satisfaction
