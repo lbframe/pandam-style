@@ -47,6 +47,8 @@ with the text before and after.
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads
   the definition no longer waits for ever. An `import()` with a computed name is followed too.
+- `vite dev` no longer reloads the page of a project with design-system packages when the watcher
+  tells the unchanged definition as a new file during the start (#481).
 - `vite dev` no longer loads a page again when nothing in the definition or its packages changed
   (#587). The first page of a server that started just after a package was written could load twice.
 - With Vite, a definition that does not load (a missing file, wrong syntax, a `throw`) gives each
