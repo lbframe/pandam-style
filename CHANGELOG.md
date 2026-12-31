@@ -116,6 +116,10 @@ with the text before and after.
 - `rsbuild dev` compiles each page again after an install of another version of a design-system
   package (#597). The stylesheet was the new one, and the pages could keep the classes and the
   generated module of the old version until a restart.
+- `rsbuild build --watch` builds again after the correction of a refused edit (#524). It kept
+  the refusal until a new start, and a definition that did not load ended the watch without a
+  word. The output of the last accepted build stays during a refusal, also with
+  `mode: 'development'`. An edit of a file that no module imports is now built too.
 - Rsbuild with a web and a node environment: a save during a compilation could stay refused with
   `mixed-host-revisions` until the next save (#563). Rspack can tell one of the two compilers alone
   of a change. The other one now starts again by itself, with the files that it missed.

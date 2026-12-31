@@ -614,6 +614,9 @@ export function pandamstyle(options = {}) {
         SOURCE.test(file);
       const covered = (file) =>
         isLocal(file) && roots.some((entry) => inside(entry, file));
+      const isRootDirectory = (file) =>
+        roots.some((entry) => inside(file, entry));
+      const watchesBuild = () => followsEdits && api.context.action !== 'dev';
       const addSourceRootDependency = (compilation, sourceRoot) => {
         let directory = false;
         try {
@@ -863,7 +866,14 @@ export function pandamstyle(options = {}) {
           const current = await project.current();
           const changed = new Set(pendingFiles);
           pendingFiles.clear();
-          const discover = pendingDiscovery;
+          // A watch build has no watcher of its own. Of a file that no module of
+          // the last build has, as after a refusal, Rspack names the directory.
+          const discover =
+            pendingDiscovery ||
+            (watchesBuild() &&
+              compilers.some(({ modifiedFiles = [], removedFiles = [] }) =>
+                [...modifiedFiles, ...removedFiles].some(isRootDirectory),
+              ));
           pendingDiscovery = false;
           const removed = new Set();
           const isNew = async (file) =>
@@ -1071,7 +1081,7 @@ export function pandamstyle(options = {}) {
             compilationEnded();
             compilationRefused('mixed-host-revisions');
             emit('rejected', { reason: 'mixed-host-revisions' });
-            if (api.context.action === 'dev') startCompilers();
+            if (followsEdits) startCompilers();
             return;
           }
           if (target !== round) {
@@ -1198,7 +1208,7 @@ export function pandamstyle(options = {}) {
             compilationEnded();
             compilationRefused('publication', publicCode(error));
             emit('rejected', { reason: 'publication', message: error.message });
-            if (api.context.action !== 'dev') throw error;
+            if (!followsEdits) throw error;
           }
         });
       }
@@ -1318,6 +1328,12 @@ export function pandamstyle(options = {}) {
                 }
               }
             });
+            // The output of the last accepted build stays.
+            compiler.hooks.shouldEmit.tap(NAME, (compilation) =>
+              watchesBuild() && compilation.errors.length > 0
+                ? false
+                : undefined,
+            );
             compiler.hooks.failed.tap(NAME, (error) => {
               compilationDied(error);
               void enqueue(abort).catch(() => {});
@@ -1517,22 +1533,24 @@ export function pandamstyle(options = {}) {
             );
         }
       }
-      api.onBeforeBuild({ order: 'post', handler: begin });
-      api.onBeforeDevCompile({
+      const follow = async () => {
+        try {
+          await begin();
+          // Each compilation of a round tells its own cause.
+          round.refusal = null;
+        } catch (error) {
+          const causeCode = publicCode(error);
+          compilationRefused('refresh-failed', causeCode);
+          if (error !== definitionRefusal || round === null) throw error;
+          round.refusal = { reason: 'refresh-failed', causeCode };
+        }
+      };
+      // An error here would end the watch of a build without a word.
+      api.onBeforeBuild({
         order: 'post',
-        handler: async () => {
-          try {
-            await begin();
-            // Each compilation of a round tells its own cause.
-            round.refusal = null;
-          } catch (error) {
-            const causeCode = publicCode(error);
-            compilationRefused('refresh-failed', causeCode);
-            if (error !== definitionRefusal || round === null) throw error;
-            round.refusal = { reason: 'refresh-failed', causeCode };
-          }
-        },
+        handler: () => (followsEdits ? follow() : begin()),
       });
+      api.onBeforeDevCompile({ order: 'post', handler: follow });
       api.transform(
         { test: (file) => canonical(file) === cssFile, order: 'pre' },
         (context) =>
