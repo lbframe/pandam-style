@@ -123,6 +123,8 @@ with the text before and after.
   development server could publish the deleted rule once more, then refuse each edit with
   "Covered file could not be read" until a restart. A module that still imports the file is
   now named in the refusal.
+- A module that is deleted and quickly written again is found again (#570). The files that
+  import it could keep `PMS_COVERAGE_GAP` in a development server until a restart.
 - `next build` on webpack keeps its cache between two runs. A page is now compiled again
   after an edit of a module that the definition imports. Before, it could keep classes that
   the new stylesheet does not have.

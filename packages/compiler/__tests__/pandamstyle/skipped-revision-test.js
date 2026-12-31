@@ -61,6 +61,8 @@ const RIGHT_TO_LEFT = {
 };
 const MODES = ['full-discovery', 'verified-explicit'];
 const EVERY_MODE = [...MODES, 'watcher'];
+/** The modes that read only what a host tells. */
+const MODES_WITH_EVENTS = ['verified-explicit', 'watcher'];
 
 async function withRig(options, body) {
   const rig = await openRig({ files: FILES, ...options });
@@ -297,6 +299,92 @@ describe.each(EVERY_MODE)(
         expect(await okAfter(rig)).toBe(true);
         expect((await commitEqualsCold(rig)).css).toContain('opacity:.71');
       });
+    });
+  },
+);
+
+/**
+ * #570. A watcher tells of a file late, and a file that left and came back as an
+ * edit or as a removal. When every event was told, a session has what a cold
+ * build of the same files has.
+ */
+describe.each(MODES_WITH_EVENTS)(
+  'a file that is back before its event is told, with %s transactions',
+  (mode) => {
+    const files = (shared) => {
+      const from = shared.startsWith('src/') ? './shared' : '../lib/shared';
+      return {
+        'src/a.js': `import '${from}';\n${moduleOf('opacity: 0.31')}`,
+        'src/b.js': `import '${from}';\n${moduleOf('opacity: 0.32')}`,
+        'src/c.js': moduleOf('opacity: 0.33'),
+        [shared]: moduleOf('opacity: 0.61'),
+      };
+    };
+    const tell = async (rig, events) => {
+      const transaction = { changed: [], added: [], removed: [], renamed: [] };
+      for (const [file, kind] of events) transaction[kind].push(file);
+      await rig.apply({ transaction });
+      return (await rig.validate()).ok;
+    };
+
+    describe.each(['src/shared.js', 'lib/shared.js'])('%s', (shared) => {
+      test.each([
+        ['an edit, then an edit', 'changed', null, 'changed'],
+        ['a removal, then an edit', 'removed', null, 'changed'],
+        ['a removal, then its importer', 'removed', 'src/b.js', 'changed'],
+        ['nothing, then a removal', null, null, 'removed'],
+        ['a removal, twice', 'removed', null, 'removed'],
+      ])('told as %s', async (_, gone, importer, back) => {
+        await withRig({ mode, files: files(shared) }, async (rig) => {
+          rig.remove(shared);
+          if (gone) expect(await tell(rig, [[shared, gone]])).toBe(false);
+          rig.write(shared, moduleOf('opacity: 0.71'));
+          if (importer) await tell(rig, [[importer, 'changed']]);
+          expect(await tell(rig, [[shared, back]])).toBe(true);
+          expect((await commitEqualsCold(rig)).css).toContain('opacity:.71');
+        });
+      });
+    });
+
+    test('random edits, told late and as other events', async () => {
+      const LEAF = 'lib/leaf.js';
+      const seen = { accepted: 0, refused: 0 };
+      for (let seed = 1; seed <= 25; seed += 1) {
+        const { chance, pick } = randomOf(seed * 570);
+        const shared = pick(['src/shared.js', 'lib/shared.js']);
+        const initial = { ...files(shared), [LEAF]: moduleOf('opacity: 0.9') };
+        const leaf = shared.startsWith('src/') ? '../lib/leaf' : './leaf';
+        const textOf = (file) =>
+          (file === shared && chance(0.5) ? `import '${leaf}';\n` : '') +
+          (/[ab]\.js$/.test(file) ? initial[file].split('\n', 1) + '\n' : '') +
+          moduleOf(`opacity: 0.${pick([41, 42, 43, 51, 52, 53])}`);
+        await withRig({ mode, files: initial }, async (rig) => {
+          const queue = [];
+          for (let step = 0; step < 15; step += 1) {
+            const file = pick([shared, shared, LEAF, 'src/a.js', 'src/b.js']);
+            const exists = rig.exists(file);
+            if (exists && chance(0.55)) {
+              rig.remove(file);
+              queue.push([file, 'removed']);
+            } else {
+              rig.write(file, chance(0.4) ? initial[file] : textOf(file));
+              // A watcher can join a removal and a new file to an edit.
+              const joined = queue.at(-1)?.[0] === file && chance(0.5);
+              if (joined) queue.pop();
+              queue.push([file, exists || joined ? 'changed' : 'added']);
+            }
+            if (!chance(0.4)) continue;
+            const told = queue.splice(0, pick([1, 2, queue.length]));
+            await tell(rig, new Map(told));
+          }
+          const ok = await tell(rig, new Map(queue));
+          seen[ok ? 'accepted' : 'refused'] += 1;
+          if (ok) await commitEqualsCold(rig);
+          else await expect(rig.cold()).rejects.toThrow(/Unresolved local/);
+        });
+      }
+      for (const count of Object.values(seen))
+        expect(count).toBeGreaterThanOrEqual(3);
     });
   },
 );
