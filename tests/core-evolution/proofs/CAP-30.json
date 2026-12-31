@@ -3,17 +3,17 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-30",
   "capability": "CAP-30",
-  "state": "partial",
+  "state": "proved",
   "sets": {
-    "self-hosted-font-face": "partial",
-    "asset-url-base-path-hash": "partial",
-    "asset-csp-facts": "partial"
+    "self-hosted-font-face": "proved",
+    "asset-url-base-path-hash": "proved",
+    "asset-csp-facts": "proved"
   },
   "classes": {
     "E2": "proved",
     "E3": "proved",
     "E4": "proved",
-    "E5": "partial"
+    "E5": "proved"
   },
   "proofs": [
     {
@@ -166,11 +166,11 @@
         "asset-url-base-path-hash",
         "asset-csp-facts"
       ],
-      "proves": "Vite, Rsbuild and Next with webpack serve the font and the image from the archives, with the bytes of the definition, below a base path, under `font-src` and `img-src`: four broken answers are seen."
+      "proves": "Vite, Rsbuild and Next, with webpack and with Turbopack, serve a font of the project and an image of a package from the archives, with the bytes of the definition, below a base path, under `font-src` and `img-src`: four broken answers are seen."
     },
     {
       "file": "tools/pms/host-contracts.mjs",
-      "text": "assert.match(refused, /does not carry the font and image files/);",
+      "text": "await shows(other, 'an edit of the image');",
       "classes": [
         "E5"
       ],
@@ -178,22 +178,9 @@
         "self-hosted-font-face",
         "asset-url-base-path-hash"
       ],
-      "proves": "Next with Turbopack refuses such a definition, and says what to do."
+      "proves": "Next with Turbopack serves both below an asset prefix, in a build and in development, which shows an edit and names a file that is gone."
     }
   ],
-  "gaps": [
-    {
-      "sets": [
-        "self-hosted-font-face",
-        "asset-url-base-path-hash",
-        "asset-csp-facts"
-      ],
-      "classes": [
-        "E5"
-      ],
-      "state": "partial",
-      "missing": "Turbopack has no font and no image of a definition: its transport to the bundler holds text, so a file needs webpack or an `https:` address."
-    }
-  ],
+  "gaps": [],
   "without": []
 }

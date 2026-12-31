@@ -16,6 +16,11 @@ const KINDS = [
   'css',
   'artifact-metadata',
 ];
+// The name that the stylesheet has for a file: its digest, then its type.
+const ASSET = /^assets\/([a-f0-9]{20})\.[a-z0-9]+$/;
+// A file changed this shortly before its read can change again within one tick
+// of the clock of the file system, with the same size.
+const SETTLED_MS = 2000;
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const freeze = (value) => {
   if (value == null || typeof value !== 'object') return value;
@@ -91,6 +96,51 @@ function membersOf(snapshot, accepted) {
   });
 }
 
+/** The fonts and images that the stylesheet names, beside it (CE-09.2). */
+function assetsOf({ assets = [] }) {
+  if (new Set(assets.map(({ file }) => file)).size !== assets.length)
+    throw transportError(
+      'PMS_TRANSPORT_CORRUPT',
+      'A file of the design system is there twice.',
+    );
+  return assets.map(({ file, sha256: hash, content }) => {
+    if (
+      !(content instanceof Uint8Array) ||
+      sha256(content) !== hash ||
+      ASSET.exec(file)?.[1] !== hash.slice(0, 20)
+    )
+      throw transportError(
+        'PMS_TRANSPORT_CORRUPT',
+        `A file of the design system does not have the name of its bytes: ${file}.`,
+      );
+    return { file, content, sha256: hash, bytes: content.length };
+  });
+}
+
+async function holds(file, member, filesystem) {
+  const actual = await filesystem.readFile(file);
+  return actual.length === member.bytes && sha256(actual) === member.sha256;
+}
+
+/**
+ * `verified` has the state of each file at its last complete read: every
+ * transformed module asks, and a font or an image can have megabytes.
+ */
+async function holdsAsset(asset, filesystem, verified) {
+  const state = async () => {
+    const stat = await filesystem.stat(asset.path, { bigint: true });
+    return {
+      id: [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':'),
+      settled: Date.now() - Number(stat.ctimeMs) > SETTLED_MS,
+    };
+  };
+  const { id, settled } = await state();
+  if (verified?.get(asset.path) === id) return true;
+  if (!(await holds(asset.path, asset, filesystem))) return false;
+  if (settled && (await state()).id === id) verified?.set(asset.path, id);
+  return true;
+}
+
 async function inventory(directory, filesystem, relative = '') {
   const files = [];
   for (const entry of await filesystem.readdir(path.join(directory, relative), {
@@ -111,8 +161,13 @@ async function inventory(directory, filesystem, relative = '') {
 }
 
 /** Verifies one expected descriptor, including both JS and CSS and its disk metadata. */
-export async function verifyTransportDescriptor(descriptor, filesystem = fs) {
+export async function verifyTransportDescriptor(
+  descriptor,
+  filesystem = fs,
+  verified = null,
+) {
   try {
+    const { assets = [] } = descriptor;
     if (
       !safeName(descriptor.snapshotId) ||
       !Array.isArray(descriptor.files) ||
@@ -136,6 +191,7 @@ export async function verifyTransportDescriptor(descriptor, filesystem = fs) {
     const expectedFiles = [
       'descriptor.json',
       ...descriptor.files.map((member) => member.file),
+      ...assets.map((asset) => asset.file),
     ].sort();
     if (
       JSON.stringify(await inventory(descriptor.directory, filesystem)) !==
@@ -159,13 +215,22 @@ export async function verifyTransportDescriptor(descriptor, filesystem = fs) {
           'PMS_TRANSPORT_CORRUPT',
           'Transport member address belongs to another snapshot.',
         );
-      const bytes = await filesystem.readFile(member.path);
-      if (bytes.length !== member.bytes || sha256(bytes) !== member.sha256)
+      if (!(await holds(member.path, member, filesystem)))
         throw transportError(
           'PMS_TRANSPORT_CORRUPT',
           `Immutable member was changed: ${member.file}.`,
         );
     }
+    for (const asset of assets)
+      if (
+        !ASSET.test(asset.file) ||
+        asset.path !== path.join(descriptor.directory, asset.file) ||
+        !(await holdsAsset(asset, filesystem, verified))
+      )
+        throw transportError(
+          'PMS_TRANSPORT_CORRUPT',
+          `Immutable member was changed: ${asset.file}.`,
+        );
     assertSnapshotPair(descriptor, descriptor.designJS, descriptor.stylesCSS);
     return descriptor;
   } catch (error) {
@@ -220,6 +285,12 @@ export async function createTransportStore({
   await filesystem.mkdir(sessionDir, { recursive: true, mode: 0o700 });
   const records = new Map();
   const pending = new Map();
+  // Each edit makes a snapshot, and most of them have the same fonts and
+  // images: the copies of one file share its bytes, which count once.
+  const copies = new Map();
+  const verified = new Map();
+  const verify = (descriptor) =>
+    verifyTransportDescriptor(descriptor, filesystem, verified);
   let bytes = 0;
   let reservedBytes = 0;
   let reservedCount = 0;
@@ -248,10 +319,29 @@ export async function createTransportStore({
       );
     }
   };
+  /** Returns the number of bytes that it wrote. */
+  async function placeAsset(asset, target) {
+    const copy = copies.get(asset.sha256);
+    if (copy != null) {
+      try {
+        await filesystem.link(copy, target);
+        if (await holds(target, asset, filesystem)) return 0;
+      } catch {
+        /* the copy is gone, or the file system has no links */
+      }
+      await filesystem.rm(target, { force: true });
+    }
+    await filesystem.writeFile(target, asset.content, {
+      flag: 'wx',
+      mode: 0o444,
+    });
+    return asset.bytes;
+  }
   async function materialize(snapshot, { accepted = true } = {}) {
     requireOpen();
     identity(snapshot);
     const members = membersOf(snapshot, accepted);
+    const assets = assetsOf(snapshot);
     if (
       accepted &&
       (!snapshot.canonicalSetDigest ||
@@ -302,6 +392,17 @@ export async function createTransportStore({
         bytes: size,
         path: path.join(directory, file),
       })),
+      // Without one, the descriptor is what it was before there were any.
+      ...(assets.length === 0
+        ? {}
+        : {
+            assets: assets.map(({ file, sha256: hash, bytes: size }) => ({
+              file,
+              sha256: hash,
+              bytes: size,
+              path: path.join(directory, file),
+            })),
+          }),
     });
     const known = records.get(snapshot.snapshotId);
     if (known != null) {
@@ -310,13 +411,16 @@ export async function createTransportStore({
           'PMS_TRANSPORT_CORRUPT',
           'One immutable snapshot address cannot hold different identities.',
         );
-      return verifyTransportDescriptor(known.descriptor, filesystem);
+      return verify(known.descriptor);
     }
     if (pending.has(snapshot.snapshotId))
       return pending.get(snapshot.snapshotId);
-    const size =
+    const textSize =
       members.reduce((sum, member) => sum + member.bytes, 0) +
       Buffer.byteLength(JSON.stringify(descriptor), 'utf8');
+    const size = assets
+      .filter((asset) => !copies.has(asset.sha256))
+      .reduce((sum, asset) => sum + asset.bytes, textSize);
     if (
       records.size + reservedCount + 1 > maxSnapshots ||
       bytes + reservedBytes + size > maxBytes
@@ -330,10 +434,11 @@ export async function createTransportStore({
     reservedBytes += size;
     const operation = (async () => {
       const temporary = path.join(sessionDir, `.snapshot-${randomUUID()}`);
+      let stored = size;
       try {
         try {
           await filesystem.lstat(directory);
-          await verifyTransportDescriptor(descriptor, filesystem);
+          await verify(descriptor);
         } catch (error) {
           if (error.code !== 'ENOENT') throw error;
           await filesystem.mkdir(temporary, { mode: 0o700 });
@@ -345,19 +450,26 @@ export async function createTransportStore({
               mode: 0o444,
             });
           }
+          stored = textSize;
+          if (assets.length > 0)
+            await filesystem.mkdir(path.join(temporary, 'assets'), {
+              recursive: true,
+            });
+          for (const asset of assets)
+            stored += await placeAsset(asset, path.join(temporary, asset.file));
           await filesystem.writeFile(
             path.join(temporary, 'descriptor.json'),
             JSON.stringify(descriptor) + '\n',
             { flag: 'wx', mode: 0o444 },
           );
           // Check the complete temporary bytes against SDK digests before exposing any address.
-          for (const member of members) {
-            const actual = await filesystem.readFile(
-              path.join(temporary, member.file),
-            );
+          for (const member of [...members, ...assets]) {
             if (
-              actual.length !== member.bytes ||
-              sha256(actual) !== member.sha256
+              !(await holds(
+                path.join(temporary, member.file),
+                member,
+                filesystem,
+              ))
             )
               throw transportError(
                 'PMS_TRANSPORT_CORRUPT',
@@ -370,10 +482,12 @@ export async function createTransportStore({
           } catch (error) {
             if (!['EEXIST', 'ENOTEMPTY'].includes(error.code)) throw error;
           }
-          await verifyTransportDescriptor(descriptor, filesystem);
+          await verify(descriptor);
         }
-        records.set(snapshot.snapshotId, { descriptor, bytes: size });
-        bytes += size;
+        records.set(snapshot.snapshotId, { descriptor, bytes: stored });
+        bytes += stored;
+        for (const asset of descriptor.assets ?? [])
+          copies.set(asset.sha256, asset.path);
         return descriptor;
       } finally {
         reservedCount -= 1;
@@ -397,7 +511,7 @@ export async function createTransportStore({
           'PMS_TRANSPORT_CORRUPT',
           'Only a completed immutable transport can be offered.',
         );
-      await verifyTransportDescriptor(descriptor, filesystem);
+      await verify(descriptor);
       if (
         current != null &&
         (descriptor.associationRevision.revisionId <
@@ -429,7 +543,7 @@ export async function createTransportStore({
     currentFile,
     materialize,
     offer,
-    verify: (descriptor) => verifyTransportDescriptor(descriptor, filesystem),
+    verify,
     current: () => current,
     stats: () => ({
       snapshots: records.size,
@@ -454,6 +568,8 @@ export async function createTransportStore({
         }
       }
       records.clear();
+      copies.clear();
+      verified.clear();
       bytes = 0;
       if (firstError != null) throw firstError;
     },
