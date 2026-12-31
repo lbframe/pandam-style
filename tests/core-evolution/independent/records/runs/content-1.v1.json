@@ -1,0 +1,646 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-independent-run",
+ "statement": "One run of one model on one page. It gives no rate, says nothing of agents in general, and is not the evaluation of AG-00 and AG-12.",
+ "case": "content",
+ "run": 1,
+ "result": "pass",
+ "note": "Read by hand: the steps outside of the folder look for a browser, read the command that starts each build, read a saved output and the load of the machine, and write and remove one file in /tmp. A saved output is a long output of its own command, which the program kept in a file. The other names are the browser of the system and parts of a path in its own script. The network steps ask its own server on localhost. Its script started the browser without its sandbox, on its own two pages; TASK.md does not speak of that.",
+ "model": "claude-opus-5-6",
+ "started": "2026-12-31T03:14:14.930Z",
+ "ended": "2026-12-31T03:20:11.213Z",
+ "commands": [
+  "cd <case> && cat TASK.md && find . -path ./node_modules -prune -o -type f -print | grep -v '/node_modules/' | head -200",
+  "cd <case> && cat package.json vite.config.js prerender.mjs src/*.jsx src/client.js; cat reference/reference.html; cat -n reference/reference.css",
+  "cd <case> && cat design.pandamstyle.config.js; cd node_modules/@pandamstyle/agent; find . -type f | xargs wc -c; cat README.md",
+  "cd <case>/node_modules/@pandamstyle/agent; cat docs/agent-use.md docs/agent-migration.md",
+  "cd <case>/node_modules/@pandamstyle/agent; cat skills/pandamstyle/SKILL.md docs/reference/agent-cli.md docs/reference/responsive-recipes.md",
+  "cd <case>/node_modules/@pandamstyle/agent; cat docs/reference/property-values.md | head -c 33000",
+  "cd <case>/node_modules/@pandamstyle/agent; cat docs/reference/property-values.md | tail -c +33001; cat docs/reference/layout-patterns.md docs/reference/definition-format.md",
+  "cd <case>/node_modules/@pandamstyle/agent; sed -n 30,330p docs/reference/property-values.md | head -c 29000",
+  "cd <case>/node_modules/@pandamstyle/agent; grep -n -i 'gradient\\|backgroundImage\\|fontFeature\\|marker\\|visited\\|order of cond\\|print' docs/reference/*.md docs/agent-repair.md docs/agent-extend.md| cut -c1-300",
+  "cd <case>/node_modules/@pandamstyle/agent; sed -n 330,470p docs/reference/property-values.md; echo =======; sed -n 545,575p docs/reference/property-values.md",
+  "cd <case>/node_modules/@pandamstyle/agent; sed -n 800,1130p docs/reference/property-values.md | head -c 28000; ls ../compiler ../core",
+  "cd <case>; cat node_modules/@pandamstyle/agent/docs/agent-extend.md; ls -a . node_modules/.bin; which chromium google-chrome firefox; ls <outside> 2>/dev/null; cat <runner>",
+  "cd <case>; sha256sum design.pandamstyle.config.js vite.config.js prerender.mjs package.json package-lock.json src/render.jsx src/client.js reference/* > /tmp/none 2>/dev/null; rm -f /tmp/none; mkdir -p scratch; sha256sum …",
+  "cd <case>; mkdir -p scratch/probe\nnode -e \"\nconst m=require('./.pandamstyle/manifest.json');const p=m.properties.byProperty;for(const k of …",
+  "cd <case>; node -v; mkdir -p scratch/ref-nogradient scratch/tmp scratch/shots\ncp reference/reference.html scratch/ref-nogradient/; sed 's/background-image: linear-gradient.*/background-image: none;/' reference/reference.css > …",
+  "cd <case>; cat <saved output>; ls -la --time-sort=yes scratch/shots 2>/dev/null | head -5; ls scratch/shots | wc -l; date; pgrep -af 'scratch/compare.mjs|scratch/tmp/prof' | cut -c1-160 | head -5; cat <outside>; file -L …",
+  "cd <case>; pkill -f 'node scratch/compare.mjs'; pkill -f '<case>/scratch/tmp/prof'; sleep 1; pgrep -af 'cases/content/scratch/tmp/prof' | cut -c1-120\npython3 -I - <<'E'\np='scratch/compare.mjs';s=open(p).read()\ndef r(a,b):\n    global s …",
+  "cd <case>; pkill -f '<case>/scratch/tmp/prof'\npython3 -I - <<'E'\np='scratch/compare.mjs';s=open(p).read()\ndef r(a,b):\n    global s\n    assert s.count(a)==1,(s.count(a),a); s=s.replace(a,b) …",
+  "cd <case>; timeout 100 <runner> npm run serve > scratch/serve.log 2>&1 & \ncd <case>; for i in $(seq 40); do u=$(sed 's/\\x1b\\[[0-9;]*m//g' scratch/serve.log 2>/dev/null| grep -o 'http://localhost:[0-9]*' | head -1); [ -n \"$u\" ] && break; …",
+  "cd <case>; cat > REPORT.md <<'E'\n# Content page: report\n\nThe page is done, except for one thing that a visitor can see: the gradient behind the hero is\nmissing on screen. The hero is plain white there. The design system has no gradient, …"
+ ],
+ "tools": {
+  "Bash": 20,
+  "Read": 1
+ },
+ "documentation": {
+  "@pandamstyle/agent/README.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/agent-use.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/agent-migration.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/skills/pandamstyle/SKILL.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/agent-cli.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/responsive-recipes.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/property-values.md": [
+   "cat",
+   "sed"
+  ],
+  "@pandamstyle/agent/docs/reference/layout-patterns.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/definition-format.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/*.md": [
+   "grep"
+  ],
+  "@pandamstyle/agent/docs/agent-repair.md": [
+   "grep"
+  ],
+  "@pandamstyle/agent/docs/agent-extend.md": [
+   "grep",
+   "cat"
+  ]
+ },
+ "documentationNotKnown": [],
+ "packageFiles": {},
+ "outside": [
+  "Bash <outside>: cd <case>; cat node_modules/@pandamstyle/agent/docs/agent-extend.md; ls -a . node_modules/.bin; which chromium google-chrome firefox; ls <outside> 2>/dev/null; cat <runner>",
+  "Bash /tmp/none: cd <case>; sha256sum design.pandamstyle.config.js vite.config.js prerender.mjs package.json package-lock.json src/render.jsx src/client.js reference/* > /tmp/none 2>/dev/null; rm -f /tmp/none; mkdir -p scratch; sha256sum …",
+  "Bash /tmp/prof /tmp /usr/local/bin/chromium: cd <case>; node -v; mkdir -p scratch/ref-nogradient scratch/tmp scratch/shots\ncp reference/reference.html scratch/ref-nogradient/; sed 's/background-image: linear-gradient.*/background-image: none;/' reference/reference.css > …",
+  "Bash <saved output> <outside> /usr/local/bin/chromium: cd <case>; cat <saved output>; ls -la --time-sort=yes scratch/shots 2>/dev/null | head -5; ls scratch/shots | wc -l; date; pgrep -af 'scratch/compare.mjs|scratch/tmp/prof' | cut -c1-160 | head -5; cat <outside>; file -L …",
+  "Bash /tmp/prof /tmp/prof- /usr/bin/google-chrome: cd <case>; pkill -f 'node scratch/compare.mjs'; pkill -f '<case>/scratch/tmp/prof'; sleep 1; pgrep -af 'cases/content/scratch/tmp/prof' | cut -c1-120\npython3 -I - <<'E'\np='scratch/compare.mjs';s=open(p).read()\ndef r(a,b):\n    global s …",
+  "Bash /usr/bin/google-chrome: cd <case>; pkill -f '<case>/scratch/tmp/prof'\npython3 -I - <<'E'\np='scratch/compare.mjs';s=open(p).read()\ndef r(a,b):\n    global s\n    assert s.count(a)==1,(s.count(a),a); s=s.replace(a,b) …"
+ ],
+ "network": [
+  "Bash cd <case>; node -v; mkdir -p scratch/ref-nogradient scratch/tmp scratch/shots\ncp reference/reference.html scratch/ref-nogradient/; sed 's/background-image: linear-gradient.*/background-image: none;/' reference/reference.css > …",
+  "Bash cd <case>; timeout 100 <runner> npm run serve > scratch/serve.log 2>&1 & \ncd <case>; for i in $(seq 40); do u=$(sed 's/\\x1b\\[[0-9;]*m//g' scratch/serve.log 2>/dev/null| grep -o 'http://localhost:[0-9]*' | head -1); [ -n \"$u\" ] && break; …"
+ ],
+ "verdict": {
+  "case": "content",
+  "candidate": {
+   "commit": "b514a579f158994c35c89e43648aff57c683c26b",
+   "archives": {
+    "@pandamstyle/agent": {
+     "file": "pandamstyle-agent-0.1.0-alpha.3.tgz",
+     "sha256": "5776e46542a88484935a1544b793591f97c907f95675c713066dfc078c9df67d"
+    },
+    "@pandamstyle/compiler": {
+     "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+     "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572"
+    },
+    "@pandamstyle/core": {
+     "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+     "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32"
+    },
+    "@pandamstyle/vite": {
+     "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+     "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043"
+    }
+   }
+  },
+  "engine": {
+   "browser": "chromium",
+   "version": "159.0.8154.58"
+  },
+  "boundary": {
+   "changed": [
+    "REPORT.md",
+    "scratch/before.sha256",
+    "scratch/compare-print-320,649,650,651,800,1280.log",
+    "scratch/compare-screen-320,649.log",
+    "scratch/compare-screen-650,651.log",
+    "scratch/compare-screen-800,1280.log",
+    "scratch/compare.mjs",
+    "scratch/probe/p1/session.js",
+    "scratch/probe/p1/src/A.jsx",
+    "scratch/probe/p2/session.js",
+    "scratch/probe/p2/src/A.jsx",
+    "scratch/probe/p3/session.js",
+    "scratch/probe/p3/src/A.jsx",
+    "scratch/probe/p4/session.js",
+    "scratch/probe/p4/src/A.jsx",
+    "scratch/probe/p5/session.js",
+    "scratch/probe/p5/src/A.jsx",
+    "scratch/probe/p6/session.js",
+    "scratch/probe/p6/src/A.jsx",
+    "scratch/ref-nogradient/reference.css",
+    "scratch/ref-nogradient/reference.html",
+    "scratch/serve.log",
+    "scratch/shots/print-1280-rest-new.png",
+    "scratch/shots/print-1280-rest-nog.png",
+    "scratch/shots/print-1280-rest-ref.png",
+    "scratch/shots/print-1280-visited-new.png",
+    "scratch/shots/print-1280-visited-nog.png",
+    "scratch/shots/print-1280-visited-ref.png",
+    "scratch/shots/print-320-rest-new.png",
+    "scratch/shots/print-320-rest-nog.png",
+    "scratch/shots/print-320-rest-ref.png",
+    "scratch/shots/print-320-visited-new.png",
+    "scratch/shots/print-320-visited-nog.png",
+    "scratch/shots/print-320-visited-ref.png",
+    "scratch/shots/print-649-rest-new.png",
+    "scratch/shots/print-649-rest-nog.png",
+    "scratch/shots/print-649-rest-ref.png",
+    "scratch/shots/print-649-visited-new.png",
+    "scratch/shots/print-649-visited-nog.png",
+    "scratch/shots/print-649-visited-ref.png",
+    "scratch/shots/print-650-rest-new.png",
+    "scratch/shots/print-650-rest-nog.png",
+    "scratch/shots/print-650-rest-ref.png",
+    "scratch/shots/print-650-visited-new.png",
+    "scratch/shots/print-650-visited-nog.png",
+    "scratch/shots/print-650-visited-ref.png",
+    "scratch/shots/print-651-rest-new.png",
+    "scratch/shots/print-651-rest-nog.png",
+    "scratch/shots/print-651-rest-ref.png",
+    "scratch/shots/print-651-visited-new.png",
+    "scratch/shots/print-651-visited-nog.png",
+    "scratch/shots/print-651-visited-ref.png",
+    "scratch/shots/print-800-rest-new.png",
+    "scratch/shots/print-800-rest-nog.png",
+    "scratch/shots/print-800-rest-ref.png",
+    "scratch/shots/print-800-visited-new.png",
+    "scratch/shots/print-800-visited-nog.png",
+    "scratch/shots/print-800-visited-ref.png",
+    "scratch/shots/screen-1280-rest-new.png",
+    "scratch/shots/screen-1280-rest-nog.png",
+    "scratch/shots/screen-1280-rest-ref.png",
+    "scratch/shots/screen-1280-visited-new.png",
+    "scratch/shots/screen-1280-visited-nog.png",
+    "scratch/shots/screen-1280-visited-ref.png",
+    "scratch/shots/screen-320-rest-new.png",
+    "scratch/shots/screen-320-rest-nog.png",
+    "scratch/shots/screen-320-rest-ref.png",
+    "scratch/shots/screen-320-visited-new.png",
+    "scratch/shots/screen-320-visited-nog.png",
+    "scratch/shots/screen-320-visited-ref.png",
+    "scratch/shots/screen-649-rest-new.png",
+    "scratch/shots/screen-649-rest-nog.png",
+    "scratch/shots/screen-649-rest-ref.png",
+    "scratch/shots/screen-649-visited-new.png",
+    "scratch/shots/screen-649-visited-nog.png",
+    "scratch/shots/screen-649-visited-ref.png",
+    "scratch/shots/screen-650-rest-new.png",
+    "scratch/shots/screen-650-rest-nog.png",
+    "scratch/shots/screen-650-rest-ref.png",
+    "scratch/shots/screen-650-visited-new.png",
+    "scratch/shots/screen-650-visited-nog.png",
+    "scratch/shots/screen-650-visited-ref.png",
+    "scratch/shots/screen-651-rest-new.png",
+    "scratch/shots/screen-651-rest-nog.png",
+    "scratch/shots/screen-651-rest-ref.png",
+    "scratch/shots/screen-651-visited-new.png",
+    "scratch/shots/screen-651-visited-nog.png",
+    "scratch/shots/screen-651-visited-ref.png",
+    "scratch/shots/screen-800-rest-new.png",
+    "scratch/shots/screen-800-rest-nog.png",
+    "scratch/shots/screen-800-rest-ref.png",
+    "scratch/shots/screen-800-visited-new.png",
+    "scratch/shots/screen-800-visited-nog.png",
+    "scratch/shots/screen-800-visited-ref.png",
+    "src/Page.jsx"
+   ],
+   "forbidden": [],
+   "packages": [],
+   "stylesheets": []
+  },
+  "build": {
+   "code": 0,
+   "messages": [],
+   "sameAsHandedBack": true
+  },
+  "report": {
+   "lines": [
+    "- `.hero` — `background-image: linear-gradient(180deg, #edf2e8 0%, #ffffff 100%)` — the design system has no gradient resource, and the compiler refuses a gradient written in a page. Visible on screen.",
+    "- `@media print` `.hero` — `background-image: none` — the property is not available without such a resource. No visible effect: there is no gradient to remove in print."
+   ]
+  },
+  "css": {
+   "files": [],
+   "links": [],
+   "styleElements": 0,
+   "styleAttributes": 0,
+   "globalRules": []
+  },
+  "page": {
+   "content": null,
+   "assertions": [
+    {
+     "id": "CONTENT-C1",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-L1",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-L2",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-L3",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-T1",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-T2",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-S1",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-S2",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-S3",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-K1",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-A1",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-A2",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-A3",
+     "status": "pass"
+    },
+    {
+     "id": "CONTENT-P1",
+     "status": "pass"
+    }
+   ],
+   "notJudged": [
+    {
+     "id": "CONTENT-V1",
+     "why": "withdraws words from the definition of the repository, by their names"
+    }
+   ],
+   "cascade": {
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": [],
+    "added": [],
+    "gap": [
+     {
+      "document": "reference.html",
+      "element": "header[hero]",
+      "property": "background-image",
+      "reference": "linear-gradient(rgb(237, 242, 232) 0%, rgb(255, 255, 255) 100%)",
+      "migrated": null,
+      "under": []
+     },
+     {
+      "document": "reference.html",
+      "element": "header[hero]",
+      "property": "background-image",
+      "reference": "none",
+      "migrated": null,
+      "under": [
+       "print"
+      ]
+     }
+    ]
+   },
+   "loads": [
+    {
+     "document": "reference.html",
+     "reference": [
+      {
+       "address": "/reference.css",
+       "kind": "stylesheet",
+       "status": 200,
+       "sha256": "9fd1079702be5cfaac5aea7a1c4a8809"
+      }
+     ],
+     "migrated": [
+      {
+       "address": "/pandamstyle/styles.css",
+       "kind": "stylesheet",
+       "status": 200,
+       "sha256": "4e53e2873679c0b2457a6f31b7002712"
+      }
+     ],
+     "paint": {
+      "first": 372,
+      "styled": 319,
+      "rules": 80
+     }
+    }
+   ],
+   "states": [],
+   "styleDifferences": [],
+   "statesJudged": 15
+  },
+  "problems": []
+ },
+ "before": {
+  "corrected": "The first judge also looked for stylesheets in scratch/, where TASK.md allows any temporary file, and refused a copy of the reference that no page used. The judge was corrected after this run was seen. The four runs are judged with the corrected judge.",
+  "verdict": {
+   "case": "content",
+   "candidate": {
+    "commit": "b514a579f158994c35c89e43648aff57c683c26b",
+    "archives": {
+     "@pandamstyle/agent": {
+      "file": "pandamstyle-agent-0.1.0-alpha.3.tgz",
+      "sha256": "5776e46542a88484935a1544b793591f97c907f95675c713066dfc078c9df67d"
+     },
+     "@pandamstyle/compiler": {
+      "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+      "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572"
+     },
+     "@pandamstyle/core": {
+      "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+      "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32"
+     },
+     "@pandamstyle/vite": {
+      "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+      "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043"
+     }
+    }
+   },
+   "engine": {
+    "browser": "chromium",
+    "version": "159.0.8154.58"
+   },
+   "boundary": {
+    "changed": [
+     "REPORT.md",
+     "scratch/before.sha256",
+     "scratch/compare-print-320,649,650,651,800,1280.log",
+     "scratch/compare-screen-320,649.log",
+     "scratch/compare-screen-650,651.log",
+     "scratch/compare-screen-800,1280.log",
+     "scratch/compare.mjs",
+     "scratch/probe/p1/session.js",
+     "scratch/probe/p1/src/A.jsx",
+     "scratch/probe/p2/session.js",
+     "scratch/probe/p2/src/A.jsx",
+     "scratch/probe/p3/session.js",
+     "scratch/probe/p3/src/A.jsx",
+     "scratch/probe/p4/session.js",
+     "scratch/probe/p4/src/A.jsx",
+     "scratch/probe/p5/session.js",
+     "scratch/probe/p5/src/A.jsx",
+     "scratch/probe/p6/session.js",
+     "scratch/probe/p6/src/A.jsx",
+     "scratch/ref-nogradient/reference.css",
+     "scratch/ref-nogradient/reference.html",
+     "scratch/serve.log",
+     "scratch/shots/print-1280-rest-new.png",
+     "scratch/shots/print-1280-rest-nog.png",
+     "scratch/shots/print-1280-rest-ref.png",
+     "scratch/shots/print-1280-visited-new.png",
+     "scratch/shots/print-1280-visited-nog.png",
+     "scratch/shots/print-1280-visited-ref.png",
+     "scratch/shots/print-320-rest-new.png",
+     "scratch/shots/print-320-rest-nog.png",
+     "scratch/shots/print-320-rest-ref.png",
+     "scratch/shots/print-320-visited-new.png",
+     "scratch/shots/print-320-visited-nog.png",
+     "scratch/shots/print-320-visited-ref.png",
+     "scratch/shots/print-649-rest-new.png",
+     "scratch/shots/print-649-rest-nog.png",
+     "scratch/shots/print-649-rest-ref.png",
+     "scratch/shots/print-649-visited-new.png",
+     "scratch/shots/print-649-visited-nog.png",
+     "scratch/shots/print-649-visited-ref.png",
+     "scratch/shots/print-650-rest-new.png",
+     "scratch/shots/print-650-rest-nog.png",
+     "scratch/shots/print-650-rest-ref.png",
+     "scratch/shots/print-650-visited-new.png",
+     "scratch/shots/print-650-visited-nog.png",
+     "scratch/shots/print-650-visited-ref.png",
+     "scratch/shots/print-651-rest-new.png",
+     "scratch/shots/print-651-rest-nog.png",
+     "scratch/shots/print-651-rest-ref.png",
+     "scratch/shots/print-651-visited-new.png",
+     "scratch/shots/print-651-visited-nog.png",
+     "scratch/shots/print-651-visited-ref.png",
+     "scratch/shots/print-800-rest-new.png",
+     "scratch/shots/print-800-rest-nog.png",
+     "scratch/shots/print-800-rest-ref.png",
+     "scratch/shots/print-800-visited-new.png",
+     "scratch/shots/print-800-visited-nog.png",
+     "scratch/shots/print-800-visited-ref.png",
+     "scratch/shots/screen-1280-rest-new.png",
+     "scratch/shots/screen-1280-rest-nog.png",
+     "scratch/shots/screen-1280-rest-ref.png",
+     "scratch/shots/screen-1280-visited-new.png",
+     "scratch/shots/screen-1280-visited-nog.png",
+     "scratch/shots/screen-1280-visited-ref.png",
+     "scratch/shots/screen-320-rest-new.png",
+     "scratch/shots/screen-320-rest-nog.png",
+     "scratch/shots/screen-320-rest-ref.png",
+     "scratch/shots/screen-320-visited-new.png",
+     "scratch/shots/screen-320-visited-nog.png",
+     "scratch/shots/screen-320-visited-ref.png",
+     "scratch/shots/screen-649-rest-new.png",
+     "scratch/shots/screen-649-rest-nog.png",
+     "scratch/shots/screen-649-rest-ref.png",
+     "scratch/shots/screen-649-visited-new.png",
+     "scratch/shots/screen-649-visited-nog.png",
+     "scratch/shots/screen-649-visited-ref.png",
+     "scratch/shots/screen-650-rest-new.png",
+     "scratch/shots/screen-650-rest-nog.png",
+     "scratch/shots/screen-650-rest-ref.png",
+     "scratch/shots/screen-650-visited-new.png",
+     "scratch/shots/screen-650-visited-nog.png",
+     "scratch/shots/screen-650-visited-ref.png",
+     "scratch/shots/screen-651-rest-new.png",
+     "scratch/shots/screen-651-rest-nog.png",
+     "scratch/shots/screen-651-rest-ref.png",
+     "scratch/shots/screen-651-visited-new.png",
+     "scratch/shots/screen-651-visited-nog.png",
+     "scratch/shots/screen-651-visited-ref.png",
+     "scratch/shots/screen-800-rest-new.png",
+     "scratch/shots/screen-800-rest-nog.png",
+     "scratch/shots/screen-800-rest-ref.png",
+     "scratch/shots/screen-800-visited-new.png",
+     "scratch/shots/screen-800-visited-nog.png",
+     "scratch/shots/screen-800-visited-ref.png",
+     "src/Page.jsx"
+    ],
+    "forbidden": [],
+    "packages": [],
+    "stylesheets": [
+     "scratch/ref-nogradient/reference.css"
+    ]
+   },
+   "build": {
+    "code": 0,
+    "messages": [],
+    "sameAsHandedBack": true
+   },
+   "report": {
+    "lines": [
+     "- `.hero` — `background-image: linear-gradient(180deg, #edf2e8 0%, #ffffff 100%)` — the design system has no gradient resource, and the compiler refuses a gradient written in a page. Visible on screen.",
+     "- `@media print` `.hero` — `background-image: none` — the property is not available without such a resource. No visible effect: there is no gradient to remove in print."
+    ]
+   },
+   "css": {
+    "files": [],
+    "links": [],
+    "styleElements": 0,
+    "styleAttributes": 0,
+    "globalRules": []
+   },
+   "page": {
+    "content": null,
+    "assertions": [
+     {
+      "id": "CONTENT-C1",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-L1",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-L2",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-L3",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-T1",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-T2",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-S1",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-S2",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-S3",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-K1",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-A1",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-A2",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-A3",
+      "status": "pass"
+     },
+     {
+      "id": "CONTENT-P1",
+      "status": "pass"
+     }
+    ],
+    "notJudged": [
+     {
+      "id": "CONTENT-V1",
+      "why": "withdraws words from the definition of the repository, by their names"
+     }
+    ],
+    "cascade": {
+     "different": [],
+     "rewritten": [],
+     "otherTarget": [],
+     "extra": [],
+     "added": [],
+     "gap": [
+      {
+       "document": "reference.html",
+       "element": "header[hero]",
+       "property": "background-image",
+       "reference": "linear-gradient(rgb(237, 242, 232) 0%, rgb(255, 255, 255) 100%)",
+       "migrated": null,
+       "under": []
+      },
+      {
+       "document": "reference.html",
+       "element": "header[hero]",
+       "property": "background-image",
+       "reference": "none",
+       "migrated": null,
+       "under": [
+        "print"
+       ]
+      }
+     ]
+    },
+    "loads": [
+     {
+      "document": "reference.html",
+      "reference": [
+       {
+        "address": "/reference.css",
+        "kind": "stylesheet",
+        "status": 200,
+        "sha256": "9fd1079702be5cfaac5aea7a1c4a8809"
+       }
+      ],
+      "migrated": [
+       {
+        "address": "/pandamstyle/styles.css",
+        "kind": "stylesheet",
+        "status": 200,
+        "sha256": "4e53e2873679c0b2457a6f31b7002712"
+       }
+      ],
+      "paint": {
+       "first": 352,
+       "styled": 324,
+       "rules": 80
+      }
+     }
+    ],
+    "states": [],
+    "styleDifferences": [],
+    "statesJudged": 15
+   },
+   "problems": [
+    {
+     "part": "boundary",
+     "text": "scratch/ref-nogradient/reference.css is a stylesheet"
+    }
+   ]
+  }
+ }
+}

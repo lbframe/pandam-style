@@ -131,8 +131,6 @@
       "text-box-trim",
       "text-justify"
     ],
-    "withoutBrowserProof": [
-      "-webkit-font-smoothing"
-    ]
+    "withoutBrowserProof": []
   }
 }

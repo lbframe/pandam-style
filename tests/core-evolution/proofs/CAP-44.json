@@ -39,6 +39,17 @@
       "proves": "The first page without JavaScript equals the hydrated one, without an error of hydration."
     },
     {
+      "file": "tests/core-evolution/migration/records/ssr.v1.json",
+      "key": "profiles.0.hydration.routes",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "ssr-first-paint-hydration"
+      ],
+      "proves": "The two routes of a page that a server renders have the same classes before and after the hydration."
+    },
+    {
       "file": "packages/vite/test/without-hmr.test.mjs",
       "test": "each way to another revision gives its stylesheet",
       "classes": [

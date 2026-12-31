@@ -152,7 +152,7 @@ export const STEPS = [
     name: 'pattern parameter',
     edits: [
       edit(
-        'src/Forms.jsx',
+        'src/Extras.jsx',
         "patterns.stack({ gap: token('spacing.xs') })",
         "patterns.stack({ gap: token('spacing.sm') })",
       ),

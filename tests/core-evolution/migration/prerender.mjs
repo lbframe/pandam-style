@@ -13,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, 'dist');
-import(pathToFileURL(path.join(dist, 'render.js')).href).then(({ pages }) => {
-  for (const [name, render] of Object.entries(pages))
-    fs.writeFileSync(path.join(dist, `${name}.html`), render());
+const render = path.join(root, 'dist-server/render.js');
+import(pathToFileURL(render).href).then(({ pages }) => {
+  for (const [name, page] of Object.entries(pages))
+    fs.writeFileSync(path.join(dist, `${name}.html`), page());
 });

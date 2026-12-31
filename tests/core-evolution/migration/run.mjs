@@ -5,24 +5,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// CE-15.0: takes two pages of the migrated application, built with the packed
-// archives, and compares them with the originals. See docs/research/ce-15.0-migration.md.
+// CE-14.2: takes the migrated application, built with the packed archives, and
+// compares each page with its original. See docs/research/ce-14.2-comparison.md.
 //
 //   node tests/core-evolution/migration/run.mjs \
 //     --work <empty directory outside the repository> \
 //     --playwright <directory whose node_modules hold playwright-core> \
+//     [--page <names>] [--part pages,compiler,faults,engines] \
+//     [--engines <directory of install-engines.sh, or PMS_ENGINES>] [--engine <names>] \
 //     [--archives <output of package-qualification.js --candidate-archives>] \
-//     [--browser <Chromium executable>] [--record <file>]
+//     [--browser <Chromium executable>] [--records <directory>]
+//
+// Without `--part` it does all but the other engines. `--page` limits each part.
 
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import {
-  evaluateAssertion,
-  openState,
-  rowStatus,
-  serve,
-} from '../check-references.mjs';
+import { launchEngine } from '../../../tools/pms/engines.mjs';
 import {
   build,
   candidateArchives,
@@ -35,43 +34,86 @@ import {
   withdraw,
 } from './build.mjs';
 import {
-  SHOT,
-  boundaryVisible,
-  compareCascade,
-  compareElements,
-  differentPixels,
-  forcedColorsBoundary,
-} from './compare.mjs';
-import { REWRITES, TARGET_ONLY } from './accounting-rules.mjs';
-import { recordInputs } from './inputs.mjs';
+  assertionsOf,
+  compilerProblems,
+  engineProblems,
+  engineSpecs,
+  fixtureOf,
+  pageProblems,
+} from './check-record.mjs';
+import { RECORDED, judgeEngine } from './engines.mjs';
+import {
+  ENGINE_FAULT,
+  FAULTS,
+  faultProblems,
+  judgeEngineFault,
+  judgeFault,
+} from './faults.mjs';
+import { digestOf, recordInputs } from './inputs.mjs';
+import {
+  WIDTH,
+  assertionRow,
+  cascadeResults,
+  isCascade,
+  isVocabulary,
+  judgeAssertion,
+  judgeCascade,
+  judgeCells,
+  judgeHydration,
+  judgeLoads,
+  judgeReference,
+  openSites,
+} from './judge.mjs';
 import {
   CASCADE_PROBES,
   PAGES,
   PROBES,
   WEB_EDITS,
   WEB_TARGET,
+  WITHOUT_MARK,
+  cellsOf,
 } from './pages.mjs';
 import { compareSession } from './session.mjs';
+import { result } from './verdicts.mjs';
 
-const WIDTH = 4;
-const corpus = JSON.parse(
-  fs.readFileSync(path.join(here, '../corpus/corpus.v1.json'), 'utf8'),
-);
-const corpusFixture = (id) => corpus.fixtures.find((f) => f.id === id);
+const PARTS = ['pages', 'compiler', 'faults', 'engines'];
+const NAMES = [
+  'work',
+  'playwright',
+  'archives',
+  'browser',
+  'records',
+  'engines',
+  'page',
+  'part',
+  'engine',
+];
+const LISTS = {
+  page: PAGES.map((p) => p.page),
+  part: PARTS,
+  engine: [...RECORDED, 'electron'],
+};
 
 function options(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const name = argv[i].replace(/^--/, '');
-    if (
-      !['work', 'playwright', 'archives', 'browser', 'record'].includes(name) ||
-      argv[i + 1] == null
-    )
+    if (!NAMES.includes(name) || argv[i + 1] == null)
       throw new Error(`unknown or empty option ${argv[i]}`);
-    out[name] = path.resolve(argv[i + 1]);
+    if (LISTS[name] == null) {
+      out[name] = path.resolve(argv[i + 1]);
+      continue;
+    }
+    out[name] = argv[i + 1].split(',');
+    const other = out[name].find((one) => !LISTS[name].includes(one));
+    if (other != null) throw new Error(`--${name}: ${other} is not one`);
   }
-  if (out.work == null || out.playwright == null)
-    throw new Error('--work and --playwright are required');
+  out.page ??= LISTS.page;
+  out.part ??= ['pages', 'compiler', 'faults'];
+  out.engine ??= RECORDED;
+  if (out.work == null) throw new Error('--work is required');
+  if (out.playwright == null && out.part.some((one) => one !== 'engines'))
+    throw new Error('--playwright is required');
   if (`${out.work}${path.sep}`.startsWith(repo + path.sep))
     throw new Error('--work must be outside the repository');
   return out;
@@ -91,414 +133,346 @@ function loadPlaywright(directory) {
   throw new Error(`no playwright-core in ${directory}`);
 }
 
+const editsOf = (profile) =>
+  profile === 'web' ? [...WEB_EDITS, WEB_TARGET] : [];
+
+async function built(root, development) {
+  const { code, output } = await build(root, development);
+  if (code !== 0) throw new Error(`${root}: ${output}`);
+  return root;
+}
+
 // ---------------------------------------------------------------------------
+// ORC-VOCAB.
 
 /**
- * ORC-VOCAB: the whole build has no diagnostic, and a build without any one
- * item of the accepted vocabulary is refused with a message that names it.
+ * The application with one page only: nothing else can need a word. The
+ * stylesheet has every token of the definition, so the one that only `forms`
+ * uses and that some browsers lack is a word of that page.
  */
-async function vocabulary(app, work, fixture, whole, edits) {
-  const { output } = await must(process.execPath, [
-    path.join(here, 'diagnostics.mjs'),
-    whole.root,
-    whole.profile,
+function alone(app, target, { page, profile, module }) {
+  const root = variant(app, target, [
+    ...editsOf(profile),
+    ...(page === 'forms' ? [] : WITHOUT_MARK),
   ]);
+  const keep = new Set([
+    'Document.jsx',
+    'ds.js',
+    'render.jsx',
+    'entry-client.jsx',
+    ...module.map((name) => `${name}.jsx`),
+  ]);
+  const src = path.join(root, 'src');
+  for (const file of fs.readdirSync(src))
+    if (!keep.has(file)) fs.rmSync(path.join(src, file));
+  if (page === 'ssr') {
+    const file = path.join(src, 'render.jsx');
+    const gone = LISTS.page
+      .filter((name) => name !== 'ssr')
+      .concat('extras')
+      .map((name) => `^ {2}'?${name}'?: page\\(\\w+\\),\n`);
+    const text = fs
+      .readFileSync(file, 'utf8')
+      .replace(/^import .* from '\.\/(?!Ssr\.jsx|SsrSettings\.jsx).*';\n/gm, '')
+      .replace(new RegExp(gone.join('|'), 'gm'), '');
+    fs.writeFileSync(file, text);
+    return root;
+  }
+  fs.writeFileSync(
+    path.join(src, 'render.jsx'),
+    `import { renderToStaticMarkup } from 'react-dom/server';
+import { ${module[0]} } from './${module[0]}.jsx';
+
+export const pages = {
+  '${page}': () => renderToStaticMarkup(<${module[0]} />),
+};
+`,
+  );
+  fs.writeFileSync(path.join(src, 'entry-client.jsx'), 'export {};\n');
+  return root;
+}
+
+/** The corpus names each word: the path of the same word in the definition. */
+const wordOf = (spec, category, name) =>
+  spec.words?.[`${category}.${name}`] ?? [...category.split('.'), name];
+
+/**
+ * The page alone has no diagnostic, and without any one item of the accepted
+ * vocabulary its build is refused with a message that names the item.
+ */
+async function vocabulary(app, work, context) {
+  const { fixture, page, profile } = context;
   const { tokens, conditions, resources } = fixture.acceptedVocabulary;
   const items = [
-    ...tokens.map((t) => ['tokens', t.category, t.name]),
+    ...tokens.map((t) => [`tokens.${t.category}`, t.name]),
     ...conditions.map((c) => ['conditions', c.name]),
     ...resources
-      .filter((r) => r.kind !== 'platform-extension')
+      // Neither is a word of a definition: SHELL-V2 and SSR-C1 judge them.
+      .filter(
+        (r) => !['platform-extension', 'route-stylesheet'].includes(r.kind),
+      )
       .map((r) => ['resources', r.name]),
   ];
-  const withdrawn = await pool(items, WIDTH, async (keys) => {
-    const item = keys.join('.');
-    const root = variant(
-      app,
-      path.join(work, 'withdrawn', fixture.id, item),
-      edits,
-    );
+  const directory = path.join(work, 'alone', page);
+  const whole = alone(app, path.join(directory, 'whole'), context);
+  await built(whole);
+  const { output } = await must(process.execPath, [
+    path.join(here, 'diagnostics.mjs'),
+    whole,
+    profile === 'web' ? WEB_TARGET.to : WEB_TARGET.from,
+  ]);
+  const without = async (category, name, i) => {
+    const keys = wordOf(context, category, name);
+    const root = alone(app, path.join(directory, String(i)), context);
     withdraw(root, keys);
     const { code, messages } = await build(root);
     fs.rmSync(root, { recursive: true });
     return {
-      item,
+      item: `${category}.${name}`,
       refused: code !== 0,
       named: messages.some((m) => /^PMS_/.test(m) && m.includes(keys.at(-1))),
       message: messages[0] ?? null,
     };
-  });
-  return { diagnostics: JSON.parse(output), withdrawn };
-}
-
-/** The served files of one built page, under the names of its reference. */
-function served(root, page, append = '') {
-  const dist = path.join(root, 'dist');
+  };
   return {
-    dir: dist,
-    overrides: {
-      'reference.html': fs.readFileSync(path.join(dist, `${page}.html`)),
-      'pandamstyle/styles.css':
-        fs.readFileSync(path.join(dist, 'pandamstyle/styles.css'), 'utf8') +
-        append,
-    },
+    diagnostics: JSON.parse(output),
+    withdrawn: await pool(items, WIDTH, ([category, name], i) =>
+      without(category, name, i),
+    ),
+    without,
   };
 }
 
-async function withPage(browser, fixture, { dir, overrides }, a, task) {
-  const { server, origin } = await serve(dir, fixture.csp, overrides);
-  try {
-    const session = await openState(
-      browser,
-      origin,
-      fixture,
-      a,
-      'reference.html',
+async function vocabularyResults(app, work, context, words, a) {
+  if (a.case === 'negative') {
+    const item = words.withdrawn.find((i) => i.item.endsWith(a.mutation.item));
+    return [result('acceptedWithout', item)];
+  }
+  if (a.expect.accepted)
+    return [
+      result('accepted', { diagnostics: words.diagnostics }),
+      result('withdrawnItemsNamed', words.withdrawn),
+    ];
+  const word = a.expect.rejectedWithout;
+  const acceptedWith = true;
+  if (word !== '-webkit-app-region') {
+    const [, category, name] = /^(\w+)\.(.+)$/.exec(word);
+    const { refused, named, message } = await words.without(
+      category,
+      name,
+      'variant',
     );
-    try {
-      return await task(session);
-    } finally {
-      await session.context.close();
-    }
+    return [
+      result('rejectedWithout', { refused, named, message, acceptedWith }),
+    ];
+  }
+  // The profile of the web refuses what only a desktop window has.
+  const root = variant(app, path.join(work, 'web-with-region'), [WEB_TARGET]);
+  const { code, messages } = await build(root);
+  return [
+    result('rejectedWithout', {
+      refused: code !== 0,
+      named: messages.some((m) => m.includes('app-region')),
+      message: messages[0] ?? null,
+      acceptedWith,
+    }),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// One page.
+
+const MODULES = {
+  'app-shell': ['AppShell'],
+  forms: ['Forms'],
+  notices: ['Notices'],
+  'data-grid': ['DataGrid'],
+  content: ['Content'],
+  'rtl-vertical': ['RtlVertical'],
+  'svg-media': ['SvgMedia'],
+  ssr: ['Ssr', 'SsrSettings'],
+  'component-library': ['ComponentLibrary'],
+  'interaction-states': ['InteractionStates'],
+};
+
+/** What a negative row changes in what the server gives, or null. */
+function servedMutation({ kind, css, target, attribute, value }) {
+  if (kind === 'append-css') return { css: `\n${css}\n` };
+  if (kind === 'inject-style-element')
+    return {
+      html: (text) =>
+        text.replace('</head>', '<style>body { color: red }</style></head>'),
+    };
+  if (kind !== 'set-attribute') return null;
+  return {
+    html: (text) =>
+      text.replace(new RegExp(`<[^>]*data-testid="${target}"[^>]*>`), (tag) =>
+        tag
+          .replace(new RegExp(` ${attribute}="[^"]*"`), '')
+          .replace(/^<[\w-]+/, (start) => `${start} ${attribute}="${value}"`),
+      ),
+  };
+}
+
+async function judgePage(browser, app, work, roots, spec, context) {
+  const { fixture, page, profile } = context;
+  const first = profile === context.profiles[0];
+  const root = roots[profile];
+  const byId = new Map(fixture.assertions.map((a) => [a.id, a]));
+  const wanted = assertionsOf(spec, profile);
+  const mutated = new Map();
+  // Everything that builds comes before the browser.
+  const words = first ? await vocabulary(app, work, context) : null;
+  if (first)
+    await pool(
+      Object.entries(context.sourceMutations),
+      WIDTH,
+      async ([id, edits]) =>
+        mutated.set(
+          id,
+          await built(
+            variant(app, path.join(work, 'mutated', id), [
+              ...editsOf(profile),
+              ...edits,
+            ]),
+          ),
+        ),
+    );
+  const development =
+    context.documents == null
+      ? null
+      : await built(
+          variant(app, path.join(work, 'development'), editsOf(profile)),
+          true,
+        );
+  const sites = await openSites(root, context);
+  try {
+    const cascade = await judgeCascade(browser, root, sites, context);
+    const under = async (changes, other, task) => {
+      const own = await openSites(other ?? root, context, changes);
+      try {
+        return await task(own);
+      } finally {
+        own.close();
+      }
+    };
+    const evaluate = async (a) => {
+      if (isVocabulary(a))
+        return vocabularyResults(app, work, context, words, a);
+      if (a.case !== 'negative')
+        return isCascade(a)
+          ? cascadeResults(a, cascade, root, fixture)
+          : judgeAssertion(browser, sites, context, a);
+      const target = byId.get(a.mustFail);
+      const source = mutated.get(a.id);
+      const served = servedMutation(a.mutation);
+      if (source == null && served == null)
+        throw new Error(`${a.id}: no mutation`);
+      return under({ migrated: served ?? {} }, source, async (own) =>
+        isCascade(a)
+          ? cascadeResults(
+              target,
+              await judgeCascade(browser, source, own, context),
+              source,
+              fixture,
+            )
+          : judgeAssertion(browser, own, context, target),
+      );
+    };
+    // Before and after: a positive assertion is judged on the reference too.
+    const judgeRow = async (a) => {
+      const results = await evaluate(a);
+      const before =
+        a.case === 'negative' || isVocabulary(a) || isCascade(a)
+          ? null
+          : await judgeReference(browser, sites, context, a);
+      return assertionRow(a, results, before);
+    };
+    const isKeyboard = (a) =>
+      (a.expect ?? byId.get(a.mustFail).expect).focusOrder != null;
+    // The judge compares two layouts of the page around a rotating spinner: on
+    // a loaded machine the second one is late. These rows run alone.
+    const judged = [
+      ...(await pool(wanted.filter(isKeyboard), 1, judgeRow)),
+      ...(await pool(
+        wanted.filter((a) => !isKeyboard(a)),
+        WIDTH,
+        judgeRow,
+      )),
+    ];
+    return {
+      page,
+      profile,
+      assertions: wanted.map((a) => judged.find((row) => row.id === a.id)),
+      cascade,
+      loads: await judgeLoads(browser, sites, context),
+      ...(development == null
+        ? {}
+        : {
+            hydration: await judgeHydration(
+              browser,
+              { development },
+              context,
+              sites,
+            ),
+          }),
+      ...(await judgeCells(browser, sites, context, cellsOf(context, fixture))),
+    };
   } finally {
-    server.close();
+    sites.close();
   }
 }
 
-const referenceOf = (fixture) => ({
-  dir: path.join(repo, path.dirname(fixture.inputs[0].path)),
-  overrides: {},
-});
-
-/** Judges one assertion of the corpus on a served build. */
-async function judgeAssertion(browser, fixture, files, a) {
-  return withPage(browser, fixture, files, a, async (session) => {
-    if (!('forcedColorsVisible' in a.expect))
-      return evaluateAssertion(session, a);
-    const migrated = await forcedColorsBoundary(session.page, a.target);
-    const reference = await withPage(
-      browser,
-      fixture,
-      referenceOf(fixture),
-      a,
-      ({ page }) => forcedColorsBoundary(page, a.target),
-    );
-    return [
-      {
-        kind: 'forcedColorsVisible',
-        ok: boundaryVisible(migrated) && boundaryVisible(reference),
-        measured: { boundaryPixels: { reference, migrated } },
-      },
-    ];
-  });
+function summary({ page, profile, assertions, states }) {
+  const count = (status) =>
+    assertions.filter((r) => r.status === status).length;
+  return {
+    page,
+    profile,
+    assertions: assertions.length,
+    pass: count('pass'),
+    failing: assertions.filter((r) => r.status !== 'pass').map((r) => r.id),
+    states: states.length,
+    differentPixels: states.reduce((n, s) => n + (s.pixels ?? NaN), 0),
+    differentBoxes: states.reduce((n, s) => n + s.boxes.length, 0),
+  };
 }
 
-async function scrollTo(page, target) {
-  await page.evaluate((id) => {
-    document.querySelector(`[data-testid="${id}"]`).scrollTop = 400;
-  }, target);
+// ---------------------------------------------------------------------------
+// The compiler: probes and the incremental session (CE-15.0).
+
+async function probe(app, work, { id, edits, files }) {
+  const root = variant(app, path.join(work, 'probes', id), edits, files);
+  const { code, messages } = await build(root);
+  const report = path.join(root, '.pandamstyle/build-report.json');
+  const failing =
+    code === 0
+      ? JSON.parse(fs.readFileSync(report, 'utf8')).targets.failing.map(
+          ({ feature }) => feature,
+        )
+      : undefined;
+  return { id, code, messages, ...(failing == null ? {} : { failing }) };
 }
 
 /** The declarations of a page that one probe changes, against the reference. */
 async function probeCascade(browser, app, work, { id, page, edits }) {
-  const root = variant(app, path.join(work, 'probes', id), edits);
-  const { code, output } = await build(root);
-  if (code !== 0) throw new Error(output);
+  const root = await built(variant(app, path.join(work, 'probes', id), edits));
   const spec = PAGES.find((p) => p.page === page);
-  const fixture = corpusFixture(spec.fixture);
-  const files = served(root, page);
-  const reference = referenceOf(fixture);
-  const at = { state: 'rest' };
-  const css = files.overrides['pandamstyle/styles.css'];
-  const { different } = await withPage(browser, fixture, reference, at, (a) =>
-    withPage(browser, fixture, files, at, (b) =>
-      compareCascade(
-        a.page,
-        fs.readFileSync(path.join(reference.dir, 'reference.css'), 'utf8'),
-        b.page,
-        css,
-      ),
-    ),
-  );
-  return { id, code, different };
-}
-
-const RENDERINGS = 8;
-
-/** One state on both pages: pixels, boxes and computed styles. */
-async function compareState(browser, fixture, files, cell) {
-  const { viewport, state, target } = cell;
-  const a = { viewport, state, target, oracle: 'ORC-STATE' };
-  const once = () =>
-    withPage(browser, fixture, referenceOf(fixture), a, (reference) =>
-      withPage(browser, fixture, files, a, async (migrated) => {
-        const shots = [];
-        for (const { page } of [reference, migrated]) {
-          if (state === 'scrolled') await scrollTo(page, target);
-          shots.push(await page.screenshot(SHOT));
-        }
-        // The animations of both pages are read at the same instant.
-        for (const { page } of [reference, migrated])
-          await page.evaluate(() =>
-            document.getAnimations().forEach((animation) => {
-              animation.pause();
-              animation.currentTime = 500;
-            }),
-          );
-        return {
-          shots,
-          elements: await compareElements(reference.page, migrated.page),
-        };
-      }),
-    );
-  // The rasterizer is not deterministic: the reference page can differ from
-  // itself by a few pixels of an outline. A difference that some rendering of
-  // the reference does not have with some rendering of the migrated page is
-  // noise; the count of the first pair is kept.
-  const { shots, elements } = await once();
-  const seen = shots.map((shot) => [shot]);
-  let pixels = differentPixels(...shots);
-  const first = pixels.different;
-  while (pixels.different > 0 && seen[0].length < RENDERINGS) {
-    const next = await once();
-    next.shots.forEach((shot, i) => seen[i].push(shot));
-    for (const reference of seen[0])
-      for (const migrated of seen[1]) {
-        const pair = differentPixels(reference, migrated);
-        if (pair.different < pixels.different) pixels = pair;
-      }
+  const context = {
+    ...spec,
+    fixture: fixtureOf(spec),
+    profile: 'desktop-renderer',
+  };
+  const sites = await openSites(root, context);
+  try {
+    const { different } = await judgeCascade(browser, root, sites, context);
+    return { id, code: 0, different };
+  } finally {
+    sites.close();
   }
-  const renderings = seen[0].length;
-  return {
-    ...cell,
-    pixels: pixels.different,
-    ...(renderings > 1 ? { firstPixels: first, renderings } : {}),
-    of: pixels.total,
-    elements: elements.elements,
-    structure: elements.structure,
-    sameBoxAsReference: elements.boxes.length === 0,
-    boxes: elements.boxes,
-    computedUnchanged: elements.styles.length === 0,
-    styles: elements.styles,
-  };
 }
 
-async function checkPage(context) {
-  const { browser, fixture, spec, app, variants, vocabularies, profile } =
-    context;
-  const { quiet, loaded } = context;
-  const profileRef = profile === 'web' ? WEB_TARGET.to : WEB_TARGET.from;
-  const files = served(app, spec.page);
-  const words = vocabularies.get(fixture.id);
-  const reference = referenceOf(fixture);
-  const referenceCss = fs.readFileSync(
-    path.join(reference.dir, 'reference.css'),
-    'utf8',
-  );
-  const at = { state: 'rest' };
-  const cascade = await withPage(browser, fixture, reference, at, (a) =>
-    withPage(browser, fixture, files, at, (b) =>
-      compareCascade(
-        a.page,
-        referenceCss,
-        b.page,
-        files.overrides['pandamstyle/styles.css'],
-      ),
-    ),
-  );
-  // A rewrite of the accounting leaves longhands that nothing can set.
-  const isRewrite = (row) =>
-    row.migrated == null &&
-    REWRITES.some(
-      (r) =>
-        r.page === spec.page &&
-        r.value === row.reference &&
-        r.missing.includes(row.property),
-    );
-  // The corpus wants the web build to refuse what only Electron has. The
-  // browser writes `-webkit-app-region` without its prefix.
-  const isOtherTarget = (row) =>
-    row.migrated == null &&
-    [row.property, `-webkit-${row.property}`].some(
-      (name) => (TARGET_ONLY[name] ?? profileRef) !== profileRef,
-    );
-  const rewritten = cascade.different.filter(isRewrite);
-  const otherTarget = cascade.different.filter(isOtherTarget);
-  const different = cascade.different.filter(
-    (row) => !isRewrite(row) && !isOtherTarget(row),
-  );
-
-  const byId = new Map(fixture.assertions.map((a) => [a.id, a]));
-  const evaluate = async (a) => {
-    if (a.oracle === 'ORC-VOCAB') {
-      if (profile !== spec.profiles[0]) return null;
-      if (a.expect?.accepted)
-        return [
-          {
-            kind: 'accepted',
-            ok: words.diagnostics.length === 0,
-            measured: { diagnostics: words.diagnostics },
-          },
-          {
-            kind: 'withdrawnItemsNamed',
-            ok: words.withdrawn.every((i) => i.refused && i.named),
-            measured: words.withdrawn,
-          },
-        ];
-      if (a.expect?.rejectedWithout) {
-        const { code, messages } = variants.get('web-with-region').result;
-        return [
-          {
-            kind: 'rejectedWithout',
-            ok:
-              code !== 0 &&
-              messages.some((m) => m.includes('app-region')) &&
-              variants.get('web').result.code === 0,
-            measured: { code, messages },
-          },
-        ];
-      }
-      const item = words.withdrawn.find((i) =>
-        i.item.endsWith(a.mutation.item),
-      );
-      // A negative row passes when the withdrawn item breaks the target.
-      return [{ kind: 'accepted', ok: !item.refused, measured: item }];
-    }
-    if (a.oracle === 'ORC-CSS') {
-      const boundary = a.id === 'FORMS-C2';
-      const rows = boundary
-        ? different.filter((d) => /^font-|^line-height/.test(d.property))
-        : different;
-      return [
-        {
-          kind: 'declarationsEquivalent',
-          ok: rows.length === 0,
-          measured: { different: rows },
-        },
-      ];
-    }
-    if (a.case !== 'negative')
-      return judgeAssertion(browser, fixture, files, a);
-    const target = byId.get(a.mustFail);
-    if (a.mutation.kind === 'append-css')
-      return judgeAssertion(
-        browser,
-        fixture,
-        served(app, spec.page, `\n${a.mutation.css}\n`),
-        target,
-      );
-    if (profile !== spec.profiles[0]) return null;
-    const mutated = variants.get(a.id);
-    if (mutated.result.code !== 0)
-      throw new Error(`${a.id}: ${mutated.result.output}`);
-    return judgeAssertion(
-      browser,
-      fixture,
-      served(mutated.root, spec.page),
-      target,
-    );
-  };
-  // Before and after: a positive assertion is judged on the reference too.
-  const before = async (a) =>
-    a.case === 'negative' || ['ORC-VOCAB', 'ORC-CSS'].includes(a.oracle)
-      ? null
-      : rowStatus(
-          a.case,
-          await judgeAssertion(browser, fixture, referenceOf(fixture), a),
-        );
-  const judgeRow = async (a) => {
-    const scoped = a.profiles?.length === 1 ? a.profiles[0] : null;
-    if (scoped === 'desktop-renderer' && profile === 'web') return null;
-    const results = await evaluate(a);
-    if (results == null) return null;
-    const reference = await before(a);
-    return {
-      id: a.id,
-      oracle: a.oracle,
-      case: a.case,
-      ...(reference == null ? {} : { reference }),
-      status: rowStatus(a.case, results),
-      results,
-    };
-  };
-  const rowsOf = async (width, wanted) =>
-    pool(fixture.assertions.filter(wanted), width, judgeRow);
-  const isKeyboard = (a) =>
-    (a.expect ?? byId.get(a.mustFail)?.expect)?.focusOrder != null;
-  // The judge compares two layouts of the page around a rotating spinner: on a
-  // loaded machine the second one is late. These rows run alone.
-  const keyboard = await quiet(() => rowsOf(1, isKeyboard));
-  await loaded;
-  const judged = [...keyboard, ...(await rowsOf(WIDTH, (a) => !isKeyboard(a)))];
-  const rows = fixture.assertions
-    .map((a) => judged.find((row) => row?.id === a.id))
-    .filter(Boolean);
-
-  const states = Object.entries(spec.states).flatMap(([state, targets]) =>
-    targets.map((target) => ({ state, target })),
-  );
-  const cells = fixture.viewports.flatMap((v) =>
-    states.map((s) => ({ viewport: v.id, ...s })),
-  );
-  const compared = await pool(cells, WIDTH, (cell) =>
-    compareState(browser, fixture, files, cell),
-  );
-  // The same difference in many states is one row.
-  const styleDifferences = new Map();
-  for (const state of compared) {
-    for (const row of state.styles) {
-      const key = JSON.stringify(row);
-      const held = styleDifferences.get(key) ?? { ...row, states: 0 };
-      held.states += 1;
-      styleDifferences.set(key, held);
-    }
-    state.styles = state.styles.length;
-  }
-  return {
-    page: spec.page,
-    profile,
-    assertions: rows,
-    cascade: {
-      conditions: cascade.conditions,
-      elements: cascade.elements,
-      different,
-      rewritten,
-      otherTarget,
-      extra: cascade.extra,
-    },
-    states: compared,
-    styleDifferences: [...styleDifferences.values()],
-  };
-}
-
-const count = (rows, status) => rows.filter((r) => r.status === status).length;
-
-function summary({ page, profile, assertions, states, cascade }) {
-  return {
-    page,
-    profile,
-    assertions: {
-      total: assertions.length,
-      pass: count(assertions, 'pass'),
-      fail: count(assertions, 'fail'),
-      notEvaluated: count(assertions, 'not-evaluated'),
-      failing: assertions.filter((r) => r.status !== 'pass').map((r) => r.id),
-      referenceNotPassing: assertions
-        .filter((r) => r.reference != null && r.reference !== 'pass')
-        .map((r) => r.id),
-    },
-    states: states.length,
-    differentPixels: states.reduce((n, s) => n + (s.pixels ?? NaN), 0),
-    statesWithDifferentPixels: states.filter((s) => s.pixels !== 0).length,
-    statesWithDifferentBoxes: states.filter((s) => !s.sameBoxAsReference)
-      .length,
-    statesWithDifferentStyles: states.filter((s) => !s.computedUnchanged)
-      .length,
-    declarationsDifferent: cascade.different.length,
-    declarationsRewritten: cascade.rewritten.length,
-    declarationsOfAnotherTarget: cascade.otherTarget.length,
-  };
-}
+// ---------------------------------------------------------------------------
 
 /** JSON with one line for each row, so that a diff stays readable. */
 function format(value, depth = 0) {
@@ -525,157 +499,139 @@ function format(value, depth = 0) {
 
 async function main() {
   const given = options(process.argv.slice(2));
+  const does = (part) => given.part.includes(part);
   fs.mkdirSync(given.work, { recursive: true });
   const work = fs.realpathSync(given.work);
   const app = path.join(work, 'app');
   if (fs.existsSync(app)) throw new Error(`${app} exists: use an empty --work`);
-  const { chromium, version } = loadPlaywright(given.playwright);
+  const started = Date.now();
+  const say = (text) =>
+    console.log(`${Math.round((Date.now() - started) / 1000)} s: ${text}`);
   const archives = await candidateArchives(work, given.archives);
   const installed = await install(app, archives.directory);
-  console.log('installed', JSON.stringify(installed));
-  const first = await build(app);
-  if (first.code !== 0) throw new Error(first.output);
+  const web = path.join(work, 'web');
+  await Promise.all([built(app), built(variant(app, web, editsOf('web')))]);
+  const roots = { 'desktop-renderer': app, web };
+  say('installed and built');
 
-  const plans = [
-    ['web', [...WEB_EDITS, WEB_TARGET]],
-    ['web-with-region', [WEB_TARGET]],
-    ...PAGES.flatMap((p) =>
-      Object.entries(p.sourceMutations).map(([id, edits]) => [
-        id,
-        p.profiles[0] === 'web' ? [...WEB_EDITS, WEB_TARGET, ...edits] : edits,
-      ]),
-    ),
-  ];
-  const variants = new Map(
-    await pool(plans, WIDTH, async ([name, edits]) => {
-      const root = variant(app, path.join(work, 'variants', name), edits);
-      return [name, { root, result: await build(root) }];
-    }),
-  );
-  const vocabularies = new Map();
-  for (const spec of PAGES) {
-    const fixture = corpusFixture(spec.fixture);
-    const web = spec.profiles[0] === 'web';
-    vocabularies.set(
-      fixture.id,
-      await vocabulary(
-        app,
-        work,
-        fixture,
-        web
-          ? { root: variants.get('web').root, profile: WEB_TARGET.to }
-          : { root: app, profile: WEB_TARGET.from },
-        web ? [...WEB_EDITS, WEB_TARGET] : [],
-      ),
-    );
-  }
-  if (variants.get('web').result.code !== 0)
-    throw new Error(variants.get('web').result.output);
-
-  const probes = await pool(PROBES, WIDTH, async ({ id, edits, files }) => {
-    const root = variant(app, path.join(work, 'probes', id), edits, files);
-    const { code, messages } = await build(root);
-    const report = path.join(root, '.pandamstyle/build-report.json');
-    const failing =
-      code === 0
-        ? JSON.parse(fs.readFileSync(report, 'utf8')).targets.failing.map(
-            ({ feature }) => feature,
-          )
-        : undefined;
-    return { id, code, messages, ...(failing == null ? {} : { failing }) };
-  });
-
-  const browser = await chromium.launch({
-    chromiumSandbox: true,
-    executablePath: given.browser,
-  });
-  const engine = {
-    browser: 'chromium',
-    version: browser.version(),
-    playwright: version,
-  };
-  const specs = PAGES.flatMap((spec) =>
-    spec.profiles.map((profile) => ({ ...spec, profile })),
-  );
-  let pages;
-  let session;
-  // The keyboard rows of the pages run one after the other, then the rest.
-  let line = Promise.resolve();
-  let waiting = specs.length;
-  let release;
-  const loaded = new Promise((resolve) => (release = resolve));
-  const quiet = (task) => {
-    const mine = line.then(task);
-    line = mine.catch(() => {});
-    return mine.finally(() => {
-      waiting -= 1;
-      if (waiting === 0) release();
-    });
-  };
-  try {
-    session = loaded.then(() => compareSession(app, work));
-    pages = await Promise.all(
-      specs.map((spec) => {
-        const { profile } = spec;
-        return checkPage({
-          browser,
-          spec,
-          fixture: corpusFixture(spec.fixture),
-          app: profile === 'web' ? variants.get('web').root : app,
-          variants,
-          vocabularies,
-          profile,
-          quiet,
-          loaded,
-        });
-      }),
-    );
-    session = await session;
-    probes.push(
-      ...(await pool(CASCADE_PROBES, WIDTH, (probe) =>
-        probeCascade(browser, app, work, probe),
-      )),
-    );
-  } finally {
-    await browser.close();
-  }
+  const inputs = recordInputs();
   // The archives are packed from this tree.
   const { output: packages } = await must(
     'git',
     ['rev-parse', 'HEAD:packages'],
     { cwd: repo },
   );
-  const record = {
-    schemaVersion: 1,
-    kind: 'core-evolution-migration',
-    task: 'CE-15.0',
-    packagesTree: packages.trim(),
-    engine,
-    inputs: recordInputs(),
-    archives: installed,
-    summary: { pages: pages.map(summary), session: session.summary },
-    probes,
-    pages,
-    session,
-  };
-  fs.writeFileSync(
-    given.record ?? path.join(work, 'record.json'),
-    `${format(record)}\n`,
-  );
-  console.log(JSON.stringify(record.summary, null, 1));
-  const unexpected = pages.flatMap((p, i) =>
-    p.assertions
-      .filter(
-        (row) => row.status !== 'pass' && !specs[i].knownGaps.includes(row.id),
-      )
-      .map((row) => `${p.page} ${p.profile} ${row.id}`),
-  );
-  if (session.summary.different > 0)
-    unexpected.push('the incremental session differs from a clean build');
-  if (unexpected.length > 0) {
-    console.error(`not explained by a listed gap: ${unexpected.join(', ')}`);
-    process.exitCode = 1;
+  const records = given.records ?? path.join(work, 'records');
+  fs.mkdirSync(records, { recursive: true });
+  const write = (name, value) =>
+    fs.writeFileSync(
+      path.join(records, `${name}.v1.json`),
+      `${format(value)}\n`,
+    );
+  write('inputs', inputs);
+  const record = (name, engine, rows) =>
+    write(name, {
+      schemaVersion: 1,
+      kind: 'core-evolution-comparison',
+      task: 'CE-14.2',
+      record: name,
+      packagesTree: packages.trim(),
+      inputs: digestOf(inputs),
+      archives: installed,
+      ...(engine == null ? {} : { engine }),
+      ...rows,
+    });
+  const problems = [];
+  const specs = PAGES.filter((spec) => given.page.includes(spec.page));
+  const contextOf = (spec, profile) => ({
+    ...spec,
+    fixture: fixtureOf(spec),
+    profile,
+    module: MODULES[spec.page],
+  });
+
+  if (given.part.some((part) => part !== 'engines')) {
+    const { chromium, version } = loadPlaywright(given.playwright);
+    const browser = await chromium.launch({
+      chromiumSandbox: true,
+      executablePath: given.browser,
+    });
+    const engine = {
+      browser: 'chromium',
+      version: browser.version(),
+      playwright: version,
+    };
+    try {
+      for (const spec of does('pages') ? specs : []) {
+        const profiles = [];
+        for (const profile of spec.profiles) {
+          const context = contextOf(spec, profile);
+          profiles.push(
+            await judgePage(browser, app, work, roots, spec, context),
+          );
+          problems.push(...pageProblems(spec, profiles.at(-1)));
+        }
+        record(spec.page, engine, {
+          summary: profiles.map(summary),
+          profiles,
+        });
+        say(JSON.stringify(profiles.map(summary)));
+      }
+      if (does('faults')) {
+        const faults = [];
+        for (const fault of FAULTS.filter((f) => given.page.includes(f.page))) {
+          const spec = PAGES.find((one) => one.page === fault.page);
+          const context = contextOf(spec, spec.profiles[0]);
+          faults.push(
+            await judgeFault(browser, app, work, context, fault, given),
+          );
+          problems.push(...faultProblems(faults.at(-1)));
+          say(`fault: ${fault.id}`);
+        }
+        const context = contextOf(
+          PAGES.find((one) => one.page === ENGINE_FAULT.page),
+          'web',
+        );
+        const other = {
+          id: ENGINE_FAULT.id,
+          boxes: await judgeEngineFault(browser, web, context),
+        };
+        if (other.boxes.length > 0) problems.push(`${other.id}: in Chromium`);
+        record('faults', engine, { faults, other });
+      }
+      if (does('compiler')) {
+        const probes = await pool(PROBES, WIDTH, (one) =>
+          probe(app, work, one),
+        );
+        for (const one of CASCADE_PROBES)
+          probes.push(await probeCascade(browser, app, work, one));
+        const session = await compareSession(app, work);
+        record('compiler', engine, { probes, session });
+        problems.push(...compilerProblems({ probes, session }));
+        say('probes and session');
+      }
+    } finally {
+      await browser.close();
+    }
   }
+  if (does('engines')) {
+    for (const name of given.engine) {
+      const wanted = engineSpecs(name).filter((spec) =>
+        given.page.includes(spec.page),
+      );
+      const one = await judgeEngine(
+        await launchEngine(name, given.engines),
+        roots,
+        wanted.map((spec) => contextOf(spec, spec.profile)),
+      );
+      record(`engine-${name}`, null, { engine: one });
+      problems.push(...engineProblems(one, wanted));
+      say(`${name} ${one.version}`);
+    }
+  }
+  for (const problem of problems) console.error(problem);
+  say(`${problems.length} problems`);
+  if (problems.length > 0) process.exitCode = 1;
 }
 
 main().catch((error) => {

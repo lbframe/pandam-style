@@ -108,6 +108,28 @@
         "asset-csp-facts"
       ],
       "proves": "Each host serves its pages from the archives under a strict policy for styles."
+    },
+    {
+      "file": "tests/core-evolution/migration/records/svg-media.v1.json",
+      "key": "profiles.0.states",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "asset-url-base-path-hash"
+      ],
+      "proves": "A page paints a mask from the published file, with the pixels of the reference."
+    },
+    {
+      "file": "tests/core-evolution/migration/records/svg-media.v1.json",
+      "key": "profiles.0.loads",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "asset-csp-facts"
+      ],
+      "proves": "A page loads the published copy of an image under `img-src 'self'`."
     }
   ],
   "gaps": [
@@ -129,8 +151,8 @@
       "classes": [
         "E4"
       ],
-      "state": "missing",
-      "missing": "No browser test paints an image from its published file below a base path."
+      "state": "partial",
+      "missing": "The page is at the root of its server: no browser test has a base path."
     },
     {
       "sets": [
@@ -139,8 +161,8 @@
       "classes": [
         "E4"
       ],
-      "state": "missing",
-      "missing": "No browser test loads a font or an image under a policy written from the published origins."
+      "state": "partial",
+      "missing": "No browser test loads a font under a policy, or an image from another declared origin."
     },
     {
       "sets": [

@@ -9,10 +9,17 @@
 // carry each state, and the source edits that stand for the mutations and the
 // withdrawals that the corpus defines on the reference stylesheet.
 
+import { HOME, ROUTE } from './sites.mjs';
+
 const DEFINITION = 'design.pandamstyle.config.js';
 
 /** The `web` variant: window drag regions exist in the desktop profile only. */
 export const WEB_EDITS = [
+  {
+    file: DEFINITION,
+    from: '  enhancements: [],\n',
+    to: '  enhancements: pages.webEnhancements,\n',
+  },
   {
     file: DEFINITION,
     from: "    WebkitAppRegion: { values: ['drag', 'no-drag'] },\n",
@@ -45,13 +52,15 @@ export const WEB_TARGET = {
   to: 'pandamstyle:default@1',
 };
 
+const DEGRADED =
+  'the oracle accepts no diagnostic, and the compiler says what Safari or Firefox lacks at the floor of the default targets';
+
 export const PAGES = [
   {
     fixture: 'CE-CORPUS-APP-SHELL-01',
     page: 'app-shell',
     profiles: ['desktop-renderer', 'web'],
-    // V1: the oracle accepts no diagnostic, and the policy of `Mark` has one.
-    knownGaps: ['SHELL-V1'],
+    knownGaps: {},
     // state -> the elements that a screenshot of the state needs
     states: {
       rest: [null],
@@ -87,7 +96,7 @@ export const PAGES = [
     fixture: 'CE-CORPUS-FORMS-01',
     page: 'forms',
     profiles: ['web'],
-    knownGaps: ['FORMS-V1'],
+    knownGaps: { 'FORMS-V1': `${DEGRADED}: the color \`Mark\`` },
     states: {
       rest: [null],
       'pointer-hover': ['input-name', 'input-email', 'submit', 'disabled'],
@@ -129,19 +138,248 @@ export const PAGES = [
       ],
     },
   },
+  {
+    fixture: 'CE-CORPUS-NOTICES-01',
+    page: 'notices',
+    profiles: ['web'],
+    alsoElectron: true,
+    knownGaps: { 'NOTICES-V1': `${DEGRADED}: \`text-wrap: pretty\`` },
+    // The corpus names a word in another way than the definition.
+    words: {
+      'tokens.borderStyles.dashed': [
+        'propertyDomains',
+        'borderStyle',
+        'values',
+        'dashed',
+      ],
+    },
+    states: {
+      rest: [null],
+      'keyboard-focus': ['notice-dismiss', 'empty-action'],
+      loading: [null],
+      error: [null],
+      'high-contrast': [null],
+      'reduced-motion': [null],
+    },
+    sourceMutations: {
+      'NOTICES-T3': [
+        {
+          file: 'src/Notices.jsx',
+          from: "    whiteSpace: 'pre-line',\n",
+          to: '',
+        },
+      ],
+    },
+  },
+  {
+    fixture: 'CE-CORPUS-DATA-GRID-01',
+    page: 'data-grid',
+    profiles: ['web'],
+    alsoElectron: true,
+    knownGaps: {},
+    words: { 'conditions.hover': ['conditions', 'rowHover'] },
+    states: {
+      rest: [null],
+      'pointer-hover': ['row-1', 'row-2', 'row-3'],
+      'keyboard-focus': ['grid-scroll'],
+      'keyboard-navigation': ['grid-scroll'],
+      scrolled: ['grid-scroll'],
+      'high-contrast': [null],
+      print: [null],
+    },
+    keys: ['ArrowDown', 'ArrowRight'],
+    sourceMutations: {
+      'GRID-C2': [
+        {
+          file: 'src/DataGrid.jsx',
+          from: `    position: { base: 'sticky', print: 'static' },
+    top:`,
+          to: '    top:',
+        },
+      ],
+    },
+  },
+  {
+    fixture: 'CE-CORPUS-CONTENT-01',
+    page: 'content',
+    profiles: ['web'],
+    knownGaps: {
+      'CONTENT-V1': `${DEGRADED}: \`text-wrap: pretty\`, \`break-after: avoid\` and the weight of \`::marker\``,
+    },
+    states: {
+      rest: [null],
+      'pointer-hover': ['cta'],
+      'keyboard-focus': ['cta', 'inline-link'],
+      print: [null],
+    },
+    sourceMutations: {},
+  },
+  {
+    fixture: 'CE-CORPUS-RTL-VERTICAL-01',
+    page: 'rtl-vertical',
+    profiles: ['web'],
+    knownGaps: {},
+    states: {
+      rest: [null],
+      // The document is right-to-left, and one card is left-to-right.
+      rtl: [null],
+      'keyboard-focus': ['link-rtl', 'link-ltr'],
+    },
+    sourceMutations: {},
+  },
+  {
+    fixture: 'CE-CORPUS-SVG-MEDIA-01',
+    page: 'svg-media',
+    profiles: ['web'],
+    knownGaps: {},
+    words: {
+      'tokens.aspectRatios.wide': ['tokens', 'ratios', 'wide'],
+      'tokens.strokeWidths.icon': ['propertyDomains', 'strokeWidth'],
+    },
+    states: {
+      rest: [null],
+      'pointer-hover': ['icon-button'],
+      'keyboard-focus': ['icon-button'],
+      'high-contrast': [null],
+    },
+    sourceMutations: {},
+  },
+  {
+    fixture: 'CE-CORPUS-SSR-01',
+    page: 'ssr',
+    profiles: ['web'],
+    knownGaps: {
+      'SSR-C1':
+        'the oracle wants the rules of the second route in a stylesheet of that route, and PandamStyle has one stylesheet for the application',
+    },
+    // `route.html` is the second document. Hydrated, a click shows it, and
+    // `back` is the first one again.
+    documents: { rest: [HOME, ROUTE], hydrated: [HOME, ROUTE, 'back'] },
+    states: {
+      rest: [null],
+      hydrated: [null],
+      'keyboard-focus': ['brand', 'tab-home', 'tab-settings'],
+    },
+    sourceMutations: {},
+  },
+  {
+    fixture: 'CE-CORPUS-COMPONENT-LIBRARY-01',
+    page: 'component-library',
+    profiles: ['web'],
+    knownGaps: {},
+    words: {
+      'tokens.sizes.card': ['tokens', 'sizes', 'card-panel'],
+      'resources.button': ['recipes', 'libraryButton'],
+      'resources.badge': ['recipes', 'badge'],
+      'resources.card': ['recipes', 'card'],
+      'resources.dark': ['themes', 'dark'],
+      'recipes.button tone=danger': [
+        'recipes',
+        'libraryButton',
+        'variants',
+        'tone',
+        'danger',
+      ],
+    },
+    states: {
+      rest: [null],
+      'pointer-hover': [
+        'btn-primary-md',
+        'btn-secondary-md',
+        'btn-primary-sm',
+        'btn-danger-md',
+        'btn-primary-dark',
+      ],
+      'keyboard-focus': [
+        'btn-primary-md',
+        'btn-secondary-md',
+        'btn-primary-sm',
+        'btn-danger-md',
+        'btn-primary-dark',
+      ],
+    },
+    sourceMutations: {},
+  },
+  {
+    fixture: 'CE-CORPUS-INTERACTION-STATES-01',
+    page: 'interaction-states',
+    profiles: ['web'],
+    alsoElectron: true,
+    knownGaps: {},
+    states: {
+      rest: [null],
+      'pointer-hover': [
+        'control-pointer',
+        'control-error',
+        'control-loading',
+        'control-disabled',
+        'menu-item-1',
+        'switch',
+      ],
+      'pointer-active': [
+        'control-pointer',
+        'control-loading',
+        'control-disabled',
+      ],
+      touch: ['control-rest', 'control-pointer'],
+      'keyboard-focus': [
+        'control-rest',
+        'control-pointer',
+        'control-keyboard',
+        'control-error',
+        'control-loading',
+        'menu-item-1',
+        'switch-input',
+      ],
+      'keyboard-navigation': ['switch-input'],
+      error: [null],
+      loading: [null],
+      disabled: [null],
+      'high-contrast': [null],
+      'increased-contrast': [null],
+      'reduced-motion': [null],
+    },
+    keys: ['Space'],
+    sourceMutations: {},
+  },
 ];
+
+/** The cells of a page: each state of the corpus at each width. */
+export const cellsOf = (spec, fixture) =>
+  fixture.viewports.flatMap(({ id: viewport }) =>
+    Object.entries(spec.states).flatMap(([state, targets]) =>
+      targets.flatMap((target) =>
+        (spec.documents?.[state] ?? [HOME]).map((show) => ({
+          viewport,
+          state,
+          target,
+          ...(spec.documents == null ? {} : { show }),
+        })),
+      ),
+    ),
+  );
 
 const approve = (entry) => ({
   file: DEFINITION,
   from: '  propertyDomains: {\n',
   to: `  propertyDomains: {\n    ${entry},\n`,
 });
-// The definition without the policy of `Mark`, and with the ones of the pages.
+// The definition without the policy of `Mark`, and with the other ones.
 const NO_MARK = {
-  file: DEFINITION,
-  from: / {2}\/\/ `Mark` \(colors[\s\S]*?\n {2}\],\n/,
-  to: '  enhancements: pages.enhancements,\n',
+  file: 'design.pages.js',
+  from: / {2}\{\n {4}\/\/ Used under forced-colors[\s\S]*?\n {2}\},\n/,
+  to: '',
 };
+
+/** The definition without the word that only `forms` uses. */
+export const WITHOUT_MARK = [
+  NO_MARK,
+  {
+    file: DEFINITION,
+    from: "      systemMark: { value: 'Mark' },\n",
+    to: '',
+  },
+];
 
 /** Small edits that show a gap or a fault: the messages go in the record. */
 export const PROBES = [

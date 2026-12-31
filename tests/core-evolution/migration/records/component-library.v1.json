@@ -1,0 +1,90 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-comparison",
+ "task": "CE-14.2",
+ "record": "component-library",
+ "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
+ "inputs": "9d3867efd1deaac64e67ef33776f0b2c32fc5892b313c7135531417213646bb4",
+ "archives": {
+  "@pandamstyle/compiler": {
+   "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+   "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572",
+   "integrity": "sha512-PkNTe+I/v4rzzKzPWAzwUqMQh39SkS3fcXDPMEipkk5oSLFrwZWee5srOo+l5MHLkEp7iUrlftMI9Hgd00QPNw=="
+  },
+  "@pandamstyle/core": {
+   "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+   "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32",
+   "integrity": "sha512-Z5ajy3VZQ2bT8ktBoBBMNRHyYy6SlLlDZJp1ObJNJgu+DA7tjkP5AXGB+a4ZfjmmwOqCJOTYTdP+59MoS0rvkQ=="
+  },
+  "@pandamstyle/vite": {
+   "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+   "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043",
+   "integrity": "sha512-2dw8vXDPDJSEwHo9JRek6hkkKgBdBTxdcUYbvHVh864tRl1ZvZa2MiVMxVYjjtMSlJdtvYdAF6DklmQ4um4X9g=="
+  }
+ },
+ "engine": {
+  "browser": "chromium",
+  "version": "159.0.8154.58",
+  "playwright": "playwright-core@1.60.0"
+ },
+ "summary": [
+  {
+   "page": "component-library",
+   "profile": "web",
+   "assertions": 15,
+   "pass": 15,
+   "failing": [],
+   "states": 11,
+   "differentPixels": 0,
+   "differentBoxes": 0
+  }
+ ],
+ "profiles": [
+  {
+   "page": "component-library",
+   "profile": "web",
+   "assertions": [
+    {"id":"LIB-V1","oracle":"ORC-VOCAB","case":"positive","status":"pass","results":[{"kind":"accepted","ok":true,"measured":{"diagnostics":[]}},{"kind":"withdrawnItemsNamed","ok":true,"measured":[{"item":"tokens.sizes.control-md","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.control-md\", at variants.size.md.minHeight of recipe \"libraryButton\"."},{"item":"tokens.sizes.control-sm","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.control-sm\", at variants.size.sm.minHeight of recipe \"libraryButton\"."},{"item":"tokens.sizes.badge","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.badge\", at base.height of recipe \"badge\"."},{"item":"tokens.sizes.card","refused":true,"named":true,"message":"PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.card-panel\", at base.root.maxWidth of recipe \"card\"."},{"item":"conditions.hover","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: A recipe style uses an undeclared condition. Check the named conditions in the design system. Found at base.backgroundColor.hover of recipe \"button\"."},{"item":"conditions.focusVisible","refused":true,"named":true,"message":"PMS_INVALID_RESOURCE: Invalid structured resource. Found at _focusVisible of resource \"focusRing\"."},{"item":"resources.button","refused":true,"named":true,"message":"PMS_UNSUPPORTED_FEATURE: Unknown recipe: libraryButton. (<app>/src/ComponentLibrary.jsx:42:17)"},{"item":"resources.badge","refused":true,"named":true,"message":"PMS_UNSUPPORTED_FEATURE: Unknown recipe: badge. (<app>/src/ComponentLibrary.jsx:53:21)"},{"item":"resources.card","refused":true,"named":true,"message":"PMS_UNVERIFIED_PROPS_SOURCE: props() argument 0 has no demonstrated PandamStyle provenance (unknown recipe \"card\"). The fork runtime accepts uncompiled objects and would emit inline styles, so only compiled styles, themes, recipe selections and proven compositions are admitted. (<app>/src/ComponentLibrary.jsx:86:30)"},{"item":"resources.dark","refused":true,"named":true,"message":"PMS_UNKNOWN_CONDITION: Unknown theme: dark. (<app>/src/ComponentLibrary.jsx:101:23)"},{"item":"resources.card-rows","refused":true,"named":true,"message":"PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"card-rows\", at base.root.gridTemplateRows[1] of recipe \"card\"."}]}]},
+    {"id":"LIB-V2","oracle":"ORC-VOCAB","case":"boundary","status":"pass","results":[{"kind":"rejectedWithout","ok":true,"measured":{"refused":true,"named":true,"message":"PMS_INVALID_VARIANT_VALUE: Value \"danger\" is outside the domain of libraryButton.tone.","acceptedWith":true}}]},
+    {"id":"LIB-C1","oracle":"ORC-CSS","case":"positive","status":"pass","results":[{"kind":"declarationsEquivalent","ok":true,"measured":{"different":[]}},{"kind":"noExtraEffect","ok":true,"measured":{"extra":[]}}]},
+    {"id":"LIB-L1","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"minBox","ok":true,"measured":{"width":86.15625,"height":36}}]},
+    {"id":"LIB-L2","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"minBox","ok":true,"measured":{"width":54.015625,"height":28}}]},
+    {"id":"LIB-L3","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"box","ok":true,"measured":{"width":43.734375,"height":20}}]},
+    {"id":"LIB-L4","oracle":"ORC-LAYOUT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"maxBox","ok":true,"measured":{"width":320,"height":177}}]},
+    {"id":"LIB-T1","oracle":"ORC-TEXT","case":"positive","reference":"pass","status":"pass","results":[{"kind":"lineCount","ok":true,"measured":1}]},
+    {"id":"LIB-S1","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"btn-primary-md","values":{"background-color":"rgb(48, 68, 49)"}}]}]},
+    {"id":"LIB-S2","oracle":"ORC-STATE","case":"positive","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"btn-primary-dark","values":{"background-color":"rgb(156, 197, 159)"}}]}]},
+    {"id":"LIB-S3","oracle":"ORC-STATE","case":"boundary","reference":"pass","status":"pass","results":[{"kind":"computed","ok":true,"measured":[{"subject":"btn-primary-dark","values":{"outline-color":"rgb(156, 197, 159)"}}]}]},
+    {"id":"LIB-K1","oracle":"ORC-KEYBOARD","case":"positive","reference":"pass","status":"pass","results":[{"kind":"focusOrder","ok":true,"measured":["btn-primary-md","btn-secondary-md","btn-primary-sm","btn-danger-md"]},{"kind":"focusVisible","ok":true,"measured":[{"stop":0,"id":"btn-primary-md","matches":true},{"stop":1,"id":"btn-secondary-md","matches":true},{"stop":2,"id":"btn-primary-sm","matches":true},{"stop":3,"id":"btn-danger-md","matches":true}]},{"kind":"paintedIndicator","ok":true,"measured":[{"stop":0,"id":"btn-primary-md","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(255, 255, 255)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":7,"isolationReason":"isolated","counterfactualPixels":541},{"stop":1,"id":"btn-secondary-md","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"},{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"},{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"},{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(31, 36, 33)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"},{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"},{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"},{"style":"solid","width":"1px","color":"rgb(196, 202, 190)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":8,"isolationReason":"isolated","counterfactualPixels":621},{"stop":2,"id":"btn-primary-sm","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(255, 255, 255)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"},{"style":"solid","width":"1px","color":"rgb(62, 86, 63)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":8,"isolationReason":"isolated","counterfactualPixels":381},{"stop":3,"id":"btn-danger-md","focused":[{"outlineStyle":"solid","outlineWidth":"2px","outlineOffset":"2px","outlineColor":"rgb(62, 86, 63)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"},{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"},{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"},{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"}]}],"unfocused":[{"outlineStyle":"none","outlineWidth":"3px","outlineOffset":"0px","outlineColor":"rgb(255, 255, 255)","boxShadow":"none","borders":[{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"},{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"},{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"},{"style":"solid","width":"1px","color":"rgb(168, 60, 55)"}]}],"compositing":[{"opacity":1,"filterOpacity":1,"visibilityHidden":false,"displayNone":false,"contentVisibilityHidden":false}],"restored":true,"isolation":true,"isolationBoxes":7,"isolationReason":"isolated","counterfactualPixels":549}]}]},
+    {"id":"LIB-A1","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"contrastMin","ok":true,"measured":{"fg":[255,255,255,1],"rendered":true,"chain":[{"background":[168,60,55,1],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false}],"canvas":[255,255,255,1],"ratio":6.237975641934834,"reason":"composited"}}]},
+    {"id":"LIB-A2","oracle":"ORC-A11Y","case":"positive","reference":"pass","status":"pass","results":[{"kind":"contrastMin","ok":true,"measured":{"fg":[107,76,18,1],"rendered":true,"chain":[{"background":[250,243,230,1],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false},{"background":[0,0,0,0],"opacity":1,"image":false,"unsupportedEffect":false}],"canvas":[255,255,255,1],"ratio":7.132689797436388,"reason":"composited"}}]},
+    {"id":"LIB-P1","oracle":"ORC-CSP","case":"positive","reference":"pass","status":"pass","results":[{"kind":"violations","ok":true,"measured":{"count":0,"samples":[]}},{"kind":"styleElements","ok":true,"measured":0},{"kind":"styleAttributes","ok":true,"measured":0},{"kind":"runtimeStyleInsertions","ok":true,"measured":0},{"kind":"inlineCustomProperties","ok":true,"measured":0}]}
+   ],
+   "cascade": {
+    "documents": [{"document":"reference.html","conditions":["(max-width: 900px)",":focus-visible",":hover"],"elements":21}],
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": [],
+    "added": []
+   },
+   "loads": [
+    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"aa04d2536e8df46b0851e07351191466"}],"migrated":[{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":328,"styled":316,"rules":463}}
+   ],
+   "states": [
+    {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"btn-primary-md","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"btn-secondary-md","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"btn-primary-sm","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"btn-danger-md","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"pointer-hover","target":"btn-primary-dark","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"btn-primary-md","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"btn-secondary-md","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"btn-primary-sm","pixels":0,"firstPixels":13,"renderings":2,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"btn-danger-md","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"btn-primary-dark","pixels":0,"of":819200,"elements":21,"structure":"same","boxes":[],"styles":0}
+   ],
+   "styleDifferences": []
+  }
+ ]
+}

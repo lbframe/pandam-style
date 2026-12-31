@@ -74,6 +74,18 @@
     },
     {
       "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "the states of a related element take the order of the own states",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "condition-layer-precedence"
+      ],
+      "proves": "The states of a marked element have the same order as the states of the element."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
       "test": "disabled wins over hover, focus and active in a browser, with both of its arms",
       "classes": [
         "E4"

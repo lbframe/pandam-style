@@ -63,6 +63,9 @@ with the text before and after.
 - An edit always reaches the stylesheet (#75). A development session could keep the old
   `styles.css` when the new text of a rule had the same length and the same short digest as
   the old one, such as a font token that goes from `Ac` to `BB`.
+- Rsbuild with a web and a node environment: a save during a compilation could stay refused with
+  `mixed-host-revisions` until the next save (#563). Rspack can tell one of the two compilers alone
+  of a change. The other one now starts again by itself, with the files that it missed.
 - An edit can be saved together with the deletion of the file that it imported (#78). A
   development server could publish the deleted rule once more, then refuse each edit with
   "Covered file could not be read" until a restart. A module that still imports the file is
@@ -130,6 +133,9 @@ with the text before and after.
   located diagnostic. A `counterStyle` with a list as its value has one too. The generated
   types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
   type is accepted as before.
+- `props(card.root)` on a recipe that the definition does not declare says
+  `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
+  without the name.
 
 ### CSS properties
 
@@ -208,6 +214,11 @@ with the text before and after.
   `:hover:not(:disabled)` and `:active:not(:disabled)`, have a fixed order: a style
   changes where the declared values chose the other one. Every other style keeps its
   CSS. The generated types gain ` | null` once.
+- In a relationship, an attribute of the marked element wins over its pseudo-classes, as
+  [the reference](docs/reference/compiler-api.md#markers-and-relationships) said (#575). With
+  `rowHover` and `rowSelected` on one property, a row that is selected and hovered took the style of
+  `rowHover`. Without both on one property, the classes and the page stay the same, and a rule with
+  such an attribute can have another place in `styles.css`. A project without one keeps its output.
 
 ### Animation
 

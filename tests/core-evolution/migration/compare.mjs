@@ -12,6 +12,14 @@
 
 import { counterfactualPixels, decodePng } from '../check-references.mjs';
 import { INDICATOR_MIN_PIXELS, TOLERANCE } from '../reference-judge.mjs';
+import {
+  expandInPage,
+  matchInPage,
+  readStylesheet,
+  selectorsFor,
+  walkCascades,
+} from './accounting-cascade.mjs';
+import { sha256 } from './build.mjs';
 
 export const SHOT = Object.freeze({ animations: 'disabled', caret: 'hide' });
 
@@ -75,6 +83,9 @@ function snapshotInPage() {
         styles['::placeholder'] = read(e, '::placeholder');
       if (e.matches('input[type=file]'))
         styles['::file-selector-button'] = read(e, '::file-selector-button');
+      if (e.matches('li')) styles['::marker'] = read(e, '::marker');
+      if (getComputedStyle(e, '::after').content !== 'none')
+        styles['::after'] = read(e, '::after');
       return {
         tag: e.localName,
         id: e.getAttribute('data-testid'),
@@ -86,11 +97,28 @@ function snapshotInPage() {
 
 const nameOf = (e, i) => (e.id ? `${e.tag}[${e.id}]` : `${e.tag}#${i}`);
 
-/** Boxes (sameBoxAsReference) and computed styles (computedUnchanged). */
-export async function compareElements(reference, migrated) {
-  const [a, b] = await Promise.all(
-    [reference, migrated].map((p) => p.evaluate(snapshotInPage)),
-  );
+const files = new Map();
+/** `value` with the bytes of each image instead of its address. */
+async function withoutAddresses(value) {
+  let out = value;
+  for (const [text, , url] of value.matchAll(/url\((["'])(http[^"']+)\1\)/g)) {
+    if (!files.has(url)) {
+      const bytes = Buffer.from(await (await fetch(url)).arrayBuffer());
+      files.set(url, `url(${sha256(bytes).slice(0, 16)})`);
+    }
+    out = out.replace(text, files.get(url));
+  }
+  return out;
+}
+
+/** Every element of a page, for compareElements. */
+export const elementsOf = (page) => page.evaluate(snapshotInPage);
+
+/**
+ * Boxes (sameBoxAsReference) and computed styles (computedUnchanged) of two
+ * lists of elementsOf. The servers of both pages still answer.
+ */
+export async function compareElements(a, b) {
   if (
     JSON.stringify(a.map((e) => [e.tag, e.id])) !==
     JSON.stringify(b.map((e) => [e.tag, e.id]))
@@ -103,7 +131,7 @@ export async function compareElements(reference, migrated) {
     };
   const boxes = [];
   const styles = [];
-  a.forEach((e, i) => {
+  for (const [i, e] of a.entries()) {
     if (e.box.some((v, k) => Math.abs(v - b[i].box[k]) > TOLERANCE))
       boxes.push({
         element: nameOf(e, i),
@@ -113,7 +141,11 @@ export async function compareElements(reference, migrated) {
     for (const [pseudo, values] of Object.entries(e.styles))
       for (const [property, value] of Object.entries(values)) {
         const other = b[i].styles[pseudo]?.[property];
-        if (other !== value)
+        if (
+          other !== value &&
+          (other == null ||
+            (await withoutAddresses(other)) !== (await withoutAddresses(value)))
+        )
           styles.push({
             element: `${nameOf(e, i)}${pseudo}`,
             property,
@@ -121,14 +153,16 @@ export async function compareElements(reference, migrated) {
             migrated: other ?? null,
           });
       }
-  });
+  }
   return { elements: a.length, structure: 'same', boxes, styles };
 }
 
 // ---------------------------------------------------------------------------
 // forcedColorsVisible: with forced colors, the boundary of the target (its
-// border box grown by 8px, without its content box) must be painted. The
-// counterfactual is the same page with the target hidden.
+// border box grown by 8px, without its content box) must be painted. A target
+// without border and padding, such as a table row or an icon, has no boundary
+// but what it paints: there the whole box counts. The counterfactual is the
+// same page with the target hidden.
 
 export async function forcedColorsBoundary(page, target) {
   const { box, inner } = await page.evaluate((id) => {
@@ -137,9 +171,10 @@ export async function forcedColorsBoundary(page, target) {
     const s = getComputedStyle(e);
     const px = (side) =>
       parseFloat(s[`border${side}Width`]) + parseFloat(s[`padding${side}`]);
+    const edges = ['Left', 'Top', 'Right', 'Bottom'].some((s) => px(s) > 0);
     return {
       box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
-      inner: {
+      inner: edges && {
         left: r.left + px('Left'),
         top: r.top + px('Top'),
         right: r.right - px('Right'),
@@ -173,240 +208,64 @@ export async function forcedColorsBoundary(page, target) {
   await page.evaluate(() => {
     document.adoptedStyleSheets = [];
   });
-  return counterfactualPixels(shotA, shotB, clip, [{ outer, inner }]);
+  return counterfactualPixels(shotA, shotB, clip, [
+    { outer, inner: inner || { left: 0, top: 0, right: -1, bottom: -1 } },
+  ]);
 }
 
 export const boundaryVisible = (pixels) => pixels >= INDICATOR_MIN_PIXELS;
 
 // ---------------------------------------------------------------------------
 // ORC-CSS: the winning declaration of every longhand on every element, in
-// every combination of the media conditions and of :hover, :active and
-// :focus-visible that the two stylesheets name.
-
-function cascadeInPage(css) {
-  // var() is substituted in the text: a shorthand that holds one has no
-  // longhands in the CSSOM.
-  const vars = new Map(
-    [...css.matchAll(/(--[\w-]+):([^;}]*)/g)].map((m) => [m[1], m[2]]),
-  );
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(css.replace(/var\((--[\w-]+)\)/g, (_, n) => vars.get(n)));
-  const DYNAMIC = /:(hover|active|focus-visible)(?![\w-])/g;
-  const PSEUDO = /::[\w-]+/g;
-  const split = (text) => {
-    const out = [''];
-    let depth = 0;
-    for (const c of text) {
-      if ('(['.includes(c)) depth += 1;
-      if (')]'.includes(c)) depth -= 1;
-      if (c === ',' && depth === 0) out.push('');
-      else out[out.length - 1] += c;
-    }
-    return out.map((s) => s.trim());
-  };
-  // Specificity of the selectors of the two stylesheets: ids, then classes,
-  // attributes and pseudo-classes, then types and pseudo-elements.
-  const specificity = (selector) => {
-    const total = [0, 0, 0];
-    const rest = selector.replace(
-      /:(not|is)\(((?:[^()]|\([^()]*\))*)\)/g,
-      (_, _name, inner) => {
-        const best = split(inner)
-          .map(specificity)
-          .sort((x, y) => y[0] - x[0] || y[1] - x[1] || y[2] - x[2])[0];
-        best.forEach((n, k) => (total[k] += n));
-        return '';
-      },
-    );
-    const count = (re, k, text) =>
-      text.replace(re, () => {
-        total[k] += 1;
-        return ' ';
-      });
-    let text = count(/\[[^\]]*\]/g, 1, rest);
-    text = count(PSEUDO, 2, text);
-    text = count(/#(?:\\.|[\w-])+/g, 0, text);
-    text = count(/\.(?:\\.|[\w-])+/g, 1, text);
-    text = count(/:[\w-]+/g, 1, text);
-    count(/[a-z][\w-]*/gi, 2, text);
-    return total;
-  };
-  const frames = {};
-  const rules = [];
-  const walk = (list, media) => {
-    for (const rule of list) {
-      if (rule instanceof CSSMediaRule)
-        walk(rule.cssRules, [...media, rule.conditionText]);
-      else if (rule instanceof CSSKeyframesRule)
-        frames[rule.name] = [...rule.cssRules]
-          .map((r) => `${r.keyText}{${r.style.cssText}}`)
-          .join('');
-      else if (rule instanceof CSSStyleRule)
-        for (const selector of split(rule.selectorText)) {
-          const pseudo = selector.match(PSEUDO)?.[0] ?? '';
-          const plain = selector.replace(PSEUDO, '').replace(DYNAMIC, '');
-          rules.push({
-            media,
-            pseudo,
-            dynamic: [...selector.matchAll(DYNAMIC)].map((m) => m[0]),
-            matches: plain.trim() === '' ? '*' : plain,
-            weight: specificity(selector),
-            order: rules.length,
-            style: Object.fromEntries(
-              [...rule.style]
-                .filter((p) => !p.startsWith('--'))
-                .map((p) => [p, rule.style.getPropertyValue(p)]),
-            ),
-          });
-        }
-    }
-  };
-  walk(sheet.cssRules, []);
-  // `initial` and the initial value itself are one value.
-  const probe = document.createElement('ce-probe');
-  const reset = new CSSStyleSheet();
-  reset.replaceSync('ce-probe { all: initial }');
-  document.adoptedStyleSheets = [reset];
-  document.body.append(probe);
-  const initial = Object.fromEntries(
-    [...new Set(rules.flatMap((r) => Object.keys(r.style)))].map((p) => [
-      p,
-      getComputedStyle(probe).getPropertyValue(p),
-    ]),
-  );
-  probe.remove();
-  document.adoptedStyleSheets = [];
-  const elements = [
-    document.documentElement,
-    document.body,
-    ...document.body.querySelectorAll('*'),
-  ];
-  return elements.map((e, i) => ({
-    name: e.getAttribute('data-testid')
-      ? `${e.localName}[${e.getAttribute('data-testid')}]`
-      : `${e.localName}#${i}`,
-    rules: rules
-      .filter((r) => e.matches(r.matches))
-      .map(({ matches: _matches, ...r }) => ({
-        ...r,
-        style: Object.fromEntries(
-          Object.entries(r.style).map(([p, v]) => [
-            p,
-            p === 'animation-name' && v in frames
-              ? frames[v]
-              : v === 'initial'
-                ? initial[p]
-                : v,
-          ]),
-        ),
-      })),
-  }));
-}
-
-// The reference pages are left-to-right and horizontal.
-const PHYSICAL = [
-  ['block-start', 'top'],
-  ['block-end', 'bottom'],
-  ['inline-start', 'left'],
-  ['inline-end', 'right'],
-];
-function physical(property) {
-  if (property === 'min-inline-size') return 'min-width';
-  for (const [logical, side] of PHYSICAL) {
-    if (property === `inset-${logical}`) return side;
-    if (
-      /^(margin|padding|border)-/.test(property) &&
-      property.includes(logical)
-    )
-      return property.replace(logical, side);
-  }
-  return property;
-}
-
-const beats = (a, b) =>
-  a.weight[0] - b.weight[0] ||
-  a.weight[1] - b.weight[1] ||
-  a.weight[2] - b.weight[2] ||
-  a.order - b.order;
-
-function winners(rules, active, pseudo) {
-  const won = new Map();
-  for (const rule of rules) {
-    if (rule.pseudo !== pseudo) continue;
-    if (![...rule.media, ...rule.dynamic].every((c) => active.has(c))) continue;
-    for (const [property, value] of Object.entries(rule.style)) {
-      const key = physical(property);
-      const held = won.get(key);
-      if (held == null || beats(rule, held.rule) >= 0)
-        won.set(key, { rule, value });
-    }
-  }
-  return won;
-}
-
-const media = (text) => text.replace(/\s+/g, ' ').trim();
+// every state and under every set of media conditions of the two stylesheets.
 
 /**
- * Compares the cascade of the reference stylesheet with the one of `sheets`.
- * `different` holds the longhands of the reference that the migrated page
- * does not declare, or declares with another value; `extra` the longhands
- * that only the migrated page declares.
+ * `different` holds the longhands of the reference that the migrated page does
+ * not declare, or declares with another value; `extra` the ones that only the
+ * migrated page declares. `css` has the text of a stylesheet, `assets` gives
+ * the bytes of an address in it.
  */
-export async function compareCascade(reference, referenceCss, migrated, css) {
-  const [a, b] = await Promise.all([
-    reference.evaluate(cascadeInPage, referenceCss),
-    migrated.evaluate(cascadeInPage, css),
-  ]);
-  const conditions = [
-    ...new Set(
-      [...a, ...b].flatMap((e) =>
-        e.rules.flatMap((r) => {
-          r.media = r.media.map(media);
-          return [...r.media, ...r.dynamic];
-        }),
-      ),
-    ),
-  ].sort();
+export async function compareCascade(reference, migrated) {
+  const read = async ({ page, css, assets }) => {
+    const sheet = readStylesheet(css, assets);
+    return {
+      sheet,
+      page: await page.evaluate(matchInPage, selectorsFor(sheet.rules)),
+    };
+  };
   const different = new Map();
   const extra = new Map();
-  for (let bits = 0; bits < 2 ** conditions.length; bits++) {
-    const on = conditions.filter((_, k) => (bits >> k) & 1);
-    const active = new Set(on);
-    // A pressed element is also hovered.
-    if (active.has(':active') && !active.has(':hover')) continue;
-    a.forEach((e, i) => {
-      const pseudos = new Set([...e.rules, ...b[i].rules].map((r) => r.pseudo));
-      for (const pseudo of pseudos) {
-        const want = winners(e.rules, active, pseudo);
-        const got = winners(b[i].rules, active, pseudo);
-        const note = (map, property, row) => {
-          const key = `${e.name}${pseudo} ${property} ${row.reference} ${row.migrated}`;
-          // The first combination has the fewest conditions for that value.
-          const held = map.get(key);
-          if (held == null || held.under.length > on.length)
-            map.set(key, {
-              element: `${e.name}${pseudo}`,
-              property,
-              ...row,
-              under: on,
-              combinations: (held?.combinations ?? 0) + 1,
-            });
-          else held.combinations += 1;
-        };
-        for (const [property, { value }] of want) {
-          const other = got.get(property)?.value ?? null;
-          if (other !== value)
-            note(different, property, { reference: value, migrated: other });
-        }
-        for (const [property, { value }] of got)
-          if (!want.has(property))
-            note(extra, property, { reference: null, migrated: value });
+  const conditions = new Set();
+  const note = (map, row, under) => {
+    const key = JSON.stringify(row);
+    // The first set has the fewest conditions for that value.
+    if (!(map.get(key)?.under.length <= under.length))
+      map.set(key, { ...row, under });
+  };
+  const a = await read(reference);
+  await walkCascades({
+    reference: a,
+    migrated: await read(migrated),
+    expandAll: (pairs) => reference.page.evaluate(expandInPage, pairs),
+    visit({ name: element, under, want, got }) {
+      under.forEach((condition) => conditions.add(condition));
+      for (const [property, { value }] of want) {
+        const other = got.get(property)?.value ?? null;
+        if (other !== value)
+          note(
+            different,
+            { element, property, reference: value, migrated: other },
+            under,
+          );
       }
-    });
-  }
+      for (const [property, { value }] of got)
+        if (!want.has(property))
+          note(extra, { element, property, migrated: value }, under);
+    },
+  });
   return {
-    conditions,
-    elements: a.length,
+    conditions: [...conditions].sort(),
+    elements: a.page.elements.length,
     different: [...different.values()],
     extra: [...extra.values()],
   };

@@ -3,17 +3,17 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-45",
   "capability": "CAP-45",
-  "state": "pending",
+  "state": "partial",
   "sets": {
     "calibrated-classifier-343-1559": "proved",
     "full-denominator-zero-unexpressible": "proved",
-    "render-behavior-fidelity": "pending"
+    "render-behavior-fidelity": "partial"
   },
   "classes": {
     "E1": "proved",
-    "E2": "proved",
-    "E3": "proved",
-    "E4": "pending"
+    "E2": "partial",
+    "E3": "partial",
+    "E4": "proved"
   },
   "proofs": [
     {
@@ -45,15 +45,26 @@
       "proves": "Each declaration of the ten reference pages has its place in the migration and its computed value."
     },
     {
-      "file": "tests/core-evolution/migration/record.v1.json",
-      "key": "pages",
+      "file": "tools/pms/__tests__/ce-15-migration-record-test.js",
+      "test": "the records of the migrated reference pages > match this checkout and their own measurements",
       "classes": [
         "E4"
       ],
       "sets": [
         "render-behavior-fidelity"
       ],
-      "proves": "The application shell and the forms page, from the archives, have the pixels of the reference."
+      "proves": "The ten pages from the archives, each state and width of the corpus: no different pixel and no different box in Chromium, and the same assertions in Firefox and WebKit."
+    },
+    {
+      "file": "tools/pms/__tests__/ce-14-independent-migrations-test.js",
+      "test": "the records > match this checkout: every fault is caught, every run is complete",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "Four agents that had the packages and their documentation alone migrated one page each: the same judge measured each page."
     }
   ],
   "gaps": [
@@ -62,10 +73,20 @@
         "render-behavior-fidelity"
       ],
       "classes": [
-        "E4"
+        "E2"
       ],
-      "state": "pending",
-      "missing": "#83: the states and widths of the eight other reference pages. SHELL-V1 and FORMS-V1 fail for one information diagnostic."
+      "state": "partial",
+      "missing": "FORMS-V1, CONTENT-V1 and NOTICES-V1 fail: their oracle accepts no diagnostic, and the compiler warns, rightly, of values that Safari does not have."
+    },
+    {
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "classes": [
+        "E3"
+      ],
+      "state": "partial",
+      "missing": "SSR-C1 fails: its oracle wants the rules of the second route in a stylesheet of that route, and an application has one stylesheet."
     }
   ],
   "without": [

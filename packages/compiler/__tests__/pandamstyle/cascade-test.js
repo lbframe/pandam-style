@@ -41,8 +41,30 @@ const MODES = [
 ];
 const open = (value) => ({ value, visibility: 'public' });
 const WIDE = ['inherit', 'initial', 'unset', 'revert'];
-// Some value for a property that has no keyword.
-const SAMPLES = ['7px', '7', '0.5', '70%', '3s', 'rgb(1, 2, 3)', '"x"', 'x'];
+// A property has another value than its initial one with at least one of these.
+const SAMPLES = [
+  ...[
+    '7px',
+    '7',
+    '0.5',
+    '70%',
+    '3s',
+    'rgb(1, 2, 3)',
+    '"x"',
+    'x',
+    'under right',
+  ],
+  ...['1px 1px rgb(1, 2, 3)', 'linear-gradient(red, blue)', '"wght" 1'],
+  ...`dashed none center hidden column round fixed nowrap linear border-box strict
+    stable auto all break-word both evenodd multiply inset(50%) padding-box
+    grayscale(1) translateY(1px) underline italic bidi-override isolate wrap always
+    smooth bottom hide avoid size preserve collapse content crisp-edges rtl
+    non-scaling-stroke alphabetic fill reverse paused add allow-discrete preserve-3d
+    double optimizeSpeed capitalize from-font small-caps sub historical-forms under
+    inside vertical-rl upright normal 45deg ordinal ruby url(data:,x)`.split(
+    /\s+/,
+  ),
+];
 
 const COLORS = {
   red: ['#c80000'],
@@ -303,7 +325,7 @@ test('the four keywords of CSS compute as plain CSS on every property', () => {
     className: wide.props(compiled[`s${i}`]).className,
   }));
   // The value is on the child, in a layer below; for `inherit`, on the parent.
-  const html = `<!doctype html><style>@layer below;</style><style id="below"></style><style>${sheet({ ...wide.injected, ...injected }, true)}</style><body><section><b></b></section><script>
+  const html = `<!doctype html><style>@layer first{section,b{border-style:solid}}@layer below;</style><style id="below"></style><style>${sheet({ ...wide.injected, ...injected }, true)}</style><body><section><b></b></section><script>
 const job=${JSON.stringify(job)};
 const below=document.querySelector('#below'),parent=document.querySelector('section'),child=parent.firstChild;
 const of=(element,name)=>getComputedStyle(element).getPropertyValue(name);
@@ -328,10 +350,12 @@ const read=()=>JSON.stringify(job.map(({name,samples,className,keyword})=>{
   expect(
     cases.filter((_, i) => report[i][0].length > 0).map(({ row }) => row.key),
   ).toEqual([]);
-  // The rows where a lost rule would show no difference.
-  expect([
-    ...new Set(cases.filter((_, i) => !report[i][1]).map(({ row }) => row.key)),
-  ]).toEqual([]);
+  // Where a lost rule would show nothing: an element inherits no `content`.
+  expect(
+    cases
+      .filter((_, i) => !report[i][1])
+      .map(({ row, keyword }) => `${row.key}: ${keyword}`),
+  ).toEqual(['content: inherit']);
 }, 60000);
 
 test('a slot keeps its default and its conflicts as plain CSS', () => {
@@ -1076,6 +1100,53 @@ test('nested conditions, markers and the states around an element keep the order
     },
     ['negated', 'hover', 'around', 'two', 'visible', 'list'],
   );
+});
+
+// #575: `names` of the states of one element, from the one that loses.
+test('the states of a related element take the order of the own states', () => {
+  const on = '[aria-selected="true"]';
+  const states = {
+    negated: `:not(${on})`,
+    hover: ':hover',
+    active: ':active',
+    disabled: ':disabled',
+    attribute: on,
+    guarded: `${on}:not(:disabled)`,
+    two: `${on}[data-b]`,
+    attributeHover: `${on}:hover`,
+    attributeActive: `${on}:active:not([data-b])`,
+  };
+  const names = Object.keys(states);
+  const relations = [
+    'ancestor',
+    'parent',
+    'descendant',
+    'child',
+    'sibling-before',
+    'previous-sibling',
+    'sibling-after',
+    'next-sibling',
+  ];
+  for (const relation of [null, ...relations])
+    for (const styleResolution of MODES)
+      for (const values of VALUE_ORDERS) {
+        const conditions = Object.fromEntries(
+          [...names]
+            .reverse()
+            .map((name) => [
+              name,
+              relation === null
+                ? states[name]
+                : { marker: 'card', relation, selector: states[name] },
+            ]),
+        );
+        const { order } = placedByName(conditions, {
+          values,
+          styleResolution,
+          markers: ['card'],
+        });
+        expect([relation, order]).toEqual([relation, names]);
+      }
 });
 
 test('a guarded button shows hover, focus and active in the documented order', () => {

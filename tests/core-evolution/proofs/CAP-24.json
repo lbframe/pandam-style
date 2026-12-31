@@ -83,6 +83,18 @@
       "proves": "The emitted rules of ancestor, parent, sibling and descendant, with a real pointer and focus."
     },
     {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "a marked element that is hovered and selected shows the selected style",
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "group-peer-marker-relations"
+      ],
+      "proves": "An attribute of the marked element wins over its hover, in each relationship."
+    },
+    {
       "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
       "test": "the page, recipe and pattern refuse the raw key %s",
       "classes": [

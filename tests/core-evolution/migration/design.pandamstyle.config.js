@@ -193,18 +193,9 @@ export default {
     },
     ...pages.resources,
   },
-  // `Mark` (colors.systemMark) under forced-colors. The policy names the token
-  // as the diagnostic prints it.
-  enhancements: [
-    {
-      feature: 'value:token(colors.systemMark)/mark',
-      fallback: {
-        kind: 'degrade',
-        note: 'Safari has neither Mark nor forced colors',
-      },
-    },
-    ...pages.enhancements,
-  ],
+  // Electron has each feature of the pages, so a policy would do nothing there.
+  // The web build takes `pages.webEnhancements`.
+  enhancements: [],
   recipes: {
     button: {
       base: {

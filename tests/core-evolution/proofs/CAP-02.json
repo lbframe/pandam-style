@@ -30,13 +30,14 @@
       "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
       "test": "the four keywords of CSS compute as plain CSS on every property",
       "classes": [
+        "E2",
         "E3",
         "E4"
       ],
       "sets": [
         "css-wide-keyword-per-property"
       ],
-      "proves": "`inherit`, `initial`, `unset` and `revert` on each row that admits them, emitted and computed in Chromium."
+      "proves": "`inherit`, `initial`, `unset` and `revert` against another value, on each row and shorthand that takes them. `lineClamp`, `outline`, `outlineStyle` and `textOverflow` refuse the four."
     },
     {
       "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",

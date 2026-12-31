@@ -28,9 +28,10 @@ export function specificity(selector) {
       .map(specificity)
       .sort((x, y) => y[0] - x[0] || y[1] - x[1] || y[2] - x[2])[0];
   let text = selector.replace(
-    /:(?:not|is|has)\(((?:[^()]|\([^()]*\))*)\)/g,
-    (_, inner) => {
-      add(strongest(inner));
+    /:(not|is|has|where)\(((?:[^()]|\([^()]*\))*)\)/g,
+    (_, name, inner) => {
+      // `:where()` weighs nothing.
+      if (name !== 'where') add(strongest(inner));
       return '';
     },
   );

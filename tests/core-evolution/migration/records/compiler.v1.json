@@ -1,0 +1,163 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-comparison",
+ "task": "CE-14.2",
+ "record": "compiler",
+ "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
+ "inputs": "9d3867efd1deaac64e67ef33776f0b2c32fc5892b313c7135531417213646bb4",
+ "archives": {
+  "@pandamstyle/compiler": {
+   "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+   "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572",
+   "integrity": "sha512-PkNTe+I/v4rzzKzPWAzwUqMQh39SkS3fcXDPMEipkk5oSLFrwZWee5srOo+l5MHLkEp7iUrlftMI9Hgd00QPNw=="
+  },
+  "@pandamstyle/core": {
+   "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+   "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32",
+   "integrity": "sha512-Z5ajy3VZQ2bT8ktBoBBMNRHyYy6SlLlDZJp1ObJNJgu+DA7tjkP5AXGB+a4ZfjmmwOqCJOTYTdP+59MoS0rvkQ=="
+  },
+  "@pandamstyle/vite": {
+   "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+   "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043",
+   "integrity": "sha512-2dw8vXDPDJSEwHo9JRek6hkkKgBdBTxdcUYbvHVh864tRl1ZvZa2MiVMxVYjjtMSlJdtvYdAF6DklmQ4um4X9g=="
+  }
+ },
+ "engine": {
+  "browser": "chromium",
+  "version": "159.0.8154.58",
+  "playwright": "playwright-core@1.60.0"
+ },
+ "probes": [
+  {
+   "id": "font-inherit",
+   "code": 1,
+   "messages": [
+    "PMS_INVALID_PROPERTY_DOMAIN: \"font\" is a refused composite form; declare its longhands."
+   ]
+  },
+  {
+   "id": "style-of-another-module",
+   "code": 1,
+   "messages": [
+    "PMS_UNVERIFIED_PROPS_SOURCE: props() argument 0 has no demonstrated PandamStyle provenance (the base of \".band\" has no demonstrated provenance). The fork runtime accepts uncompiled objects and would emit inline styles, so only compiled styles, themes, recipe selections and proven compositions are admitted. (<app>/src/Extras.jsx:34:26)"
+   ]
+  },
+  {
+   "id": "recipe-value-not-approved",
+   "code": 1,
+   "messages": [
+    "PMS_FORBIDDEN_VALUE: A recipe style requires a literal or declared token admitted by the property. Refused: \"none\", at base.transform.disabled.base of recipe \"button\".",
+    "PMS_FORBIDDEN_VALUE: A recipe style requires a literal or declared token admitted by the property. Refused: \"none\", at base.transform.disabled.active of recipe \"button\"."
+   ]
+  },
+  {
+   "id": "recipe-token-not-declared",
+   "code": 1,
+   "messages": [
+    "PMS_UNKNOWN_TOKEN: A recipe style references an undeclared token. Check its reference against the token declarations. Refused: token \"sizes.controlTall\", at base.minHeight.base of recipe \"button\"."
+   ]
+  },
+  {
+   "id": "resource-not-declared",
+   "code": 1,
+   "messages": [
+    "PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: resource \"shell-wide\", at gridTemplateColumns. (<app>/src/AppShell.jsx:18:29)"
+   ]
+  },
+  {
+   "id": "token-of-a-resource-not-declared",
+   "code": 1,
+   "messages": [
+    "PMS_MISSING_RESOURCE: A resource reference does not resolve. Refused: token \"sizes.railWide\", at [0] of resource \"shell-rail\"."
+   ]
+  },
+  {
+   "id": "system-color-without-a-policy",
+   "code": 1,
+   "messages": [
+    "PMS_TARGET_CAPABILITY_INCOMPATIBLE: value:token(colors.systemMark)/mark is incompatible on safari 18.2 (no-support), safari_ios 18.2 (no-support) in target profile pandamstyle:default@1, and no enhancement policy covers it.",
+    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement combination:selector:::marker+property:font-weight is not native on safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.",
+    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:break-after/avoid is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there.",
+    "PMS_TARGET_ENHANCEMENT_DEGRADED: Optional enhancement value:text-wrap/pretty is not native on firefox, firefox_android, safari, safari_ios in pandamstyle:default@1; fallback \"degrade\" applies there."
+   ]
+  },
+  {
+   "id": "system-color-token-renamed",
+   "code": 1,
+   "messages": [
+    "PMS_INVALID_ENHANCEMENT_POLICY: Enhancement policy value:token(colors.systemMark)/mark matches no token: \"colors.systemMark\" is not declared. If the token was renamed, write its new name in the key."
+   ]
+  },
+  {
+   "id": "system-color-literal",
+   "code": 1,
+   "messages": [
+    "PMS_INVALID_PROPERTY_DOMAIN: \"Mark\" cannot be approved for borderColor: the color literals it takes are currentColor, transparent, Canvas, CanvasText, ButtonFace, ButtonText, Highlight, HighlightText. Declare any other color, a system color included, as a token in tokens.colors."
+   ]
+  },
+  {
+   "id": "target-warning-not-printed",
+   "code": 0,
+   "messages": [],
+   "failing": ["value:token(colors.systemMark)/mark"]
+  },
+  {"id":"active-over-disabled","code":0,"different":[]},
+  {"id":"contrast-over-forced-colors","code":0,"different":[]}
+ ],
+ "session": {
+  "host": "vite development server",
+  "excluded": {
+   "build-report.json": "counters of the last incremental run, and absolute paths"
+  },
+  "summary": {"edits":19,"accepted":17,"refused":2,"different":0,"withoutEffect":1},
+  "rows": [
+   {"edit":"none: the start of the session","changed":26,"different":[]},
+   {"edit":"token value","changed":6,"compared":26,"different":[]},
+   {"edit":"theme value","changed":8,"compared":26,"different":[]},
+   {
+    "edit": "branch of a conditional token",
+    "changed": 6,
+    "compared": 26,
+    "different": []
+   },
+   {"edit":"track list","changed":8,"compared":26,"different":[]},
+   {"edit":"shadow","changed":8,"compared":26,"different":[]},
+   {"edit":"gradient","changed":8,"compared":26,"different":[]},
+   {"edit":"approval added, and used","changed":8,"compared":26,"different":[]},
+   {
+    "edit": "approval removed, with its use",
+    "changed": 8,
+    "compared": 26,
+    "different": []
+   },
+   {
+    "edit": "approval removed while a page uses it",
+    "refused": true,
+    "code": {"session":"PMS_UNSUPPORTED_PROPERTY","clean":"PMS_UNSUPPORTED_PROPERTY"},
+    "message": "PMS_UNSUPPORTED_PROPERTY: Property not covered by the profile: resize. (<app>/src/Forms.jsx:93:13)",
+    "different": []
+   },
+   {"edit":"the approval restored","changed":0,"compared":26,"different":[]},
+   {"edit":"style of a page","changed":5,"compared":26,"different":[]},
+   {"edit":"recipe","changed":6,"compared":26,"different":[]},
+   {"edit":"pattern parameter","changed":2,"compared":26,"different":[]},
+   {
+    "edit": "resource renamed, with its use",
+    "changed": 6,
+    "compared": 26,
+    "different": []
+   },
+   {"edit":"condition","changed":8,"compared":26,"different":[]},
+   {
+    "edit": "unknown token in a page",
+    "refused": true,
+    "code": {"session":"PMS_UNKNOWN_TOKEN","clean":"PMS_UNKNOWN_TOKEN"},
+    "message": "PMS_UNKNOWN_TOKEN: Unknown token: sizes.notice. (<app>/src/AppShell.jsx:162:21)",
+    "different": []
+   },
+   {"edit":"the refused edit corrected","changed":5,"compared":26,"different":[]},
+   {"edit":"file added, and used","changed":3,"compared":27,"different":[]},
+   {"edit":"file removed, with its use","changed":3,"compared":26,"different":[]}
+  ]
+ }
+}

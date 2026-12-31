@@ -23,7 +23,7 @@ import path from 'node:path';
 
 import { isMain } from '../../../tools/pms/is-main.mjs';
 import { accountingProblems } from '../migration/accounting-record.mjs';
-import { recordProblems } from '../migration/check-record.mjs';
+import { recordsProblems } from '../migration/check-record.mjs';
 import { readJson, REGISTRY, REPO } from './catalogue.mjs';
 import { PAGE, pageOf } from './page.mjs';
 import { deriveProperties, PROPERTIES } from './properties.mjs';
@@ -67,6 +67,9 @@ const STEP = {
   'tools/pms/package-qualification.js': 'package-qualification',
 };
 
+const MIGRATED = 'tests/core-evolution/migration/records';
+const readMigrated = () => recordsProblems(path.join(REPO, MIGRATED));
+
 /** The readers of the records that a proof may name by a key. */
 const READERS = {
   [REGISTRY]: () => {
@@ -77,7 +80,8 @@ const READERS = {
     );
     return status === 0 ? [] : [`${stdout}${stderr}`.trim()];
   },
-  'tests/core-evolution/migration/record.v1.json': recordProblems,
+  [`${MIGRATED}/ssr.v1.json`]: readMigrated,
+  [`${MIGRATED}/svg-media.v1.json`]: readMigrated,
   'tests/core-evolution/migration/accounting.v1.json': accountingProblems,
 };
 

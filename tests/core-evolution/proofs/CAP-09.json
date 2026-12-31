@@ -92,14 +92,5 @@
       "missing": "Pairs of border declarations in `border-cascade-known.v1.json` still compute another value than plain CSS (#488)."
     }
   ],
-  "without": [],
-  "properties": {
-    "notAdmitted": [],
-    "withoutBrowserProof": [
-      "border-block-style",
-      "border-block-width",
-      "border-inline-style",
-      "border-inline-width"
-    ]
-  }
+  "without": []
 }

@@ -729,7 +729,7 @@ export const PSEUDO_CLASS_PRIORITIES: $ReadOnly<{ [string]: number }> = {
 };
 
 // CE-07.2 marker relationships: below every own state, and the immediate form
-// of a relationship above its transitive one. The state adds at most 1.75.
+// of a relationship above its transitive one. The state adds at most 1.8.
 export const RELATION_PRIORITIES: $ReadOnly<{ [string]: number }> = {
   ancestor: 10,
   parent: 12,
@@ -740,6 +740,10 @@ export const RELATION_PRIORITIES: $ReadOnly<{ [string]: number }> = {
   'sibling-after': 40,
   'next-sibling': 42,
 };
+
+// In a relationship, an attribute that must hold: above every pseudo-class, as
+// on the element itself, and below the next relationship.
+const RELATION_ATTRIBUTE_PRIORITY = 180;
 
 type AtRulePriorities = {
   '@supports': 30,
@@ -859,18 +863,22 @@ export function getDefaultPriority(key: string): number | void {
   }
 }
 
-// A state weighs as its strongest pseudo-class; an attribute as an unlisted one.
+// A state weighs as an attribute that must hold, else as its strongest
+// pseudo-class. What is inside a functional pseudo-class does not count.
 function getRelationPriority(key: string): number | void {
   const read = readMarkerSelector(key);
   if (read == null) return;
-  // Keep the top level: drop attribute selectors, then arguments inside out.
-  let top = read.state.replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, '');
+  // Keep the top level: empty the attribute selectors, then drop the arguments
+  // inside out.
+  let top = read.state.replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, '[]');
   while (/\([^()]*\)/.test(top)) top = top.replace(/\([^()]*\)/g, '');
-  const weight = Math.max(
-    ...(top.match(/:[a-z-]+/gi) ?? ['']).map(
-      (name) => PSEUDO_CLASS_PRIORITIES[name.toLowerCase()] ?? 40,
-    ),
-  );
+  const weight = top.includes('[')
+    ? RELATION_ATTRIBUTE_PRIORITY
+    : Math.max(
+        ...(top.match(/:[a-z-]+/gi) ?? ['']).map(
+          (name) => PSEUDO_CLASS_PRIORITIES[name.toLowerCase()] ?? 40,
+        ),
+      );
   return RELATION_PRIORITIES[read.relation] + weight / 100;
 }
 

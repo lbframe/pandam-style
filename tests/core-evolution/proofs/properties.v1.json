@@ -3,6 +3,7 @@
   "kind": "core-evolution-required-properties",
   "browser": {
     "cases": {
+      "-webkit-font-smoothing": "-webkit-font-smoothing: antialiased",
       "accent-color": "accent-color: currentColor",
       "align-content": "align-content: center",
       "align-items": "align-items: flex-start",
@@ -268,6 +269,10 @@
         "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
         "test": "%s: the pairs that differ from plain CSS are the listed ones"
       },
+      "border-cascade/3": {
+        "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
+        "test": "the two sides of an axis in one value are those of the plain CSS"
+      },
       "cascade": {
         "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
         "test": "props and the plain declarations compute the same values, inheritance and direction included"
@@ -332,6 +337,8 @@
       "border-block-end-width": "border-cascade/0",
       "border-block-start": "border-cascade/0",
       "border-block-start-width": "border-cascade/0",
+      "border-block-style": "border-cascade/3",
+      "border-block-width": "border-cascade/3",
       "border-bottom": "border-cascade/0",
       "border-bottom-left-radius": "border-cascade/1",
       "border-bottom-right-radius": "border-cascade/1",
@@ -345,6 +352,8 @@
       "border-inline-end-width": "border-cascade/0",
       "border-inline-start": "border-cascade/0",
       "border-inline-start-width": "border-cascade/0",
+      "border-inline-style": "border-cascade/3",
+      "border-inline-width": "border-cascade/3",
       "border-left": "border-cascade/0",
       "border-left-width": "border-cascade/0",
       "border-radius": "border-cascade/0",
@@ -441,7 +450,9 @@
       "admission": [
         "platform"
       ],
-      "proof": null
+      "proof": {
+        "case": "-webkit-font-smoothing: antialiased"
+      }
     },
     {
       "name": "-webkit-text-fill-color",
@@ -968,7 +979,9 @@
       "admission": [
         "record"
       ],
-      "proof": null
+      "proof": {
+        "test": "border-cascade/3"
+      }
     },
     {
       "name": "border-block-width",
@@ -976,7 +989,9 @@
       "admission": [
         "record"
       ],
-      "proof": null
+      "proof": {
+        "test": "border-cascade/3"
+      }
     },
     {
       "name": "border-bottom",
@@ -1249,7 +1264,9 @@
       "admission": [
         "record"
       ],
-      "proof": null
+      "proof": {
+        "test": "border-cascade/3"
+      }
     },
     {
       "name": "border-inline-width",
@@ -1257,7 +1274,9 @@
       "admission": [
         "record"
       ],
-      "proof": null
+      "proof": {
+        "test": "border-cascade/3"
+      }
     },
     {
       "name": "border-left",
@@ -5148,26 +5167,5 @@
       "capability": "CAP-01"
     }
   ],
-  "withoutBrowserProof": [
-    {
-      "name": "-webkit-font-smoothing",
-      "capability": "CAP-13"
-    },
-    {
-      "name": "border-block-style",
-      "capability": "CAP-09"
-    },
-    {
-      "name": "border-block-width",
-      "capability": "CAP-09"
-    },
-    {
-      "name": "border-inline-style",
-      "capability": "CAP-09"
-    },
-    {
-      "name": "border-inline-width",
-      "capability": "CAP-09"
-    }
-  ]
+  "withoutBrowserProof": []
 }

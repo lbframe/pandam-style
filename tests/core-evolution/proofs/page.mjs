@@ -68,7 +68,7 @@ links the tests, and the tooling tests check the links. The
 - \`proved\`: each planned fixture set has a proof of the class, or the pair has no meaning and
   the record says why. \`partial\`, \`missing\` and \`pending\` name what they lack below.
 - E4 is Chromium. What ran in another browser is in [CE-13.4](ce-13.4-browsers.md), and its
-  job is not a required check.
+  job is not a required check. [CE-14.2](ce-14.2-comparison.md) has the ten pages in each.
 
 ## The capabilities
 
