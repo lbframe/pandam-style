@@ -6,25 +6,25 @@
  */
 
 /**
- * CE-05.1 (#59): order and resets of borders, radii, outlines, table borders
- * and border images. What the compiler and `props` render is compared, by
- * computed value in Chromium, with the same requests written as plain CSS,
+ * CE-05.1 (#59, #595): order and resets of borders, radii, outlines, table
+ * borders and border images. What the compiler and `props` render is compared,
+ * by computed value in Chromium, with the same requests written as plain CSS,
  * left-to-right, right-to-left, `vertical-rl` and `vertical-lr`.
  *
- * The plain CSS and its precedence (`RANK`) are written here, not derived from
- * the compiler: the priority levels of `main`, and the later request wins
- * within a level. The cases are:
+ * The plain CSS and its precedence are written here, not derived from the
+ * compiler: `RANK` repeats "Which declaration wins" of
+ * `docs/reference/property-values.md`. The cases are:
  *
- * - every ordered pair of border requests, in vocabulary that `main` has. The
- *   pairs that `main` renders unlike the plain CSS are listed by name in
- *   `border-cascade-known.v1.json` (issue #488, and CE-02.3 for the two modes
- *   without records). A new difference fails, and so does a removed one;
+ * - every ordered pair of border requests, each with values of its own, so that
+ *   equal values hide nothing. The default mode has no difference. The pairs
+ *   that differ in the two other modes are listed by name in
+ *   `border-cascade-known.v1.json`; the same page says why;
+ * - every ordered pair of the other families with a logical and a physical side,
+ *   in the default mode;
  * - `PMS_BORDER_CASCADE_CASES` seeded groups of up to four requests (200 by
- *   default), with the rows of CE-05.1. A group holds no two requests of one
- *   level that set a common longhand, as their order is the one of #488.
+ *   default), with the rows of CE-05.1.
  *
- * `PMS_UPDATE_BORDER_CASCADE=1` rewrites the list. It was written by this
- * file on `main` at 5395aceb, where the pair tests run unchanged.
+ * `PMS_UPDATE_BORDER_CASCADE=1` rewrites the list.
  */
 
 const fs = require('fs');
@@ -47,9 +47,28 @@ const MODES = {
   'vertical-lr': 'writing-mode:vertical-lr;direction:ltr',
 };
 
+const STYLES = [
+  ...['solid', 'dashed', 'dotted', 'double'],
+  ...['groove', 'ridge', 'inset', 'outset', 'none'],
+];
 const open = (value) => ({ value, visibility: 'public' });
-const COLORS = { red: '#ff0000', green: '#00ff00', blue: '#0000ff' };
-const WIDTHS = { thin: '2px', mid: '5px', big: '9px' };
+// The named ones, and one of each for every pair request (`c7`, `w7`).
+const numbered = (letter, valueOf) =>
+  Object.fromEntries(
+    Array.from({ length: 64 }, (_, i) => [`${letter}${i}`, valueOf(i + 1)]),
+  );
+const COLORS = {
+  red: '#ff0000',
+  green: '#00ff00',
+  blue: '#0000ff',
+  ...numbered('c', (i) => `#${(i * 3).toString(16).padStart(2, '0')}4080`),
+};
+const WIDTHS = {
+  thin: '2px',
+  mid: '5px',
+  big: '9px',
+  ...numbered('w', (i) => `${i + 9}px`),
+};
 // The vocabulary of `main`, for the pairs.
 const existing = {
   systemId: 'ce051-cascade',
@@ -64,7 +83,7 @@ const existing = {
     spacing: { gap: open('7px'), in: open('-3px') },
   },
   propertyDomains: {
-    borderStyle: { values: ['solid', 'dashed', 'none'] },
+    borderStyle: { values: STYLES },
     ...Object.fromEntries(
       [
         'Top',
@@ -75,10 +94,7 @@ const existing = {
         'BlockEnd',
         'InlineStart',
         'InlineEnd',
-      ].map((side) => [
-        `border${side}Style`,
-        { values: ['solid', 'dashed', 'dotted', 'none'] },
-      ]),
+      ].map((side) => [`border${side}Style`, { values: STYLES }]),
     ),
   },
 };
@@ -117,18 +133,20 @@ const IMAGE = [
   'border-image-repeat',
 ];
 
-// The priority levels of `main`, the lowest first: 1000, 2000, 3000, the
-// block-side longhands just above, then 4000.
+// "Which declaration wins" of docs/reference/property-values.md, the weakest
+// first.
 const RANK = {
+  shorthand: 1,
   border: 1,
-  axisRecord: 1,
-  part: 2,
-  logicalSideRecord: 2,
-  physicalSideRecord: 2,
-  blockPart: 3,
-  logical: 3,
-  blockSide: 4,
-  physical: 5,
+  axis: 2,
+  part: 3,
+  inlinePart: 4,
+  logicalSideRecord: 5,
+  physicalSideRecord: 6,
+  blockPart: 7,
+  logical: 7,
+  blockSide: 8,
+  physical: 9,
 };
 
 /** One request: the style, the plain declarations, and its precedence. */
@@ -153,89 +171,191 @@ function record(key, rank, affected, [w, style, c], image = false) {
 function requests(mode) {
   const out = [];
   const add = (...list) => out.push(...list);
-  const full = [width('mid'), 'solid', color('red')];
-  const other = [width('big'), 'dashed', color('green')];
-  if (mode === 'property-specificity') {
-    for (const parts of [full, [null, 'dashed', null]]) {
-      add(record('border', 'border', SIDES, parts, true));
+  let count = 0;
+  const nextColor = () => color(`c${count++}`);
+  const nextWidth = () => width(`w${count++}`);
+  const parts = (style) => [nextWidth(), style, nextColor()];
+  const isDefault = mode === 'property-specificity';
+  const logicalSides = ['BlockStart', 'BlockEnd', 'InlineStart', 'InlineEnd'];
+  if (isDefault) {
+    for (const own of [parts('solid'), [null, 'dashed', null]]) {
+      add(record('border', 'border', SIDES, own, true));
     }
-    add(
-      record('borderBlock', 'axisRecord', ['block-start', 'block-end'], other),
-      record(
-        'borderInline',
-        'axisRecord',
-        ['inline-start', 'inline-end'],
-        other,
-      ),
-    );
-    for (const side of ['BlockStart', 'BlockEnd', 'InlineStart', 'InlineEnd']) {
+    for (const axis of ['block', 'inline']) {
+      const key = `border${axis[0].toUpperCase()}${axis.slice(1)}`;
+      add(
+        record(key, 'axis', [`${axis}-start`, `${axis}-end`], parts('inset')),
+      );
+    }
+    for (const side of logicalSides) {
       add(
         record(
           `border${side}`,
           'logicalSideRecord',
           [kebab(side).slice(1)],
-          [width('big'), 'dotted', color('blue')].map((v) =>
-            v === 'dotted' ? 'solid' : v,
-          ),
+          parts('ridge'),
         ),
       );
     }
     for (const side of SIDES) {
-      const name = side[0].toUpperCase() + side.slice(1);
       add(
         record(
-          `border${name}`,
+          `border${side[0].toUpperCase()}${side.slice(1)}`,
           'physicalSideRecord',
           [side],
-          [width('thin'), 'solid', color('green')],
+          parts('groove'),
         ),
       );
     }
   }
-  // The shorthands of one part, and the logical colour shorthands.
-  add(
-    request('borderColor', color('blue')[0], 'part', [
-      ['border-color', COLORS.blue],
-    ]),
-    request('borderStyle', 'dashed', 'part', [['border-style', 'dashed']]),
-    request('borderWidth', width('thin')[0], 'part', [
-      ['border-width', WIDTHS.thin],
-    ]),
-    request('borderInlineColor', color('red')[0], 'part', [
-      ['border-inline-color', COLORS.red],
-    ]),
-    request('borderBlockColor', color('green')[0], 'blockPart', [
-      ['border-block-color', COLORS.green],
-    ]),
-  );
-  for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
-    const css = `border-${side.toLowerCase()}`;
-    add(
-      request(`border${side}Color`, color('red')[0], 'physical', [
-        [`${css}-color`, COLORS.red],
-      ]),
-      request(`border${side}Style`, 'dotted', 'physical', [
-        [`${css}-style`, 'dotted'],
-      ]),
-      request(`border${side}Width`, width('big')[0], 'physical', [
-        [`${css}-width`, WIDTHS.big],
-      ]),
-    );
+  const single = (key, rank, [value, css]) =>
+    add(request(key, value, rank, [[kebab(key), css]]));
+  // The shorthands of one part, and of that part on one axis.
+  single('borderColor', 'part', nextColor());
+  single('borderStyle', 'part', ['double', 'double']);
+  single('borderWidth', 'part', nextWidth());
+  single('borderInlineColor', 'inlinePart', nextColor());
+  single('borderBlockColor', 'blockPart', nextColor());
+  if (isDefault) {
+    // Only this mode writes a tuple.
+    for (const [axis, rank, style] of [
+      ['Inline', 'inlinePart', 'outset'],
+      ['Block', 'blockPart', 'inset'],
+    ]) {
+      const [value, css] = nextWidth();
+      single(`border${axis}Width`, rank, [[value, value], css]);
+      single(`border${axis}Style`, rank, [[style, style], style]);
+    }
   }
-  for (const side of ['BlockStart', 'BlockEnd', 'InlineStart', 'InlineEnd']) {
-    const css = `border${kebab(side)}`;
+  for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+    single(`border${side}Color`, 'physical', nextColor());
+    single(`border${side}Style`, 'physical', ['solid', 'solid']);
+    single(`border${side}Width`, 'physical', nextWidth());
+  }
+  for (const side of logicalSides) {
     const rank = side.startsWith('Block') ? 'blockSide' : 'logical';
-    add(
-      request(`border${side}Color`, color('green')[0], rank, [
-        [`${css}-color`, COLORS.green],
-      ]),
-      request(`border${side}Style`, 'solid', rank, [[`${css}-style`, 'solid']]),
-      request(`border${side}Width`, width('mid')[0], rank, [
-        [`${css}-width`, WIDTHS.mid],
-      ]),
-    );
+    single(`border${side}Color`, rank, nextColor());
+    single(`border${side}Style`, rank, ['dashed', 'dashed']);
+    single(`border${side}Width`, rank, nextWidth());
   }
   return out;
+}
+
+// The other families with a logical and a physical side (#595), one value for
+// each request. `corner` names are in the order of the plain shorthand.
+const LOGICAL = ['BlockStart', 'BlockEnd', 'InlineStart', 'InlineEnd'];
+const PHYSICAL = ['Top', 'Right', 'Bottom', 'Left'];
+const sided = (name, physical = PHYSICAL.map((side) => name + side)) => [
+  [name, 'shorthand'],
+  [`${name}Block`, 'axis'],
+  [`${name}Inline`, 'axis'],
+  ...LOGICAL.map((side) => [name + side, 'logical']),
+  ...physical.map((key) => [key, 'physical']),
+];
+const axes = (block, inline, height, width) => [
+  [block, 'logical'],
+  [inline, 'logical'],
+  [height, 'physical'],
+  [width, 'physical'],
+];
+const FAMILIES = {
+  padding: sided('padding'),
+  margin: sided('margin'),
+  scrollMargin: sided('scrollMargin'),
+  scrollPadding: sided('scrollPadding'),
+  inset: sided('inset', ['top', 'right', 'bottom', 'left']),
+  radius: [
+    ['borderRadius', 'shorthand'],
+    ...['StartStart', 'StartEnd', 'EndEnd', 'EndStart'].map((corner) => [
+      `border${corner}Radius`,
+      'logical',
+    ]),
+    ...['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((corner) => [
+      `border${corner}Radius`,
+      'physical',
+    ]),
+  ],
+  size: axes('blockSize', 'inlineSize', 'height', 'width'),
+  min: axes('minBlockSize', 'minInlineSize', 'minHeight', 'minWidth'),
+  max: axes('maxBlockSize', 'maxInlineSize', 'maxHeight', 'maxWidth'),
+  intrinsic: [
+    ['containIntrinsicSize', 'shorthand'],
+    ...axes(
+      'containIntrinsicBlockSize',
+      'containIntrinsicInlineSize',
+      'containIntrinsicHeight',
+      'containIntrinsicWidth',
+    ),
+  ],
+  overflow: [
+    ['overflow', 'shorthand'],
+    ...axes('overflowBlock', 'overflowInline', 'overflowY', 'overflowX'),
+  ],
+  overscroll: [
+    ['overscrollBehavior', 'shorthand'],
+    ...axes(
+      'overscrollBehaviorBlock',
+      'overscrollBehaviorInline',
+      'overscrollBehaviorY',
+      'overscrollBehaviorX',
+    ),
+  ],
+};
+const KEYWORDS = {
+  overflow: ['hidden', 'scroll', 'auto', 'scroll', 'auto'],
+  overscroll: ['contain', 'none', 'auto', 'none', 'auto'],
+};
+// A computed value of each longhand that a family can set.
+const FAMILY_READ = Object.values(FAMILIES).flatMap((rows) =>
+  rows.filter(([, rank]) => rank === 'physical').map(([key]) => kebab(key)),
+);
+const LENGTHS = numbered('n', (i) => `${i + 9}px`);
+const familyDesign = {
+  systemId: 'ce051-families',
+  tokens: Object.fromEntries(
+    ['spacing', 'radii', 'sizes'].map((category) => [
+      category,
+      Object.fromEntries(Object.entries(LENGTHS).map(([k, v]) => [k, open(v)])),
+    ]),
+  ),
+  propertyDomains: Object.fromEntries(
+    Object.entries(FAMILIES).flatMap(([family, rows]) =>
+      rows
+        .filter(([key]) => /^(scroll|over|contain|inset$|margin)/.test(key))
+        .map(([key]) => [
+          key,
+          KEYWORDS[family] == null
+            ? { tokens: [family === 'intrinsic' ? 'sizes' : 'spacing'] }
+            : { values: [...new Set(KEYWORDS[family])] },
+        ]),
+    ),
+  ),
+};
+
+function familyPairs() {
+  const all = [];
+  const list = [];
+  for (const [family, rows] of Object.entries(FAMILIES)) {
+    const category =
+      family === 'radius'
+        ? 'radii'
+        : ['size', 'min', 'max', 'intrinsic'].includes(family)
+          ? 'sizes'
+          : 'spacing';
+    const own = rows.map(([key, rank], i) => {
+      const word = KEYWORDS[family]?.[i];
+      const length = token(`${category}.n${i}`);
+      // An axis is a list, but for scrolling, which has no list.
+      const isList = rank === 'axis' && !key.startsWith('scroll');
+      const value = isList ? [length, length] : (word ?? length);
+      return request(key, value, rank, [
+        [kebab(key), word ?? LENGTHS[`n${i}`]],
+      ]);
+    });
+    all.push(...own);
+    for (const a of own) for (const b of own) if (a !== b) list.push([a, b]);
+  }
+  return { list, all };
 }
 
 // Requests of other families: they meet borders only through `border-image`.
@@ -289,48 +409,9 @@ function others(mode) {
   return out;
 }
 
-const LONGHANDS = {
-  'border-color': SIDES.map((s) => `border-${s}-color`),
-  'border-style': SIDES.map((s) => `border-${s}-style`),
-  'border-width': SIDES.map((s) => `border-${s}-width`),
-  'border-inline-color': [
-    'border-inline-start-color',
-    'border-inline-end-color',
-  ],
-  'border-block-color': ['border-block-start-color', 'border-block-end-color'],
-  'border-radius': ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(
-    (c) => `border-${c}-radius`,
-  ),
-};
-/** The longhands a request sets, with logical names mapped in `mode`. */
-function sets(one, mode) {
-  const side = {
-    ltr: ['top', 'bottom', 'left', 'right'],
-    rtl: ['top', 'bottom', 'right', 'left'],
-    'vertical-rl': ['right', 'left', 'top', 'bottom'],
-    'vertical-lr': ['left', 'right', 'top', 'bottom'],
-  }[mode];
-  const logical = ['block-start', 'block-end', 'inline-start', 'inline-end'];
-  return one.declarations
-    .flatMap(([name]) => LONGHANDS[name] ?? [name])
-    .map((name) =>
-      logical.reduce((n, l, i) => n.replace(`-${l}-`, `-${side[i]}-`), name),
-    );
-}
-
-function hasOrder(list) {
-  return list.every((a, i) =>
-    list.slice(i + 1).every(
-      (b) =>
-        a.key === b.key ||
-        a.rank !== b.rank ||
-        Object.keys(MODES).every((mode) => {
-          const own = sets(a, mode);
-          return !sets(b, mode).some((name) => own.includes(name));
-        }),
-    ),
-  );
-}
+const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(
+  (corner) => `border-${corner}-radius`,
+);
 
 /** The plain rules of a case. In the default mode: what a later request of a
  * key replaces, then by rank. In the two other modes a later request wins. */
@@ -384,7 +465,7 @@ function groups(mode) {
       { length: 2 + next(3) },
       () => all[next(all.length)],
     );
-    if (hasOrder(one)) list.push(one);
+    list.push(one);
   }
   return { list, all };
 }
@@ -393,7 +474,7 @@ const READ = [
   ...SIDES.flatMap((s) =>
     ['width', 'style', 'color'].map((p) => `border-${s}-${p}`),
   ),
-  ...LONGHANDS['border-radius'],
+  ...CORNERS,
   ...IMAGE,
   'outline-width',
   'outline-style',
@@ -403,7 +484,12 @@ const READ = [
   'border-spacing',
 ];
 
-async function compareInBrowser(styleResolution, design, { list, all }) {
+async function compareInBrowser(
+  styleResolution,
+  design,
+  { list, all },
+  read = READ,
+) {
   const system = compiler.buildDesignSystem(design);
   // One namespace per request, composed by `props` in the order of the case.
   const result = compiler.compileStyles({
@@ -430,13 +516,14 @@ async function compareInBrowser(styleResolution, design, { list, all }) {
     plain: plainCss(one, `.p${i}`, styleResolution),
   }));
   const html = [
-    '<!doctype html><meta charset="utf-8"><style>',
+    // A width shows only with a style, so each side has one of its own, below the classes.
+    '<!doctype html><meta charset="utf-8"><style>div{border-style:dotted}',
     system.renderCss(),
     sheet,
     scenes.map((s) => s.plain).join(''),
     '</style><body style="color:#123456"><div id="stage"></div><pre id="out"></pre><script>',
     `const scenes=${JSON.stringify(scenes.map((s, i) => [s.ours, `p${i}`]))};`,
-    `const modes=${JSON.stringify(MODES)};const names=${JSON.stringify(READ)};`,
+    `const modes=${JSON.stringify(MODES)};const names=${JSON.stringify(read)};`,
     'const stage=document.getElementById("stage");const out={};',
     'for(const [mode,css] of Object.entries(modes)){',
     'stage.innerHTML=scenes.map(([a,b])=>`<div style="${css}"><div class="${a}">x</div><div class="${b}">x</div></div>`).join("");',
@@ -465,11 +552,11 @@ async function compareInBrowser(styleResolution, design, { list, all }) {
         `CE-05.1 needs Chrome (PMS_CHROMIUM=${BROWSER}): ${run.error ?? run.stderr}`,
       );
     }
-    const read = JSON.parse(Buffer.from(found[1], 'base64').toString());
+    const computed = JSON.parse(Buffer.from(found[1], 'base64').toString());
     const differences = [];
-    for (const [mode, boxes] of Object.entries(read)) {
+    for (const [mode, boxes] of Object.entries(computed)) {
       boxes.forEach(([ours, plain], i) => {
-        const names = READ.filter((_, n) => ours[n] !== plain[n]);
+        const names = read.filter((_, n) => ours[n] !== plain[n]);
         if (names.length > 0) {
           differences.push({
             mode,
@@ -490,6 +577,20 @@ async function compareInBrowser(styleResolution, design, { list, all }) {
     });
   }
 }
+
+test('default mode: every pair of the other families is the plain CSS', async () => {
+  const set = familyPairs();
+  const found = await compareInBrowser(
+    'property-specificity',
+    familyDesign,
+    set,
+    FAMILY_READ,
+  );
+  process.stdout.write(
+    `side families: ${set.list.length} pairs x ${Object.keys(MODES).length} writing modes, ${found.length} differences\n`,
+  );
+  expect(found.slice(0, 12)).toEqual([]);
+}, 300000);
 
 const KNOWN = path.join(__dirname, 'border-cascade-known.v1.json');
 const STYLE_RESOLUTIONS = [
@@ -520,10 +621,11 @@ test.each(STYLE_RESOLUTIONS)(
       ? JSON.parse(fs.readFileSync(KNOWN, 'utf8'))
       : {};
     if (process.env.PMS_UPDATE_BORDER_CASCADE === '1') {
-      known[styleResolution] = found;
+      if (found.length > 0) known[styleResolution] = found;
+      else delete known[styleResolution];
       fs.writeFileSync(KNOWN, `${JSON.stringify(known, null, 2)}\n`);
     }
-    expect(found).toEqual(known[styleResolution]);
+    expect(found).toEqual(known[styleResolution] ?? []);
   },
   300000,
 );

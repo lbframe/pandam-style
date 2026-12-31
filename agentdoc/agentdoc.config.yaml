@@ -114,13 +114,13 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/surface-domains.js
         sha256: 43a7848c545cbc0c2e53f655a093493c243cae7a626c534caec13bc6768b7f39
       - path: packages/compiler/__tests__/pandamstyle/border-domains-test.js
-        sha256: ec74825f65ebbbec683629a2a8b41e83ad8528665fa24659f93456796229c4e8
+        sha256: d0696ef7aa404222fc01ca7bf4d03e60e2c4648e126b94281e39b78826066e12
       - path: packages/compiler/__tests__/pandamstyle/border-cascade-test.js
-        sha256: 7518d32e8e7aba28a96d5fa6f8e0220d6a9756dc16a58387e79231f492328a8a
+        sha256: ebb5ec62c36f91437ffae64d6c26c41789d84ee9a00fda1401248b4bf3a5efdc
       - path: packages/compiler/__tests__/pandamstyle/focus-treatment-test.js
         sha256: 999e369ce03cfee88b28b22cdaf8158f8e5b24052ab192c6cb3b1e2440b40bef
       - path: packages/compiler/src/engine/ordering/property-priorities.js
-        sha256: b91fe15b1008dc209b5705945b609d1e0c1f967ff2ee09586522cb5a410c7118
+        sha256: 4eb361b9c1ae8ba76cb0756b9c215271fae9d4943c0499ee61fdfa6b5d590c2c
       - path: packages/compiler/src/design-system/policy/interaction-domains.js
         sha256: 7dcb3219e704b6e1e5f495a7173af0d16e70e1ccc7457df2edccce9c9c2fceec
       - path: packages/compiler/__tests__/pandamstyle/interaction-domains-test.js
@@ -141,7 +141,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/tokens/conditional.js
         sha256: 077e4c86f80268c1b7a32780d57c02a3a3297b380c9981eb37ace568ad17053e
       - path: packages/compiler/src/engine/ordering/property-priorities.js
-        sha256: b91fe15b1008dc209b5705945b609d1e0c1f967ff2ee09586522cb5a410c7118
+        sha256: 4eb361b9c1ae8ba76cb0756b9c215271fae9d4943c0499ee61fdfa6b5d590c2c
       - path: packages/compiler/src/design-system/policy/width-units.js
         sha256: 4f9884d6712968a90d95e680ec6738bd5f7f82503ac9c5070215f3e8f2f62d36
       - path: packages/compiler/__tests__/pandamstyle/width-order-test.js
@@ -444,7 +444,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/composite-forms.js
         sha256: d5d82935b27b891a101625629cbf1acfe56da43063f0cab263896751b0940e5d
       - path: packages/compiler/__tests__/pandamstyle/composite-normalization-test.js
-        sha256: 88df9dc7a5a975495bbd79e61fe60d4662f2cfd8e7df18fd91b1437dc6083467
+        sha256: 05d0eb25f152056dfdfab0010a0dc23d20aabe1d2ff74c1b2e3b4c2059020131
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: fd27750252052d777551a89b1bec62c845da94c59c4f20735304b8be1a32303d
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -2683,7 +2683,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/ordering/rules.js
         sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
       - path: packages/compiler/src/engine/ordering/property-priorities.js
-        sha256: b91fe15b1008dc209b5705945b609d1e0c1f967ff2ee09586522cb5a410c7118
+        sha256: 4eb361b9c1ae8ba76cb0756b9c215271fae9d4943c0499ee61fdfa6b5d590c2c
       - path: packages/compiler/src/engine/ordering/defaults.js
         sha256: dcaca33604057c1b121dc2e7158938fb88a02847d6783edf8c35f997106a3756
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -2710,7 +2710,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/ordering/rules.js
         sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
       - path: packages/compiler/src/engine/ordering/property-priorities.js
-        sha256: b91fe15b1008dc209b5705945b609d1e0c1f967ff2ee09586522cb5a410c7118
+        sha256: 4eb361b9c1ae8ba76cb0756b9c215271fae9d4943c0499ee61fdfa6b5d590c2c
       - path: packages/compiler/src/engine/ordering/defaults.js
         sha256: dcaca33604057c1b121dc2e7158938fb88a02847d6783edf8c35f997106a3756
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -2741,7 +2741,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/ordering/rules.js
         sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
       - path: packages/compiler/src/engine/ordering/property-priorities.js
-        sha256: b91fe15b1008dc209b5705945b609d1e0c1f967ff2ee09586522cb5a410c7118
+        sha256: 4eb361b9c1ae8ba76cb0756b9c215271fae9d4943c0499ee61fdfa6b5d590c2c
       - path: packages/compiler/src/engine/ordering/defaults.js
         sha256: dcaca33604057c1b121dc2e7158938fb88a02847d6783edf8c35f997106a3756
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -4491,7 +4491,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/version-changes.md
     section: from-010-alpha2
-    sha256: 132b0cfcd0b4ba64deac86e0f31997e118271312fe4562cf92c6881c94820438
+    sha256: 2310faeee0e95443296ffcf236e62a7e9eb6c3420a94c159254fc99f8ad4f4a5
     disposition: no-implementation-obligation
     reason: "Tells the agent of a project on 0.1.0-alpha.2 what is refused or changes, and what to write. The pages of each subject state the behavior, and the version-changes suite compiles each refusal with its correction."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

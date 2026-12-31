@@ -509,6 +509,9 @@ test('recipe diagnostics retain canonical spelling hints and constituent paths',
 // including null entries, priorities, class paths and both orders of props().
 // The longhands that CE-04.1 (#51) made native in the default mode. The pinned
 // digests of that mode leave them out, so they hold for `main` before and after.
+// The two digests of `application-order` were taken again for #595: a shorthand
+// of `margin`, `padding` or a border part also removes its logical longhands. No
+// rule changed (`border-order-test.js` has the pairs).
 const BLOCK_ENDS = /^(margin|padding|inset)BlockEnd$/;
 
 test.each([
@@ -518,7 +521,7 @@ test.each([
   ],
   [
     'application-order',
-    'df57d1b8fea7deabb8442bde8d81776f314bddda97f7a067f1b671b3efaee430',
+    '5ed6bddda50123e1e4e517a7eb02e8aeb8a196c3d078eebde0e570e8241d364e',
   ],
   [
     'legacy-expand-shorthands',
@@ -591,7 +594,7 @@ test.each([
   [{}, '0064d26a607862bdd452d61db3d64cd9a715c938c1b303b7a209297598efa010'],
   [
     { styleResolution: 'application-order' },
-    'c48fd4c4fe8da06a966782b8f4fc9392a7452ef1fa3d90e21f68d3d2dfb36507',
+    '361fd9d535fc612428fc986c50313b3436530091bcf98541a0996341559ec851',
   ],
   [
     { styleResolution: 'legacy-expand-shorthands' },

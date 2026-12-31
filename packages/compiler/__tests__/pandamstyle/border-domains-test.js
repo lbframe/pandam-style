@@ -357,27 +357,30 @@ describe('declarations', () => {
     },
   );
 
-  // Observed on `main` at 5395aceb: no condition, `:hover`, a media query.
-  // A change of one of these changes what an existing style renders (#488).
+  // No condition, `:hover`, a media query. Up to three steps of 1/1024 order the
+  // records of one level (#595): less than 0.01, the smallest difference between
+  // two conditions. A change here changes what an existing style renders.
   test.each([
-    ['border', 1000, 1130, 1200],
-    ['borderBlock', 1000, 1130, 1200],
-    ['borderInline', 1000, 1130, 1200],
-    ['borderBlockStart', 2000, 2130, 2200],
-    ['borderBlockEnd', 2000, 2130, 2200],
-    ['borderInlineStart', 2000, 2130, 2200],
-    ['borderInlineEnd', 2000, 2130, 2200],
-    ['borderTop', 2000, 2130, 2200],
-    ['borderRight', 2000, 2130, 2200],
-    ['borderBottom', 2000, 2130, 2200],
-    ['borderLeft', 2000, 2130, 2200],
-  ])('the %s record keeps the priority of main', (property, ...expected) => {
+    ['border', 1000, 0],
+    ['borderBlock', 1000, 1],
+    ['borderInline', 1000, 1],
+    ['borderBlockStart', 2000, 2],
+    ['borderBlockEnd', 2000, 2],
+    ['borderInlineStart', 2000, 2],
+    ['borderInlineEnd', 2000, 2],
+    ['borderTop', 2000, 3],
+    ['borderRight', 2000, 3],
+    ['borderBottom', 2000, 3],
+    ['borderLeft', 2000, 3],
+  ])('the %s record has its level and its step', (property, level, step) => {
     const record = [{ borderStyle: 'solid' }];
     expect(
       [record, { hover: record }, { wide: record }].map(
         (value) => rules({ [property]: value }, undefined, hovered)[0][0],
       ),
-    ).toEqual(expected);
+    ).toEqual(
+      [level, level + 130, level + 200].map((sum) => sum + step / 1024),
+    );
   });
 });
 

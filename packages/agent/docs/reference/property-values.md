@@ -192,8 +192,8 @@ propertyDomains: {
   such as `@container card (min-width: 20rem)` queries it; nothing checks that
   the two names agree.
 - `display` can approve the table values.
-- A physical axis wins over a logical one, and a longhand over its shorthand.
-  `overflow: visible` beside a scrolling axis computes to `auto`.
+- [One order](#which-declaration-wins) decides between two axes, and between an axis and
+  its shorthand. `overflow: visible` beside a scrolling axis computes to `auto`.
 - `application-order` and `legacy-expand-shorthands` refuse `overflowBlock`,
   `overflowInline`, `scrollMarginBlockStart` and `scrollMarginBlockEnd`, which
   they would write on a physical side.
@@ -424,6 +424,61 @@ recipes: {
   `textAutospace` that Chrome does not have. Chrome trims a block only, not an inline box, with
   `textBoxTrim`.
 
+### Which declaration wins
+
+In the default style resolution, the more specific of two properties that set the same
+side wins, in either order. That holds in one style, in `props()`, in a recipe and its
+compounds, in a `declarations` resource and in a package. A condition decides first
+([their order](#order-of-conditions)). For one property, the later value wins.
+
+From the weakest to the strongest:
+
+| | Borders | Margins, paddings, insets and scroll offsets |
+| --- | --- | --- |
+| 1 | `border` | `padding` |
+| 2 | `borderBlock`, `borderInline` | `paddingBlock`, `paddingInline` |
+| 3 | `borderColor`, `borderStyle`, `borderWidth` | |
+| 4 | `borderInlineColor`, `borderInlineStyle`, `borderInlineWidth` | |
+| 5 | A logical side: `borderInlineStart`, `borderBlockEnd` | |
+| 6 | A physical side: `borderTop`, `borderLeft` | |
+| 7 | `borderInlineStartColor`, and `borderBlockColor` with its style and width | `paddingBlockStart`, `paddingInlineStart` |
+| 8 | `borderBlockStartColor` | |
+| 9 | `borderTopColor` | `paddingTop` |
+
+Sizes, corners, overflow and overscroll have rows 1, 7 and 9: `borderRadius`,
+`borderStartStartRadius`, `borderTopLeftRadius`. In every other family a longhand wins over
+its shorthand.
+
+```js fragment:page
+create({
+  card: {
+    borderTop: [{ borderStyle: 'solid' }],
+    borderColor: token('colors.text.primary'),
+  },
+});
+```
+
+The top border does not have the primary text color, although `borderColor` comes later:
+`borderTop` is more specific, and a record sets the components that it omits to their
+initial value. Write `borderColor` in the record, or `borderTopColor` beside it.
+
+#### The two other style resolutions
+
+In `application-order` and `legacy-expand-shorthands` the later declaration wins between two
+logical properties, or two physical ones. A logical side and a physical side of one element
+have no promised order, in any family. The compiler does not know the writing mode of an
+element, so it cannot tell which two sides are the same one. Write one kind of side on an
+element, or use the default. These are the cases, for borders, margins, paddings, insets,
+scroll offsets, corners, sizes and overscroll:
+
+| Style resolution | What is written | What happens |
+| --- | --- | --- |
+| Both | `paddingTop`, then `paddingBlockStart` or, in vertical writing, `paddingInline` | The physical side stays |
+| Both | `paddingLeft` or `paddingRight`, and `paddingInlineStart` or `paddingInlineEnd` | The later one removes the other, also where they are two sides |
+| Both | `paddingBlockEnd`, `marginBlockEnd`, `insetBlockEnd` | The bottom side, in vertical writing too |
+| `legacy-expand-shorthands` | `padding`, `margin`, `borderColor` and other shorthands | They set the top, the bottom and the two inline sides. In vertical writing one side is not set. A `borderBlockStartColor` after `borderColor` loses, and a `borderRightColor` before it stays |
+| `legacy-expand-shorthands` | `scrollMargin`, `scrollPadding`, `overscrollBehavior` | They do not remove an earlier longhand |
+
 ### Order of conditions
 
 When two conditions match, their place in the map or the block does not decide which
@@ -616,9 +671,8 @@ propertyDomains: {
   browser's ring, which forced colours keep when they drop the shadow.
 - A ring for the whole system is a `declarations` resource whose longhands sit
   under a condition that names `:focus-visible`.
-- Do not combine two border records that set the same longhand on one element:
-  their order is not always the one of CSS (`border` wins over `borderInline`).
-  Write one record, and change single values with longhands.
+- Two records can set one longhand, as `border` and `borderInline` do: the
+  [more specific one](#which-declaration-wins) wins.
 
 ### Interaction and form controls
 
@@ -844,8 +898,9 @@ record for `font` requires `fontSize` and `fontFamily`, and one for
 Omitted record components reset to their CSS initial values. Whole `border` also
 resets the border-image properties. `background`, `font`, `animation` and
 `transition` reset the constituents listed in their manifest entries. A
-shorthand and its expanded form occupy the same property-specificity slot. An
-explicit longhand overrides an individual constituent in either source order.
+shorthand and its expanded form occupy the same property-specificity slot.
+[Which declaration wins](#which-declaration-wins) has the order of a record and the
+properties beside it.
 Generated resets are recorded as nonrequired target uses. The components an
 author supplies still require their usual target support.
 
