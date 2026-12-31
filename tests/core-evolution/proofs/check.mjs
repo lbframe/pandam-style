@@ -24,6 +24,7 @@ import path from 'node:path';
 import { isMain } from '../../../tools/pms/is-main.mjs';
 import { accountingProblems } from '../migration/accounting-record.mjs';
 import { recordsProblems } from '../migration/check-record.mjs';
+import { AMENDED, AMENDMENTS, amendmentProblems } from './amendments.mjs';
 import { readJson, REGISTRY, REPO } from './catalogue.mjs';
 import { PAGE, pageOf } from './page.mjs';
 import { deriveProperties, PROPERTIES } from './properties.mjs';
@@ -118,6 +119,7 @@ const READERS = {
   [`${MIGRATED}/ssr.v1.json`]: readMigrated,
   [`${MIGRATED}/svg-media.v1.json`]: readMigrated,
   'tests/core-evolution/migration/accounting.v1.json': accountingProblems,
+  [`${DIRECTORY}/${AMENDMENTS}`]: (record) => amendmentProblems(record),
 };
 
 const once = (read) => {
@@ -364,6 +366,8 @@ function capabilityProblems(record, planned, properties) {
     (leftOut.length > 0 ? leftOutText(leftOut) : null)
   )
     problems.push('what the scope decision leaves out is not what it names');
+  if (!same(record.amended ?? [], id === AMENDED.capability ? AMENDED.ids : []))
+    problems.push('what is amended is not what the decision names');
   const isOpen =
     names.notAdmitted.length > leftOut.length ||
     names.withoutBrowserProof.length > 0;
@@ -425,6 +429,10 @@ export function proofProblems(directory = path.join(REPO, DIRECTORY)) {
   if (properties == null) return problems;
   add(PROPERTIES, propertyProblems(properties, registry));
 
+  const amendments = read(AMENDMENTS);
+  if (amendments == null) return problems;
+  add(AMENDMENTS, amendmentProblems(amendments));
+
   const records = [];
   for (const planned of registry.capabilities) {
     const name = `${planned.id}.json`;
@@ -447,6 +455,7 @@ export function proofProblems(directory = path.join(REPO, DIRECTORY)) {
   }
   const known = [
     PROPERTIES,
+    AMENDMENTS,
     'requests.json',
     ...registry.capabilities.map(({ id }) => `${id}.json`),
   ];
@@ -456,7 +465,7 @@ export function proofProblems(directory = path.join(REPO, DIRECTORY)) {
   if (
     problems.length === 0 &&
     fs.readFileSync(path.join(REPO, PAGE), 'utf8') !==
-      pageOf({ registry, records, requests, properties })
+      pageOf({ registry, records, requests, properties, amendments })
   )
     problems.push(`${PAGE} is not the one of the records: run page.mjs`);
   return problems;
