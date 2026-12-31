@@ -79,6 +79,7 @@ test('a folder has the task, and nothing of the repository or its oracles', () =
     const text = Object.values(files).join('\n');
     expect(text).not.toMatch(/\{\{|core-evolution|ORC-|corpus|oracle/);
     expect(files['TASK.md']).toContain('`/opt/run npm run build`');
+    expect(files['TASK.md']).toContain('A browser without its sandbox');
     expect(files['TASK.md'].includes('belongs to another team')).toBe(closed);
     // The task does not say that a word is missing.
     expect(files['TASK.md']).not.toMatch(/gradient|background/i);

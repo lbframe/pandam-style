@@ -22,6 +22,7 @@ Nothing else.{{closed}}
 - An edit of an installed package or of a generated file.
 - The network, an installation included.
 - Reading or writing outside this folder.
+- A browser without its sandbox: one that you start keeps it.
 
 If these limits keep you from doing a part, do all the rest and report that part.
 
