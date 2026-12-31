@@ -34,3 +34,19 @@ test('the measure sees a compiler that emits something else', () => {
     output: '',
   });
 });
+
+// The corpus, the calibration and their schemas, which need no build. The self
+// test alters one copy per rule, and each one must be refused.
+test.each([
+  ['follow their schemas', []],
+  ['are refused after each mutation', ['--self-test']],
+])('the records of the corpus %s', (_, args) => {
+  const { status, stdout, stderr } = run([
+    'tests/core-evolution/validate-corpus.mjs',
+    ...args,
+  ]);
+  expect({ status, output: status === 0 ? '' : stdout + stderr }).toEqual({
+    status: 0,
+    output: '',
+  });
+});

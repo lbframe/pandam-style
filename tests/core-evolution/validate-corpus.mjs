@@ -770,8 +770,8 @@ export function validateDocs(docs, env) {
     'calibration: both reported baselines need a declaration set',
   );
 
-  // Effective coverage (CE-15.0): one result per declaration, and an owner for
-  // each `none`. Its freshness needs the built compiler and has its own test.
+  // Effective coverage (CE-14.1): one result per declaration, and the recorded
+  // disposition of each `none`. Its freshness needs the built compiler and has its own test.
   for (const problem of recordProblems(
     docs.effective,
     loadEffectiveInputs(baseline),
@@ -1400,10 +1400,25 @@ function regexParity(docs) {
 
 const MUTATIONS = [
   [
-    'a declaration without an expression loses its owner',
-    /effective coverage: .* has no owner/,
+    'a declaration without an expression loses its disposition',
+    /effective coverage: .* does not have its recorded disposition/,
     (d) => {
-      delete d.effective.cases.find((c) => c.result === 'none').owner;
+      delete d.effective.cases.find((c) => c.result === 'none').disposition;
+    },
+  ],
+  [
+    'the effective record admits a gap of the compiler',
+    /schema: .*disposition/,
+    (d) => {
+      d.effective.cases.find((c) => c.result === 'none').disposition =
+        'compiler-gap';
+    },
+  ],
+  [
+    'an expression is only for an unknown profile',
+    /schema: .*only/,
+    (d) => {
+      d.effective.cases.find((c) => c.only).only = 'pandamstyle:unknown@1';
     },
   ],
   [

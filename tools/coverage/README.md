@@ -59,7 +59,7 @@ badges under CSP. It is a different, separate check, and nothing here uses it.
 | `classify.mjs`        | pinned Alpha 1 policy loader, Alpha 1 buckets, composite longhands, registry binding, flags |
 | `declaration-set.mjs` | builds and re-derives a publishable declaration set                                         |
 | `accounting.mjs`      | accounts for every declaration of the corpus reference stylesheets                          |
-| `effective.mjs`       | CE-15.0: compiles the sets with the built compiler, results, reasons, conditions, record    |
+| `effective.mjs`       | CE-14.1: compiles the sets with the built compiler, results, reasons, conditions, record    |
 | `expressions.mjs`     | the ways to write one declaration, from the compiler's descriptors                          |
 | `css-equality.mjs`    | expands and compares CSS, from the CSS specifications only                                  |
 | `cli.mjs`             | `extract`, `check`, `calibrate`, `corpus`, `account` and `effective` commands               |
