@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-06",
+  "capability": "CAP-06",
+  "state": "proved",
+  "sets": {
+    "sticky-fixed-containing-block": "proved",
+    "logical-insets-rtl": "proved",
+    "z-index-tokens-isolation": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "signed offsets and auto, physical and logical > %s is signed and takes auto",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "logical-insets-rtl"
+      ],
+      "proves": "Physical and logical insets take a sign and `auto`."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "block and inline sides stay logical > %s emits its own property by default",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "logical-insets-rtl"
+      ],
+      "proves": "A logical inset is emitted as a logical property."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-geometry-test.js",
+      "test": "scrolling and boxes match plain CSS in a %ix%i window",
+      "classes": [
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "sticky-fixed-containing-block"
+      ],
+      "proves": "Sticky and fixed boxes inside a scroller, before and after scrolling: accepted, emitted and at the place of plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "sticky-fixed-containing-block",
+        "logical-insets-rtl"
+      ],
+      "proves": "Each inset with each position, in right-to-left and vertical text, and what contains a fixed box."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+      "test": "%s emits the approved typed reference in a state",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "z-index-tokens-isolation"
+      ],
+      "proves": "A z-index is a token."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+      "test": "%s rejects %s = %s under its resolved theme",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "z-index-tokens-isolation"
+      ],
+      "proves": "A z-index that is not an integer is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js",
+      "test": "each pattern renders as the CSS written by hand, and keeps its rule",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "z-index-tokens-isolation"
+      ],
+      "proves": "The parts of a link overlay and of a float stack as in plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-render-test.js",
+      "test": "${CASES} cases paint the pixels of the plain CSS in ${STATES.length} states",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "z-index-tokens-isolation"
+      ],
+      "proves": "`isolation` limits what a blend mode reaches."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-19",
+  "capability": "CAP-19",
+  "state": "proved",
+  "sets": {
+    "keyframe-registry-typed-reference": "proved",
+    "dangling-animation-name-rejection": "proved",
+    "keyframe-dedup-cleanup": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/keyframes-test.js",
+      "test": "%s brings the rule of its name",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "keyframe-registry-typed-reference"
+      ],
+      "proves": "Each way to name an animation publishes its frames."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/keyframes-test.js",
+      "test": "a paused animation has the values of the same plain CSS, in light and in dark",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "keyframe-registry-typed-reference"
+      ],
+      "proves": "The frames compute as the same plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/keyframes-test.js",
+      "test": "the literal %s is refused in every place, with the way to declare it",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "dangling-animation-name-rejection"
+      ],
+      "proves": "A name without a resource is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/keyframes-test.js",
+      "test": "equal animations of a page and of recipes are one rule",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "keyframe-dedup-cleanup"
+      ],
+      "proves": "Equal frames are published once."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/keyframes-test.js",
+      "test": "an edit leaves no old rule, and a refused one keeps the accepted stylesheet",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "keyframe-dedup-cleanup"
+      ],
+      "proves": "An edit leaves no old frames."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "dangling-animation-name-rejection"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A refused value has no output."
+    },
+    {
+      "sets": [
+        "keyframe-dedup-cleanup"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "why": "One rule or two equal rules render alike."
+    }
+  ]
+}

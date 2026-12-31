@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-47",
+  "capability": "CAP-47",
+  "state": "pending",
+  "sets": {
+    "frozen-budgets": "pending",
+    "compile-incremental-runtime-css-size-measurements": "pending"
+  },
+  "classes": {
+    "E1": "pending",
+    "E3": "pending",
+    "E5": "pending"
+  },
+  "proofs": [],
+  "gaps": [
+    {
+      "sets": [
+        "frozen-budgets",
+        "compile-incremental-runtime-css-size-measurements"
+      ],
+      "classes": [
+        "E1",
+        "E3",
+        "E5"
+      ],
+      "state": "pending",
+      "missing": "The budgets of January: they are not frozen, and no gate ran on the candidate."
+    }
+  ],
+  "without": []
+}

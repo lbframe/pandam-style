@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-36",
+  "capability": "CAP-36",
+  "state": "proved",
+  "sets": {
+    "no-runtime-css-compilation-or-injection": "proved",
+    "no-free-css-value-transport": "proved",
+    "finite-runtime-selection": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved",
+    "E5": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/static-css-csp-test.js",
+      "test": "AG-12.1 static CSS under style-src self > nothing injects a style at run time",
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "no-runtime-css-compilation-or-injection"
+      ],
+      "proves": "The built page has no rule from a script."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/static-css-csp-test.js",
+      "test": "AG-12.1 static CSS under style-src self > the policy refuses a style element that the page adds",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "no-runtime-css-compilation-or-injection"
+      ],
+      "proves": "The check sees an added style."
+    },
+    {
+      "file": "tools/pms/host-pages.mjs",
+      "text": "problems.policy = (await plain.styles.served())",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "no-runtime-css-compilation-or-injection"
+      ],
+      "proves": "Each host, in development and in production, from the archives, without one violation of ours."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/negative-builds-test.js",
+      "test": "every forbidden-value route is refused, none silently > all six routes report PMS_FORBIDDEN_VALUE",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "no-runtime-css-compilation-or-injection",
+        "no-free-css-value-transport"
+      ],
+      "proves": "Each route for a free value is refused."
+    },
+    {
+      "file": "packages/core/__tests__/core-test.js",
+      "test": "finite generated recipe selectors > unknown axes/values and explicit null fail with structured errors",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "finite-runtime-selection"
+      ],
+      "proves": "A selection outside its values fails."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js",
+      "test": "a page > a literal map leaves only names of classes",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "finite-runtime-selection"
+      ],
+      "proves": "The published module holds names of classes."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-render-test.js",
+      "test": "at every width an element is exactly what its static selection gives",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "finite-runtime-selection"
+      ],
+      "proves": "A selection at run time gives the static one."
+    },
+    {
+      "file": "tools/pms/package-qualification.js",
+      "text": "const browserSafety = assertBrowserSafety(",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "finite-runtime-selection"
+      ],
+      "proves": "The packed runtime has no compiler and no way to write a style."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "no-free-css-value-transport"
+      ],
+      "classes": [
+        "E3",
+        "E4",
+        "E5"
+      ],
+      "why": "A refused value has no output."
+    }
+  ]
+}

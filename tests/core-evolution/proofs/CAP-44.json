@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-44",
+  "capability": "CAP-44",
+  "state": "proved",
+  "sets": {
+    "ssr-first-paint-hydration": "proved",
+    "lazy-route-hmr-stale-rules": "proved"
+  },
+  "classes": {
+    "E3": "proved",
+    "E4": "proved",
+    "E5": "proved"
+  },
+  "proofs": [
+    {
+      "file": "tools/pms/host-pages.mjs",
+      "text": "async function followLinks({",
+      "classes": [
+        "E4",
+        "E5"
+      ],
+      "sets": [
+        "lazy-route-hmr-stale-rules"
+      ],
+      "proves": "A lazy route has its styles when it opens, in development and production."
+    },
+    {
+      "file": "tools/pms/host-pages.mjs",
+      "text": "async function waitHydrated({",
+      "classes": [
+        "E4",
+        "E5"
+      ],
+      "sets": [
+        "ssr-first-paint-hydration"
+      ],
+      "proves": "The first page without JavaScript equals the hydrated one, without an error of hydration."
+    },
+    {
+      "file": "tests/core-evolution/migration/records/ssr.v1.json",
+      "key": "profiles.0.hydration.routes",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "ssr-first-paint-hydration"
+      ],
+      "proves": "The two routes of a page that a server renders have the same classes before and after the hydration."
+    },
+    {
+      "file": "packages/vite/test/without-hmr.test.mjs",
+      "test": "each way to another revision gives its stylesheet",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "lazy-route-hmr-stale-rules"
+      ],
+      "proves": "No revision keeps a rule of the one before."
+    },
+    {
+      "file": "packages/next/test/semantic-dev/loader.test.mjs",
+      "test": "real SDK output preserves client directive, compiler map and one immutable JS/CSS snapshot",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "ssr-first-paint-hydration"
+      ],
+      "proves": "Module and stylesheet come from one revision."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

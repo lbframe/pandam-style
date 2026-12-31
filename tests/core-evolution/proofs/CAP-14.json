@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-14",
+  "capability": "CAP-14",
+  "state": "partial",
+  "sets": {
+    "layered-backgrounds": "proved",
+    "gradient-resources": "proved",
+    "mask-resources-blend": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+      "test": "layers > a background",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "layered-backgrounds"
+      ],
+      "proves": "Layers are emitted with each of their longhands."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+      "test": "gradients of a definition > %j",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "gradient-resources"
+      ],
+      "proves": "Each gradient form is emitted as declared."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+      "test": "layers > a mask",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "mask-resources-blend"
+      ],
+      "proves": "A mask is emitted with each of its longhands."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+      "test": "refused in a definition > %s %j: %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "layered-backgrounds",
+        "gradient-resources",
+        "mask-resources-blend"
+      ],
+      "proves": "A layer that CSS would drop is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/effect-render-test.js",
+      "test": "${CASES} cases paint the pixels of the plain CSS in ${STATES.length} states",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "layered-backgrounds",
+        "gradient-resources",
+        "mask-resources-blend"
+      ],
+      "proves": "Pixels of layers, gradients, masks and blend modes, with a theme and forced colors."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "mask-border",
+      "mask-border-outset",
+      "mask-border-repeat",
+      "mask-border-slice",
+      "mask-border-source",
+      "mask-border-width",
+      "mask-mode",
+      "mask-type"
+    ],
+    "withoutBrowserProof": []
+  }
+}

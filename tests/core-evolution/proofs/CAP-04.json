@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-04",
+  "capability": "CAP-04",
+  "state": "proved",
+  "sets": {
+    "flex-none-normalization": "proved",
+    "approved-flex-tuple-1-1-0": "proved",
+    "per-property-alignment-domain-writing-direction": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/composite-normalization-test.js",
+      "test": "%s normalizes %j in canonical component order",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "flex-none-normalization",
+        "approved-flex-tuple-1-1-0"
+      ],
+      "proves": "`none` and `[1, 1, \"0%\"]` give the three longhands in order."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/composite-normalization-test.js",
+      "test": "%s refuses %j: a composite is a record, never a text",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "flex-none-normalization",
+        "approved-flex-tuple-1-1-0"
+      ],
+      "proves": "The same value as a text, and a tuple of a wrong form, are refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "alignment keywords belong to their property > %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "per-property-alignment-domain-writing-direction"
+      ],
+      "proves": "Each alignment property has its own keywords."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "per-property-alignment-domain-writing-direction"
+      ],
+      "proves": "The emitted rule of each keyword is the one that Chromium reads."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "flex-none-normalization",
+        "approved-flex-tuple-1-1-0",
+        "per-property-alignment-domain-writing-direction"
+      ],
+      "proves": "`flex` forms and each alignment keyword, in flex and in grid, in four writing modes."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

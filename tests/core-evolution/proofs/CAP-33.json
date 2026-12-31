@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-33",
+  "capability": "CAP-33",
+  "state": "proved",
+  "sets": {
+    "twenty-panda-pattern-equivalents": "proved",
+    "finite-pattern-parameter-schemas": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-patterns-test.js",
+      "test": "a pattern that a project does not have says what to write",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "twenty-panda-pattern-equivalents"
+      ],
+      "proves": "Each upstream name leads to a pattern or to the style to write."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-patterns-test.js",
+      "test": "a recipe takes every pattern through patternStyles",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "twenty-panda-pattern-equivalents",
+        "finite-pattern-parameter-schemas"
+      ],
+      "proves": "Each pattern is lowered in a recipe too."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js",
+      "test": "Phase 15B actionable pattern diagnostics > %s fails with %s and a source location",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "finite-pattern-parameter-schemas"
+      ],
+      "proves": "A parameter outside its schema is refused at its place."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js",
+      "test": "each pattern renders as the CSS written by hand, and keeps its rule",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "twenty-panda-pattern-equivalents",
+        "finite-pattern-parameter-schemas"
+      ],
+      "proves": "The patterns, and the equivalents to write (square, circle, spacer, wrap, ratio, grid item), beside plain CSS."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

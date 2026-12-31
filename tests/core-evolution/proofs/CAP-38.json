@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-38",
+  "capability": "CAP-38",
+  "state": "deferred, not supported",
+  "deferred": "Anchor positioning: moved to #460 by the scope decision of 2026-12-28.",
+  "sets": {
+    "anchor-position-try-resources": "deferred, not supported",
+    "anchor-target-gating": "deferred, not supported"
+  },
+  "classes": {
+    "E2": "deferred, not supported",
+    "E3": "deferred, not supported",
+    "E4": "deferred, not supported"
+  },
+  "proofs": [],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "anchor-name",
+      "anchor-scope",
+      "position-anchor",
+      "position-area",
+      "position-try",
+      "position-try-fallbacks",
+      "position-try-order",
+      "position-visibility"
+    ],
+    "withoutBrowserProof": []
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-23",
+  "capability": "CAP-23",
+  "state": "proved",
+  "sets": {
+    "named-pseudo-aria-data-state-conditions": "proved",
+    "placeholder-file-backdrop-selection-content": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "refuses %s, which a browser would drop or never match",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "named-pseudo-aria-data-state-conditions",
+        "placeholder-file-backdrop-selection-content"
+      ],
+      "proves": "A selector that cannot match is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "still admits %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "named-pseudo-aria-data-state-conditions",
+        "placeholder-file-backdrop-selection-content"
+      ],
+      "proves": "The admitted states and pseudo-elements."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/conditions-test.js",
+      "test": "every list branch is anchored and keeps its terminal pseudo-element",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "named-pseudo-aria-data-state-conditions",
+        "placeholder-file-backdrop-selection-content"
+      ],
+      "proves": "Each branch of a list keeps its anchor and its pseudo-element."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "states and pseudo-elements match and render like plain CSS",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "named-pseudo-aria-data-state-conditions",
+        "placeholder-file-backdrop-selection-content"
+      ],
+      "proves": "Real states, attributes and pseudo-elements beside the same plain CSS."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

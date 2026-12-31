@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-27",
+  "capability": "CAP-27",
+  "state": "proved",
+  "sets": {
+    "system-owned-ordered-fallbacks": "proved",
+    "arbitrary-consumer-array-negative": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/fallback-values-test.js",
+      "test": "each value after the first is under a query that declares this very value",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "system-owned-ordered-fallbacks"
+      ],
+      "proves": "Each later value has its own `@supports`."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/fallback-values-test.js",
+      "test": "a list keeps the place of its arm, of its alias and of its theme",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "system-owned-ordered-fallbacks"
+      ],
+      "proves": "A list keeps its place in the cascade."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/cascade-test.js",
+      "test": "props and the plain declarations compute the same values, inheritance and direction included",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "system-owned-ordered-fallbacks"
+      ],
+      "proves": "The last value that Chromium knows is computed: a known second value, and an unknown one that is passed over."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/fallback-values-test.js",
+      "test": "a list is written in the definition only",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "arbitrary-consumer-array-negative"
+      ],
+      "proves": "A page cannot write a list."
+    }
+  ],
+  "gaps": [],
+  "without": [
+    {
+      "sets": [
+        "arbitrary-consumer-array-negative"
+      ],
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "why": "A refused value has no output."
+    }
+  ]
+}

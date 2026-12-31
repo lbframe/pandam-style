@@ -561,3 +561,42 @@ test.each(STYLE_RESOLUTIONS)(
   },
   300000,
 );
+
+test.each(STYLE_RESOLUTIONS)(
+  '%s: each corner alone has the radius of the plain CSS',
+  async (styleResolution) => {
+    const all = [
+      'TopLeft',
+      'TopRight',
+      'BottomRight',
+      'BottomLeft',
+      'StartStart',
+      'StartEnd',
+      'EndEnd',
+      'EndStart',
+    ].map((corner) =>
+      request(`border${corner}Radius`, token('radii.s'), 'part', [
+        [kebab(`border${corner}Radius`), '12px'],
+      ]),
+    );
+    const set = { list: all.map((one) => [one]), all };
+    expect(await compareInBrowser(styleResolution, existing, set)).toEqual([]);
+  },
+  60000,
+);
+
+test('the two sides of an axis in one value are those of the plain CSS', async () => {
+  // Only this mode writes a tuple.
+  const mode = 'property-specificity';
+  const [thin, thick] = Object.keys(WIDTHS).map(width);
+  const list = ['Block', 'Inline'].flatMap((axis) => {
+    const pair = (part, start, end) =>
+      request(`border${axis}${part}`, [start[0], end[0]], 'part', [
+        [kebab(`border${axis}${part}`), `${start[1]} ${end[1]}`],
+      ]);
+    const styles = pair('Style', ['solid', 'solid'], ['dashed', 'dashed']);
+    return [[styles], [styles, pair('Width', thin, thick)]];
+  });
+  const set = { list, all: [...new Set(list.flat())] };
+  expect(await compareInBrowser(mode, existing, set)).toEqual([]);
+}, 60000);

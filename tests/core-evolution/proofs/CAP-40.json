@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-40",
+  "capability": "CAP-40",
+  "state": "deferred, not supported",
+  "deferred": "Starting styles, scroll timelines and scope: moved to #460 by the scope decision of 2026-12-28.",
+  "sets": {
+    "starting-style-resources": "deferred, not supported",
+    "scroll-view-timelines": "deferred, not supported",
+    "scope-rules-target-status": "deferred, not supported"
+  },
+  "classes": {
+    "E2": "deferred, not supported",
+    "E3": "deferred, not supported",
+    "E4": "deferred, not supported"
+  },
+  "proofs": [],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "animation-range",
+      "animation-range-end",
+      "animation-range-start",
+      "animation-timeline",
+      "scroll-timeline",
+      "scroll-timeline-axis",
+      "scroll-timeline-name",
+      "timeline-scope",
+      "view-timeline",
+      "view-timeline-axis",
+      "view-timeline-inset",
+      "view-timeline-name"
+    ],
+    "withoutBrowserProof": []
+  }
+}

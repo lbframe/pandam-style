@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-09",
+  "capability": "CAP-09",
+  "state": "partial",
+  "sets": {
+    "side-width-style-color": "partial",
+    "outline-width-style-color-offset": "proved",
+    "collapsed-tables": "proved",
+    "border-image-resource": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "partial"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+      "test": "declarations > %s: %j",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "side-width-style-color",
+        "outline-width-style-color-offset",
+        "collapsed-tables"
+      ],
+      "proves": "Widths, styles, colors, the outline and collapsed tables are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+      "test": "refusals of the definition > %s: %j",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "side-width-style-color",
+        "outline-width-style-color-offset"
+      ],
+      "proves": "A border or outline value that CSS does not know is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+      "test": "border images use the gradient resources of #50 > by name and by layers, where the row is approved",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "border-image-resource"
+      ],
+      "proves": "A border image is a gradient of the system."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
+      "test": "%s: groups with the new rows render as the plain CSS does",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "side-width-style-color",
+        "outline-width-style-color-offset",
+        "collapsed-tables",
+        "border-image-resource"
+      ],
+      "proves": "Computed borders, outlines, tables and border images equal those of plain CSS in four writing modes."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
+      "test": "%s: the pairs that differ from plain CSS are the listed ones",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "side-width-style-color"
+      ],
+      "proves": "The pairs that still differ are a closed list."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "side-width-style-color"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "state": "partial",
+      "missing": "Pairs of border declarations in `border-cascade-known.v1.json` still compute another value than plain CSS (#488)."
+    }
+  ],
+  "without": []
+}

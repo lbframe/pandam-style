@@ -1,0 +1,127 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// CE-15.2 (#84): writes the readable page of the proof records.
+//
+//   node tests/core-evolution/proofs/page.mjs
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { isMain } from '../../../tools/pms/is-main.mjs';
+import { readJson, REGISTRY, REPO } from './catalogue.mjs';
+import { PROPERTIES } from './properties.mjs';
+
+export const PAGE = 'docs/research/ce-15.2-proof-matrix.md';
+const DIRECTORY = 'tests/core-evolution/proofs';
+
+const code = (names) => names.map((name) => `\`${name}\``).join(', ');
+const cell = (text) => text.replaceAll('|', '\\|');
+
+/** The classes of a capability, each with its state: `E2 E3, E4 partial`. */
+function classesText(classes) {
+  const byState = new Map();
+  for (const [name, state] of Object.entries(classes)) {
+    if (!byState.has(state)) byState.set(state, []);
+    byState.get(state).push(name);
+  }
+  return [...byState]
+    .map(([state, names]) => `${names.join(' ')} ${state}`)
+    .join('; ');
+}
+
+export function pageOf({ registry, records, requests, properties }) {
+  const nameOf = new Map(
+    registry.capabilities.map(({ id, capability }) => [id, capability]),
+  );
+  const gapsOf = (record) => [
+    ...(record.deferred == null ? [] : [record.deferred]),
+    ...record.gaps.map(
+      ({ sets, classes, state, missing }) =>
+        `**${classes.join(' ')} ${state}**, ${code(sets)}: ${missing}`,
+    ),
+    ...(record.properties?.notAdmitted.length > 0
+      ? [`Not admitted: ${code(record.properties.notAdmitted)}.`]
+      : []),
+    ...(record.properties?.withoutBrowserProof.length > 0
+      ? [
+          `Admitted, without a browser proof: ${code(record.properties.withoutBrowserProof)}.`,
+        ]
+      : []),
+  ];
+  const open = records.filter((record) => gapsOf(record).length > 0);
+  return `# CE-15.2 what is proved of each capability
+
+[#84](https://github.com/lbframe/pandam-style/issues/84) asks which promise of the core
+evolution is proved, and by what. This page is written from the records in
+\`tests/core-evolution/proofs\`: \`node tests/core-evolution/proofs/page.mjs\`. Each record
+links the tests, and the tooling tests check the links. The
+[registry](core-evolution-registry.md) keeps the plan.
+
+- **E1** reads sources, **E2** is accepted syntax and diagnostics, **E3** is emitted CSS,
+  **E4** is what a browser computes, paints or does, **E5** is a host with the packages
+  installed from their archives.
+- \`proved\`: each planned fixture set has a proof of the class, or the pair has no meaning and
+  the record says why. \`partial\`, \`missing\` and \`pending\` name what they lack below.
+- E4 is Chromium. What ran in another browser is in [CE-13.4](ce-13.4-browsers.md), and its
+  job is not a required check. [CE-14.2](ce-14.2-comparison.md) has the ten pages in each.
+
+## The capabilities
+
+| Capability | State | Classes |
+| --- | --- | --- |
+${records
+  .map(
+    (record) =>
+      `| ${record.capability} ${cell(nameOf.get(record.capability))} | ${record.state} | ${record.deferred != null && record.proofs.length === 0 ? '-' : classesText(record.classes)} |`,
+  )
+  .join('\n')}
+
+## What is not proved
+
+${open
+  .map(
+    (record) =>
+      `### ${record.capability}\n\n${gapsOf(record)
+        .map((gap) => `- ${gap}`)
+        .join('\n')}`,
+  )
+  .join('\n\n')}
+
+## The request cases
+
+| Case | State | What is missing |
+| --- | --- | --- |
+${Object.entries(requests.requests)
+  .map(
+    ([id, { request, state, gaps }]) =>
+      `| ${id} ${cell(request)} | ${state} | ${gaps.map(({ classes, missing }) => `${classes.join(' ')}: ${cell(missing)}`).join(' ') || '-'} |`,
+  )
+  .join('\n')}
+
+## The required properties
+
+\`${PROPERTIES}\` has one entry for each property that an accepted profile requires: how a
+definition writes it, and the browser proof that has its name. A proof is a case of
+\`tools/pms/engine-cases.mjs\` that changes the computed value, or a test that was seen to fail
+when the compiler lost the declaration. The names without a row, and the names without a
+browser proof, are under their capability above: ${properties.notAdmitted.length} and ${properties.withoutBrowserProof.length}.
+`;
+}
+
+if (isMain(import.meta.url)) {
+  const registry = readJson(REGISTRY);
+  const page = pageOf({
+    registry,
+    records: registry.capabilities.map(({ id }) =>
+      readJson(`${DIRECTORY}/${id}.json`),
+    ),
+    requests: readJson(`${DIRECTORY}/requests.json`),
+    properties: readJson(`${DIRECTORY}/${PROPERTIES}`),
+  });
+  fs.writeFileSync(path.join(REPO, PAGE), page);
+}

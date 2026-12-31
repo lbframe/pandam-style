@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-12",
+  "capability": "CAP-12",
+  "state": "partial",
+  "sets": {
+    "text-align-center-right-end": "proved",
+    "white-space-pre-pre-wrap-pre-line": "proved",
+    "ellipsis-overflow-wrap-word-break": "proved",
+    "text-wrap-keyword-targets": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-domains-test.js",
+      "test": "declarations > %s: %j",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "text-align-center-right-end",
+        "white-space-pre-pre-wrap-pre-line",
+        "ellipsis-overflow-wrap-word-break",
+        "text-wrap-keyword-targets"
+      ],
+      "proves": "Each keyword and each bundle is emitted as declared."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-domains-test.js",
+      "test": "refusals > a page cannot write %s: %j",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "text-align-center-right-end",
+        "white-space-pre-pre-wrap-pre-line",
+        "ellipsis-overflow-wrap-word-break",
+        "text-wrap-keyword-targets"
+      ],
+      "proves": "A keyword that is not approved is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-layout-test.js",
+      "test": "in a %s window > the lines match plain CSS",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "text-align-center-right-end",
+        "white-space-pre-pre-wrap-pre-line",
+        "text-wrap-keyword-targets"
+      ],
+      "proves": "Lines, spaces and wrapping equal those of plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-layout-test.js",
+      "test": "in a %s window > clamp and ellipsis in %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "ellipsis-overflow-wrap-word-break"
+      ],
+      "proves": "The cut line has its ellipsis."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/text-layout-test.js",
+      "test": "in a %s window > long words and code stay or wrap as written in %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "white-space-pre-pre-wrap-pre-line",
+        "ellipsis-overflow-wrap-word-break"
+      ],
+      "proves": "Long words and code."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "page"
+    ],
+    "withoutBrowserProof": []
+  }
+}

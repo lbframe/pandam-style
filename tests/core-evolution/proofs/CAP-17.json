@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-17",
+  "capability": "CAP-17",
+  "state": "partial",
+  "sets": {
+    "svg-paint-geometry": "partial",
+    "dash-width-vector-effect": "proved",
+    "svg-text-presentation": "partial"
+  },
+  "classes": {
+    "E2": "partial",
+    "E3": "partial",
+    "E4": "partial"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-domains-test.js",
+      "test": "the opt-in rows > %s takes what is approved, only",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "svg-paint-geometry",
+        "dash-width-vector-effect"
+      ],
+      "proves": "Fill, stroke and rule rows are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-domains-test.js",
+      "test": "shapes and dash lists > the other kinds emit their property",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "dash-width-vector-effect"
+      ],
+      "proves": "A dash list is a resource."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-geometry-test.js",
+      "test": "matches plain CSS, %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "svg-paint-geometry",
+        "dash-width-vector-effect"
+      ],
+      "proves": "Pixels of fills, strokes, rules, dashes and `vector-effect`."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-domains-test.js",
+      "test": "the opt-in rows > %s takes what is approved, only",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "svg-text-presentation"
+      ],
+      "proves": "`dominant-baseline` is emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-geometry-test.js",
+      "test": "matches plain CSS, %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "svg-text-presentation"
+      ],
+      "proves": "The box and the paint of SVG text with each `dominant-baseline`."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "svg-paint-geometry"
+      ],
+      "classes": [
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "state": "partial",
+      "missing": "Paint is proved. The geometry properties (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`, `d`), the gradient stops and the markers are not admitted."
+    },
+    {
+      "sets": [
+        "svg-text-presentation"
+      ],
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "state": "partial",
+      "missing": "Only `dominant-baseline`: `text-anchor`, `alignment-baseline` and `baseline-shift` are not admitted."
+    },
+    {
+      "sets": [
+        "svg-text-presentation"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "state": "partial",
+      "missing": "Only `dominant-baseline`, fill and stroke of SVG text: the other three are not admitted."
+    }
+  ],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "alignment-baseline",
+      "baseline-shift",
+      "color-interpolation",
+      "color-interpolation-filters",
+      "cx",
+      "cy",
+      "d",
+      "flood-color",
+      "flood-opacity",
+      "lighting-color",
+      "marker",
+      "marker-end",
+      "marker-mid",
+      "marker-start",
+      "r",
+      "rx",
+      "ry",
+      "shape-rendering",
+      "stop-color",
+      "stop-opacity",
+      "text-anchor",
+      "x",
+      "y"
+    ],
+    "withoutBrowserProof": []
+  }
+}

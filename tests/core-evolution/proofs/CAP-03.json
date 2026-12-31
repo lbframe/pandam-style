@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-03",
+  "capability": "CAP-03",
+  "state": "proved",
+  "sets": {
+    "size-token-and-keyword-mixed-domain": "proved",
+    "logical-physical-min-max": "proved",
+    "unit-aware-validation": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+      "test": "every size row shares one domain > %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "size-token-and-keyword-mixed-domain",
+        "logical-physical-min-max"
+      ],
+      "proves": "The twelve physical and logical size rows take the same tokens and keywords."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+      "test": "%s uses sizes.%s in direct and named states",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "size-token-and-keyword-mixed-domain",
+        "logical-physical-min-max"
+      ],
+      "proves": "Each size row emits the variable of its token, also under a state."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "size-token-and-keyword-mixed-domain",
+        "logical-physical-min-max",
+        "unit-aware-validation"
+      ],
+      "proves": "Tokens, keywords and lengths of each size row give the boxes of plain CSS in four writing modes."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/numeric-domains-test.js",
+      "test": "the reason of a refused literal > %s = %j: %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "unit-aware-validation"
+      ],
+      "proves": "A wrong unit, a number for a length and a value out of its bounds are refused with the reason."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/numeric-domains-test.js",
+      "test": "approved author literals > the approved literal reaches CSS as written",
+      "classes": [
+        "E3"
+      ],
+      "sets": [
+        "unit-aware-validation"
+      ],
+      "proves": "A length keeps its unit in the output."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

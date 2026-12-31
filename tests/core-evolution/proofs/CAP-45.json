@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-45",
+  "capability": "CAP-45",
+  "state": "partial",
+  "sets": {
+    "calibrated-classifier-343-1559": "proved",
+    "full-denominator-zero-unexpressible": "proved",
+    "render-behavior-fidelity": "partial"
+  },
+  "classes": {
+    "E1": "proved",
+    "E2": "partial",
+    "E3": "partial",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "tools/pms/__tests__/effective-coverage-test.js",
+      "test": "the effective coverage record is fresh and complete (CE-15.0)",
+      "classes": [
+        "E1",
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "calibrated-classifier-343-1559",
+        "full-denominator-zero-unexpressible"
+      ],
+      "proves": "Each declaration of the two consumer sets is classified once and compiled by the built compiler."
+    },
+    {
+      "file": "tests/core-evolution/migration/accounting.v1.json",
+      "key": "pages",
+      "classes": [
+        "E1",
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "Each declaration of the ten reference pages has its place in the migration and its computed value."
+    },
+    {
+      "file": "tools/pms/__tests__/ce-15-migration-record-test.js",
+      "test": "the records of the migrated reference pages > match this checkout and their own measurements",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "The ten pages from the archives, each state and width of the corpus: no different pixel and no different box in Chromium, and the same assertions in Firefox and WebKit."
+    },
+    {
+      "file": "tools/pms/__tests__/ce-14-independent-migrations-test.js",
+      "test": "the records > match this checkout: every fault is caught, every run is complete",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "proves": "Four agents that had the packages and their documentation alone migrated one page each: the same judge measured each page."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "classes": [
+        "E2"
+      ],
+      "state": "partial",
+      "missing": "FORMS-V1, CONTENT-V1 and NOTICES-V1 fail: their oracle accepts no diagnostic, and the compiler warns, rightly, of values that Safari does not have."
+    },
+    {
+      "sets": [
+        "render-behavior-fidelity"
+      ],
+      "classes": [
+        "E3"
+      ],
+      "state": "partial",
+      "missing": "SSR-C1 fails: its oracle wants the rules of the second route in a stylesheet of that route, and an application has one stylesheet."
+    }
+  ],
+  "without": [
+    {
+      "sets": [
+        "calibrated-classifier-343-1559",
+        "full-denominator-zero-unexpressible"
+      ],
+      "classes": [
+        "E4"
+      ],
+      "why": "A count of declarations has no rendering."
+    }
+  ]
+}

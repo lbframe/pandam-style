@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-42",
+  "capability": "CAP-42",
+  "state": "partial",
+  "deferred": "Additional source formats: moved to #460 by the scope decision of 2026-12-28. JavaScript and TypeScript modules stay the accepted sources.",
+  "sets": {
+    "existing-host-mode-requalification": "proved",
+    "accepted-source-format-matrix": "deferred, not supported",
+    "unsupported-format-diagnostics": "partial"
+  },
+  "classes": {
+    "E1": "partial",
+    "E5": "partial"
+  },
+  "proofs": [
+    {
+      "file": "tools/pms/host-pages.mjs",
+      "text": "export async function qualifyHostPages({",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "existing-host-mode-requalification"
+      ],
+      "proves": "Vite, Rsbuild, Next with webpack and with Turbopack, in development and production, from the archives."
+    },
+    {
+      "file": "tools/pms/package-qualification.js",
+      "text": "{ vite: '8.3.1' }",
+      "classes": [
+        "E1"
+      ],
+      "sets": [
+        "existing-host-mode-requalification"
+      ],
+      "proves": "The archives accept one exact Vite and one exact Rsbuild."
+    },
+    {
+      "file": "tools/pms/package-qualification.js",
+      "text": "assert.deepEqual(peerDependencies, { next: '16.3.8' })",
+      "classes": [
+        "E1"
+      ],
+      "sets": [
+        "existing-host-mode-requalification"
+      ],
+      "proves": "The archive accepts one exact Next."
+    },
+    {
+      "file": "packages/vite/test/build-findings.test.mjs",
+      "test": "a Vue file of the project is refused by its name",
+      "classes": [
+        "E1"
+      ],
+      "sets": [
+        "unsupported-format-diagnostics"
+      ],
+      "proves": "Vite refuses a Vue file with its name."
+    }
+  ],
+  "gaps": [
+    {
+      "sets": [
+        "unsupported-format-diagnostics"
+      ],
+      "classes": [
+        "E1"
+      ],
+      "state": "partial",
+      "missing": "Only Vite with `.vue`. Rsbuild and Next give the error of their bundler, and no adapter names `.svelte`, `.astro` or `.mdx`."
+    },
+    {
+      "sets": [
+        "unsupported-format-diagnostics"
+      ],
+      "classes": [
+        "E5"
+      ],
+      "state": "missing",
+      "missing": "The refusal is not run from the archives."
+    }
+  ],
+  "without": []
+}

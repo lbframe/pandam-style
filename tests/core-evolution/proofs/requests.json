@@ -1,0 +1,527 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-request-proofs",
+  "requests": {
+    "REQ-01": {
+      "request": "Cursor pointer/default/not-allowed/text",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/interaction-domains-test.js",
+          "test": "accepted > original requests: cursor, and userSelect text, under conditions",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "The four cursors, under conditions."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/interaction-domains-test.js",
+          "test": "accepted > recipes and slot recipes lower the same classes as pages",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "The same rules in a recipe."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+          "test": "native controls > a cursor reaches every control in every state",
+          "classes": [
+            "E4"
+          ],
+          "proves": "The computed cursor."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-02": {
+      "request": "Overflow and X/Y auto/hidden/visible",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/scroll-geometry-test.js",
+          "test": "mixed overflow axes compute as plain CSS does, %s",
+          "classes": [
+            "E2",
+            "E3",
+            "E4"
+          ],
+          "proves": "The computed value of each pair of axes."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/scroll-geometry-test.js",
+          "test": "scrolling and boxes match plain CSS in a %ix%i window",
+          "classes": [
+            "E4"
+          ],
+          "proves": "Real scrolling and clipping."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-03": {
+      "request": "Position fixed/sticky; display inline-grid",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/scroll-geometry-test.js",
+          "test": "scrolling and boxes match plain CSS in a %ix%i window",
+          "classes": [
+            "E2",
+            "E3",
+            "E4"
+          ],
+          "proves": "Sticky and fixed boxes inside a scroller."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+          "test": "boxes match plain CSS in a %s window",
+          "classes": [
+            "E4"
+          ],
+          "proves": "`inline-grid` in a line of text, and what contains a fixed box."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-04": {
+      "request": "Align items/self/content, justify items/self, place items: start/end/center/stretch",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/layout-domains-test.js",
+          "test": "alignment keywords belong to their property > %s",
+          "classes": [
+            "E2"
+          ],
+          "proves": "Each property has its own keywords."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+          "test": "boxes match plain CSS in a %s window",
+          "classes": [
+            "E3",
+            "E4"
+          ],
+          "proves": "Each keyword in flex and in grid, in four writing modes."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-05": {
+      "request": "Text align center/right/end; whitespace pre-wrap/pre-line",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/text-domains-test.js",
+          "test": "declarations > %s: %j",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "`center`, `right`, `end`, `pre`, `pre-wrap` and `pre-line`."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/text-layout-test.js",
+          "test": "in a %s window > the lines match plain CSS",
+          "classes": [
+            "E4"
+          ],
+          "proves": "The lines of the text."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-06": {
+      "request": "Border dashed/none; user-select text; disabled transform none",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+          "test": "declarations > %s: %j",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "`dashed` and `none`."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
+          "test": "%s: groups with the new rows render as the plain CSS does",
+          "classes": [
+            "E4"
+          ],
+          "proves": "The computed border."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/interaction-controls-test.js",
+          "test": "native controls > user-select: text selects inside an unselectable parent",
+          "classes": [
+            "E4"
+          ],
+          "proves": "A real selection."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/motion-render-test.js",
+          "test": "a disabled control does not move under the pointer, and an enabled one does",
+          "classes": [
+            "E4"
+          ],
+          "proves": "A disabled button stays still."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-07": {
+      "request": "Flex none / longhands / approved 1 1 0% equivalent",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/composite-normalization-test.js",
+          "test": "%s normalizes %j in canonical component order",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "`none` and the tuple give their longhands."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/composite-normalization-test.js",
+          "test": "%s refuses %j: a composite is a record, never a text",
+          "classes": [
+            "E2"
+          ],
+          "proves": "The text `1 1 0%` is refused."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+          "test": "boxes match plain CSS in a %s window",
+          "classes": [
+            "E4"
+          ],
+          "proves": "`flex: none`, `1 1 0%` and their longhands have the same box."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-08": {
+      "request": "flexWrap, overflowWrap, wordBreak, ellipsis, verticalAlign, objectFit, aspectRatio, textWrap",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/text-domains-test.js",
+          "test": "declarations > %s: %j",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "The text keywords."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/text-layout-test.js",
+          "test": "in a %s window > long words and code stay or wrap as written in %s",
+          "classes": [
+            "E4"
+          ],
+          "proves": "Wrapping and breaking."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/text-layout-test.js",
+          "test": "in a %s window > clamp and ellipsis in %s",
+          "classes": [
+            "E4"
+          ],
+          "proves": "The ellipsis."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+          "test": "boxes match plain CSS in a %s window",
+          "classes": [
+            "E2",
+            "E3",
+            "E4"
+          ],
+          "proves": "`flexWrap` and the ratio."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/media-geometry-test.js",
+          "test": "matches plain CSS, %s",
+          "classes": [
+            "E4"
+          ],
+          "proves": "`objectFit`."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-09": {
+      "request": "Sizes: 12–18px icons, 220px QR, 46ch/62ch widths",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+          "test": "%s uses sizes.%s in direct and named states",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "The lengths 6px, 12px, 18px, 220px, 420px, 46ch and 62ch as tokens, one on each size row."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+          "test": "boxes match plain CSS in a %s window",
+          "classes": [
+            "E4"
+          ],
+          "proves": "The same lengths on the width, its limits and the height."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-10": {
+      "request": "zIndices and opacities; conditional opacity variants",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+          "test": "%s emits the approved typed reference in a state",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "Typed tokens under a state."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+          "test": "%s rejects %s = %s under its resolved theme",
+          "classes": [
+            "E2"
+          ],
+          "proves": "A z-index that is not an integer and an opacity above one are refused."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/effect-domains-test.js",
+          "test": "composition > finite opacity choices work under conditions and in recipes",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "The opacity variants."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/responsive-render-test.js",
+          "test": "at every width an element is exactly what its static selection gives",
+          "classes": [
+            "E4"
+          ],
+          "proves": "Opacity variants of recipes under conditions."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js",
+          "test": "each pattern renders as the CSS written by hand, and keeps its rule",
+          "classes": [
+            "E4"
+          ],
+          "proves": "A z-index beside plain CSS."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-11": {
+      "request": "Border Top/Right/Bottom/Left Width/Style/Color",
+      "state": "partial",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+          "test": "the side and outline requests of Alpha 2 > compile in base, state, recipe and slot contexts",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "The original request, in each place."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/border-cascade-test.js",
+          "test": "%s: groups with the new rows render as the plain CSS does",
+          "classes": [
+            "E4"
+          ],
+          "proves": "Physical and logical sides."
+        }
+      ],
+      "gaps": [
+        {
+          "classes": [
+            "E4"
+          ],
+          "state": "partial",
+          "missing": "Pairs of border declarations in `border-cascade-known.v1.json` still compute another value than plain CSS (#488)."
+        }
+      ]
+    },
+    "REQ-12": {
+      "request": "outlineWidth/Style/Color/Offset",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/border-domains-test.js",
+          "test": "the side and outline requests of Alpha 2 > compile in base, state, recipe and slot contexts",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "The original request, in each place."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/focus-treatment-test.js",
+          "test": "forced-colors: %s > the %s treatment paints around every focused control",
+          "classes": [
+            "E4"
+          ],
+          "proves": "The painted ring, with and without forced colors."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/focus-treatment-test.js",
+          "test": "forced-colors: %s > Tab reaches every control that is not disabled",
+          "classes": [
+            "E4"
+          ],
+          "proves": "The keyboard."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-13": {
+      "request": "Grid columns/rows 232px minmax(0,1fr), gridColumn",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/grid-domains-test.js",
+          "test": "resources > tracks %s",
+          "classes": [
+            "E2",
+            "E3"
+          ],
+          "proves": "`232px minmax(0, 1fr)` is a resource of the system."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/grid-domains-test.js",
+          "test": "resources > a page selects a structure and never writes one",
+          "classes": [
+            "E2"
+          ],
+          "proves": "A page writes no track."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/grid-geometry-test.js",
+          "test": "tracks and boxes match plain CSS at %s",
+          "classes": [
+            "E4"
+          ],
+          "proves": "Tracks and placements in a narrow and in a wide window."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-14": {
+      "request": "Vitest 4.1 + Vite 8.3.1",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "tools/pilot/qualify-vitest.mjs",
+          "text": "assert.equal(report.versions.vitest, '4.1.11')",
+          "classes": [
+            "E5"
+          ],
+          "proves": "The exact versions."
+        },
+        {
+          "file": "tools/pilot/qualify-vitest.mjs",
+          "text": "'one-shot'",
+          "classes": [
+            "E5"
+          ],
+          "proves": "One run."
+        },
+        {
+          "file": "tools/pilot/qualify-vitest.mjs",
+          "text": "screen.getByRole('button', { name: 'Send' })",
+          "classes": [
+            "E5"
+          ],
+          "proves": "React Testing Library."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-15": {
+      "request": "Static CSS, CSP style-src self, exact Alpha 2 versions and migration",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/static-css-csp-test.js",
+          "test": "AG-12.1 static CSS under style-src self > nothing injects a style at run time",
+          "classes": [
+            "E3",
+            "E4"
+          ],
+          "proves": "A built page under the policy."
+        },
+        {
+          "file": "tools/pms/host-pages.mjs",
+          "text": "problems.policy = (await plain.styles.served())",
+          "classes": [
+            "E5"
+          ],
+          "proves": "Each host from the archives, under a stricter policy."
+        },
+        {
+          "file": "tools/pms/__tests__/candidate-archives.test.mjs",
+          "test": "rejects a non-exact internal dependency in an actual archive",
+          "classes": [
+            "E5"
+          ],
+          "proves": "Exact versions."
+        },
+        {
+          "file": "packages/compiler/__tests__/pandamstyle/version-changes-test.js",
+          "test": "changes between versions > %s: what is seen now and what to write",
+          "classes": [
+            "E2"
+          ],
+          "proves": "The migration page."
+        }
+      ],
+      "gaps": []
+    },
+    "REQ-16": {
+      "request": "Rerun declaration measurement",
+      "state": "proved",
+      "proofs": [
+        {
+          "file": "tools/pms/__tests__/effective-coverage-test.js",
+          "test": "the effective coverage record is fresh and complete (CE-15.0)",
+          "classes": [
+            "E1",
+            "E2",
+            "E3"
+          ],
+          "proves": "Pinned inputs, each category and the full denominator."
+        },
+        {
+          "file": "tests/core-evolution/migration/accounting.v1.json",
+          "key": "pages",
+          "classes": [
+            "E1",
+            "E2",
+            "E3",
+            "E4"
+          ],
+          "proves": "The ten reference pages."
+        }
+      ],
+      "gaps": []
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-43",
+  "capability": "CAP-43",
+  "state": "proved",
+  "sets": {
+    "vitest-4.1.11-vite-8.3.1-one-shot-watch": "proved",
+    "react-testing-library-isolation": "proved"
+  },
+  "classes": {
+    "E5": "proved"
+  },
+  "proofs": [
+    {
+      "file": "tools/pilot/qualify-vitest.mjs",
+      "text": "assert.equal(report.versions.vitest, '4.1.11')",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "vitest-4.1.11-vite-8.3.1-one-shot-watch"
+      ],
+      "proves": "The exact versions, from the archives."
+    },
+    {
+      "file": "tools/pilot/qualify-vitest.mjs",
+      "text": "'one-shot'",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "vitest-4.1.11-vite-8.3.1-one-shot-watch"
+      ],
+      "proves": "A run ends with the styles of the project."
+    },
+    {
+      "file": "tools/pilot/qualify-vitest.mjs",
+      "text": "const vitest = await app.watch();",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "vitest-4.1.11-vite-8.3.1-one-shot-watch"
+      ],
+      "proves": "A watch run takes an edit of the project."
+    },
+    {
+      "file": "tools/pilot/qualify-vitest.mjs",
+      "text": "screen.getByRole('button', { name: 'Send' })",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "react-testing-library-isolation"
+      ],
+      "proves": "React Testing Library reads the classes of a component."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

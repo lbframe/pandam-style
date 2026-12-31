@@ -239,6 +239,13 @@ function sizeCases() {
       cases.push(single('flex', 'item', { [key]: value }));
     }
   }
+  // The sizes that a consumer of Alpha 2 asked for (REQ-09).
+  for (const key of ['width', 'minWidth', 'maxWidth', 'height']) {
+    for (const value of ['6px', '12px', '18px', '220px', '420px', '46ch']) {
+      cases.push(single('block', 'item', { [key]: value }));
+    }
+  }
+  cases.push(single('block', 'item', { width: '62ch' }));
   for (const value of [
     'auto',
     'content',

@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-16",
+  "capability": "CAP-16",
+  "state": "partial",
+  "sets": {
+    "object-fit-position": "proved",
+    "aspect-ratio-sizes": "proved",
+    "responsive-media-without-inline-css": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-domains-test.js",
+      "test": "the opt-in rows > %s takes what is approved, only",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "object-fit-position"
+      ],
+      "proves": "`object-fit` and `object-position` are emitted as approved."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-domains-test.js",
+      "test": "object-position > one value: %s",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "object-fit-position"
+      ],
+      "proves": "Each word of a position is accepted."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/media-geometry-test.js",
+      "test": "matches plain CSS, %s",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "object-fit-position",
+        "aspect-ratio-sizes"
+      ],
+      "proves": "Images and canvases paint as with plain CSS."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+      "test": "%s emits the approved typed reference in a state",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "aspect-ratio-sizes"
+      ],
+      "proves": "A ratio is a token."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/layout-geometry-test.js",
+      "test": "boxes match plain CSS in a %s window",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "aspect-ratio-sizes"
+      ],
+      "proves": "A ratio beside a size."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/pattern-geometry-test.js",
+      "test": "each pattern renders as the CSS written by hand, and keeps its rule",
+      "classes": [
+        "E4"
+      ],
+      "sets": [
+        "aspect-ratio-sizes",
+        "responsive-media-without-inline-css"
+      ],
+      "proves": "An image with attributes, a ratio, a width and a fit; the ratio and the fit change with the width of the window."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js",
+      "test": "a page > a literal map leaves only names of classes",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "responsive-media-without-inline-css"
+      ],
+      "proves": "A selection by width leaves class names, and no style."
+    }
+  ],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "image-orientation"
+    ],
+    "withoutBrowserProof": []
+  }
+}

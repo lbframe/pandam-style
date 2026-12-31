@@ -196,6 +196,10 @@ const FIXTURES = {
     ),
   float: (cls) =>
     `<div style="width:110px;font:12px/14px monospace"><div class="t ${cls}" style="float:inline-start;width:60px;height:60px;padding:4px;margin:2px;background:#cc0"></div>${'<span>word </span>'.repeat(14)}</div>`,
+  svgtext: (cls) =>
+    svg(
+      `<text class="t ${cls}" x="10" y="50" font-size="30" font-family="monospace" fill="#0a0">Abg</text>`,
+    ),
   path: shape(PATH, 1),
   path2: shape(HALF_PATH, 2),
   ring: shape(RING, 1),
@@ -271,6 +275,15 @@ const WRITTEN = [
   ...each(['path'], 'strokeOpacity', [0, 0.3, '60%', half]),
   ...each(['ring'], 'fillRule', ['nonzero', 'evenodd']),
   ...each(['cliprule'], 'clipRule', ['nonzero', 'evenodd']),
+  ...each(['svgtext'], 'dominantBaseline', [
+    'middle',
+    'central',
+    'hanging',
+    'alphabetic',
+  ]),
+  ...each(['svgtext'], 'fill', [red]),
+  ...each(['svgtext'], 'strokeWidth', [3]),
+  one('svgtext', { stroke: blue, strokeWidth: 3, paintOrder: 'stroke' }),
 ];
 
 const SEEDED = {
@@ -363,7 +376,7 @@ const DRAW = `function draw(canvas) {
 
 // Runs in the page once the images are decoded.
 const PROBE = `function probe() {
-  const PROPERTIES = ['object-fit','object-position','aspect-ratio','clip-path','clip-rule','shape-outside','shape-margin','fill','fill-opacity','fill-rule','stroke','stroke-opacity','stroke-width','stroke-dasharray','stroke-dashoffset','stroke-linecap','stroke-linejoin','stroke-miterlimit','vector-effect','paint-order'];
+  const PROPERTIES = ['object-fit','object-position','aspect-ratio','clip-path','clip-rule','shape-outside','shape-margin','fill','fill-opacity','fill-rule','stroke','stroke-opacity','stroke-width','stroke-dasharray','stroke-dashoffset','stroke-linecap','stroke-linejoin','stroke-miterlimit','vector-effect','paint-order','dominant-baseline'];
   return [...document.querySelectorAll('.cell')].map((cell) => {
     const target = cell.querySelector('.t');
     const origin = cell.getBoundingClientRect();
@@ -391,6 +404,10 @@ const PROBE = `function probe() {
         const p = target.getPointAtLength((length * i) / 10);
         geometry.push(Math.round(p.x * 100), Math.round(p.y * 100));
       }
+    }
+    if (target instanceof SVGTextElement) {
+      const box = target.getBBox();
+      geometry.push(box.x, box.y, box.width, box.height);
     }
     const rects = [...cell.querySelectorAll('span')].map((span) => {
       const r = span.getBoundingClientRect();

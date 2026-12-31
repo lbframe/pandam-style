@@ -41,6 +41,30 @@ const MODES = [
 ];
 const open = (value) => ({ value, visibility: 'public' });
 const WIDE = ['inherit', 'initial', 'unset', 'revert'];
+// A property has another value than its initial one with at least one of these.
+const SAMPLES = [
+  ...[
+    '7px',
+    '7',
+    '0.5',
+    '70%',
+    '3s',
+    'rgb(1, 2, 3)',
+    '"x"',
+    'x',
+    'under right',
+  ],
+  ...['1px 1px rgb(1, 2, 3)', 'linear-gradient(red, blue)', '"wght" 1'],
+  ...`dashed none center hidden column round fixed nowrap linear border-box strict
+    stable auto all break-word both evenodd multiply inset(50%) padding-box
+    grayscale(1) translateY(1px) underline italic bidi-override isolate wrap always
+    smooth bottom hide avoid size preserve collapse content crisp-edges rtl
+    non-scaling-stroke alphabetic fill reverse paused add allow-discrete preserve-3d
+    double optimizeSpeed capitalize from-font small-caps sub historical-forms under
+    inside vertical-rl upright normal 45deg ordinal ruby url(data:,x)`.split(
+    /\s+/,
+  ),
+];
 
 const COLORS = {
   red: ['#c80000'],
@@ -246,6 +270,223 @@ test('props and the plain declarations compute the same values, inheritance and 
     new Set(report.map((row) => JSON.stringify(row))).size,
   ).toBeGreaterThan(CASES / 2);
 }, 180000);
+
+// The composite rows that take a literal beside their tuple.
+const WIDE_COMPOSITES = [
+  'margin',
+  'marginBlock',
+  'marginInline',
+  'inset',
+  'flex',
+  'borderWidth',
+  'borderStyle',
+  'borderColor',
+  'borderBlockColor',
+  'borderInlineColor',
+  'borderRadius',
+];
+const NOT_WIDE = ['lineClamp', 'outline', 'outlineStyle', 'textOverflow'];
+test('the four keywords of CSS compute as plain CSS on every property', () => {
+  const plain = compiler.buildDesignSystem({ systemId: 'ce073-wide' });
+  const rows = Object.values(plain.snapshot.properties.descriptors).filter(
+    ({ key, status, composite }) =>
+      status !== 'platform' &&
+      (composite == null || WIDE_COMPOSITES.includes(key)) &&
+      !NOT_WIDE.includes(key),
+  );
+  const approving = (list) => ({
+    systemId: 'ce073-wide',
+    propertyDomains: Object.fromEntries(
+      list.map(({ key, domain }) => [
+        key,
+        { values: [...(domain?.values ?? []), ...WIDE] },
+      ]),
+    ),
+  });
+  // These rows take none of the four: a definition cannot approve one.
+  for (const key of NOT_WIDE)
+    expect(() => compiler.buildDesignSystem(approving([{ key }]))).toThrow(
+      'is not a value of',
+    );
+  const wide = compiler.buildDesignSystem(approving(rows));
+  const cases = rows.flatMap((row) =>
+    WIDE.map((keyword) => ({ row, keyword })),
+  );
+  const { compiled, injected } = wide.create(
+    Object.fromEntries(
+      cases.map(({ row, keyword }, i) => [`s${i}`, { [row.key]: keyword }]),
+    ),
+  );
+  const job = cases.map(({ row, keyword }, i) => ({
+    name: row.css,
+    keyword,
+    // A value that the keyword must undo, or take from the parent.
+    samples: [...(row.standard?.values ?? []), ...SAMPLES].map(String),
+    className: wide.props(compiled[`s${i}`]).className,
+  }));
+  // The value is on the child, in a layer below; for `inherit`, on the parent.
+  const html = `<!doctype html><style>@layer first{section,b{border-style:solid}}@layer below;</style><style id="below"></style><style>${sheet({ ...wide.injected, ...injected }, true)}</style><body><section><b></b></section><script>
+const job=${JSON.stringify(job)};
+const below=document.querySelector('#below'),parent=document.querySelector('section'),child=parent.firstChild;
+const of=(element,name)=>getComputedStyle(element).getPropertyValue(name);
+const all=(element)=>{const style=getComputedStyle(element);return Object.fromEntries([...style].map(name=>[name,style.getPropertyValue(name)]))};
+const read=()=>JSON.stringify(job.map(({name,samples,className,keyword})=>{
+  const first=of(parent,name);
+  const value=samples.find(one=>{parent.style.setProperty(name,one);const other=of(parent,name)!==first;parent.removeAttribute('style');return other});
+  if(value!==undefined){
+    if(keyword==='inherit'){parent.style.setProperty(name,value);below.textContent='@layer below{b{'+name+':initial}}';}
+    else below.textContent='@layer below{b{'+name+':'+value+'}}';
+  }
+  const without=of(child,name);
+  child.className=className;const ours=all(child);
+  child.className='';child.style.setProperty(name,keyword);const plain=all(child);
+  const told=of(child,name)!==without;
+  child.removeAttribute('style');parent.removeAttribute('style');below.textContent='';
+  return [Object.keys(plain).filter(key=>plain[key]!==ours[key]),told];
+}));
+</script>`;
+  const [[text]] = browse([{ html, steps: [{ read: 'read()' }] }]);
+  const report = JSON.parse(text);
+  expect(
+    cases.filter((_, i) => report[i][0].length > 0).map(({ row }) => row.key),
+  ).toEqual([]);
+  // Where a lost rule would show nothing: an element inherits no `content`.
+  expect(
+    cases
+      .filter((_, i) => !report[i][1])
+      .map(({ row, keyword }) => `${row.key}: ${keyword}`),
+  ).toEqual(['content: inherit']);
+}, 60000);
+
+test('a slot keeps its default and its conflicts as plain CSS', () => {
+  const space = (name) => token(`spacing.${name}`);
+  const built = compiler.buildDesignSystem({
+    ...definition,
+    recipes: {
+      card: {
+        slots: ['root', 'label'],
+        base: {
+          root: { marginLeft: space('sm'), color: token('colors.red') },
+          label: { marginLeft: space('md'), color: token('colors.green') },
+        },
+        variants: {
+          size: {
+            small: { root: { marginLeft: space('md') } },
+            large: {
+              root: {
+                marginLeft: { default: space('sm'), checked: space('md') },
+              },
+              label: { marginLeft: space('sm') },
+            },
+          },
+          tone: {
+            plain: {},
+            strong: { label: { color: token('colors.red') } },
+          },
+        },
+        compoundVariants: [
+          {
+            size: 'small',
+            tone: 'strong',
+            css: { root: { marginLeft: space('sm') } },
+          },
+        ],
+        defaultVariants: { size: 'small', tone: 'plain' },
+      },
+    },
+  });
+  // [selection, a later style, plain CSS of the root and of the label]
+  const own = { marginLeft: space('md') };
+  const cases = [
+    [
+      undefined,
+      null,
+      'margin-left:8px;color:#c80000',
+      'margin-left:8px;color:#008000',
+    ],
+    [
+      { size: undefined },
+      null,
+      'margin-left:8px;color:#c80000',
+      'margin-left:8px;color:#008000',
+    ],
+    [
+      { tone: 'strong' },
+      null,
+      'margin-left:3px;color:#c80000',
+      'margin-left:8px;color:#c80000',
+    ],
+    [
+      { tone: 'strong' },
+      own,
+      'margin-left:8px;color:#c80000',
+      'margin-left:8px;color:#c80000',
+    ],
+    [
+      { size: 'large' },
+      null,
+      'margin-left:3px;color:#c80000',
+      'margin-left:3px;color:#008000',
+    ],
+  ];
+  const { compiled, injected } = built.create({ own });
+  const rules = { ...built.injected, ...injected };
+  const part = (attribute) => `<div ${attribute} data-read></div>`;
+  const documents = cases.flatMap(([selection, later, root, label]) => {
+    const slots = built.recipes.card(selection);
+    const ours =
+      part(
+        `class="${built.props(slots.root, later && compiled.own).className}"`,
+      ) + part(`class="${built.props(slots.label).className}"`);
+    return [
+      ...[true, false].map(
+        (useLayers) =>
+          `<!doctype html><style>${sheet(rules, useLayers)}</style>${ours}`,
+      ),
+      `<!doctype html>${part(`style="${root}"`)}${part(`style="${label}"`)}`,
+    ];
+  });
+  const report = computed(documents);
+  cases.forEach((_, i) => {
+    const [layered, lowered, plain] = report.slice(i * 3, i * 3 + 3);
+    expect([i, layered]).toEqual([i, plain]);
+    expect([i, lowered]).toEqual([i, plain]);
+  });
+}, 60000);
+
+test('a page keeps its values when the system is extended after it', () => {
+  const style = {
+    color: {
+      default: token('colors.green'),
+      checked: token('colors.red'),
+    },
+    marginTop: token('spacing.md'),
+  };
+  const more = {
+    ...definition,
+    tokens: {
+      colors: { added: open('#123456'), ...definition.tokens.colors },
+      spacing: { ...definition.tokens.spacing, added: open('99px') },
+    },
+    conditions: { added: '[data-added]', ...definition.conditions },
+    themes: { later: { tokens: { colors: { green: open('#00ff00') } } } },
+  };
+  const before = system.create({ style });
+  const extended = compiler.buildDesignSystem(more);
+  const after = extended.create({
+    style,
+    other: { color: token('colors.added'), marginTop: token('spacing.added') },
+  });
+  const body = `<div class="${system.props(before.compiled.style).className}" data-read></div>`;
+  const page = (injected) =>
+    `<!doctype html><style>${sheet(injected, true)}</style>${body}`;
+  const [old, now] = computed([
+    page({ ...system.injected, ...before.injected }),
+    page({ ...extended.injected, ...after.injected }),
+  ]);
+  expect(old).toEqual([['rgb(0, 128, 0)', '8px', '0px', '0px', '0px']]);
+  expect(now).toEqual(old);
+}, 60000);
 
 const RED = 'rgb(200, 0, 0)';
 const GREEN = 'rgb(0, 128, 0)';

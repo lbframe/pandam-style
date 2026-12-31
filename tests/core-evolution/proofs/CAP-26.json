@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-26",
+  "capability": "CAP-26",
+  "state": "proved",
+  "sets": {
+    "named-containers": "proved",
+    "size-style-scroll-state-distinction": "proved",
+    "container-units-tokens": "proved"
+  },
+  "classes": {
+    "E2": "proved",
+    "E3": "proved",
+    "E4": "proved"
+  },
+  "proofs": [
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-domains-test.js",
+      "test": "a container name is one identifier the definition writes > %s",
+      "classes": [
+        "E2",
+        "E3"
+      ],
+      "sets": [
+        "named-containers"
+      ],
+      "proves": "A container name is approved and emitted."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scroll-domains-test.js",
+      "test": "a container name is one identifier the definition writes > %s is refused",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "named-containers"
+      ],
+      "proves": "A name that is no identifier is refused."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/targets-project-test.js",
+      "test": "enforced mode (explicit targets) > the same finding is an error, the revision is not ok and nothing is published",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "size-style-scroll-state-distinction"
+      ],
+      "proves": "A scroll state is refused where a target lacks it, apart from a size."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js",
+      "test": "authored recipes, generated unions and target facts share the typed definition",
+      "classes": [
+        "E2"
+      ],
+      "sets": [
+        "container-units-tokens"
+      ],
+      "proves": "`cqi` is a fact for the targets."
+    },
+    {
+      "file": "packages/compiler/__tests__/pandamstyle/selectors-test.js",
+      "test": "container conditions apply where plain CSS applies them, with container units",
+      "classes": [
+        "E3",
+        "E4"
+      ],
+      "sets": [
+        "named-containers",
+        "size-style-scroll-state-distinction",
+        "container-units-tokens"
+      ],
+      "proves": "A named box, a style query, a stuck header and a `cqi` token, emitted and applied before and after scrolling."
+    }
+  ],
+  "gaps": [],
+  "without": []
+}

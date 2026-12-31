@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "kind": "core-evolution-capability-proof",
+  "id": "CE-PROOF-CAP-39",
+  "capability": "CAP-39",
+  "state": "deferred, not supported",
+  "deferred": "View transitions: moved to #460 by the scope decision of 2026-12-28.",
+  "sets": {
+    "view-transition-class-name-resources": "deferred, not supported",
+    "native-api-availability-facts": "deferred, not supported"
+  },
+  "classes": {
+    "E2": "deferred, not supported",
+    "E3": "deferred, not supported",
+    "E4": "deferred, not supported"
+  },
+  "proofs": [],
+  "gaps": [],
+  "without": [],
+  "properties": {
+    "notAdmitted": [
+      "view-transition-class",
+      "view-transition-name"
+    ],
+    "withoutBrowserProof": []
+  }
+}
