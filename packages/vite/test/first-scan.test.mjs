@@ -372,6 +372,21 @@ for (const reversed of [true, false])
     assert.equal(project.reloads.length, 1);
   });
 
+test('a saved definition that is told as a new file is served before the scan ends', async (t) => {
+  const project = await open(t, { name: 'stat', at: 'ds.js' });
+  fs.writeFileSync(project.file('ds.js'), definition('#abcdef'));
+  // The scan waits for the held file, so only this event tells the save.
+  project.server.watcher.emit('add', project.file('ds.js'));
+  await project.until(
+    async () => (await project.css()).includes('#abcdef'),
+    'the definition',
+  );
+  assert.equal(project.revisions().length, 1);
+  project.hold.release();
+  await project.settled(PAST_GRACE);
+  assert.equal(project.reloads.length, 1);
+});
+
 for (const packages of [false, true])
   test(`a definition told as a new file is no change (${packages ? 'with' : 'without'} packages)`, async (t) => {
     const name = packages ? 'design.js' : 'ds.js';

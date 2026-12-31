@@ -96,6 +96,7 @@ const mode = fs.readFileSync(path.join(root, 'mode'), 'utf8');
 if (mode !== 'qualification-missing') {
   const output = process.argv[2];
   fs.mkdirSync(output, { recursive: true });
+  fs.writeFileSync(path.join(output, 'npm-before'), process.env.npm_config_before ?? '');
   const missing = mode.startsWith('qualification-without-') ? '@pandamstyle/' + mode.slice('qualification-without-'.length) : null;
   const names = ['@pandamstyle/agent', '@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/next', '@pandamstyle/rsbuild']
     .filter(name => name !== missing);
@@ -378,6 +379,19 @@ test('the real summary accepts a green fixture with every step and separate and 
     'package-qualification',
   ])
     expect(summary.steps[name].counts).toBeNull();
+});
+
+test('an npm install of a step sees npm as it was on a fixed day', () => {
+  const before = () =>
+    fs.readFileSync(
+      path.join(fixture, 'evidence/run/package-qualification/npm-before'),
+      'utf8',
+    );
+  run('green', { npm_config_before: '' });
+  expect(before()).toMatch(/^\d{4}-\d\d-\d\dT00:00:00\.000Z$/);
+  expect(Date.parse(before())).toBeLessThan(Date.now());
+  run('green', { npm_config_before: '2026-01-02' });
+  expect(before()).toBe('2026-01-02');
 });
 
 test('package qualification requires a report even when its command exits zero', () => {

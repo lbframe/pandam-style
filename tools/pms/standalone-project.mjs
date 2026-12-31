@@ -33,6 +33,10 @@ const DEFINITION = `export default () => ({
 });
 `;
 
+// The suites end a test after 60 s.
+const REPORT_MS = 55000;
+const SERVER_MS = 25000;
+
 /**
  * Every file of the project with its bytes. `node_modules` is a link to the
  * repository's, where the hosts of other suites write at the same time.
@@ -87,18 +91,39 @@ export function makeProject(t, files) {
   const env = { ...process.env, XDG_RUNTIME_DIR: runtime };
   // The test runner sets it for this process only.
   delete env.NODE_ENV;
+  // The runner says nothing of a test that its time limit ends. So this says
+  // what the test waits for, before that limit.
+  const waits = new Set();
+  const during = async (what, action) => {
+    const wait = { what, since: Date.now() };
+    waits.add(wait);
+    try {
+      return await action();
+    } finally {
+      waits.delete(wait);
+    }
+  };
+  const timer = setTimeout(() => {
+    for (const { what, since } of waits)
+      t.diagnostic(`waits for ${what()} since ${Date.now() - since} ms`);
+  }, REPORT_MS);
+  t.after(() => clearTimeout(timer));
   /** One command from `cwd`, with no environment of a host. */
   const agent = (args, cwd = project) =>
-    new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        [AGENT, ...args],
-        { cwd, env },
-        (error, stdout) =>
-          resolve({ status: error?.code ?? 0, ...JSON.parse(stdout) }),
-      );
-    });
-  return { dir, project, env, write, agent, tree: () => tree(project) };
+    during(
+      () => `pandamstyle-agent ${args.join(' ')}`,
+      () =>
+        new Promise((resolve) => {
+          execFile(
+            process.execPath,
+            [AGENT, ...args],
+            { cwd, env },
+            (error, stdout) =>
+              resolve({ status: error?.code ?? 0, ...JSON.parse(stdout) }),
+          );
+        }),
+    );
+  return { dir, project, env, write, agent, during, tree: () => tree(project) };
 }
 
 const failure = ({ status, outcome, failure: refused }) => [
@@ -130,6 +155,15 @@ async function followAnswers(fixture, first) {
     args = command[1].split(' ');
   }
   assert.fail(`no answer after ${reasons.join(', ')}`);
+}
+
+/** Whether a process holds the lease of this output directory. Linux only. */
+function isLeased(outDir) {
+  const key = createHash('sha256').update(outDir).digest('hex');
+  return fs
+    .readFileSync('/proc/net/unix', 'utf8')
+    .split('\n')
+    .some((line) => line.endsWith(`@pandamstyle-output-${key}`));
 }
 
 /** What an answer says of the project, without the identity of its session. */
@@ -191,20 +225,24 @@ export async function verifyStandaloneProject(
     t.after(stop);
     return {
       stop,
-      async until(observe) {
-        for (let tries = 0; tries < 100; tries += 1) {
-          const observed = await observe();
-          if (observed) return observed;
-          assert.equal(child.exitCode, null, log);
-          await delay(100);
-        }
-        throw new Error(`The server was not observed: ${log}`);
-      },
+      until: (what, observe) =>
+        fixture.during(
+          () => `${what} of the server: ${log}`,
+          async () => {
+            for (const end = Date.now() + SERVER_MS; Date.now() < end; ) {
+              const observed = await observe();
+              if (observed) return observed;
+              assert.equal(child.exitCode, null, `${what}: ${log}`);
+              await delay(100);
+            }
+            return assert.fail(`${what} was not observed: ${log}`);
+          },
+        ),
     };
   }
 
   let host = await serve();
-  const attached = await host.until(async () => {
+  const attached = await host.until('the agent bridge', async () => {
     const answer = await agent(['check', '--rev', 'session'], web);
     return answer.outcome === 'success' && answer;
   });
@@ -249,11 +287,16 @@ export async function verifyStandaloneProject(
   // Without a bridge only the lease tells: it is on the same output directory.
   withdraw();
   host = await serve();
-  const held = await host.until(async () => {
-    const answer = await agent(standalone);
-    return answer.outcome !== 'success' && answer;
-  });
-  assert.deepEqual(failure(held), [23, 'denied-access', 'output-owned']);
+  // The command takes the lease too: asked before the server has it, it can be
+  // the reason why the server never gets it.
+  await host.until('the lease', () =>
+    isLeased(path.join(project, 'out/system')),
+  );
+  assert.deepEqual(failure(await agent(standalone)), [
+    23,
+    'denied-access',
+    'output-owned',
+  ]);
   await host.stop();
 }
 
