@@ -4,7 +4,7 @@
  "task": "CE-14.2",
  "record": "ssr",
  "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
- "inputs": "733898f87fa6156e227e5ae0636ac32067758316ba73e350158f4adc2d439831",
+ "inputs": "9d3867efd1deaac64e67ef33776f0b2c32fc5892b313c7135531417213646bb4",
  "archives": {
   "@pandamstyle/compiler": {
    "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
@@ -66,8 +66,8 @@
     "added": []
    },
    "loads": [
-    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"4af52d1413ac4f9a5fd42b85e8a60755"}],"migrated":[{"address":"/client/SsrSettings.js","kind":"script","status":200,"sha256":"9d5d5c419b941a4c2d2d45c269f59235"},{"address":"/client/entry-client.js","kind":"script","status":200,"sha256":"619935870a23c650632b6cb215adcdc3"},{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":380,"styled":346,"rules":463},"steps":[{"show":"settings","sameSheet":true},{"show":"back","sameSheet":true}]},
-    {"document":"route.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"4af52d1413ac4f9a5fd42b85e8a60755"},{"address":"/route.css","kind":"stylesheet","status":200,"sha256":"1228ffad62c4bffeb9a865204c35a4df"}],"migrated":[{"address":"/client/SsrSettings.js","kind":"script","status":200,"sha256":"9d5d5c419b941a4c2d2d45c269f59235"},{"address":"/client/entry-client.js","kind":"script","status":200,"sha256":"619935870a23c650632b6cb215adcdc3"},{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":392,"styled":356,"rules":463},"steps":[]}
+    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"4af52d1413ac4f9a5fd42b85e8a60755"}],"migrated":[{"address":"/client/SsrSettings.js","kind":"script","status":200,"sha256":"9d5d5c419b941a4c2d2d45c269f59235"},{"address":"/client/entry-client.js","kind":"script","status":200,"sha256":"619935870a23c650632b6cb215adcdc3"},{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":380,"styled":344,"rules":463},"steps":[{"show":"settings","sameSheet":true},{"show":"back","sameSheet":true}]},
+    {"document":"route.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"4af52d1413ac4f9a5fd42b85e8a60755"},{"address":"/route.css","kind":"stylesheet","status":200,"sha256":"1228ffad62c4bffeb9a865204c35a4df"}],"migrated":[{"address":"/client/SsrSettings.js","kind":"script","status":200,"sha256":"9d5d5c419b941a4c2d2d45c269f59235"},{"address":"/client/entry-client.js","kind":"script","status":200,"sha256":"619935870a23c650632b6cb215adcdc3"},{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":328,"styled":318,"rules":463},"steps":[]}
    ],
    "hydration": {
     "server": {"sameAsStatic":true},

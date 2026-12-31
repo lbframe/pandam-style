@@ -4,7 +4,7 @@
  "task": "CE-14.2",
  "record": "forms",
  "packagesTree": "4af485d2966ac1866b11ac7eaba88f269ff59dbf",
- "inputs": "733898f87fa6156e227e5ae0636ac32067758316ba73e350158f4adc2d439831",
+ "inputs": "9d3867efd1deaac64e67ef33776f0b2c32fc5892b313c7135531417213646bb4",
  "archives": {
   "@pandamstyle/compiler": {
    "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
@@ -92,7 +92,7 @@
     "added": []
    },
    "loads": [
-    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"971753a50b3120ad67f5dca472f7b0e1"}],"migrated":[{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":404,"styled":369,"rules":463}}
+    {"document":"reference.html","reference":[{"address":"/reference.css","kind":"stylesheet","status":200,"sha256":"971753a50b3120ad67f5dca472f7b0e1"}],"migrated":[{"address":"/pandamstyle/styles.css","kind":"stylesheet","status":200,"sha256":"711ba8d41ab27c6b618da880a848c800"}],"paint":{"first":340,"styled":325,"rules":463}}
    ],
    "states": [
     {"viewport":"wide","state":"rest","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
@@ -106,11 +106,11 @@
     {"viewport":"wide","state":"touch","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"wide","state":"keyboard-focus","target":"input-name","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"wide","state":"keyboard-focus","target":"input-email","pixels":0,"firstPixels":1,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-code","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-notes","pixels":0,"firstPixels":5,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-file","pixels":0,"firstPixels":5,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"input-check","pixels":0,"firstPixels":5,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"wide","state":"keyboard-focus","target":"submit","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-code","pixels":0,"firstPixels":1,"renderings":3,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-notes","pixels":0,"firstPixels":42,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-file","pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"input-check","pixels":0,"firstPixels":35,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"wide","state":"keyboard-focus","target":"submit","pixels":0,"firstPixels":2,"renderings":4,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"wide","state":"keyboard-focus","target":"busy","pixels":0,"firstPixels":30,"renderings":2,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"wide","state":"error","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"wide","state":"loading","target":null,"pixels":0,"of":921600,"elements":31,"structure":"same","boxes":[],"styles":0},
@@ -128,12 +128,12 @@
     {"viewport":"tight","state":"pointer-active","target":"disabled","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"tight","state":"touch","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"tight","state":"keyboard-focus","target":"input-name","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-email","pixels":0,"firstPixels":2,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-code","pixels":0,"firstPixels":11,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-email","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-code","pixels":0,"firstPixels":13,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"tight","state":"keyboard-focus","target":"input-notes","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"tight","state":"keyboard-focus","target":"input-file","pixels":0,"firstPixels":13,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"input-file","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"tight","state":"keyboard-focus","target":"input-check","pixels":0,"firstPixels":9,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
-    {"viewport":"tight","state":"keyboard-focus","target":"submit","pixels":0,"firstPixels":24,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
+    {"viewport":"tight","state":"keyboard-focus","target":"submit","pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"tight","state":"keyboard-focus","target":"busy","pixels":0,"firstPixels":22,"renderings":2,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"tight","state":"error","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},
     {"viewport":"tight","state":"loading","target":null,"pixels":0,"of":216000,"elements":31,"structure":"same","boxes":[],"styles":0},

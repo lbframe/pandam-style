@@ -71,5 +71,5 @@
  "tests/core-evolution/migration/verdicts.mjs": "fbf6b3f92630dad5dd2ceecf9faa23790ffd34b5259c95b74eabcbbd7fa6869f",
  "tests/core-evolution/migration/vite.config.js": "5d73d23a0c7d512f7bf4bbb218e9586c44e1191165c960b60f71793e9ccbae09",
  "tests/core-evolution/reference-judge.mjs": "43b7e86716d18ebea815ebb7ff1799c2ec756cb362a72faed0f9a8a5f7c47392",
- "tools/pms/engines.mjs": "e6ca64466b959b9a8aa159d10061f7b31ae9910a291065d82ae1f6e7813e3550"
+ "tools/pms/engines.mjs": "d5a8a015c17f8c8d2c452c639813e0c5cb169e761e7aea61ac5be2d8b95aeda0"
 }
