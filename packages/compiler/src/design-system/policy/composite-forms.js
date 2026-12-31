@@ -455,6 +455,28 @@ const recordForms = new Map([
       { preset: { none: { transitionProperty: 'none' } } },
     ),
   ],
+  // #582: a record beside the literals of its own row.
+  [
+    'fontVariant',
+    record(
+      [
+        'fontVariantLigatures',
+        'fontVariantCaps',
+        'fontVariantAlternates',
+        'fontVariantNumeric',
+        'fontVariantEastAsian',
+        'fontVariantPosition',
+      ],
+      { resets: ['fontVariantEmoji'], when: 'fontVariant' },
+    ),
+  ],
+  [
+    'WebkitTextStroke',
+    record(['WebkitTextStrokeWidth', 'WebkitTextStrokeColor'], {
+      required: ['WebkitTextStrokeWidth'],
+      when: 'WebkitTextStroke',
+    }),
+  ],
 ]);
 
 // Historical spellings of the covered families. They are diagnostic hints,

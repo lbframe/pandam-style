@@ -49,6 +49,32 @@ const MARKS =
 const MARK_PLACE = '[ over | under ] && [ right | left ]?';
 const THICKNESS = '<length-percentage [0,\u221E]>';
 
+// #582: the metrics of the over side and of the under side. No engine that the
+// default targets have takes an ideographic one.
+const TEXT_EDGES = [
+  'text alphabetic',
+  'cap text',
+  'cap alphabetic',
+  'ex text',
+  'ex alphabetic',
+];
+const TRIMS = ['trim-start', 'trim-end', 'trim-both'];
+const LINE_WIDTH = '<length [0,\u221E]>';
+const strokeWidth = {
+  grammar: `${LINE_WIDTH} | thin | medium | thick`,
+  tokens: ['borderWidths'],
+  scalar: [LINE_WIDTH, 1, 1],
+};
+const FONT_VARIANTS = [
+  'ligatures',
+  'caps',
+  'alternates',
+  'numeric',
+  'east-asian',
+  'position',
+  'emoji',
+];
+
 const rows = (family, entries) =>
   Object.entries(entries).map(([key, entry]) => ({
     key,
@@ -97,6 +123,38 @@ export const TYPOGRAPHY_ROWS = Object.freeze([
     textEmphasisStyle: `none | ${MARKS}`,
     textEmphasisColor: { grammar: '<color>', colors: true },
     textEmphasisPosition: MARK_PLACE,
+    // #582. A declared palette has a name that no rule of the compiler gives,
+    // and a metric of `font-size-adjust` is later than its number.
+    fontPalette: 'normal | light | dark',
+    fontSizeAdjust: 'none | from-font | <number [0,\u221E]>',
+    fontVariant: {
+      grammar: 'normal | none',
+      longhands: FONT_VARIANTS.map((part) => `font-variant-${part}`),
+    },
+    // A `hyphen` resource is the character.
+    hyphenateCharacter: 'auto',
+    // No Chromium has the values that name a pair of scripts, nor `auto`.
+    textAutospace: 'normal | no-autospace | <autospace>',
+    textBoxTrim: `none | ${TRIMS.join(' | ')}`,
+    textBoxEdge: {
+      grammar: 'auto | text | <text-edge>',
+      opaqueValues: TEXT_EDGES,
+    },
+    // One spelling: the trim, then the edge if it is not `auto`.
+    textBox: {
+      grammar: `normal | ${TRIMS.join(' | ')} | [ <'text-box-trim'> || <'text-box-edge'> ]`,
+      opaqueValues: TRIMS.flatMap((trim) =>
+        ['text', ...TEXT_EDGES].map((edge) => `${trim} ${edge}`),
+      ),
+      longhands: ['text-box-trim', 'text-box-edge'],
+    },
+    WebkitTextFillColor: { grammar: '<color>', colors: true },
+    WebkitTextStroke: {
+      ...strokeWidth,
+      longhands: ['-webkit-text-stroke-width', '-webkit-text-stroke-color'],
+    },
+    WebkitTextStrokeWidth: strokeWidth,
+    WebkitTextStrokeColor: { grammar: '<color>', colors: true },
   }),
   ...rows('lists-generated-content', {
     listStyleType: ['none', ...COUNTER_STYLES].join(' | '),
@@ -451,7 +509,19 @@ const kind = (properties, more) => ({
   ...more,
 });
 
+/** #582: `['\u2010']`, what the browser writes where it breaks a word. */
+function composeHyphen(value, tools) {
+  if (value.length === 1) return textOf(value[0], ['0'], tools);
+  tools.refuse([], 'hyphen');
+  return null;
+}
+
 export const TYPOGRAPHY_RESOURCE_KINDS = Object.freeze({
+  hyphen: {
+    properties: ['hyphenateCharacter'],
+    approved: ['hyphenateCharacter'],
+    compose: composeHyphen,
+  },
   fontFeatures: kind(['fontFeatureSettings'], {
     compose: composeTags('<integer [0,65535]>'),
   }),

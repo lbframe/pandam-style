@@ -35,6 +35,25 @@ const LITERALS = {
     scrollbarWidth: ['thin', 'none', 'auto'],
     scrollbarColor: ['auto'],
   },
+  text: {
+    WebkitTextFillColor: ['currentColor', 'transparent'],
+    WebkitTextStrokeColor: ['currentColor', 'transparent'],
+    WebkitTextStrokeWidth: ['thin', '3px', '0'],
+    WebkitTextStroke: ['medium', '2px'],
+    fontPalette: ['light', 'dark', 'normal'],
+    fontSizeAdjust: [0.4, 'from-font', 'none'],
+    fontVariant: ['none', 'normal'],
+    hyphenateCharacter: ['auto'],
+    textAutospace: ['normal', 'no-autospace'],
+    textBoxTrim: ['trim-start', 'trim-end', 'trim-both', 'none'],
+    textBoxEdge: ['text', 'cap alphabetic', 'ex text', 'auto'],
+    textBox: [
+      'trim-both',
+      'trim-start text',
+      'trim-both cap alphabetic',
+      'normal',
+    ],
+  },
 };
 
 /** name -> [property, kind, value, plain CSS]. */
@@ -47,6 +66,10 @@ const RESOURCES = {
       'var(--ink) var(--mark)',
     ],
   },
+  text: {
+    dots: ['hyphenateCharacter', 'hyphen', ['\u2010\u00b7'], '"\u2010\u00b7"'],
+    nothing: ['hyphenateCharacter', 'hyphen', [''], '""'],
+  },
 };
 
 /** [property, token, plain CSS]. */
@@ -58,10 +81,40 @@ const TOKENS = {
     ['containIntrinsicInlineSize', 'sizes.card', 'var(--card)'],
     ['containIntrinsicBlockSize', 'spacing.gap', 'var(--gap)'],
   ],
+  text: [
+    ['WebkitTextStrokeWidth', 'borderWidths.line', 'var(--line)'],
+    ['WebkitTextStroke', 'borderWidths.line', 'var(--line)'],
+  ],
 };
 
 /** Properties that take a color token. */
-const COLORS = {};
+const COLORS = { text: ['WebkitTextFillColor', 'WebkitTextStrokeColor'] };
+
+/** [property, record, plain CSS], for the mode that has records. */
+const RECORDS = {
+  text: [
+    [
+      'fontVariant',
+      { fontVariantCaps: 'small-caps', fontVariantNumeric: 'tabular-nums' },
+      'small-caps tabular-nums',
+    ],
+    ['fontVariant', { fontVariantCaps: 'normal' }, 'normal'],
+    [
+      'WebkitTextStroke',
+      {
+        WebkitTextStrokeWidth: token('borderWidths.line'),
+        WebkitTextStrokeColor: token('colors.mark'),
+      },
+      'var(--line) var(--mark)',
+    ],
+    ['WebkitTextStroke', { WebkitTextStrokeWidth: '3px' }, '3px'],
+  ],
+};
+/** Rows of `main` that a record above has as a field. */
+const SUPPORT = {
+  fontVariantCaps: { values: ['normal', 'small-caps'] },
+  fontVariantNumeric: { values: ['tabular-nums'] },
+};
 
 /** The value that each case changes: without its rule, the element has it. */
 const OTHER = {
@@ -78,6 +131,18 @@ const OTHER = {
   overflowAnchor: 'none',
   scrollbarWidth: 'thin',
   scrollbarColor: 'red blue',
+  WebkitTextFillColor: 'red',
+  WebkitTextStrokeColor: 'blue',
+  WebkitTextStrokeWidth: '7px',
+  WebkitTextStroke: '6px green',
+  fontPalette: 'dark',
+  fontSizeAdjust: '0.9',
+  fontVariant: 'all-petite-caps',
+  hyphenateCharacter: '"+"',
+  textAutospace: 'no-autospace',
+  textBoxTrim: 'trim-end',
+  textBoxEdge: 'ex alphabetic',
+  textBox: 'trim-end ex text',
 };
 /** Another one, for a case whose own value is the first. */
 const SECOND = {
@@ -86,6 +151,9 @@ const SECOND = {
   boxDecorationBreak: 'slice',
   overflowAnchor: 'auto',
   scrollbarWidth: 'none',
+  fontPalette: 'light',
+  textAutospace: 'normal',
+  textBoxTrim: 'none',
 };
 
 const VALUES = {
@@ -93,18 +161,21 @@ const VALUES = {
   '--mark': ['#c80000', '#00c800'],
   '--card': ['120px', '45px'],
   '--gap': ['8px', '24px'],
+  '--line': ['2px', '5px'],
 };
 const PATHS = {
   '--ink': 'colors.ink',
   '--mark': 'colors.mark',
   '--card': 'sizes.card',
   '--gap': 'spacing.gap',
+  '--line': 'borderWidths.line',
 };
 const DEFINITION = {
   tokens: {
     colors: { ink: { value: '#123456' }, mark: { value: '#c80000' } },
     sizes: { card: { value: '120px' } },
     spacing: { gap: { value: '8px' } },
+    borderWidths: { line: { value: '2px' } },
   },
   themes: {
     night: {
@@ -112,6 +183,7 @@ const DEFINITION = {
         colors: { ink: { value: '#fedcba' }, mark: { value: '#00c800' } },
         sizes: { card: { value: '45px' } },
         spacing: { gap: { value: '24px' } },
+        borderWidths: { line: { value: '5px' } },
       },
     },
   },
@@ -119,15 +191,17 @@ const DEFINITION = {
 
 /** What some default target lacks: a property, or `property: value`. */
 const LACKED = [
+  'fontSizeAdjust',
+  'textAutospace',
+  'textBoxTrim',
+  'textBoxEdge',
+  'textBox',
   'zoom',
   'boxDecorationBreak',
   'overflowAnchor',
   'scrollbarWidth',
   'scrollbarColor',
 ];
-/** Cases of values that the Chromium of the test does not have. */
-const UNKNOWN_IN_CHROMIUM = [];
-
 const kebab = (key) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 const each = (table, read) =>
@@ -138,7 +212,11 @@ const each = (table, read) =>
 const CASES = [
   ...each(LITERALS, (entries) =>
     Object.entries(entries).flatMap(([property, values]) =>
-      values.map((value) => ({ property, value, text: String(value) })),
+      values.map((value) => ({
+        property,
+        value,
+        text: String(value).replace(/^0\./, '.'),
+      })),
     ),
   ),
   ...each(TOKENS, (entries) =>
@@ -166,6 +244,14 @@ const CASES = [
   ),
 ];
 
+const RECORD_CASES = each(RECORDS, (entries) =>
+  entries.map(([property, fields, text]) => ({
+    property,
+    value: [fields],
+    text,
+  })),
+);
+
 /** The approval of every value above. */
 const APPROVED = {};
 const approve = (property, member, value) => {
@@ -178,7 +264,10 @@ for (const { property, value, category } of CASES) {
 }
 
 module.exports = {
-  APPROVED,
+  APPROVED: { ...APPROVED, ...SUPPORT },
+  OWN: Object.keys(APPROVED),
+  RECORD_CASES,
+  SUPPORT,
   CASES,
   DEFINITION,
   LACKED,
@@ -188,7 +277,6 @@ module.exports = {
   RESOURCES,
   SECOND,
   TOKENS,
-  UNKNOWN_IN_CHROMIUM,
   VALUES,
   kebab,
   ref,

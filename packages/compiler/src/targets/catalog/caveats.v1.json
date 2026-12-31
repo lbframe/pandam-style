@@ -1600,6 +1600,38 @@
       "disposition": "irrelevant",
       "effectiveFrom": "131",
       "rationale": "The note is about SVG elements in releases below 131."
+    },
+    {
+      "path": "css.properties.font-size-adjust",
+      "engines": ["firefox"],
+      "note": "3d570a41f5b42a69",
+      "disposition": "irrelevant",
+      "effectiveFrom": "40",
+      "rationale": "The note is about the value 0 in releases below 40."
+    },
+    {
+      "path": "css.properties.font-size-adjust",
+      "engines": ["firefox_android"],
+      "note": "70f97a846f9ce127",
+      "disposition": "irrelevant",
+      "effectiveFrom": "40",
+      "rationale": "The note is about the value 0 in releases below 40."
+    },
+    {
+      "path": "css.properties.text-autospace",
+      "engines": [
+        "chrome",
+        "chrome_android",
+        "edge",
+        "firefox",
+        "firefox_android",
+        "safari",
+        "safari_ios",
+        "webview_android"
+      ],
+      "note": "bb72aec00092979b",
+      "disposition": "irrelevant",
+      "rationale": "The note is about the initial value. The compiler emits a value that the design system approves, and no reset of this property."
     }
   ],
   "compatData": {

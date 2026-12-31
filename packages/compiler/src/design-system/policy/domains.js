@@ -163,6 +163,10 @@ function approvedForm(form, domain, overrides) {
     effectiveDomain(descriptorOf(key), overrideOf(key)) != null;
   const fields = Object.entries(form.fields);
   const offered = fields.filter(([, keys]) => keys.every(admits));
+  // #582: a row with its own literals can be approved without a field.
+  const names = offered.map(([key]) => key);
+  if (names.length === 0 || form.required.some((key) => !names.includes(key)))
+    return null;
   return Object.freeze({
     ...form,
     fields: Object.freeze(Object.fromEntries(offered)),

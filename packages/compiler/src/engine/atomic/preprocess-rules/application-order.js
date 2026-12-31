@@ -765,6 +765,22 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['scrollTimelineName', null],
     ['scrollTimelineAxis', null],
   ],
+  marker: (value: TStyleValue): TReturn => [
+    ['marker', value],
+    ['markerStart', null],
+    ['markerMid', null],
+    ['markerEnd', null],
+  ],
+  textBox: (value: TStyleValue): TReturn => [
+    ['textBox', value],
+    ['textBoxTrim', null],
+    ['textBoxEdge', null],
+  ],
+  WebkitTextStroke: (value: TStyleValue): TReturn => [
+    ['WebkitTextStroke', value],
+    ['WebkitTextStrokeWidth', null],
+    ['WebkitTextStrokeColor', null],
+  ],
   textDecoration: (value: TStyleValue): TReturn => [
     ['textDecoration', value],
     ['textDecorationColor', null],

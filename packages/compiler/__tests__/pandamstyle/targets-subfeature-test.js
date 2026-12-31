@@ -324,6 +324,7 @@ const FORMS = [
   '.x{margin-top:anchor-size(width)}',
   '.x{aspect-ratio:1.5}',
   '.x{contain-intrinsic-height:auto none}',
+  '.x{font-size-adjust:cap-height 0.5}',
   '.x{corner-shape:superellipse(2)}',
   '@keyframes k{scroll 0%{color:red}}',
 ];

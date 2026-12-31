@@ -1154,12 +1154,14 @@ const ROWS = [
       std: {
         values: [
           ...catalogGrammar(entry.grammar).keywords,
+          ...(entry.opaqueValues ?? NONE),
           ...(entry.colors ? COLOR_VALUES : NONE),
         ],
         tokens: entry.colors ? ['colors'] : entry.tokens,
       },
-      opaqueValues: entry.colors ? COLOR_VALUES : NONE,
+      opaqueValues: entry.colors ? COLOR_VALUES : (entry.opaqueValues ?? NONE),
       ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
+      ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
     },
   ]),
 

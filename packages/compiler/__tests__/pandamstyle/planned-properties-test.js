@@ -19,7 +19,7 @@ const planned = require('./planned-cases');
 
 const compiler = loadCompiler();
 const { token } = compiler;
-const { APPROVED, CASES, kebab, ref } = planned;
+const { APPROVED, CASES, OWN, kebab, ref } = planned;
 const MODES = [
   'property-specificity',
   'application-order',
@@ -148,7 +148,7 @@ test('a row is vocabulary only where a definition approves it', () => {
   // The names appear in the types of the system that approves them, only.
   const types = (own) =>
     compiler.generateDesignSystemDeclarations(own.snapshot);
-  for (const property of Object.keys(APPROVED)) {
+  for (const property of OWN) {
     expect(types(system)).toContain(property);
     expect(types(plain)).not.toContain(property);
   }
@@ -180,6 +180,34 @@ const REFUSED = {
     ['scrollbarWidth', '8px'],
     ['scrollbarColor', 'red blue'],
     ['scrollbarColor', '#fff'],
+  ],
+  text: [
+    ['WebkitTextFillColor', 'red'],
+    ['WebkitTextStrokeColor', '#fff'],
+    ['WebkitTextStrokeWidth', '-1px'],
+    ['WebkitTextStrokeWidth', '10%'],
+    ['WebkitTextStroke', '2px red'],
+    ['fontPalette', '--brand'],
+    ['fontPalette', 'palette-mix(in lch, normal, dark)'],
+    ['fontSizeAdjust', -1],
+    ['fontSizeAdjust', '50%'],
+    ['fontSizeAdjust', 'cap-height 0.5'],
+    ['fontVariant', 'small-caps'],
+    ['fontVariant', 'emoji'],
+    ['hyphenateCharacter', '"-"'],
+    ['hyphenateCharacter', '-'],
+    ['textAutospace', 'insert'],
+    ['textAutospace', 'punctuation'],
+    ['textAutospace', 'auto'],
+    ['textAutospace', 'ideograph-alpha'],
+    ['textBoxTrim', 'trim-both cap alphabetic'],
+    ['textBoxEdge', 'cap'],
+    ['textBoxEdge', 'alphabetic'],
+    ['textBoxEdge', 'ideographic'],
+    ['textBox', 'cap alphabetic'],
+    ['textBox', 'cap alphabetic trim-both'],
+    ['textBox', 'trim-both auto'],
+    ['textBox', 'none'],
   ],
 };
 test.each(Object.values(REFUSED).flat())(
@@ -220,7 +248,8 @@ test('no row takes text that would leave its value', () => {
     '\u202enone',
     'x'.repeat(100_000).concat(' '),
   ];
-  for (const [property, { values, tokens }] of Object.entries(APPROVED)) {
+  for (const property of OWN) {
+    const { values, tokens } = APPROVED[property];
     const own = build({
       propertyDomains: {
         [property]: values == null ? { tokens } : { values: [values[0]] },
@@ -285,6 +314,11 @@ const REFUSED_RESOURCES = [
     '0',
     'track',
   ],
+  ['hyphen', [], 'hyphen'],
+  ['hyphen', ['-', '-'], 'hyphen'],
+  ['hyphen', [1], 'text', '0'],
+  ['hyphen', ['</style>'], 'text', '0'],
+  ['hyphen', ['\u202e'], 'text', '0'],
 ];
 test.each(REFUSED_RESOURCES)(
   '%s refuses %j: %s',
@@ -308,6 +342,67 @@ test('a resource needs no approval, and stays inside its property', () => {
       refusalOf(() => own.create({ box: { listStyleImage: ref(name) } })).code,
     ).toMatch(/^PMS_/);
   }
+});
+
+const { fontVariantCaps, WebkitTextStrokeWidth, ...WITHOUT } = APPROVED;
+test('a record takes the fields whose rows are approved', () => {
+  const { RECORD_CASES } = planned;
+  expect(rulesOf(system, { WebkitTextStroke: RECORD_CASES[2].value })).toEqual([
+    '.x{-webkit-text-stroke-width:var(--line);-webkit-text-stroke-color:var(--mark)}',
+  ]);
+  expect(rulesOf(system, { fontVariant: RECORD_CASES[1].value })).toEqual([
+    '.x{font-variant-caps:normal;' +
+      ['numeric', 'ligatures', 'alternates', 'east-asian', 'position', 'emoji']
+        .map((part) => `font-variant-${part}:initial`)
+        .join(';') +
+      '}',
+  ]);
+  // No engine but Chromium has the last name; the reset of the others stands.
+  for (const { property, value } of RECORD_CASES)
+    for (const mode of MODES.slice(1))
+      expect(
+        refusalOf(() =>
+          systems.get(mode).create({ box: { [property]: value } }),
+        ).rule,
+      ).toBe('supported-properties.composite-mode');
+  // Without a field, or without the one it needs, a row keeps its literals.
+  const narrow = build({
+    propertyDomains: { fontVariant: { values: ['none'] } },
+  });
+  expect(rulesOf(narrow, { fontVariant: 'none' })).toEqual([
+    '.x{font-variant:none}',
+  ]);
+  const { byProperty } = narrow.snapshot.tooling.manifest.properties;
+  expect(byProperty.fontVariant.composite).toBeUndefined();
+  const partial = build({ propertyDomains: WITHOUT });
+  for (const property of ['fontVariant', 'WebkitTextStroke'])
+    for (const own of RECORD_CASES.filter((one) => one.property === property))
+      expect(
+        refusalOf(() => partial.create({ box: { [property]: own.value } }))
+          .code,
+      ).toMatch(/^PMS_/);
+  expect(fontVariantCaps.values).toContain('small-caps');
+  expect(WebkitTextStrokeWidth.tokens).toEqual(['borderWidths']);
+  // Each part is checked as on its own row, at its own place.
+  expect(
+    refusalOf(() =>
+      system.create({
+        box: { WebkitTextStroke: [{ WebkitTextStrokeWidth: '9px' }] },
+      }),
+    ).context,
+  ).toMatchObject({
+    shorthand: 'WebkitTextStroke',
+    componentPath: ['0', 'WebkitTextStrokeWidth'],
+  });
+  expect(
+    refusalOf(() =>
+      system.create({
+        box: {
+          WebkitTextStroke: [{ WebkitTextStrokeColor: token('colors.ink') }],
+        },
+      }),
+    ).code,
+  ).toBe('PMS_UNSUPPORTED_PROPERTY_FORM');
 });
 
 // --------------------------------------------------------------- the order ---
@@ -348,6 +443,18 @@ test.each([
       'contain-intrinsic-block-size:35px',
       'contain-intrinsic-height:30px',
     ],
+  ],
+  [
+    { fontVariantCaps: 'small-caps', fontVariant: 'none' },
+    ['font-variant:none', 'font-variant-caps:small-caps'],
+  ],
+  [
+    { textBoxEdge: 'text', textBoxTrim: 'none', textBox: 'normal' },
+    ['text-box:normal', 'text-box-edge:text', 'text-box-trim:none'],
+  ],
+  [
+    { WebkitTextStrokeWidth: '3px', WebkitTextStroke: 'medium' },
+    ['-webkit-text-stroke:medium', '-webkit-text-stroke-width:3px'],
   ],
 ])('%j is written from the widest name to the narrowest', (style, css) => {
   expect(joined(style)).toEqual(css);

@@ -203,6 +203,8 @@ const EXPECTED_SCALARS = {
       ['<length [0,\u221E]>', 1, 1],
     ]),
   ),
+  WebkitTextStroke: ['<length [0,\u221E]>', 1, 1],
+  WebkitTextStrokeWidth: ['<length [0,\u221E]>', 1, 1],
 };
 
 // CE-04.3: a scroll margin is a signed length, a scroll padding never

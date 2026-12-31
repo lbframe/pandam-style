@@ -407,6 +407,7 @@ const FORM_PROPERTIES = new Set([
   'transition-property',
   'transition',
   'aspect-ratio',
+  'font-size-adjust',
   ...INTRINSIC_SIZES,
   ...ALIGNMENT_PROPERTIES,
   ...CORNER_RADII,
@@ -924,6 +925,9 @@ function valueForms(property, tokens, start, end, out, context) {
       ) {
         add('ratio-number-value');
       }
+      break;
+    case 'font-size-adjust':
+      if (parts.length === 2) add('two-values');
       break;
     case 'contain-intrinsic-size':
     case 'contain-intrinsic-width':

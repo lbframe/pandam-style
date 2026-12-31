@@ -32,7 +32,8 @@ const { toStyleRef } = require('../../src/artifacts/javascript/refs');
 const compiler = loadCompiler();
 const BROWSER = process.env.PMS_CHROMIUM ?? 'chromium';
 const COUNT = Number(process.env.PMS_PLANNED_CASES ?? 60);
-const { CASES, OTHER, SECOND, VALUES } = planned;
+const { OTHER, SECOND, VALUES } = planned;
+const CASES = [...planned.CASES, ...planned.RECORD_CASES];
 const SYSTEM = 'planned-render';
 
 /** The value of `read()` in a page. */
@@ -76,25 +77,36 @@ const FIXTURES = {
     '<div class="skip X"><b></b></div>',
     '<div class="port X"><b></b></div>',
   ],
+  text: [
+    '<p class="para X">extra&shy;ordinari&shy;ly inter&shy;nation&shy;al fi 0123 \u6f22\u5b57abc\u6f22\u5b5712\u6f22\u5b57</p>',
+    '<div class="big X">Axq<span>pj</span></div>',
+  ],
 };
 const BASE_CSS =
   '.flow{inline-size:200px;font:16px/20px monospace}.flow i{inline-size:30px;block-size:25px}' +
   '.l{float:left}.r{float:right}.narrow{inline-size:120px;font:16px/20px monospace}' +
   '.deco{padding:3px;border:2px solid}.skip{contain:size;position:absolute}' +
+  '.para{inline-size:70px;font:16px/24px sans-serif}.big{font:30px/50px serif}' +
   '.port{overflow:scroll;width:90px;height:90px}b{display:block;width:300px;height:300px}';
 
 /** A shorthand, then what is relative to the writing mode, then the sides. */
 const rank = (property) => {
-  if (/^(containIntrinsicSize)$/.test(property)) return 0;
+  if (
+    /^(?:containIntrinsicSize|fontVariant|textBox|WebkitTextStroke)$/.test(
+      property,
+    )
+  )
+    return 0;
   return /(Inline|Block)Size$/.test(property) ? 1 : 2;
 };
+const ordered = (requests) =>
+  [...requests].sort((a, b) => rank(a.property) - rank(b.property));
 const plainOf = (requests) =>
-  [...requests]
-    .sort((a, b) => rank(a.property) - rank(b.property))
+  ordered(requests)
     .map(({ css, text }) => `${css}:${text}`)
     .join(';');
 const otherOf = (requests) =>
-  requests
+  ordered(requests)
     .map(({ css, property, text }) => {
       const other =
         OTHER[property] === text ? SECOND[property] : OTHER[property];
@@ -167,7 +179,7 @@ function measured(cases, runs) {
     scenes,
     runs,
     night: system.props(system.themes.night).className,
-    read: Object.keys(planned.APPROVED).map(planned.kebab),
+    read: planned.OWN.map(planned.kebab),
   }).replaceAll('<', '\\u003c');
   return inBrowser(`<!doctype html><meta charset="utf-8">
 <style>@layer fixture,other;body{margin:0}@layer fixture{${BASE_CSS}}
@@ -239,7 +251,7 @@ test('each property renders as its plain CSS, and its loss is seen', () => {
   ).toEqual([]);
   // Two sheets, four flows, two themes.
   expect(compared).toBe(cases.length * 16);
-  // A value that this browser does not have changes nothing in it.
-  expect(silent.map(shown(cases))).toEqual(planned.UNKNOWN_IN_CHROMIUM);
+  // Each case is seen to differ when no rule of the compiler is there.
+  expect(silent.map(shown(cases))).toEqual([]);
   process.stdout.write(`planned: ${cases.length} cases, ${compared} layouts\n`);
 }, 180000);

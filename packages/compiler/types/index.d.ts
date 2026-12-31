@@ -649,6 +649,11 @@ export type ResourceDefinition = Readonly<
         >;
       }
     | {
+        /** What the browser writes where it breaks a word. */
+        kind: 'hyphen';
+        value: ResourceReference | readonly [string];
+      }
+    | {
         /** Two color tokens, for `scrollbarColor`. */
         kind: 'scrollbarColors';
         value:

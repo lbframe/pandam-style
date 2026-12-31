@@ -325,6 +325,10 @@ longHandLogical.add('font-kerning');
 longHandLogical.add('font-language-override');
 longHandLogical.add('font-optical-sizing');
 longHandLogical.add('font-palette');
+// #582: three shorthands with their longhands.
+shorthandsOfLonghands.add('marker');
+shorthandsOfLonghands.add('text-box');
+shorthandsOfLonghands.add('-webkit-text-stroke');
 longHandLogical.add('font-variation-settings');
 longHandLogical.add('font-size-adjust');
 longHandLogical.add('font-smooth'); // Non-standard
