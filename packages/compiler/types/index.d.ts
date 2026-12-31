@@ -654,6 +654,11 @@ export type ResourceDefinition = Readonly<
         value: ResourceReference | readonly [string];
       }
     | {
+        /** The `id` of a `<marker>` element of the page. */
+        kind: 'svgMarker';
+        value: ResourceReference | readonly [Readonly<{ id: string }>];
+      }
+    | {
         /** Two color tokens, for `scrollbarColor`. */
         kind: 'scrollbarColors';
         value:

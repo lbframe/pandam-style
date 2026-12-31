@@ -1632,6 +1632,38 @@
       "note": "bb72aec00092979b",
       "disposition": "irrelevant",
       "rationale": "The note is about the initial value. The compiler emits a value that the design system approves, and no reset of this property."
+    },
+    {
+      "path": "css.properties.rx",
+      "engines": ["safari"],
+      "note": "62ffbbaf145c096e",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
+    },
+    {
+      "path": "css.properties.rx",
+      "engines": ["safari_ios"],
+      "note": "74d648b9f29e672a",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
+    },
+    {
+      "path": "css.properties.ry",
+      "engines": ["safari"],
+      "note": "62ffbbaf145c096e",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
+    },
+    {
+      "path": "css.properties.ry",
+      "engines": ["safari_ios"],
+      "note": "74d648b9f29e672a",
+      "disposition": "irrelevant",
+      "effectiveFrom": "17.4",
+      "rationale": "The note is about releases below 17.4."
     }
   ],
   "compatData": {

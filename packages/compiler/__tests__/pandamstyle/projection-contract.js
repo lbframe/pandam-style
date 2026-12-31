@@ -90,6 +90,7 @@ const KIND_EXAMPLES = {
   counterGroup: [{ counter: ref('counterOne'), value: 3 }],
   content: ['a', { counter: ref('counterOne') }],
   hyphen: ['-'],
+  svgMarker: [{ id: 'arrow' }],
   scrollbarColors: [{ thumb: token('colors.a'), track: token('colors.b') }],
 };
 

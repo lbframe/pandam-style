@@ -203,6 +203,14 @@ const EXPECTED_SCALARS = {
       ['<length [0,\u221E]>', 1, 1],
     ]),
   ),
+  ...Object.fromEntries(
+    ['cx', 'cy', 'x', 'y', 'baselineShift'].map((key) => [key, [SIGNED, 1, 1]]),
+  ),
+  ...Object.fromEntries(
+    ['r', 'rx', 'ry'].map((key) => [key, [NON_NEGATIVE, 1, 1]]),
+  ),
+  floodOpacity: ['<number [0,1]> | <percentage [0,100]>', 1, 1],
+  stopOpacity: ['<number [0,1]> | <percentage [0,100]>', 1, 1],
   WebkitTextStroke: ['<length [0,\u221E]>', 1, 1],
   WebkitTextStrokeWidth: ['<length [0,\u221E]>', 1, 1],
 };

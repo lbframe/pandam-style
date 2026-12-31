@@ -81,6 +81,19 @@ const FIXTURES = {
     '<p class="para X">extra&shy;ordinari&shy;ly inter&shy;nation&shy;al fi 0123 \u6f22\u5b57abc\u6f22\u5b5712\u6f22\u5b57</p>',
     '<div class="big X">Axq<span>pj</span></div>',
   ],
+  svg: [
+    '<svg width="200" height="160"><defs>' +
+      ['arrow', 'dot', 'other']
+        .map(
+          (id, at) =>
+            `<marker id="${id}" markerWidth="${6 + at}" markerHeight="6" overflow="visible"><circle r="${2 + at}"/></marker>`,
+        )
+        .join('') +
+      '<linearGradient id="g" class="X"><stop class="X" offset="0"/><stop offset="1"/></linearGradient>' +
+      '<filter id="f"><feFlood class="X" result="a"/><feDiffuseLighting class="X"><feDistantLight azimuth="9" elevation="9"/></feDiffuseLighting></filter></defs>' +
+      '<circle class="X"/><ellipse class="X"/><rect class="X" width="50" height="40"/>' +
+      '<polyline class="X" points="10,10 60,20 90,70"/><text x="100" y="80">ab<tspan class="X">cd</tspan></text><text class="X">word</text></svg>',
+  ],
 };
 const BASE_CSS =
   '.flow{inline-size:200px;font:16px/20px monospace}.flow i{inline-size:30px;block-size:25px}' +
@@ -92,7 +105,7 @@ const BASE_CSS =
 /** A shorthand, then what is relative to the writing mode, then the sides. */
 const rank = (property) => {
   if (
-    /^(?:containIntrinsicSize|fontVariant|textBox|WebkitTextStroke)$/.test(
+    /^(?:containIntrinsicSize|fontVariant|marker|textBox|WebkitTextStroke)$/.test(
       property,
     )
   )

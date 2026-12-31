@@ -149,8 +149,8 @@ test('a row is vocabulary only where a definition approves it', () => {
   const types = (own) =>
     compiler.generateDesignSystemDeclarations(own.snapshot);
   for (const property of OWN) {
-    expect(types(system)).toContain(property);
-    expect(types(plain)).not.toContain(property);
+    expect(types(system)).toContain(`"${property}"`);
+    expect(types(plain)).not.toContain(`"${property}"`);
   }
 });
 
@@ -208,6 +208,30 @@ const REFUSED = {
     ['textBox', 'cap alphabetic trim-both'],
     ['textBox', 'trim-both auto'],
     ['textBox', 'none'],
+  ],
+  svg: [
+    ['cx', 10],
+    ['x', 'auto'],
+    ['r', '-1px'],
+    ['rx', '-1%'],
+    ['ry', 'none'],
+    ['alignmentBaseline', 'text-top'],
+    ['alignmentBaseline', 'text-before-edge'],
+    ['baselineShift', 'baseline'],
+    ['baselineShift', 'top'],
+    ['colorInterpolation', 'srgb-linear'],
+    ['colorInterpolationFilters', 'lab'],
+    ['floodColor', 'red'],
+    ['floodOpacity', 1.5],
+    ['lightingColor', '#fff'],
+    ['stopColor', 'rgb(1 2 3)'],
+    ['stopOpacity', '-1%'],
+    ['shapeRendering', 'pixelated'],
+    ['textAnchor', 'center'],
+    ['marker', 'url(#arrow)'],
+    ['markerStart', 'arrow'],
+    ['markerMid', 'url("https://example.test/a#b")'],
+    ['markerEnd', 'context-stroke'],
   ],
 };
 test.each(Object.values(REFUSED).flat())(
@@ -319,6 +343,14 @@ const REFUSED_RESOURCES = [
   ['hyphen', [1], 'text', '0'],
   ['hyphen', ['</style>'], 'text', '0'],
   ['hyphen', ['\u202e'], 'text', '0'],
+  ['svgMarker', [], 'marker-id'],
+  ['svgMarker', ['arrow'], 'marker-id'],
+  ['svgMarker', [{ id: 'arrow' }, { id: 'dot' }], 'marker-id'],
+  ['svgMarker', [{ id: 'arrow', url: 'x' }], 'marker-id'],
+  ['svgMarker', [{ id: '#arrow' }], 'marker-id'],
+  ['svgMarker', [{ id: 'a"),url(https://example.test' }], 'marker-id'],
+  ['svgMarker', [{ id: 'a'.repeat(65) }], 'marker-id'],
+  ['svgMarker', [{ id: 7 }], 'marker-id'],
 ];
 test.each(REFUSED_RESOURCES)(
   '%s refuses %j: %s',
@@ -449,12 +481,20 @@ test.each([
     ['font-variant:none', 'font-variant-caps:small-caps'],
   ],
   [
+    { markerMid: 'none', marker: ref('arrow'), markerEnd: ref('tip') },
+    ['marker:url("#arrow")', 'marker-end:url("#arrow")', 'marker-mid:none'],
+  ],
+  [
     { textBoxEdge: 'text', textBoxTrim: 'none', textBox: 'normal' },
     ['text-box:normal', 'text-box-edge:text', 'text-box-trim:none'],
   ],
   [
     { WebkitTextStrokeWidth: '3px', WebkitTextStroke: 'medium' },
     ['-webkit-text-stroke:medium', '-webkit-text-stroke-width:3px'],
+  ],
+  [
+    { alignmentBaseline: 'middle', baselineShift: 'sub', verticalAlign: 'top' },
+    ['vertical-align:top', 'alignment-baseline:middle', 'baseline-shift:sub'],
   ],
 ])('%j is written from the widest name to the narrowest', (style, css) => {
   expect(joined(style)).toEqual(css);

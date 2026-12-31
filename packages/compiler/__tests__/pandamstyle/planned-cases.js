@@ -54,6 +54,43 @@ const LITERALS = {
       'normal',
     ],
   },
+  svg: {
+    cx: ['10px', '-5%'],
+    cy: ['12px', '20%'],
+    x: ['7px', '-3px'],
+    y: ['9px', '10%'],
+    r: ['14px', '10%'],
+    rx: ['4px', '25%', 'auto'],
+    ry: ['6px', 'auto'],
+    alignmentBaseline: [
+      'middle',
+      'central',
+      'hanging',
+      'alphabetic',
+      'ideographic',
+      'mathematical',
+      'baseline',
+    ],
+    baselineShift: ['sub', 'super', '5px', '-20%'],
+    colorInterpolation: ['linearRGB', 'sRGB', 'auto'],
+    colorInterpolationFilters: ['sRGB', 'linearRGB', 'auto'],
+    floodColor: ['currentColor', 'transparent'],
+    floodOpacity: [0.5, '25%'],
+    lightingColor: ['currentColor', 'transparent'],
+    stopColor: ['currentColor', 'transparent'],
+    stopOpacity: [0.5, '25%'],
+    shapeRendering: [
+      'crispEdges',
+      'optimizeSpeed',
+      'geometricPrecision',
+      'auto',
+    ],
+    textAnchor: ['middle', 'end', 'start'],
+    marker: ['none'],
+    markerStart: ['none'],
+    markerMid: ['none'],
+    markerEnd: ['none'],
+  },
 };
 
 /** name -> [property, kind, value, plain CSS]. */
@@ -70,6 +107,12 @@ const RESOURCES = {
     dots: ['hyphenateCharacter', 'hyphen', ['\u2010\u00b7'], '"\u2010\u00b7"'],
     nothing: ['hyphenateCharacter', 'hyphen', [''], '""'],
   },
+  svg: {
+    arrow: ['marker', 'svgMarker', [{ id: 'arrow' }], 'url("#arrow")'],
+    dot: ['markerStart', 'svgMarker', [{ id: 'dot' }], 'url("#dot")'],
+    knot: ['markerMid', 'svgMarker', [{ id: 'dot' }], 'url("#dot")'],
+    tip: ['markerEnd', 'svgMarker', [{ id: 'arrow' }], 'url("#arrow")'],
+  },
 };
 
 /** [property, token, plain CSS]. */
@@ -85,10 +128,22 @@ const TOKENS = {
     ['WebkitTextStrokeWidth', 'borderWidths.line', 'var(--line)'],
     ['WebkitTextStroke', 'borderWidths.line', 'var(--line)'],
   ],
+  svg: [
+    ...['cx', 'cy', 'x', 'y', 'r', 'rx', 'ry', 'baselineShift'].map((key) => [
+      key,
+      'spacing.gap',
+      'var(--gap)',
+    ]),
+    ['floodOpacity', 'opacities.faint', 'var(--faint)'],
+    ['stopOpacity', 'opacities.faint', 'var(--faint)'],
+  ],
 };
 
 /** Properties that take a color token. */
-const COLORS = { text: ['WebkitTextFillColor', 'WebkitTextStrokeColor'] };
+const COLORS = {
+  text: ['WebkitTextFillColor', 'WebkitTextStrokeColor'],
+  svg: ['floodColor', 'lightingColor', 'stopColor'],
+};
 
 /** [property, record, plain CSS], for the mode that has records. */
 const RECORDS = {
@@ -110,8 +165,9 @@ const RECORDS = {
     ['WebkitTextStroke', { WebkitTextStrokeWidth: '3px' }, '3px'],
   ],
 };
-/** Rows of `main` that a record above has as a field. */
+/** Rows of `main` beside them: the fields of a record, and a wider name. */
 const SUPPORT = {
+  verticalAlign: { values: ['top'] },
   fontVariantCaps: { values: ['normal', 'small-caps'] },
   fontVariantNumeric: { values: ['tabular-nums'] },
 };
@@ -143,6 +199,28 @@ const OTHER = {
   textBoxTrim: 'trim-end',
   textBoxEdge: 'ex alphabetic',
   textBox: 'trim-end ex text',
+  cx: '31px',
+  cy: '32px',
+  x: '33px',
+  y: '34px',
+  r: '35px',
+  rx: '3px',
+  ry: '2px',
+  alignmentBaseline: 'middle',
+  baselineShift: '17px',
+  colorInterpolation: 'linearRGB',
+  colorInterpolationFilters: 'sRGB',
+  floodColor: 'red',
+  floodOpacity: '0.9',
+  lightingColor: 'green',
+  stopColor: 'blue',
+  stopOpacity: '0.8',
+  shapeRendering: 'crispEdges',
+  textAnchor: 'middle',
+  marker: 'url("#other")',
+  markerStart: 'url("#other")',
+  markerMid: 'url("#other")',
+  markerEnd: 'url("#other")',
 };
 /** Another one, for a case whose own value is the first. */
 const SECOND = {
@@ -154,6 +232,11 @@ const SECOND = {
   fontPalette: 'light',
   textAutospace: 'normal',
   textBoxTrim: 'none',
+  alignmentBaseline: 'baseline',
+  shapeRendering: 'auto',
+  textAnchor: 'end',
+  colorInterpolation: 'sRGB',
+  colorInterpolationFilters: 'linearRGB',
 };
 
 const VALUES = {
@@ -162,6 +245,7 @@ const VALUES = {
   '--card': ['120px', '45px'],
   '--gap': ['8px', '24px'],
   '--line': ['2px', '5px'],
+  '--faint': ['0.25', '0.75'],
 };
 const PATHS = {
   '--ink': 'colors.ink',
@@ -169,6 +253,7 @@ const PATHS = {
   '--card': 'sizes.card',
   '--gap': 'spacing.gap',
   '--line': 'borderWidths.line',
+  '--faint': 'opacities.faint',
 };
 const DEFINITION = {
   tokens: {
@@ -176,6 +261,7 @@ const DEFINITION = {
     sizes: { card: { value: '120px' } },
     spacing: { gap: { value: '8px' } },
     borderWidths: { line: { value: '2px' } },
+    opacities: { faint: { value: '0.25' } },
   },
   themes: {
     night: {
@@ -184,6 +270,7 @@ const DEFINITION = {
         sizes: { card: { value: '45px' } },
         spacing: { gap: { value: '24px' } },
         borderWidths: { line: { value: '5px' } },
+        opacities: { faint: { value: '0.75' } },
       },
     },
   },
@@ -191,6 +278,8 @@ const DEFINITION = {
 
 /** What some default target lacks: a property, or `property: value`. */
 const LACKED = [
+  'alignmentBaseline',
+  'baselineShift',
   'fontSizeAdjust',
   'textAutospace',
   'textBoxTrim',

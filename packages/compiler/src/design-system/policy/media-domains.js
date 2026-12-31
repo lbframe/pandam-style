@@ -17,8 +17,10 @@
  * The compiler does not know the element a style lands on: a row that CSS
  * applies to SVG or replaced elements only is emitted as written.
  *
- * It has no import, so the compat-data generator reads the same names.
+ * Its only import has none, so the compat-data generator reads the same names.
  */
+
+import { cssUrl } from './url-domains.js';
 
 const NON_NEGATIVE = '<length-percentage [0,\u221E]>';
 const OPACITY = '<number [0,1]> | <percentage [0,100]>';
@@ -36,6 +38,21 @@ const opacity = (key) => ({
   family: 'svg-paint',
   tokens: ['opacities'],
   scalar: [OPACITY, 1, 1],
+});
+
+const paint = (key) => ({
+  key,
+  grammar: '<color>',
+  family: 'svg-paint',
+  colors: true,
+});
+// #582: the place and the size of a shape. CSS takes no number without a unit.
+const geometry = (key, grammar, type) => ({
+  key,
+  grammar,
+  family: 'svg-geometry',
+  tokens: ['spacing'],
+  scalar: [type, 1, 1],
 });
 
 // Every order of one to three of the paint layers, as CSS writes them.
@@ -117,6 +134,44 @@ export const MEDIA_ROWS = Object.freeze([
     family: 'svg-paint',
     opaqueValues: orders(LAYERS),
   },
+  // #582.
+  ...['cx', 'cy', 'x', 'y'].map((key) =>
+    geometry(key, '<length-percentage>', '<length-percentage>'),
+  ),
+  geometry('r', NON_NEGATIVE, NON_NEGATIVE),
+  geometry('rx', `auto | ${NON_NEGATIVE}`, NON_NEGATIVE),
+  geometry('ry', `auto | ${NON_NEGATIVE}`, NON_NEGATIVE),
+  // The keywords that some engine lacks at every version are left out here and
+  // in the next row: `text-top` and `text-bottom`, `top`, `center`, `bottom`.
+  keywords(
+    'alignmentBaseline',
+    'baseline | alphabetic | central | hanging | ideographic | mathematical | middle',
+  ),
+  {
+    key: 'baselineShift',
+    grammar: 'sub | super | <length-percentage>',
+    family: 'svg-paint',
+    tokens: ['spacing'],
+    scalar: ['<length-percentage>', 1, 1],
+  },
+  keywords('colorInterpolation', 'auto | sRGB | linearRGB'),
+  keywords('colorInterpolationFilters', 'auto | sRGB | linearRGB'),
+  paint('floodColor'),
+  opacity('floodOpacity'),
+  paint('lightingColor'),
+  paint('stopColor'),
+  opacity('stopOpacity'),
+  keywords(
+    'shapeRendering',
+    'auto | optimizeSpeed | crispEdges | geometricPrecision',
+  ),
+  keywords('textAnchor', 'start | middle | end'),
+  // A `svgMarker` resource names the marker element.
+  {
+    ...keywords('marker', 'none'),
+    longhands: ['marker-start', 'marker-mid', 'marker-end'],
+  },
+  ...['Start', 'Mid', 'End'].map((place) => keywords(`marker${place}`, 'none')),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -323,6 +378,28 @@ function lowerDashes(value, size, refuse) {
   );
 }
 
+const ELEMENT_ID = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+
+/**
+ * #582: `[{ id: 'arrow' }]`, the `<marker>` of the page that has this `id`. The
+ * compiler reads no markup, so it cannot tell that the element is there.
+ */
+function lowerMarker(value, _size, refuse) {
+  const [own] = value;
+  if (
+    value.length !== 1 ||
+    !isRecord(own) ||
+    Reflect.ownKeys(own).join() !== 'id' ||
+    typeof own.id !== 'string' ||
+    !ELEMENT_ID.test(own.id)
+  ) {
+    refuse([], 'marker-id');
+    return null;
+  }
+  return cssUrl(`#${own.id}`);
+}
+const MARKERS = ['marker', 'markerStart', 'markerMid', 'markerEnd'];
+
 // `approved`: the kind stays a source of the property where a definition also
 // approves keywords of it.
 const kind = (property, lower) => ({
@@ -335,6 +412,7 @@ export const MEDIA_RESOURCE_KINDS = Object.freeze({
   clipShape: kind('clipPath', shapeLowering(GEOMETRY_BOXES)),
   floatShape: kind('shapeOutside', shapeLowering(SHAPE_BOXES)),
   dashArray: kind('strokeDasharray', lowerDashes),
+  svgMarker: { properties: MARKERS, approved: MARKERS, lower: lowerMarker },
 });
 
 /** The CSS names of the rows and of the resource properties. */
