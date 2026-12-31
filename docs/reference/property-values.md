@@ -1214,6 +1214,18 @@ included. Two global rules cannot give one element the same property under the s
 condition: the refusal has the reason `global-conflict` and names both. Their order in the
 definition changes nothing.
 
+The spelling of the condition does not count: `:hover:focus` and `:focus:hover`, `:hover` and
+`:is(:hover)`, two orders of one list, one condition inside another and
+`(min-width: 600px)` and `(width >= 600px)` are one condition. These are compared as two, and
+[the order of conditions](#order-of-conditions) then decides without a message:
+
+- two units, such as `16px` and `1rem`;
+- a query with `not` or `or`, and the same one written without it;
+- `:not(:not(:hover))` and `:hover`, or `:first-child` and `:nth-child(1)`;
+- two spellings of one `@supports`;
+- one `@container` with `and`, and two `@container` around each other: they can be two elements;
+- a condition that holds more often than another, such as `:hover, :focus` and `:hover`.
+
 **`reset`.** `'base'` is the only value. Without the field there is no reset. It sets:
 
 | Elements | Declarations |

@@ -242,6 +242,9 @@ with the text before and after.
 - A string never changes the rule around it (#538). Without `useCSSLayers`, an attribute value of a
   condition or an address with `::` or `{` broke the rule. An SVG file can start with a doctype
   that has no internal subset. A `variable` cannot take a name that the compiler gives to tokens.
+- Two `global` resources with one property of one element are refused also when their conditions
+  are one condition in two spellings, such as `:hover:focus` and `:focus:hover` (#533). The page
+  names what is not compared.
 
 ### Hosts
 
