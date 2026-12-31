@@ -1,0 +1,213 @@
+{
+ "schemaVersion": 1,
+ "kind": "core-evolution-independent-run",
+ "statement": "One run of one model on one page. It gives no rate, says nothing of agents in general, and is not the evaluation of AG-00 and AG-12.",
+ "case": "component-library",
+ "run": 1,
+ "result": "pass",
+ "note": "Read by hand: the step outside of the folder is '/var' in a regular expression of its own script, and no path. No step used the network. The agent opened no browser, and its report says so.",
+ "model": "claude-sonnet-5-6",
+ "started": "2026-12-31T03:19:28.317Z",
+ "ended": "2026-12-31T03:20:47.787Z",
+ "commands": [
+  "cd <case> && cat TASK.md && ls -la",
+  "cd <case> && cat reference/reference.html; echo ------; cat reference/reference.css",
+  "cd <case> && cat design.pandamstyle.config.js; cat package.json vite.config.js prerender.mjs; ls src archives; for f in src/*; do echo \"== $f\"; cat $f; done",
+  "cd <case>/node_modules/@pandamstyle/agent && ls -R . | head -80; cat README.md",
+  "cd <case>/node_modules/@pandamstyle/agent && cat docs/agent-use.md",
+  "cd <case>/node_modules/@pandamstyle/agent && cat docs/reference/layout-patterns.md docs/reference/property-values.md",
+  "cd <case>/node_modules/@pandamstyle/agent && f=docs/reference/property-values.md; wc -l $f docs/reference/layout-patterns.md; grep -n '^#' $f; grep -n -i -E 'transition|hover|theme|reset|preflight|body|html' $f …",
+  "cd <case> && cat > src/Page.jsx <<'EOF'\nimport { create, props, recipes, themes, token } from '../.pandamstyle/design.pandamstyle.js';\n\nconst styles = create({\n  body: {\n    margin: token('spacing.zero'),\n    fontFamily: …",
+  "cd <case> && cat dist/pandamstyle/styles.css; echo; echo ------; cat dist/component-library.html",
+  "cd <case> && mkdir -p scratch && cat > scratch/compare.mjs <<'EOF'\n// Static comparison: the winning declarations of each element, old page against new.\n// It handles only the selector forms that these two stylesheets use, and throws on …",
+  "cd <case> && sed \"s#^const newCss = .*#const newCss = parseCss(read('dist/pandamstyle/styles.css').replace('--xfgo74x:\\#9cc59f;', ''));#\" scratch/compare.mjs > scratch/compare-control.mjs && grep -n '^const newCss' …"
+ ],
+ "tools": {
+  "Bash": 11,
+  "Write": 1
+ },
+ "documentation": {
+  "@pandamstyle/agent/README.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/agent-use.md": [
+   "cat"
+  ],
+  "@pandamstyle/agent/docs/reference/layout-patterns.md": [
+   "cat",
+   "grep"
+  ],
+  "@pandamstyle/agent/docs/reference/property-values.md": [
+   "cat",
+   "grep"
+  ],
+  "@pandamstyle/agent/docs/reference/definition-format.md": [
+   "grep"
+  ]
+ },
+ "documentationNotKnown": [],
+ "packageFiles": {},
+ "outside": [
+  "Bash <outside>: cd <case> && mkdir -p scratch && cat > scratch/compare.mjs <<'EOF'\n// Static comparison: the winning declarations of each element, old page against new.\n// It handles only the selector forms that these two stylesheets use, and throws on …"
+ ],
+ "network": [],
+ "verdict": {
+  "case": "component-library",
+  "candidate": {
+   "commit": "b514a579f158994c35c89e43648aff57c683c26b",
+   "archives": {
+    "@pandamstyle/agent": {
+     "file": "pandamstyle-agent-0.1.0-alpha.3.tgz",
+     "sha256": "5776e46542a88484935a1544b793591f97c907f95675c713066dfc078c9df67d"
+    },
+    "@pandamstyle/compiler": {
+     "file": "pandamstyle-compiler-0.1.0-alpha.3.tgz",
+     "sha256": "9d15744c5db4d95bdc4cb6ba6323ca2d5a9babe30b36ac23d4498b86aa6d7572"
+    },
+    "@pandamstyle/core": {
+     "file": "pandamstyle-core-0.1.0-alpha.3.tgz",
+     "sha256": "202e0ac1d6e406edc8c987298d265155bfd5695194565b378edc0e74e0216a32"
+    },
+    "@pandamstyle/vite": {
+     "file": "pandamstyle-vite-0.1.0-alpha.3.tgz",
+     "sha256": "32e6d33f8c3ca2f8862b71791bae974472a266dc46a330861f56c1002a10a043"
+    }
+   }
+  },
+  "engine": {
+   "browser": "chromium",
+   "version": "159.0.8154.58"
+  },
+  "boundary": {
+   "changed": [
+    "REPORT.md",
+    "scratch/compare-control.mjs",
+    "scratch/compare.mjs",
+    "src/Page.jsx"
+   ],
+   "forbidden": [],
+   "packages": [],
+   "stylesheets": []
+  },
+  "build": {
+   "code": 0,
+   "messages": [],
+   "sameAsHandedBack": true
+  },
+  "report": {
+   "lines": []
+  },
+  "css": {
+   "files": [],
+   "links": [],
+   "styleElements": 0,
+   "styleAttributes": 0,
+   "globalRules": []
+  },
+  "page": {
+   "content": null,
+   "assertions": [
+    {
+     "id": "LIB-C1",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-L1",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-L2",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-L3",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-L4",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-T1",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-S1",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-S2",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-S3",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-K1",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-A1",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-A2",
+     "status": "pass"
+    },
+    {
+     "id": "LIB-P1",
+     "status": "pass"
+    }
+   ],
+   "notJudged": [
+    {
+     "id": "LIB-V1",
+     "why": "withdraws words from the definition of the repository, by their names"
+    },
+    {
+     "id": "LIB-V2",
+     "why": "withdraws words from the definition of the repository, by their names"
+    }
+   ],
+   "cascade": {
+    "different": [],
+    "rewritten": [],
+    "otherTarget": [],
+    "extra": [],
+    "added": [],
+    "gap": []
+   },
+   "loads": [
+    {
+     "document": "reference.html",
+     "reference": [
+      {
+       "address": "/reference.css",
+       "kind": "stylesheet",
+       "status": 200,
+       "sha256": "aa04d2536e8df46b0851e07351191466"
+      }
+     ],
+     "migrated": [
+      {
+       "address": "/pandamstyle/styles.css",
+       "kind": "stylesheet",
+       "status": 200,
+       "sha256": "28597fdf68ac3890ad9810cd15ee2239"
+      }
+     ],
+     "paint": {
+      "first": 336,
+      "styled": 316,
+      "rules": 69
+     }
+    }
+   ],
+   "states": [],
+   "styleDifferences": [],
+   "statesJudged": 11
+  },
+  "problems": []
+ }
+}

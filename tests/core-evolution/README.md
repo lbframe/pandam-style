@@ -38,6 +38,7 @@ behavior and are not part of the product test suites.
 | `closed-surface.mjs`, `reference-judge.mjs`                        | tool      | Closed-type checks and walker; shared reference verdicts                                                                                           |
 | `corpus/calibration/README.md`                                     | authored  | Prose for every id the closed calibration records use                                                                                              |
 | `migration/`                                                       | tool      | Ten public pages rebuilt from archives; [CE-14.1](../../docs/research/ce-14.1-migration.md), [CE-14.2](../../docs/research/ce-14.2-comparison.md) |
+| `independent/`                                                     | tool      | The kit, the judge and the records of the [independent migrations](../../docs/research/ce-14.3-independent-migrations.md) (CE-14.3)               |
 
 Changing an authored record requires regenerating the registry. Each registry
 entry keeps its recorded upstream facts (`sources`, `bcd`, `bcdRelations`,
