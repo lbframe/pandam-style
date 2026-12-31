@@ -15,6 +15,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -286,6 +287,39 @@ test('a save that empties the file first is read whole', async (t) => {
       assert.match(back, /:16px;/);
       assert.doesNotMatch(back, expected);
     }
+});
+
+test('a test waits for a save that the watcher has no event for', async (t) => {
+  const { read, css, event, root, watcher, write } = await open(t);
+  await read();
+  const file = path.join(root, 'src/a.js');
+  // The time stands still, and the watcher drops a change as it does at once.
+  const now = performance.now();
+  t.mock.method(performance, 'now', () => now);
+  await event('change', 'src/a.js', () =>
+    write('src/a.js', page(INK).replace('padding:', 'marginTop:')),
+  );
+  assert.match(await css(), /margin-top:/);
+  const { _throttle: real } = watcher;
+  t.mock.method(watcher, '_throttle', function (kind, name, ...rest) {
+    return kind === 'change' && name === file
+      ? false
+      : real.call(this, kind, name, ...rest);
+  });
+  // A definition that loads holds the queue, and the plugin reads a source long
+  // after it knows of the save.
+  await event('change', 'design/system.js', () =>
+    write('design/system.js', `${DEFINITION}// Again.\n`),
+  );
+  const { readFile } = fsp;
+  t.mock.method(fsp, 'readFile', async (...args) => {
+    if (args[0] === file) await delay(100);
+    return readFile(...args);
+  });
+  const known = once(watcher, 'raw');
+  write('src/a.js', page(INK).replace('padding:', 'marginBottom:'));
+  await known;
+  assert.match(await css(), /margin-bottom:/);
 });
 
 test('only the output of the project is excluded', async (t) => {

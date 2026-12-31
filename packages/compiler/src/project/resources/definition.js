@@ -156,8 +156,9 @@ export function createDefinitionLoader(file) {
   return Object.freeze({
     /** `definition` as the host loaded it, with its packages as they are now. */
     async fresh(definition) {
-      if (!namesPackages(definition)) return definition;
+      // Also without packages: the ones of an earlier load can still be asked for.
       begin();
+      if (!namesPackages(definition)) return definition;
       return definitionOf(await askWorker({ url, follow: false }));
     },
     /**

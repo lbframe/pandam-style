@@ -262,11 +262,10 @@ comes later for the same change makes no second revision. Files outside the sour
 a file again if it changed while the server started. With `server.watch: null` Vite
 watches nothing, and the adapter compares nothing.
 
-After the start, Vite's watcher drops a save of a file that comes less than 50 ms
-after another save of the same file. Vite itself then keeps the older text of the
-module, and the page keeps the stylesheet of the first save. The adapter gets no
-event, so `hostFailure` stays `null`. Reloading the page changes nothing: save the
-file again. Write a file once, or leave 100 ms between two writes.
+After the start, Vite's watcher gives no event for a save of a file that comes less
+than 50 ms after another save of the same file. For a source, the definition, its
+modules and its files, the adapter sees that save all the same, and Vite takes it.
+Another file keeps the text of its first save: save it again.
 
 ### Host failures
 
