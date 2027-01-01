@@ -574,7 +574,6 @@ export function pandamstyle(options = {}) {
         // does for one compiler, and `compile` takes the missed files. `blocked`
         // stays from an earlier wait, and `isBlocked()` has the present.
         if (compilers.length > 1 && watching?.running) {
-          compiler.hooks.invalid.call(null, Date.now());
           watching.blocked = false;
           watching.invalid = true;
           return;

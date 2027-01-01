@@ -265,6 +265,11 @@ with the text before and after.
   `.pcss`, `.postcss`, `.sss` or `.stylus`, or in capitals, such as `.CSS`; and
   `import.meta.glob('./*.css')`. [Packages](docs/reference/packages.md#the-stylesheet-of-a-package)
   names the forms that are not seen, such as `new URL('./theme.css', import.meta.url)`.
+- `import.meta.glob` with large groups no longer takes all the memory of Node (#631). The end of the
+  pattern decides, so groups before it cost nothing, and `'./{a,b}…/*.{css,js}'` is refused however
+  many there are. A pattern with more than 1,000 possible extensions is refused too.
+  [Search 5](docs/reference/version-changes.md#searches) now finds each form that is refused, also a
+  glob on several lines, `*.{c,sc}ss` and `./x.vue?type=style&lang=postcss`.
 - `props(card.root)` on a recipe that the definition does not declare says
   `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
   without the name.

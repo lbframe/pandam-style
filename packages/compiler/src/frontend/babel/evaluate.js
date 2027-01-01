@@ -683,30 +683,35 @@ const isGlobOfVite = (callee) =>
   (callee.property.name ?? callee.property.value) === 'glob';
 
 // `{a,b}`, `@(a|b)` and `[ab]`, without another group in them.
-const GLOB_GROUP = /\{([^{}]*)\}|[@+?*]\(([^()]*)\)|\[([^\]!^-][^\]-]*)\]/;
+const GLOB_GROUP = /\{([^{}]*)\}|[@+?*]\(([^()]*)\)|\[([^\][!^-][^\][-]*)\]/g;
+// Text with a dot or a slash that no open group holds: it has the extension.
+const GLOB_END = /^[^{}()[\]|,]*[./][^{}()[\]|,]*$/;
 const MAX_GLOB_FORMS = 1000;
 
-/** Whether the text of a pattern says that it takes stylesheets: `*.s[ac]ss`. */
+/**
+ * Whether the text of a pattern says that it takes stylesheets: `*.s[ac]ss`. The
+ * end decides, so the last group is opened first, and none before the extension.
+ * A pattern with more forms than the limit is taken for one of stylesheets,
+ * because nothing says that it is not (#631).
+ */
 function takesStylesheets(pattern) {
-  let forms = new Set([pattern]);
-  for (let isOpen = true; isOpen && forms.size < MAX_GLOB_FORMS; ) {
-    isOpen = false;
-    const next = new Set();
-    for (const form of forms) {
-      const group = GLOB_GROUP.exec(form);
-      if (group == null) {
-        next.add(form);
-        continue;
-      }
-      isOpen = true;
-      const [text, braces, list, letters] = group;
-      const rest = form.slice(group.index + text.length);
-      for (const choice of braces?.split(',') ?? list?.split('|') ?? letters)
-        next.add(form.slice(0, group.index) + choice + rest);
+  const forms = [pattern];
+  for (let seen = 1; forms.length > 0; ) {
+    const form = forms.pop();
+    const group = [...form.matchAll(GLOB_GROUP)].at(-1);
+    const rest = group && form.slice(group.index + group[0].length);
+    if (group == null || GLOB_END.test(rest)) {
+      if (isStylesheetRequest(form)) return true;
+      continue;
     }
-    forms = next;
+    const [, braces, list, letters] = group;
+    for (const choice of braces?.split(',') ?? list?.split('|') ?? letters) {
+      seen += 1;
+      if (seen > MAX_GLOB_FORMS) return true;
+      forms.push(form.slice(0, group.index) + choice + rest);
+    }
   }
-  return [...forms].some(isStylesheetRequest);
+  return false;
 }
 
 /**
