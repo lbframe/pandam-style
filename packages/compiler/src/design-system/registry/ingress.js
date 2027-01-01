@@ -26,6 +26,7 @@
 
 import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
 import { RESETS } from '../policy/global-domains';
+import { approvedStylesheetsFault } from '../policy/stylesheets';
 import { originsFault } from '../policy/url-domains';
 import { isMarkerName } from '../policy/markers';
 import { OPTIONAL_PATTERN_IDS, patternHint } from '../patterns/optional';
@@ -50,6 +51,7 @@ const NAMED = {
     'packages',
     'overrides',
     'approvedResources',
+    'approvedStylesheets',
     'meta',
   ],
   package: [
@@ -156,6 +158,10 @@ class ShapeError extends Error {
 }
 
 const SHAPE_HINTS = {
+  'stylesheet-list':
+    " approvedStylesheets is a list of names, such as ['@acme/ui/styles.css'].",
+  'stylesheet-name':
+    " An approved stylesheet is the exact name of one file of an installed package, such as '@acme/ui/styles.css': no path, folder, pattern or query.",
   'module-namespace':
     ' Import the default export of the package: import brand from "<package>".',
 };
@@ -192,6 +198,17 @@ export function assertCollections(definition, packages = null) {
     throw new PmsError([
       shapeDiagnostic('resource-origins', ['resourceOrigins']),
     ]);
+  // #580: the stylesheets of installed packages that a page can import.
+  if (definition.approvedStylesheets !== undefined) {
+    const fault = approvedStylesheetsFault(definition.approvedStylesheets);
+    if (fault !== null)
+      throw new PmsError([
+        shapeDiagnostic(fault.reason, [
+          'approvedStylesheets',
+          ...(fault.index === undefined ? [] : [{ index: fault.index }]),
+        ]),
+      ]);
+  }
   Object.values(definition.tokens ?? {}).forEach((category, index) => {
     if (category == null)
       throw new PmsError([

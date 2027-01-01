@@ -22,6 +22,7 @@
 import path from 'node:path';
 import { evaluateStaticExpression } from './static-evaluator';
 import { diagnostic, Codes } from '../../protocol/diagnostics';
+import { isPackageStylesheet } from '../../design-system/policy/stylesheets';
 import { mintTokenRef } from '../../design-system/tokens/ref';
 import {
   isStylesheetRequest,
@@ -403,15 +404,32 @@ export function readModuleFacts(programPath, ctx) {
   readDynamicModuleFacts(programPath, ctx);
 }
 
+/** #580: an import for its effect of a stylesheet that the definition names. */
+function isApproved(source, stmt, ctx) {
+  if (!isPackageStylesheet(source)) return false;
+  addSemanticUnit(ctx, 'stylesheets');
+  return (
+    stmt.node.specifiers.length === 0 &&
+    ctx.options.designSystem?.registry?.approvedStylesheets?.includes(
+      source,
+    ) === true
+  );
+}
+
 function refuseStylesheet(stmt, source, form, anchorPath, ctx) {
+  const message = isPackageStylesheet(source)
+    ? `Unapproved stylesheet of a package: "${source}". If the project ` +
+      'accepts it, the author of the definition adds the name to ' +
+      '`approvedStylesheets`, and the page writes ' +
+      `\`import '${source}';\` without a binding.`
+    : `Unapproved local stylesheet: "${source}". PandamStyle CSS is ` +
+      'static and extracted by the build.';
   pushDiag(
     ctx,
     diagnostic({
       code: Codes.FORBIDDEN_STYLE_CHANNEL,
       phase: 'imports',
-      message:
-        `Unapproved local stylesheet: "${source}". PandamStyle CSS is ` +
-        'static and extracted by the build.',
+      message,
       source: locationOf(stmt, ctx),
       rule: 'profile.closed.style-channel',
       anchorPath,
@@ -554,7 +572,7 @@ export function readStaticModuleFacts(programPath, ctx) {
         break;
       }
     }
-    if (isStyleRequest(source))
+    if (isStyleRequest(source) && !isApproved(source, stmt, ctx))
       refuseStylesheet(stmt, source, 'import', importAnchor(stmt), ctx);
 
     // 3. A local import from a covered root must resolve, or it is a gap.

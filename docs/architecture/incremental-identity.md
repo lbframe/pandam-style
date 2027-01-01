@@ -44,7 +44,7 @@ each input in one project and reads this page. A `-` in the columns `css map`, `
 | `definition.markers`, `definition.patterns`, `definition.enhancements`, `definition.packages`, `definition.overrides`, `tokens.radii`, `tokens.fontWeights`, `tokens.lineHeights`, `tokens.letterSpacings`, `tokens.shadows`, `tokens.easings`, `tokens.sizes`, `tokens.filters`, `tokens.transforms`, `tokens.opacities`, `tokens.zIndices`, `tokens.ratios`, `resources: global`, `resources: fontFace`, `resources: variable` | x | x | x | x | x | - | - | x | x | - |
 | `definition.themes`, `bytes of a resource file`, `file of a package`, `resources: gradient`, `resources: animation`, `resources: filter`, `resources: transform`, `resources: areas`, `resources: floatShape`, `resources: scrollbarColors`, `resources: svgMarker` | x | x | x | x | x | - | x | x | x | x |
 | `definition.propertyDomains`, `version of a package`, `tokens.colors`, `tokens.spacing`, `tokens.fontFamilies`, `tokens.fontSizes`, `tokens.durations`, `tokens.borderWidths`, `resources: background`, `resources: content` | x | x | x | x | x | - | - | x | x | x |
-| `definition.resourceOrigins`, `definition.approvedResources`, `module of a package, the same data` | - | - | - | - | - | - | - | - | - | - |
+| `definition.resourceOrigins`, `definition.approvedResources`, `definition.approvedStylesheets`, `module of a package, the same data` | - | - | - | - | - | - | - | - | - | - |
 | `definition.reset` | x | x | x | x | x | x | - | x | x | - |
 | `definition.meta`, `metadata of a member` | - | - | x | x | - | - | - | x | - | - |
 | `order of the definition` | - | x | x | x | x | - | - | x | - | - |
@@ -69,7 +69,7 @@ What follows from it:
   first use of a token in a page, or its last one, changes the rules of the tokens too.
 - `registryDigest` does not cover the order of a definition, its descriptions, the targets
   or the engine options. Do not use it alone as the key of a cache.
-- `resourceOrigins` and `approvedResources` only refuse. `maxRelayDepth` changes a page only when more modules
+- `resourceOrigins`, `approvedResources` and `approvedStylesheets` only refuse. `maxRelayDepth` changes a page only when more modules
   than that lie between it and the design system: its import is then refused.
 - The files of a resource are inputs: their names in the output hold a digest of the bytes.
 - A package counts by its prefix, name, version and data, and by the bytes of its files. Its

@@ -484,6 +484,10 @@ function spanProblem(span, { files, operations, namespaces, closed, options }) {
 }
 
 const EXAMPLE_PAGE = 'docs/reference/definition-format.md';
+// Its blocks are the files of one package and of two projects, which
+// `component-packages.test.mjs` of Vite and of Rsbuild builds and runs.
+const FILES_PAGE = 'docs/reference/component-packages.md';
+const FILE_MARK = /^file:(?:[\w@.-]+\/)*[\w@.-]+\.(\w+)$/;
 
 /**
  * Reads pages as an agent gets them. `files` maps a path of the agent package
@@ -558,9 +562,18 @@ export async function checkDocumentation({
             problems.push(`${file}: block ${index + 1} (${info}): ${problem}`);
         };
         const wrong = NOT_A_PLACEHOLDER.exec(
-          language === 'text' || language === 'jsx' ? '' : body,
+          ['text', 'jsx', 'tsx'].includes(language) ? '' : body,
         );
         if (wrong != null) report(`${wrong[0].trim()} is no placeholder`);
+        if (file === FILES_PAGE && mark.startsWith('file:')) {
+          counts.examples += 1;
+          report(
+            FILE_MARK.exec(mark)?.[1] === language
+              ? null
+              : 'the file has another language',
+          );
+          continue;
+        }
         switch (language) {
           case 'sh':
             for (const words of commandsOf(body)) {

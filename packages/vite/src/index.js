@@ -255,6 +255,32 @@ async function readDefinition(file, paths) {
   }
 }
 
+/** Whether Vite builds a library: a package that other projects load. */
+const isLibrary = (config) =>
+  [config, ...Object.values(config?.environments ?? {})].some(
+    (place) => place?.build?.lib,
+  );
+
+/**
+ * #580: a page holds the stylesheet of a library beside the one of the project.
+ * Two systems give one class name to one declaration, each with the weight that it
+ * has in its own stylesheet, and the order of the rules is then lost in both. So the
+ * class names of a library start with a prefix of its own, unless the project names one.
+ */
+function engineOptionsFor(engineOptions, definition, library) {
+  if (
+    !library ||
+    typeof definition?.systemId !== 'string' ||
+    (engineOptions != null && typeof engineOptions !== 'object') ||
+    engineOptions?.classNamePrefix !== undefined
+  )
+    return engineOptions;
+  return {
+    ...engineOptions,
+    classNamePrefix: `k${sha256(definition.systemId).slice(0, 6)}`,
+  };
+}
+
 // When Node loaded each definition first in this process.
 const nodeLoads = new Map();
 
@@ -780,9 +806,7 @@ export function pandamstyle(options = {}) {
       ...(transaction.sourceOverlays == null
         ? {}
         : { sourceOverlays: transaction.sourceOverlays }),
-      ...(transaction.definition === undefined
-        ? {}
-        : { definition: transaction.definition }),
+      ...definitionChange(transaction.definition),
     });
     revisionTaken(accepted.revision);
     if (transaction.definition !== undefined)
@@ -975,7 +999,7 @@ export function pandamstyle(options = {}) {
         removed: [],
         renamed: [],
         forceFullDiscovery: true,
-        ...(definition === undefined ? {} : { definition }),
+        ...definitionChange(definition),
       });
       revisionTaken(accepted.revision);
     } catch (error) {
@@ -1673,6 +1697,19 @@ export function pandamstyle(options = {}) {
     );
   }
 
+  const engineOptionsOf = (definition, place = config) =>
+    engineOptionsFor(userOptions.engineOptions, definition, isLibrary(place));
+
+  /** What a transaction says of a new definition: a library has its prefix too. */
+  const definitionChange = (definition) => {
+    if (definition === undefined) return {};
+    if (!isLibrary(config)) return { definition };
+    return {
+      definition,
+      config: { engineOptions: engineOptionsOf(definition) ?? {} },
+    };
+  };
+
   /** What the options say of a session, for this host and `readProjects`. */
   const sessionConfig = (rootDir) => ({
     projectId: userOptions.projectId ?? rootDir,
@@ -1691,6 +1728,7 @@ export function pandamstyle(options = {}) {
     return createProjectSession({
       ...sessionConfig(root),
       definition,
+      engineOptions: engineOptionsOf(definition),
       ...(testsOnly() ? { publication: 'none' } : {}),
       ...(definitionPath == null ? {} : { definitionFile: definitionPath }),
       ...(servesChecks() ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS } : {}),
@@ -2311,7 +2349,19 @@ export function pandamstyle(options = {}) {
   return {
     name: 'pandamstyle',
     enforce: 'pre',
-    [PROJECT]: sessionConfig,
+    [PROJECT]: async (rootDir, viteConfig) => {
+      const project = sessionConfig(rootDir);
+      if (!isLibrary(viteConfig)) return project;
+      // The session of the reader loads the definition again, and says its faults.
+      const definition = await importDefinition(
+        userOptions.definition,
+        rootDir,
+      ).catch(() => null);
+      return {
+        ...project,
+        engineOptions: engineOptionsOf(definition, viteConfig),
+      };
+    },
 
     buildApp: {
       order: 'pre',

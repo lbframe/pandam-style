@@ -98,6 +98,32 @@ describe('PandamStyle absorbed static evaluator and pass state', () => {
 });
 
 describe('PandamStyle absorbed atomic and variable engine', () => {
+  test.each(['x', 'kit', 'kit-', '_', 'a_b-'])(
+    'a theme wins over the base with the class prefix %s, wherever its rule is',
+    (classNamePrefix) => {
+      const { injected, themeClasses } = engine.buildDesignSystem(
+        {
+          systemId: 'prefixed',
+          tokens: { colors: { ink: { value: '#111111' } } },
+          themes: {
+            dark: { tokens: { colors: { ink: { value: '#eeeeee' } } } },
+          },
+        },
+        { classNamePrefix },
+      );
+      const rules = Object.entries(injected).map(([key, rule]) => [
+        key,
+        rule,
+        rule.priority,
+      ]);
+      const name = themeClasses.dark.split(' ')[0];
+      expect(name.startsWith(classNamePrefix)).toBe(true);
+      expect(engine.processStylexRules(rules, { useLayers: false })).toContain(
+        `.${name}.${name}, .${name}.${name}:root{`,
+      );
+    },
+  );
+
   test('generates deterministic atoms, property conflicts, conditions, and deduplicated rules', () => {
     const namespaces = {
       card: {

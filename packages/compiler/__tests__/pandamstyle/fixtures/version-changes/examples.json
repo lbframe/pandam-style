@@ -460,6 +460,41 @@
       }
     },
     {
+      "id": "field-approvedStylesheets",
+      "title": "a field `approvedStylesheets` of your own in the definition",
+      "baseline": "alpha2",
+      "guide": [
+        "`approvedStylesheets`",
+        "stylesheet-list"
+      ],
+      "before": {
+        "definition": {
+          "approvedStylesheets": "./site.css"
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_INVALID_DEFINITION",
+          "rule": "definition.shape",
+          "reason": "stylesheet-list"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "definition": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
       "id": "field-packages",
       "title": "a field `packages` of your own in the definition",
       "baseline": "alpha2",

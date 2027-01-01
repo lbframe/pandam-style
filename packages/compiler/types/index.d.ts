@@ -276,6 +276,11 @@ export interface Definition {
   readonly overrides?: PackageOverrides;
   /** The resources of packages that can publish a file or a global rule. */
   readonly approvedResources?: readonly string[];
+  /**
+   * #580: the stylesheets of installed packages that a page can import for their
+   * effect, by exact name: `@acme/ui/styles.css`. Their content is not checked.
+   */
+  readonly approvedStylesheets?: readonly string[];
   /** AG-03.1: the design system's own metadata (see `SystemMetadata`). */
   readonly meta?: SystemMetadata;
   readonly [key: string]: unknown;

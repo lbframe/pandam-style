@@ -1041,6 +1041,9 @@ export function buildRegistry(
     ...(definition.reset === undefined ? {} : { reset: definition.reset }),
     ...patterns,
     ...(packages === null ? {} : { packages: packages.identities }),
+    ...(definition.approvedStylesheets === undefined
+      ? {}
+      : { approvedStylesheets: [...definition.approvedStylesheets] }),
     recipes: recs,
     enhancements,
     propertyDomains,

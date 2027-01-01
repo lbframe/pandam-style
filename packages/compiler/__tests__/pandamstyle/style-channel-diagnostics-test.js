@@ -90,6 +90,12 @@ async function withPage(text, run, options = {}) {
           definition: { ...definition, conditions },
         });
       },
+      async approve(approvedStylesheets) {
+        await session.applyChanges({
+          ...emptyMutation(await revision()),
+          definition: { ...definition, approvedStylesheets },
+        });
+      },
     });
   } finally {
     try {
@@ -327,6 +333,109 @@ describe('a request whose path is a stylesheet', () => {
         await codesOf(project, "export type { Css } from './x.css?inline';"),
       ).toEqual([]);
     });
+  });
+});
+
+const UI = '@acme/ui/styles.css';
+const approvedUi = { definition: { approvedStylesheets: [UI] } };
+
+test('a page imports the stylesheet of a package that the definition names, for its effect', async () => {
+  const page = `import '${UI}';\nexport const sheet = create({ root: { display: 'block' } });`;
+  await withPage(page, async (project) => {
+    const [refused] = await parity(project);
+    expect(refused).toMatchObject({
+      code: channelCode,
+      rule: 'profile.closed.style-channel',
+      fixes: [{ target: { source: UI, form: 'import' } }],
+    });
+    expect(refused.message).toContain('`approvedStylesheets`');
+    // The page has no edit, and each change of the list reads it again.
+    await project.approve([UI]);
+    expect((await project.check()).outcome).toBe('success');
+    expect((await project.readArtifact()).javascript).toContain(
+      `import '${UI}';`,
+    );
+    await project.approve(['@acme/ui/print.css']);
+    await parity(project);
+    await project.approve([UI, '@acme/ui/print.css']);
+    expect((await project.check()).outcome).toBe('success');
+    await project.approve(undefined);
+    await parity(project);
+  });
+});
+
+test.each([
+  ['another file of the package', "import '@acme/ui/other.css';"],
+  ['a longer path', "import '@acme/ui/dist/../styles.css';"],
+  ['the same words in a path', "import './@acme/ui/styles.css';"],
+  ['a binding', `import styles from '${UI}';`],
+  ['a namespace', `import * as styles from '${UI}';`],
+  ['an import when it runs', `export const load = () => import('${UI}');`],
+  ['a require', `export const load = () => require('${UI}');`],
+  // The approval opens no other way for a style.
+  [
+    'a raw class beside it',
+    `import '${UI}';\nexport const page = <div className="ui-button" />;`,
+  ],
+  [
+    'an inline style beside it',
+    `import '${UI}';\nexport const page = <div style={{ color: 'red' }} />;`,
+  ],
+])('an approved stylesheet does not admit %s', async (_title, text) => {
+  await withPage(
+    text,
+    async (project) => {
+      const [refused] = await parity(project);
+      expect(refused.code).toBe(channelCode);
+    },
+    approvedUi,
+  );
+});
+
+test.each([
+  [null, 'stylesheet-list'],
+  [UI, 'stylesheet-list'],
+  [{ 0: UI }, 'stylesheet-list'],
+  [[UI, UI], 'stylesheet-duplicate'],
+  ...[
+    42,
+    '',
+    'styles.css',
+    './styles.css',
+    '../ui/styles.css',
+    '/ui/styles.css',
+    '#ui/styles.css',
+    '@acme/ui',
+    '@acme/styles.css',
+    '@acme/ui/',
+    '@acme/ui/*.css',
+    '@acme/ui/../styles.css',
+    '@acme/ui/./styles.css',
+    '@acme/ui//styles.css',
+    '@acme\\ui\\styles.css',
+    '@acme/ui/styles.css?inline',
+    '@acme/ui/styles.scss',
+    '@acme/ui/styles',
+    'https://cdn.example.com/styles.css',
+    'file:///ui/styles.css',
+  ].map((name) => [[name], 'stylesheet-name']),
+])('the approval %j is refused with its place', (list, reason) => {
+  const given = { systemId: 'style-probe', approvedStylesheets: list };
+  let refusal;
+  try {
+    compiler.buildDesignSystem(given);
+  } catch (error) {
+    [refusal] = error.diagnostics;
+  }
+  expect(refusal).toMatchObject({
+    code: 'PMS_INVALID_DEFINITION',
+    rule: 'definition.shape',
+    context: {
+      reason,
+      field: Array.isArray(list)
+        ? ['approvedStylesheets', { index: list.length - 1 }]
+        : ['approvedStylesheets'],
+    },
   });
 });
 

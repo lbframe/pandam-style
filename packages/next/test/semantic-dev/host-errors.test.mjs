@@ -19,7 +19,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { withPandamStyle } from '../../src/index.js';
 import { assertReactCompilerQualification } from '../../src/react-compiler-contract.js';
-import { keepCssFeatures } from '../../src/turbopack-config.js';
+import { keepCssFeatures, turbopackRoot } from '../../src/turbopack-config.js';
 import {
   createOwner,
   finishProduction,
@@ -574,4 +574,69 @@ test('a record file that cannot be written leaves the record on stderr', (t) => 
   const { status, stderr } = run(['dev', '--record-file=missing/r.json']);
   assert.equal(status, 40);
   assert.equal(JSON.parse(stderr).kind, 'pandamstyle-next-failure');
+});
+
+// #580. Turbopack reads no file above its root.
+test('the root of Turbopack holds the project and the installed Next', (t) => {
+  const at = temporary(t);
+  const make = (name, files) => {
+    for (const file of files) {
+      const target = path.join(at, name, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, '{"name":"any","version":"1.0.0"}');
+    }
+    return path.join(at, name);
+  };
+  const NEXT = 'node_modules/next/package.json';
+  const single = make('single', ['package.json', NEXT]);
+  assert.equal(turbopackRoot({}, single), single);
+
+  // npm and yarn install Next at the top of the repository.
+  const hoisted = make('hoisted', [NEXT, 'apps/site/package.json']);
+  const site = path.join(hoisted, 'apps/site');
+  assert.equal(turbopackRoot({}, site), hoisted);
+  // The project has a directory of its own, without Next.
+  make('hoisted', ['apps/site/node_modules/other/package.json']);
+  assert.equal(turbopackRoot({}, site), hoisted);
+
+  // pnpm installs it at the top, and links it in the project.
+  const store = 'node_modules/.pnpm/next@1.0.0/node_modules/next';
+  const linked = make('linked', [
+    `${store}/package.json`,
+    'apps/site/node_modules/other/package.json',
+  ]);
+  const user = path.join(linked, 'apps/site');
+  fs.symlinkSync(
+    path.join(linked, store),
+    path.join(user, 'node_modules/next'),
+    'dir',
+  );
+  assert.equal(turbopackRoot({}, user), linked);
+
+  const without = make('without', ['package.json']);
+  assert.equal(turbopackRoot({}, without), without);
+
+  // What the configuration names, in the order of Next.
+  for (const config of [
+    { turbopack: { root: hoisted } },
+    { outputFileTracingRoot: hoisted, turbopack: { root: single } },
+  ])
+    assert.equal(turbopackRoot(config, site), hoisted);
+  assert.equal(turbopackRoot({ turbopack: { root: site } }, site), site);
+  for (const [config, option] of [
+    [{ turbopack: { root: single } }, 'turbopack.root'],
+    [{ turbopack: { root: path.join(at, 'absent') } }, 'turbopack.root'],
+    [
+      { turbopack: { root: path.join(site, 'node_modules') } },
+      'turbopack.root',
+    ],
+    [{ outputFileTracingRoot: single }, 'outputFileTracingRoot'],
+  ])
+    assert.throws(
+      () => turbopackRoot(config, site),
+      (error) => {
+        assert.deepEqual(fields(error), refused({ option }));
+        return true;
+      },
+    );
 });

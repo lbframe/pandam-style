@@ -64,6 +64,7 @@ const RESERVED = new Set([
 const RECORDS = ['tokens', 'themes', 'conditions', 'recipes', 'resources'];
 const FIELDS = new Set(['format', 'url', 'needs', 'markers', ...RECORDS]);
 const PROJECT_FIELDS = {
+  approvedStylesheets: 'The project approves each stylesheet itself.',
   enhancements: 'The project writes it, with the full name of the token.',
   meta: 'Describe the tokens, themes, conditions and recipes instead.',
   packages:
