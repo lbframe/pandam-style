@@ -479,6 +479,10 @@ const before = (property, values = []) => [
   ),
 ];
 
+// The compiler writes this one after the class, with the same meaning. The
+// values show that, and the text has to be this one.
+const COMPILED = { '[dir="rtl"] &': ':is([dir="rtl"] *)' };
+
 /** What a definition cannot have, and no document claims. */
 export const REFUSED = [
   ':modal',
@@ -503,10 +507,11 @@ const messageOf = (error) =>
 
 /**
  * `{ cases, refused, notAdmitted, resolution }`. A case is `{ id, admitted,
- * features, className, css, lost, plain, without }`. `plain` is a function of a
- * class name, and `lost` is `css` without the rule that the case is about. The
- * element has one of the declarations of `without` before the class of the case:
- * another value, so that the loss of the initial value is seen too.
+ * features, className, css, lost, plain, compiled, without }`. `plain` is a
+ * function of a class name. `compiled` is too, for a rule that the compiler
+ * writes with another text. `lost` is `css` without the rule that the case is
+ * about. The element has one of the declarations of `without` before the class
+ * of the case: another value, so that the loss of the initial value is seen too.
  * `refused` is what a definition cannot have, `notAdmitted` what the targets
  * refuse, or do not know, by feature.
  */
@@ -565,7 +570,13 @@ export function engineCases(profile = 'pandamstyle:default@1') {
     );
     return { sheet, text: targets.applyTransforms(css) };
   };
-  const add = (id, definition, style, plain, { kept, without = [''] } = {}) => {
+  const add = (
+    id,
+    definition,
+    style,
+    plain,
+    { kept, without = [''], compiled } = {},
+  ) => {
     let system = definition === null ? everyValue : null;
     let sheet;
     let text;
@@ -603,6 +614,7 @@ export function engineCases(profile = 'pandamstyle:default@1') {
       css: `${variables}\n${text}`,
       lost: `${variables}\n${lost}`,
       plain,
+      compiled,
       without,
     });
   };
@@ -661,7 +673,13 @@ export function engineCases(profile = 'pandamstyle:default@1') {
           : `.${name}${condition}`;
         return `${base} ${selector} { ${own} }`;
       },
-      { kept: { color: token('colors.ink') } },
+      {
+        kept: { color: token('colors.ink') },
+        compiled:
+          COMPILED[condition] &&
+          ((name) =>
+            `.${name} {} .${name}${COMPILED[condition]} { color: #ffcc00 }`),
+      },
     );
   }
 
