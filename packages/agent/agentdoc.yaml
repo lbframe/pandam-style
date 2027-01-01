@@ -111,7 +111,7 @@ spec:
       source:
         path: docs/reference/packages.md
         section: the-stylesheet-of-a-package
-        sha256: bc29c07d4f1d11f16f8664ec039d33717892d306ecc3e491c33b4c79b849d525
+        sha256: 0100d5376c057c14c157078aea98bf4658e31207cb5b536c2f8265cdfeb3e155
     - id: reference-package-overrides
       key: requirement.reference-package-overrides
       value: implemented

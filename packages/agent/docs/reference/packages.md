@@ -113,7 +113,10 @@ The refusal covers each form whose text names a stylesheet: `import`, `export â€
 them in a review:
 
 - `new URL('./theme.css', import.meta.url)`. It gives an address, which a page can also use for other things.
-- A glob that names no such extension, such as `import.meta.glob('./themes/*')`, or a computed one.
+- A glob that names no such extension, such as `import.meta.glob('./themes/*')` or `./*.s[a-c]ss`, or a
+  computed one. One with more than 1,000 possible extensions is refused.
+- A glob in another form: `import.meta?.glob`, `(import.meta as any).glob`, `'./*.css' as string` and
+  `import.meta.globEager`, which Vite no longer has.
 - `require.context()` and `import.meta.webpackContext()`.
 
 A file that the package does not have is refused by the bundler. The compiler does not know the aliases:
