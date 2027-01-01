@@ -780,11 +780,18 @@ export function pandamstyle(options = {}) {
     definitionModules?.files() ??
     new Set(definitionPath == null ? [] : [definitionPath]);
 
-  // The client of Vite asks for the module of an update with its time, once.
-  async function followUpdateRequest({ pathname }) {
+  // The client of Vite asks for the module of an update with its time, once. Vite
+  // knows a module by its address below the base, decoded and with its query
+  // (#612). The graph takes the time of the update away.
+  async function followUpdateRequest({ pathname, search }) {
     const { client } = server.environments;
-    const url = `/${path.posix.relative(config.base, pathname)}`;
-    const module = await client.moduleGraph.getModuleByUrl(url);
+    const url = path.posix.relative(
+      decodeURI(config.base),
+      decodeURI(pathname),
+    );
+    const module = await client.moduleGraph.getModuleByUrl(
+      `/${url}${decodeURI(search)}`,
+    );
     if (transformedArtifacts.has(module?.file)) missedFiles.add(module.file);
   }
 

@@ -30,7 +30,15 @@ const spacing = Object.fromEntries(
   ['sm', 'md', 'lg'].map((name, index) => [name, { value: `${index + 1}px` }]),
 );
 
-async function open(t, { accepts }) {
+/**
+ * `file` is the name of the module `b` without its extension. With a `query`, the
+ * page alone loads it, as a script of the HTML: no covered source can add one.
+ */
+async function open(
+  t,
+  { accepts, file: special = 'b', query: added = '', base = '/sub/' },
+) {
+  const fileOf = (name) => (name === 'b' ? special : name);
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'pms-missed-edits-')),
   );
@@ -39,7 +47,7 @@ async function open(t, { accepts }) {
   // `text` is what a module says, `token` its style: `absent` is refused.
   const save = (name, text, token = 'sm') =>
     write(
-      `src/${name}.js`,
+      `src/${fileOf(name)}.js`,
       `import { create, props, token } from '../.pandamstyle/design.pandamstyle.js';
 const styles = create({ box: { padding: token('spacing.${token}') } });
 export const ${name} = ['${text}', props(styles.box).className];
@@ -54,7 +62,12 @@ ${accepts ? ACCEPTS : ''}`,
   write('package.json', '{"type":"module"}');
   write(
     'src/main.js',
-    NAMES.map((name) => `export { ${name} } from './${name}.js';\n`).join(''),
+    NAMES.filter((name) => name !== 'b' || added === '')
+      .map(
+        (name) =>
+          `export { ${name} } from ${JSON.stringify(`./${fileOf(name)}.js`)};\n`,
+      )
+      .join(''),
   );
   // The page loads this one too. No module of `src` imports it.
   write('plain.js', ACCEPTS);
@@ -62,7 +75,7 @@ ${accepts ? ACCEPTS : ''}`,
   const server = await createServer({
     configFile: false,
     root,
-    base: '/sub/',
+    base,
     cacheDir: path.join(root, 'cache'),
     logLevel: 'silent',
     server: { host: '127.0.0.1', port: 0 },
@@ -80,8 +93,15 @@ ${accepts ? ACCEPTS : ''}`,
   if (!server.watcher._readyEmitted) await once(server.watcher, 'ready');
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const get = async (name, query = '') => {
-    const file = name === 'plain' ? 'plain.js' : `src/${name}.js`;
-    const answer = await fetch(`${origin}/sub/${file}${query}`);
+    const file = name === 'plain' ? 'plain.js' : `src/${fileOf(name)}.js`;
+    const own = name === 'b' ? added : '';
+    // `fetch` encodes as a browser does, and neither encodes a `%`.
+    const address = `${base}${file}`.replaceAll('%', '%25');
+    const answer = await fetch(
+      origin +
+        address +
+        [query, own].filter(Boolean).join('&').replace(/&\?/, '&'),
+    );
     const text = await answer.text();
     // Without the addresses of Vite, which have the time of an update.
     return answer.ok ? text.replace(/[?&]t=\d+|^\/\/# source.*$/gm, '') : null;
@@ -107,7 +127,14 @@ ${accepts ? ACCEPTS : ''}`,
   hot.send = (...message) => {
     const [{ type, updates = [] }] = message;
     const query = `?t=${updates[0]?.timestamp}`;
-    const names = updates.map((one) => path.basename(one.path, '.js'));
+    const names = [
+      ...new Set(
+        updates.map((one) => {
+          const name = path.basename(one.path.split('?')[0], '.js');
+          return name === special ? 'b' : name;
+        }),
+      ),
+    ];
     if (type === 'full-reload') heard.push('load');
     if (type === 'update') heard.push(names.sort().join(' '));
     work = work.then(async () => {
@@ -125,7 +152,7 @@ ${accepts ? ACCEPTS : ''}`,
   t.after(() => edge.close());
   const onServer = async (load) => {
     const { a, b, c } = await load();
-    return { a, b, c };
+    return added === '' ? { a, b, c } : { a, c };
   };
   const servers = {
     ssr: () => onServer(() => server.ssrLoadModule('/src/main.js')),
@@ -256,6 +283,40 @@ for (const accepts of [true, false]) {
     await host.isCurrent({ b: 'third', c: 'second' });
   });
 }
+
+// #612: a page asks for a module by its address, not by the name of its file.
+for (const [what, options] of [
+  ['with a space', { file: 'b x' }],
+  ['with an accent', { file: 'bé' }],
+  ['in another script', { file: '日本' }],
+  ['of a route', { file: '[...b]' }],
+  ['with signs', { file: "(b)&+=,;@$'x" }],
+  ['with a percent sign', { file: 'b%20x', query: '?v=1' }],
+  ['with a query', { query: '?v=1' }],
+  ['with a space and a query', { file: 'b x', query: '?v=é' }],
+  ['below a base with a space', { base: '/my é/' }],
+])
+  test(`a file ${what} that is refused again before the page asked for it`, async (t) => {
+    const host = await open(t, { ...options, accepts: true });
+    host.save('a', 'first', 'absent');
+    await host.refused();
+    host.save('b', 'second');
+    await host.quiet();
+    const release = host.hold();
+    host.save('a', 'second');
+    await host.accepted();
+    await delay(300);
+    host.save('a', 'second', 'absent');
+    await host.refused();
+    release();
+    await host.quiet();
+    host.heard.length = 0;
+    host.save('a', 'third');
+    await host.accepted();
+    await host.quiet();
+    assert.deepEqual(host.heard, ['a b']);
+    await host.isCurrent({ a: 'third', b: 'second' });
+  });
 
 test('a file that is not of PandamStyle is told by Vite alone', async (t) => {
   const host = await open(t, { accepts: true });

@@ -494,8 +494,9 @@ export function pandamstyle(options = {}) {
         packageWatcher?.follow(packageFiles);
       };
       // Rspack watches them, missing ones too. In `node_modules` it can miss
-      // another version, which has the same time. A refused load has its own
-      // list: one of them has the correction.
+      // another version, which has the same time, and also a package that a
+      // rename replaced, with a new time. A refused load has its own list: one
+      // of them has the correction.
       const definitionParts = () => [
         ...(definitionLoader?.files() ?? []),
         ...packageFiles,

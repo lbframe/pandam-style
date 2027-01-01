@@ -334,6 +334,9 @@ with the text before and after.
 
 ### Vite
 
+- An edit made while another file is refused also reaches the open page when the name of its file has
+  a space, an accent or another sign that an address encodes, or when the page asks for it with a
+  query (#612). When the page asked during a second refusal, it kept the old module.
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
 - A development server no longer stops after a save of a definition that imports a module of

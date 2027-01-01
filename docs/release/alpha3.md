@@ -128,7 +128,6 @@ Each one was open on 2027-01-01. The text is from the issue, and nothing was mea
 | #571 | In development, a definition that needs a loader of the host, such as `--import tsx`, may not load. A link that points to another file is not followed |
 | #615 | Rsbuild: a watch build does not see that the link of a design-system package was removed |
 | #598 | Next with Turbopack: repeated edits of a large font can end with `PMS_TRANSPORT_RETENTION_LIMIT` |
-| #612 | Vite: an edit made during a refusal can be missing in a file whose name needs an encoding |
 | #475, #547 | The types accept a few forms that the compiler refuses |
 | #479 | A condition with both `all` and `marker` ignores the marker |
 | #482 | An ellipsis and a line clamp on one element show one line. An ellipsis has no effect on an inline element |
@@ -136,12 +135,14 @@ Each one was open on 2027-01-01. The text is from the issue, and nothing was mea
 | #542 | The two historical style resolutions get block sides wrong in vertical text |
 | #550 | The approval of a resource of a package is by name: a new version can give that name to another kind |
 
-Three more limits have no open issue:
+Four more limits have no open issue:
 
 - Next development, also without PandamStyle: an edit saved while the page reloads can be missing
   until the next save (#569).
 - Rsbuild development: a save without a change loads the page once. Two loads for one save are rare:
   Rspack reported it twice, or the page of a server was still loading (#604).
+- Vite, also without PandamStyle: no module can import a file whose name has a `%`, a `#` or a `?`.
+  A script of the HTML can name one with a `%`, but an edit of it needs a page load by hand.
 - Two versions of one package of components on one page do not work: the last stylesheet wins. These
   packages were tried with npm workspaces only, not with pnpm or Yarn (#580).
 
