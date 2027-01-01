@@ -3198,7 +3198,7 @@ reviewedOverrides:
     subject: component:pandamstyle/agent
     key: requirement.reference-package-stylesheet
     value: implemented
-    reason: "The compiler refuses each stylesheet that a page imports, unless the definition names it exactly and the import has no binding. The suite refuses paths, folders, patterns, queries and a name written twice, follows an entry that is added and removed, and compiles the pages that import it again. The compiler reads no approved file, and resolves no package: the bundler refuses an unknown one."
+    reason: "The compiler refuses each stylesheet that a page imports, unless the definition names it exactly and the import has no binding. The suite refuses paths, folders, patterns, queries and a name written twice, follows an entry that is added and removed, and compiles the pages that import it again. It refuses an alias of the bundler, a package that is not installed and the project itself, by its name or through a link, and accepts an installed package and a workspace. The compiler reads no approved file and no alias: the bundler refuses a file that the package does not have."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
