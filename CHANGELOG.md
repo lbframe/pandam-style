@@ -70,8 +70,10 @@ with the text before and after.
 - A selector has one weight for one meaning (#578). `:hover[aria-selected="true"]` weighed less than
   `[aria-selected="true"]` alone, so its style was lost, and `[data-open]::before` less than
   `::before`. The place of an attribute no longer counts, and a pseudo-element keeps its
-  weight after a function. The default conditions, and definitions without such a selector, keep
-  their output.
+  weight after a function. Two other definitions change (#614): a parent, `[data-theme] &`, now
+  wins over `:not([data-z])`, where the declared values decided before, and an attribute with two
+  colons in its value, `[data-key="a:b:c"]`, weighs as each other attribute. It lost to `:hover`.
+  The default conditions keep their output.
 
 ### Browsers
 
