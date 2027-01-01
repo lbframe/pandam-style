@@ -111,7 +111,7 @@ grep -rnE "border(Block|Inline)?(Start|End|Top|Right|Bottom|Left)?['\"]?: *(\[|\
 # 4. A style with a set of declarations
 grep -rn '\$use' src
 # 5. A stylesheet or a style library in an import, an export, a require or a glob
-grep -rniE "(import|from|require).*(\.(css|less|styl|stylus|sss)\b|(\{|,|\.)([ps]c|sa|postc)ss\b|[{,]css\b|s\[ac\]ss|@(stylexjs|pandacss)/)" src
+grep -rniE "import\.meta.*glob|['\"\`][^'\"\`]*(\.|\?[^'\"\`]*\b)(css|s[ac]ss|less|styl|stylus|pcss|postcss|sss)\b|['\"]@(stylexjs|pandacss)/" src
 ```
 
 ### Types

@@ -392,6 +392,31 @@ test.each([
   });
 });
 
+// Each name of a group, in the place of the extension: 900 of them, or the last.
+const names = (count, last = []) =>
+  `{${[...Array.from({ length: count }, (_, index) => `n${index}`), ...last].join(',')}}`;
+const REFUSED_GLOBS = [
+  ["import.meta.glob('./*.css')", './*.css'],
+  ["import.meta.glob('./*.CSS', { eager: true })", './*.CSS'],
+  [
+    "import.meta.glob('./src/**/*.module.scss', { query: '?inline', import: 'default' })",
+    './src/**/*.module.scss',
+  ],
+  ['import.meta.glob(`./a/*.pcss`)', './a/*.pcss'],
+  ["import.meta.glob<string>('./*.less')", './*.less'],
+  ["import.meta['glob']('./*.css')", './*.css'],
+  ["import.meta.glob(['./*.js', './*.css'])", './*.css'],
+  ["import.meta.glob('./*.{js,css}')", './*.{js,css}'],
+  ["import.meta.glob('./*.s[ac]ss')", './*.s[ac]ss'],
+  ["import.meta.glob('./*.@(sass|js)')", './*.@(sass|js)'],
+  ["import.meta.glob('./{a.js,b/*.{ts,css}}')", './{a.js,b/*.{ts,css}}'],
+  // #631: the end is in a group, or an open group holds a dot after it.
+  ["import.meta.glob('./*.?(s)css')", './*.?(s)css'],
+  ["import.meta.glob('./*.{c,sc}ss')", './*.{c,sc}ss'],
+  ["import.meta.glob('./{*.{ts,js},b.css,c.js}')", './{*.{ts,js},b.css,c.js}'],
+  ["import.meta.glob([\n  './*.js',\n  './*.{js,css}',\n])", './*.{js,css}'],
+];
+
 // #625: the text of a glob says that it takes stylesheets, or the page passes.
 test('import.meta.glob of stylesheets is refused, and no other one', async () => {
   const codes = async (project, call) => {
@@ -405,20 +430,16 @@ test('import.meta.glob of stylesheets is refused, and no other one', async () =>
   };
   await withPage('', async (project) => {
     for (const [call, source] of [
-      ["import.meta.glob('./*.css')", './*.css'],
-      ["import.meta.glob('./*.CSS', { eager: true })", './*.CSS'],
-      [
-        "import.meta.glob('./src/**/*.module.scss', { query: '?inline', import: 'default' })",
-        './src/**/*.module.scss',
-      ],
-      ['import.meta.glob(`./a/*.pcss`)', './a/*.pcss'],
-      ["import.meta.glob<string>('./*.less')", './*.less'],
-      ["import.meta['glob']('./*.css')", './*.css'],
-      ["import.meta.glob(['./*.js', './*.css'])", './*.css'],
-      ["import.meta.glob('./*.{js,css}')", './*.{js,css}'],
-      ["import.meta.glob('./*.s[ac]ss')", './*.s[ac]ss'],
-      ["import.meta.glob('./*.@(sass|js)')", './*.@(sass|js)'],
-      ["import.meta.glob('./{a.js,b/*.{ts,css}}')", './{a.js,b/*.{ts,css}}'],
+      ...REFUSED_GLOBS,
+      // The groups before the end say nothing of it, however many they are.
+      ...[`./${'{a,b}'.repeat(40)}.{css,js}`, `./${names(900)}/*.{js,css}`].map(
+        (pattern) => [`import.meta.glob('${pattern}')`, pattern],
+      ),
+      // More ends than can be read: nothing says that none is a stylesheet.
+      ...[
+        `./*.${names(30)}${names(30)}${names(30)}`,
+        `./*.${names(900).repeat(3)}`,
+      ].map((pattern) => [`import.meta.glob('${pattern}')`, pattern]),
     ])
       expect([call, await codes(project, call)]).toEqual([
         call,
@@ -436,15 +457,59 @@ test('import.meta.glob of stylesheets is refused, and no other one', async () =>
       "globalThis.meta.glob('./*.css')",
       // Not seen, as the page of the packages says.
       "import.meta.glob('./themes/*')",
+      "import.meta.glob('./*.s[a-c]ss')",
+      "import.meta?.glob('./*.css')",
+      "(import.meta as any).glob('./*.css')",
+      "import.meta.glob('./*.css' as string)",
+      "import.meta.globEager('./*.css')",
       "((name) => import.meta.glob(`./${name}/*.css`))('x')",
       "new URL('./theme.css', import.meta.url).href",
       "import.meta.webpackContext('./themes', { regExp: /\\.css$/ })",
       "require.context('./themes', false, /\\.css$/)",
-      // A pattern of this kind has too many forms to read.
+      // The end alone is read.
       `import.meta.glob('./${'{a,b}'.repeat(40)}.js')`,
+      `import.meta.glob('./${names(900).repeat(3)}/*.{js,ts}')`,
+      `import.meta.glob('./*.${names(900)}')`,
     ])
       expect([call, await codes(project, call)]).toEqual([call, []]);
   });
+});
+
+// #631: a project finds its lines with the command of the page before it moves.
+test('search 5 of the version changes finds each refused form', () => {
+  const page = fs.readFileSync(
+    path.join(__dirname, '../../../../docs/reference/version-changes.md'),
+    'utf8',
+  );
+  const [, pattern] = /^# 5\..*\ngrep -rniE "(.*)" src$/m.exec(page);
+  // The text that the shell gives to grep.
+  const line = new RegExp(pattern.replace(/\\(["`])/g, '$1'), 'i');
+  const found = (text) => text.split('\n').some((one) => line.test(one));
+  const forms = [
+    ...REFUSED_GLOBS.map(([call]) => `export const all = ${call};`),
+    "import './theme.css';",
+    "import css from '@acme/ui/theme.css?inline';",
+    "import {\n  a,\n} from './a.module.scss';",
+    "export * from './theme.css';",
+    "export * from '@stylexjs/stylex';",
+    "import { css } from '@pandacss/dev';",
+    "import 'normalize.css';",
+    "await import(\n  './theme.sass'\n);",
+    'require(`./theme.sss`);',
+    "import './x.vue?type=style&lang=postcss';",
+    "import './x.vue?vue&type=style&index=0&lang.less';",
+    ...['styl', 'stylus', 'less', 'pcss', 'postcss'].map(
+      (name) => `import '@acme/ui/theme.${name}';`,
+    ),
+  ];
+  expect(forms.filter((form) => !found(form))).toEqual([]);
+  for (const other of [
+    "import { create } from '../.pandamstyle/design.pandamstyle.js';",
+    "import css from './css/index.js';",
+    'const less = more.css;',
+    'const url = import.meta.url;',
+  ])
+    expect([other, found(other)]).toEqual([other, false]);
 });
 
 const UI = '@acme/ui/styles.css';

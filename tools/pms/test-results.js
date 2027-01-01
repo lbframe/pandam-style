@@ -78,6 +78,7 @@ const DX_SUITES = [
   'packages/rsbuild/test/build-watch.test.mjs',
   'packages/rsbuild/test/owner-dev.test.mjs',
   'packages/rsbuild/test/superseded-round.test.mjs',
+  'packages/rsbuild/test/page-loads.test.mjs',
   'packages/rsbuild/test/persistent-cache.test.mjs',
   'packages/rsbuild/test/definition-modules.test.mjs',
   'packages/rsbuild/test/host-failure.test.mjs',

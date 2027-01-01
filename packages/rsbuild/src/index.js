@@ -19,6 +19,8 @@ import {
 } from '@pandamstyle/compiler/host';
 
 const NAME = 'pandamstyle-rsbuild';
+// How long a document that was asked for before a save can take.
+const FOLLOWED_MS = 5000;
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
@@ -494,8 +496,9 @@ export function pandamstyle(options = {}) {
         packageWatcher?.follow(packageFiles);
       };
       // Rspack watches them, missing ones too. In `node_modules` it can miss
-      // another version, which has the same time. A refused load has its own
-      // list: one of them has the correction.
+      // another version, which has the same time, and also a package that a
+      // rename replaced, with a new time. A refused load has its own list: one
+      // of them has the correction.
       const definitionParts = () => [
         ...(definitionLoader?.files() ?? []),
         ...packageFiles,
@@ -573,7 +576,6 @@ export function pandamstyle(options = {}) {
         // does for one compiler, and `compile` takes the missed files. `blocked`
         // stays from an earlier wait, and `isBlocked()` has the present.
         if (compilers.length > 1 && watching?.running) {
-          compiler.hooks.invalid.call(null, Date.now());
           watching.blocked = false;
           watching.invalid = true;
           return;
@@ -589,14 +591,27 @@ export function pandamstyle(options = {}) {
       // only the late one starts again, when no notice came for a moment. It
       // takes the current revision, and only a new change opens another one: so
       // it is not late a second time, and this ends.
+      //
+      // Rspack watches too, and has most often begun before this timer. Another
+      // compilation of the same bytes has another hash, for which the client of
+      // Rsbuild loads the page again (#604). So a notice starts the compilers
+      // only for a change that no revision has. One of a revision that is being
+      // compiled waits for its end, and starts them when that is a failure.
       const startCompilers = () => {
         clearTimeout(watchTimer);
         watchTimer = setTimeout(() => {
-          if (isClosing()) return;
-          const every = announced;
-          announced = false;
-          for (const item of compilers)
-            if (every || isLate(item)) startCompiler(item);
+          void enqueue(async () => {
+            const isTold = announced;
+            announced = false;
+            let every = isTold && (await hasNews());
+            if (isTold && !every && !round.isEnded) {
+              announced = compilers.some(({ watching }) => watching?.running);
+              every = !announced;
+            }
+            if (!every && !announced) awaited = false;
+            for (const item of compilers)
+              if (every || isLate(item)) startCompiler(item);
+          }).catch(() => {});
         }, 50);
       };
       const enqueue = (operation) => {
@@ -623,6 +638,79 @@ export function pandamstyle(options = {}) {
           throw definitionRefusal ?? error;
         });
       const fileDigest = (file) => fsp.readFile(file).then(digest, () => null);
+      // Whether an announced file is not the one of the last revision. Only these
+      // ones stay pending. It runs in the queue.
+      const hasPending = async () => {
+        for (const file of [...pendingFiles]) {
+          // Before the read: a notice that comes during it puts the file back.
+          pendingFiles.delete(file);
+          if (
+            !takenFiles.has(file) ||
+            takenFiles.get(file) !== (await fileDigest(file))
+          )
+            pendingFiles.add(file);
+        }
+        return pendingDiscovery || pendingFiles.size > 0;
+      };
+      /** Whether the disk has a change that the last revision does not have. */
+      const hasNews = async () =>
+        round === null ||
+        definitionRefusal !== null ||
+        (await hasPending()) ||
+        packagesMoved() ||
+        // What cannot be read is left to the next revision.
+        host.resourceFiles().then(
+          ({ changed }) => changed,
+          () => true,
+        );
+      // The client of Rsbuild loads its page after each compilation without an
+      // error, and no option stops it alone. So one environment needs no other
+      // load (#604). With a server, a page can have a document from before the
+      // last revision and the scripts of it, and nothing public tells which page
+      // does. So the plugin loads them all again. When more pages connect after
+      // that than it took away, one can have a document that was still on its
+      // way: all are loaded once more. This count only adds a load. It ends: each
+      // time it has one page more, and it stops after five seconds.
+      let connectedPages = 0;
+      let expectedPages = 0;
+      let followedUntil = 0;
+      let isFollowingPages = false;
+      const loadPages = () => {
+        expectedPages = connectedPages;
+        connectedPages = 0;
+        for (const environment of Object.values(devEnvironments))
+          environment.hot.send('full-reload');
+      };
+      const pageConnected = () => {
+        connectedPages += 1;
+        if (
+          connectedPages <= expectedPages ||
+          !round?.reloadSent ||
+          Date.now() > followedUntil
+        )
+          return;
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          void enqueue(async () => {
+            if (round.reloadSent) loadPages();
+          }).catch((error) => {
+            if (!isClosing())
+              reloadFailure = failureRecord(
+                'reload-transport',
+                publicCode(error),
+              );
+          });
+        }, 100);
+      };
+      const followPages = () => {
+        // The client loads the open pages now.
+        connectedPages = 0;
+        if (isFollowingPages || !devEnvironments || compilers.length === 1)
+          return;
+        isFollowingPages = true;
+        for (const { hot } of Object.values(devEnvironments))
+          hot.onConnect(pageConnected);
+      };
       const relative = (file) =>
         path.relative(root, file).split(path.sep).join('/');
       const isLocal = (file) =>
@@ -936,6 +1024,10 @@ export function pandamstyle(options = {}) {
           const nextDefinition =
             await movedDefinition().catch(refuseDefinition);
           definitionRefusal = null;
+          // Before they are compared: an edit from here on is not a taken one.
+          const taken = [];
+          for (const file of new Set([...changed, ...removed]))
+            taken.push([file, await fileDigest(file)]);
           const added = [];
           const actualChanged = [];
           for (const file of changed) {
@@ -971,9 +1063,6 @@ export function pandamstyle(options = {}) {
             !round
           ) {
             await abort();
-            const taken = [];
-            for (const file of new Set([...changed, ...removed]))
-              taken.push([file, await fileDigest(file)]);
             accepted = await project
               .applyChanges({
                 baseRevision: current.revision,
@@ -996,13 +1085,13 @@ export function pandamstyle(options = {}) {
             revision = accepted.revision;
             // A discovery takes more files than the ones that were reported.
             if (discover) takenFiles.clear();
-            for (const [file, sourceDigest] of taken)
-              takenFiles.set(file, sourceDigest);
             await followResourceFiles();
             for (const file of removed) {
               observedFiles.delete(file);
             }
           } else revision = current.revision;
+          for (const [file, sourceDigest] of taken)
+            takenFiles.set(file, sourceDigest);
           if (sameRevision(round?.revision, revision)) {
             applyStarted();
             return;
@@ -1035,6 +1124,8 @@ export function pandamstyle(options = {}) {
             definitionBytes,
             definitionChanged: nextDefinition !== undefined,
             reloadSent: false,
+            // Published, or refused by the compiler.
+            isEnded: false,
             refusal: null,
           };
           applyStarted();
@@ -1101,6 +1192,7 @@ export function pandamstyle(options = {}) {
       }
 
       async function settle({ stats, isFirstCompile }) {
+        if (api.context.action === 'dev') followPages();
         return enqueue(async () => {
           const results = stats?.stats ?? (stats ? [stats] : []);
           const snapshots = results.map((item) =>
@@ -1142,9 +1234,11 @@ export function pandamstyle(options = {}) {
                 target.refusal?.reason ?? 'host-compilation',
                 target.refusal?.causeCode,
               );
-            // An invalid revision answers for the ones that it superseded.
-            else if (isSuperseded(compilationFailure))
-              compilationFailure = null;
+            else {
+              target.isEnded = true;
+              // An invalid revision answers for the ones that it superseded.
+              if (isSuperseded(compilationFailure)) compilationFailure = null;
+            }
             emit('rejected', {
               reason: 'rspack-compilation',
               diagnostics: round.diagnostics,
@@ -1179,6 +1273,7 @@ export function pandamstyle(options = {}) {
             const ticket = round.ticket;
             const receipt = await host.commitPrepared(ticket);
             round.ticket = null;
+            round.isEnded = true;
             compilationFailure = null;
             compilationEnded();
             applySettled(target, 'published', receipt.generationId);
@@ -1201,18 +1296,16 @@ export function pandamstyle(options = {}) {
               clearTimeout(reloadTimer);
               reloadTimer = setTimeout(() => {
                 void enqueue(async () => {
-                  if (
-                    isClosing() ||
-                    target !== round ||
-                    pendingFiles.size ||
-                    pendingDiscovery
-                  )
+                  if (isClosing() || target !== round || (await hasPending()))
                     return;
                   if (target.reloadSent) return;
                   if (!devEnvironments) return;
                   await authenticate(target, activeFiles);
-                  for (const environment of Object.values(devEnvironments))
-                    environment.hot.send('full-reload');
+                  // One environment has the load of that client alone.
+                  if (compilers.length > 1) {
+                    loadPages();
+                    followedUntil = Date.now() + FOLLOWED_MS;
+                  }
                   target.reloadSent = true;
                   reloadFailure = null;
                   emit('reload', {
@@ -1249,6 +1342,8 @@ export function pandamstyle(options = {}) {
             // An error here would end the watch, and the build has written `dist`.
             if (watchesBuild()) api.logger.error(error);
           }
+        }).finally(() => {
+          if (announced) startCompilers();
         });
       }
 
@@ -1380,6 +1475,7 @@ export function pandamstyle(options = {}) {
               sessionEnded();
               compilationDied(error);
               void enqueue(abort).catch(() => {});
+              if (announced) startCompilers();
             });
             compiler.hooks.shutdown.tapPromise(NAME, close);
           },

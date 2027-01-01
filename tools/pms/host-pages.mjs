@@ -486,6 +486,27 @@ const expectedStyles = (route, { gap }) =>
       };
 
 /**
+ * A reading of a page that the host may load again after an edit: with several
+ * environments the Rsbuild adapter does so for a page opened within five seconds
+ * (#604). A reading of two documents says nothing, so it is taken again until
+ * `limit`. The last one counts, whatever it says. `read` gets the function that
+ * tells how many documents its page got.
+ */
+export async function readOneDocument(read, limit = 20000) {
+  const end = performance.now() + limit;
+  for (;;) {
+    let documents = () => 1;
+    const [{ value, reason }] = await Promise.allSettled([
+      read((count) => (documents = count)),
+    ]);
+    if (documents() < 2 || performance.now() > end) {
+      if (reason) throw reason;
+      return value;
+    }
+  }
+}
+
+/**
  * One route, without and with JavaScript. The problems are by check:
  * `firstPage`, `console`, `identity`, `variables`, `basePath`, `classes`,
  * `policy`. `hostStyles` are those of the host itself.
@@ -497,6 +518,7 @@ export async function inspectPage({
   expected,
   canonical,
   hostStyles,
+  onDocuments = () => {},
 }) {
   const url = origin + BASE + (route === '/' ? '' : route);
   const problems = {};
@@ -508,6 +530,14 @@ export async function inspectPage({
   );
   await plain.page.close();
   const live = await open(browser, url);
+  // A redirect is an answer for a document too, and no document.
+  onDocuments(
+    () =>
+      live.answers.filter(
+        ({ type, status }) =>
+          type === 'document' && (status < 300 || status === 304),
+      ).length,
+  );
   try {
     await waitHydrated(live);
     const hydrated = await live.page.evaluate(READ);
@@ -989,18 +1019,21 @@ export async function qualifyHostPages({
   });
   const hostStyles = HOST_STYLES[host.name];
   const heard = { development: [], production: [] };
-  const inspect = async (name, origin, expected) => {
+  const inspect = async (name, origin, expected, { edited = false } = {}) => {
     const mode = name.startsWith('development') ? 'development' : 'production';
     const pages = [];
     for (const route of ['/', '/lazy']) {
-      const page = await inspectPage({
-        browser,
-        origin,
-        route,
-        expected,
-        canonical,
-        hostStyles: hostStyles[mode],
-      });
+      const read = (onDocuments) =>
+        inspectPage({
+          browser,
+          origin,
+          route,
+          expected,
+          canonical,
+          hostStyles: hostStyles[mode],
+          onDocuments,
+        });
+      const page = await (edited ? readOneDocument(read) : read());
       assertClean(name, page);
       heard[mode].push(...page.heard);
       pages.push(page);
@@ -1259,6 +1292,7 @@ export async function qualifyHostPages({
         'development, deleted module',
         server.origin,
         VALUES.second,
+        { edited: true },
       );
       for (const { css, html } of pages)
         assert.ok(

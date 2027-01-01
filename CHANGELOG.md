@@ -265,6 +265,11 @@ with the text before and after.
   `.pcss`, `.postcss`, `.sss` or `.stylus`, or in capitals, such as `.CSS`; and
   `import.meta.glob('./*.css')`. [Packages](docs/reference/packages.md#the-stylesheet-of-a-package)
   names the forms that are not seen, such as `new URL('./theme.css', import.meta.url)`.
+- `import.meta.glob` with large groups no longer takes all the memory of Node (#631). The end of the
+  pattern decides, so groups before it cost nothing, and `'./{a,b}…/*.{css,js}'` is refused however
+  many there are. A pattern with more than 1,000 possible extensions is refused too.
+  [Search 5](docs/reference/version-changes.md#searches) now finds each form that is refused, also a
+  glob on several lines, `*.{c,sc}ss` and `./x.vue?type=style&lang=postcss`.
 - `props(card.root)` on a recipe that the definition does not declare says
   `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
   without the name.
@@ -312,6 +317,11 @@ with the text before and after.
 
 ### Hosts
 
+- `rsbuild dev` loads the open page once for an accepted save, and twice with several environments
+  (#604). It loaded it two or three times: the client of Rsbuild, a second compilation of the same
+  bytes that the adapter started, and the adapter each asked for a load. With a server, a page that
+  was opened or loaded during a save no longer keeps the old document: it is loaded once more.
+  [The page of the adapter](packages/rsbuild/README.md) has each case.
 - `pandamstyle-next` with Turbopack works in a repository with workspaces, without configuration
   (#580). npm, pnpm and yarn install `next` above the application, and Turbopack reads no file
   above its root, which was the application. The root is now the nearest directory with a
@@ -330,6 +340,9 @@ with the text before and after.
 
 ### Vite
 
+- An edit made while another file is refused also reaches the open page when the name of its file has
+  a space, an accent or another sign that an address encodes, or when the page asks for it with a
+  query (#612). When the page asked during a second refusal, it kept the old module.
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
 - A development server no longer stops after a save of a definition that imports a module of

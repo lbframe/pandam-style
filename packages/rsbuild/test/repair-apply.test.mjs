@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import nodeFs, { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -117,6 +117,56 @@ test(
       async () => displayOf(await published(fixture)) === 'grid',
       'the next save',
     );
+  },
+);
+
+// #631: on a file system without events, or with slow polling, the operation
+// starts the compilation of its own write.
+test(
+  'an applied repair is published when no watcher tells of its write',
+  linux,
+  async (t) => {
+    let isDeaf = false;
+    const { watch } = nodeFs;
+    t.mock.method(nodeFs, 'watch', (target, ...rest) => {
+      const listener = rest.pop();
+      return typeof listener === 'function'
+        ? watch(target, ...rest, (...event) => isDeaf || listener(...event))
+        : watch(target, ...rest, ...(listener === undefined ? [] : [listener]));
+    });
+    const { fixture, run } = await open(t, {
+      setup: (api) =>
+        api.modifyRspackConfig({
+          order: 'pre',
+          handler: (config) => {
+            config.watchOptions = { ignored: ['**/src/**'] };
+          },
+        }),
+    });
+    const { server } = await run.instance.startDevServer();
+    fixture.cleanups.push(() => server.close());
+    await waitFor(() => kinds(run, 'settled').length, 'the first compilation');
+    await delay(300);
+    writeFileSync(fixture.sourceFile, repairSource('absent', 'flex'));
+    await waitFor(
+      () => run.events.at(-1)?.reason === 'rspack-compilation',
+      'the rejected compilation',
+    );
+    await delay(300);
+    isDeaf = true;
+    const { dispatch } = workspace(
+      t,
+      fixture,
+      fixture.runtimeDir,
+      REPAIR_GRANTS,
+    );
+    const { rev, proposalId } = await simulateRepair(dispatch);
+    const applied = await dispatch('repair.apply', { rev, proposalId });
+    assert.deepEqual(applied.result?.publication, {
+      status: 'published',
+      generationId: 2,
+    });
+    assert.equal(displayOf(await published(fixture)), 'flex');
   },
 );
 

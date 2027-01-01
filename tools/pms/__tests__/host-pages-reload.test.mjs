@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { refusedPage, reload, Stop } from '../host-pages.mjs';
+import { readOneDocument, refusedPage, reload, Stop } from '../host-pages.mjs';
 
 /** `answers`: what each reload does, the last one for every later one. */
 function fakePage(...answers) {
@@ -111,4 +111,37 @@ test('a page is asked again only when Next read half of its manifest', () => {
   assert.equal(isFinal(500, NEXT_ERROR(CUT, 'readSettings')), true);
   assert.equal(isFinal(500, NEXT_ERROR('PMS_X', 'loadManifest')), true);
   assert.equal(isFinal(500, 'Internal Server Error'), true);
+});
+
+/** A reading for each entry: how many documents its page got, and its end. */
+const readings = (...list) => {
+  const read = async (onDocuments) => {
+    const [documents, end] = list[Math.min(read.count, list.length - 1)];
+    read.count += 1;
+    onDocuments(() => documents);
+    return end();
+  };
+  read.count = 0;
+  return read;
+};
+const destroyed = () => {
+  throw new Error('page.evaluate: Execution context was destroyed');
+};
+
+test('a page that the host loads again during the reading is read again', async () => {
+  const read = readings([2, destroyed], [2, () => 'mixed'], [1, () => 'clean']);
+  assert.equal(await readOneDocument(read), 'clean');
+  assert.equal(read.count, 3);
+});
+
+test('a failure on one document is not read again', async () => {
+  const read = readings([1, destroyed], [1, () => 'clean']);
+  await assert.rejects(readOneDocument(read), /context was destroyed/);
+  assert.equal(read.count, 1);
+});
+
+test('a page that the host never stops loading fails with its last reading', async () => {
+  const read = readings([2, destroyed]);
+  await assert.rejects(readOneDocument(read, 30), /context was destroyed/);
+  assert.ok(read.count > 1);
 });

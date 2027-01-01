@@ -1200,8 +1200,8 @@ test(
         'native traversal of the same-prefix neighbor',
       );
       await waitFor(
-        () => invalidate.mock.callCount() > 0,
-        'native invalidation for the same-prefix neighbor',
+        () => compilations.length > 1,
+        'a compilation for the same-prefix neighbor',
       );
       nodeFs.writeFileSync(fixture.sourceFile, entry.replace('flex', 'grid'));
       const next = await waitFor(

@@ -290,6 +290,13 @@ test(
     const transport = { broken: false };
     const sent = [];
     const h = await start(t, {
+      // With one environment, the client of Rsbuild alone loads the page.
+      config: {
+        environments: {
+          web: { output: { target: 'web' } },
+          node: { output: { target: 'node' } },
+        },
+      },
       wrap: (api) => ({
         onBeforeStartDevServer: (handler) =>
           api.onBeforeStartDevServer((context) => {

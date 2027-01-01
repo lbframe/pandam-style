@@ -191,14 +191,16 @@ export const extra = props(s.b);
 test('a round publishes the modules that a superseded round compiled', async (t) => {
   const { root, write, gate, events, printed, css, until } = await start(t);
   // One change of the project, as a checkout makes it. The notices come when the
-  // node compiler is done and the web one is not. A second round starts, and no
-  // module is compiled again, because no file differs.
+  // node compiler is done and the web one is not. A new file that no page takes
+  // starts a second round, and no module is compiled again, because none differs.
   gate.onWebModules = async () => {
-    await until(
-      () => gate.notices.some(({ file }) => file === 'extra.js'),
-      'the notice of the deletion',
-    );
+    // The bundler can see the new file before the notices are given.
     const before = events.length;
+    write('src/other.js', 'export const other = 1;\n');
+    await until(
+      () => gate.notices.some(({ file }) => file === 'other.js'),
+      'the notice of the new file',
+    );
     for (const { give } of gate.notices) give();
     gate.notices = null;
     await until(
