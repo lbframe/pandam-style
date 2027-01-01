@@ -404,6 +404,25 @@ export async function followsALinkedPackage(t, open, options) {
       ],
       ['`package.json`', /package\.json/, move(`${libs}/package.json`)],
       ['the package', /@acme\/brand|brand\/index\.js/, move(libs)],
+      // Last, because the other copy stays. The link alone is the correction.
+      [
+        'the link before another copy, without a token of the page',
+        /brand\.soft/,
+        {
+          go() {
+            const other = '../../node_modules/@acme/brand';
+            fs.cpSync(file(libs), file(other), { recursive: true });
+            write(
+              `${other}/index.js`,
+              fs
+                .readFileSync(file(`${libs}/index.js`), 'utf8')
+                .replace('colors: { soft:', 'colors: { other:'),
+            );
+            fs.unlinkSync(link);
+          },
+          come: putLink,
+        },
+      ],
     ]) {
       const kept = await host.kept();
       await delay(PAUSE);

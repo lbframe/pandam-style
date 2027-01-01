@@ -141,6 +141,8 @@ with the text before and after.
   the refusal until a new start, and a definition that did not load ended the watch without a
   word. The output of the last accepted build stays during a refusal, also with
   `mode: 'development'`. An edit of a file that no module imports is now built too.
+  When the files of the design system cannot be written, the error is printed, and the next edit
+  builds again (#617).
   A publication no longer starts another build. With two environments, this second build could
   begin before the end of the first one: files of `dist` were then missing, or the build never ended.
 - `pandamstyle-agent --owner standalone` answers when it has released the output directory (#566).
@@ -152,7 +154,8 @@ with the text before and after.
   link or the `package.json` came back, and `rsbuild dev` when the `package.json` did.
 - `rsbuild dev` ends with the error when its session cannot open (#592), as `vite dev` does: for
   example when another process holds the output directory. It kept running, and each page was a 404.
-  `startDevServer()` now waits for the session, and rejects with that error.
+  `startDevServer()` now waits for the session, and rejects with that error, also when the server
+  closes before its first compilation. In middleware mode `afterListen()` does the same.
 - Rsbuild with a web and a node environment: a save during a compilation could stay refused with
   `mixed-host-revisions` until the next save (#563). Rspack can tell one of the two compilers alone
   of a change. The other one now starts again by itself, with the files that it missed.

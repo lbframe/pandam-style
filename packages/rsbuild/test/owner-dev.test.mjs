@@ -335,6 +335,47 @@ test(
 );
 
 test(
+  'the start of a server that closes before its first compilation ends',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    let server;
+    const waiting = Promise.withResolvers();
+    const held = Promise.withResolvers();
+    const run = await host(fixture, 'development', {
+      setup(api) {
+        api.onBeforeStartDevServer((context) => {
+          ({ server } = context);
+        });
+        api.onAfterCreateCompiler(({ compiler }) =>
+          compiler.hooks.watchRun.tapPromise(
+            { name: 'holds-first', stage: -Infinity },
+            () => {
+              waiting.resolve();
+              return held.promise;
+            },
+          ),
+        );
+      },
+    });
+    fixture.cleanups.push(run.restoreSignals);
+    const starting = run.instance.startDevServer();
+    starting.catch(() => {});
+    await waiting.promise;
+    await waitFor(() => server?.httpServer.listening, 'the open server');
+    const closing = server.close();
+    // Rsbuild waits for its compiler too.
+    held.resolve();
+    await assert.rejects(
+      starting,
+      (error) => error.diagnostics?.[0].code === 'PMS_SESSION_CLOSED',
+    );
+    await closing;
+    assert.equal(await leaseCount(fixture), 0);
+  },
+);
+
+test(
   'the start of a server ends when another plugin stops the first compilation',
   linux,
   async (t) => {

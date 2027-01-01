@@ -765,6 +765,10 @@ export function pandamstyle(options = {}) {
       }
       function close() {
         closeRequested = true;
+        // A start that still waits for the session ends too.
+        sessionEnded?.(
+          fail(Codes.SESSION_CLOSED, 'The Rsbuild project is closed.'),
+        );
         return (closePromise ??= (async () => {
           // A failed/interrupted commit releases its own resources. Waiting
           // here keeps the lease alive until a bridge start in flight settles.
@@ -1231,6 +1235,8 @@ export function pandamstyle(options = {}) {
             compilationRefused('publication', publicCode(error));
             emit('rejected', { reason: 'publication', message: error.message });
             if (!followsEdits) throw error;
+            // An error here would end the watch, and the build has written `dist`.
+            if (watchesBuild()) api.logger.error(error);
           }
         });
       }
