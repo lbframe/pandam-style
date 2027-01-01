@@ -299,6 +299,8 @@ with the text before and after.
 
 ### Cascade
 
+- The class of a theme weighs more than the base with each accepted `classNamePrefix` (#580). With a
+  prefix that has `-` or `_`, only the place of its rule decided.
 - Fallback values and order (#62): the `value` of a token can be a list, `['100vh', '100dvh']`. The
   browser uses the last value that it knows. `null` in a style, a recipe or a
   declaration set removes what an earlier one declared for that property. The refusal

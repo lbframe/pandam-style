@@ -135,7 +135,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
+        sha256: 27a733812aadc0a154bb3878fdbccd783303a2f9123ff9b4bc5a1f19dc70378a
       - path: packages/compiler/src/engine/ordering/defaults.js
         sha256: dcaca33604057c1b121dc2e7158938fb88a02847d6783edf8c35f997106a3756
       - path: packages/compiler/src/design-system/tokens/conditional.js
@@ -2699,7 +2699,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/atomic/create-set.js
         sha256: d1bce7389774306d910006d39f6168046b56b95284ed8692b697cc0b38efa314
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
+        sha256: 27a733812aadc0a154bb3878fdbccd783303a2f9123ff9b4bc5a1f19dc70378a
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 8995f9a06bf0750ee30b4372a619101c5f858749eda2c697560b43c7a7747edf
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -2726,7 +2726,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/atomic/create-set.js
         sha256: d1bce7389774306d910006d39f6168046b56b95284ed8692b697cc0b38efa314
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
+        sha256: 27a733812aadc0a154bb3878fdbccd783303a2f9123ff9b4bc5a1f19dc70378a
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 8995f9a06bf0750ee30b4372a619101c5f858749eda2c697560b43c7a7747edf
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -2757,7 +2757,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/atomic/create-set.js
         sha256: d1bce7389774306d910006d39f6168046b56b95284ed8692b697cc0b38efa314
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
+        sha256: 27a733812aadc0a154bb3878fdbccd783303a2f9123ff9b4bc5a1f19dc70378a
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 8995f9a06bf0750ee30b4372a619101c5f858749eda2c697560b43c7a7747edf
       - path: packages/compiler/src/engine/ordering/defaults.js
@@ -3088,7 +3088,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/phase-15a-recipes-test.js
         sha256: 9e3941f62a3a61960b1f30b1964229f0e22081a94660b471805c274176ad3c4e
       - path: packages/compiler/src/engine/ordering/rules.js
-        sha256: e5b77027ec1c52a168f3275b1d5af4a81112e17cccabf3cdbc8842923bfa19d6
+        sha256: 27a733812aadc0a154bb3878fdbccd783303a2f9123ff9b4bc5a1f19dc70378a
       - path: packages/compiler/src/design-system/recipes/responsive.js
         sha256: c1ca76df5f8b0b307abe870cd037175660e72e3ec3308ee11a0dc5a95a6d2d9d
       - path: packages/compiler/__tests__/pandamstyle/responsive-recipes-test.js
