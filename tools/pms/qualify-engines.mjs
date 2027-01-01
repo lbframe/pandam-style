@@ -16,7 +16,8 @@
 // drops on both sides, and the values would be equal. Each case is also read
 // without its own rule, and something must show that loss: a value, or the text
 // of a condition that does not hold in the page, or of a declaration that
-// `getComputedStyle` has no value for.
+// `getComputedStyle` has no value for. The text of each condition is compared
+// too, also of one that holds: another one that holds as well gives each value.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -169,6 +170,7 @@ const COMPARE = ([cases, states]) => {
       css,
       lost,
       plain,
+      compiled,
       pseudo,
       selector,
       media,
@@ -177,13 +179,15 @@ const COMPARE = ([cases, states]) => {
     }) => {
       const elements = selector ? bank : targets;
       const [base, ours, theirs] = sheets;
+      const textOf = condition ? conditionOf : unreadOf;
       ours.textContent = lost;
-      theirs.textContent = plain;
+      theirs.textContent = compiled;
       declared = new Set(
         leaves(theirs.sheet.cssRules).flatMap((rule) => [...rule.style]),
       );
-      const textOf = condition ? conditionOf : unreadOf;
       const lostText = textOf(ours.sheet);
+      const wanted = textOf(theirs.sheet);
+      theirs.textContent = plain;
       // The first value that the element can have before, and that shows the loss.
       const isSeen = without.some((declaration) => {
         base.textContent = `.without { ${declaration} }`;
@@ -197,13 +201,17 @@ const COMPARE = ([cases, states]) => {
       });
       if (!isSeen) base.textContent = `.without { ${without[0]} }`;
       ours.textContent = css;
-      const texts = [ours, theirs].map((one) => textOf(one.sheet));
+      const text = textOf(ours.sheet);
       const result = {
         dropped: dropped(ours.sheet, css),
         droppedPlain: dropped(theirs.sheet, plain),
-        // The values cannot tell, so the text of the rule does.
-        text: !isSeen && texts[0] !== texts[1] ? texts.join(', plain ') : null,
-        seen: isSeen || lostText !== texts[1],
+        // The values cannot tell one condition from another (#624), nor show what
+        // the engine gives no value for. So the text of the rule does.
+        text:
+          (condition || !isSeen) && text !== wanted
+            ? `${text}, not ${wanted}`
+            : null,
+        seen: isSeen || lostText !== wanted,
         // Neither the query nor its negation: the engine does not know it.
         unknown:
           media != null &&
@@ -235,16 +243,17 @@ const COMPARE = ([cases, states]) => {
 };
 
 async function compareCases(engine, cases) {
-  const jobs = cases.map(({ id, className, css, lost, plain, without }) => ({
-    className,
-    css,
-    lost,
-    without,
-    plain: plain('plain-css'),
-    pseudo: PSEUDO.exec(id)?.[0] ?? null,
-    selector: /^[:[]/.test(id),
-    condition: /^[:[@]/.test(id),
-    media: /^@media (\([a-z-]+: [a-z0-9-]+\))$/.exec(id)?.[1] ?? null,
+  const jobs = cases.map((one) => ({
+    className: one.className,
+    css: one.css,
+    lost: one.lost,
+    without: one.without,
+    plain: one.plain('plain-css'),
+    compiled: (one.compiled ?? one.plain)('plain-css'),
+    pseudo: PSEUDO.exec(one.id)?.[0] ?? null,
+    selector: /^[:[]/.test(one.id),
+    condition: /^[:[@]/.test(one.id),
+    media: /^@media (\([a-z-]+: [a-z0-9-]+\))$/.exec(one.id)?.[1] ?? null,
   }));
   const results = cases.map(({ id, admitted }) => ({
     id,
@@ -339,6 +348,12 @@ function engineProblems(results, port) {
   ];
 }
 
+const replaced = (one, from, to) => {
+  const css = one.css.replace(from, to);
+  assert.notEqual(css, one.css, `${one.id}: no ${from} to replace`);
+  return { ...one, css };
+};
+
 // A case that is right, each time with another fault that must be seen. It is
 // `spacing px`, or the one that `find` gives.
 const FAULTS = {
@@ -372,6 +387,22 @@ const FAULTS = {
     const one = find('@media print');
     return { ...one, css: one.lost };
   },
+  'a width that holds in the page too': (_, find) =>
+    replaced(
+      find('@media (width >= 480px)'),
+      '(width >= 480px)',
+      '(width >= 1px)',
+    ),
+  'a container that holds in the page too': (_, find) =>
+    replaced(
+      find('@container (min-width: 100px)'),
+      '(min-width: 100px)',
+      '(min-width: 1px)',
+    ),
+  'a support that holds in the page too': (_, find) =>
+    replaced(find('@supports (display: grid)'), ': grid', ': block'),
+  'a selector that takes the same elements': (_, find) =>
+    replaced(find('[data-on^="y"]'), '^="y"', '^="ye"'),
   'a value that WebKit does not give, and is lost': (_, find) => {
     const one = find('page: cover');
     return { ...one, css: one.lost };

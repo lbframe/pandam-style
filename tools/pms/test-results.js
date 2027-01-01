@@ -88,6 +88,7 @@ const DX_SUITES = [
   'packages/rsbuild/test/standalone-project.test.mjs',
   'tools/pms/__tests__/host-css-identity.test.mjs',
   'tools/pms/__tests__/host-pages-reload.test.mjs',
+  'tools/pms/__tests__/style-policy.test.mjs',
   'tools/agent/trials.test.mjs',
 ];
 

@@ -102,6 +102,12 @@ with the text before and after.
   no rule for it. Next with webpack gave it to the compiler, and now refuses it like the others:
   rename it to `.ts`. This is also so for a module with recipes only, which Vite and Rsbuild did
   run. An `import type` is no such import, but `import { type X }` is one.
+- Rsbuild with a web and a node environment prints no error for a correct edit that replaces a
+  compilation that still runs (#627), in development and with `build --watch`. It printed
+  `PMS_STALE_REVISION: The asset compilation was superseded.`, then built the edit. An error that
+  stays is printed by the compilation that replaces it. A file that is saved in the short time between
+  its read by the bundler and the end of the build still gives
+  `PMS_STALE_REVISION: A loaded source changed during compilation`, then the build of the edit.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads
@@ -254,6 +260,11 @@ with the text before and after.
   query, such as `./theme.css?inline`, was refused as a file that is not found: it now has
   `PMS_FORBIDDEN_STYLE_CHANNEL`. A file outside `roots` that no covered file imports can still read
   `styles.css?raw`. [Changes between versions](docs/reference/version-changes.md#searches) has a search.
+- A covered file is refused for three more ways to bring outside styles in (#625): a style library in
+  `export … from`, such as `@stylexjs/stylex`; a stylesheet of a package or an alias that ends in
+  `.pcss`, `.postcss`, `.sss` or `.stylus`, or in capitals, such as `.CSS`; and
+  `import.meta.glob('./*.css')`. [Packages](docs/reference/packages.md#the-stylesheet-of-a-package)
+  names the forms that are not seen, such as `new URL('./theme.css', import.meta.url)`.
 - `props(card.root)` on a recipe that the definition does not declare says
   `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
   without the name.
@@ -322,7 +333,8 @@ with the text before and after.
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
 - A development server no longer stops after a save of a definition that imports a module of
-  the project (#78). A module with styles that the definition no longer imports is compiled
+  the project (#78). It never took a definition whose import came after it, and did not close
+  either (#428). A module with styles that the definition no longer imports is compiled
   at once for a page that uses it.
 - The first page of a development server no longer loads twice (#78). Vite met
   `@pandamstyle/core` only then, prepared it, and could load the page again. The browser now

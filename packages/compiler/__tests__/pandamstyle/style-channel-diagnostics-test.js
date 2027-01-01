@@ -282,6 +282,21 @@ describe('a request whose path is a stylesheet', () => {
           ...['./x.module.scss?inline', './x.less?a=b#c'],
           ...['pkg/x.css?inline', '@/x.css?raw', '#styles/x.css?url'],
           '!!raw-loader!./x.css?y',
+          // Each extension that a host takes as a stylesheet, in capitals too.
+          ...[
+            'sass',
+            'styl',
+            'stylus',
+            'pcss',
+            'postcss',
+            'sss',
+            'CSS',
+          ].flatMap((end) => [
+            `./y.${end}`,
+            `pkg/y.${end}`,
+            `@/y.module.${end}?inline`,
+          ]),
+          './Y.Module.Scss',
           // The styles of another file.
           './x.vue?type=style&lang=scss',
         ])
@@ -334,6 +349,101 @@ describe('a request whose path is a stylesheet', () => {
         await codesOf(project, "export type { Css } from './x.css?inline';"),
       ).toEqual([]);
     });
+  });
+});
+
+// #625: `export ... from` loads the library as an import does.
+test.each([
+  "export * from 'NAME';",
+  "export * as x from 'NAME';",
+  "export { create } from 'NAME';",
+  "export {} from 'NAME';",
+])('a style library is refused in %s', async (text) => {
+  await withPage('', async (project) => {
+    for (const name of [
+      '@stylexjs/stylex',
+      '@stylexjs/stylex/lib/x',
+      '@stylexjs/atoms',
+      '@stylexjs/babel-plugin',
+      '@pandacss/dev',
+    ]) {
+      const found = [];
+      for (const line of [`import '${name}';`, text.replace('NAME', name)]) {
+        await project.edit(line);
+        const { diagnostics } = (await project.check()).result.document;
+        found.push(diagnostics.map(({ code, rule }) => [name, code, rule]));
+      }
+      expect(found[1]).toEqual(found[0]);
+      expect(found[0]).toEqual([
+        [name, 'PMS_FORBIDDEN_IMPORT', 'profile.closed.imports'],
+      ]);
+    }
+    for (const line of [
+      "export type * from '@stylexjs/stylex';",
+      "export type { X } from '@stylexjs/stylex';",
+      "export { x } from '@stylexjs-tools/x';",
+    ]) {
+      await project.edit(line);
+      expect([line, (await project.check()).outcome]).toEqual([
+        line,
+        'success',
+      ]);
+    }
+  });
+});
+
+// #625: the text of a glob says that it takes stylesheets, or the page passes.
+test('import.meta.glob of stylesheets is refused, and no other one', async () => {
+  const codes = async (project, call) => {
+    await project.edit(`export const all = ${call};`);
+    const { diagnostics } = (await project.check()).result.document;
+    return diagnostics.map(({ code, rule, context, fixes }) => [
+      code,
+      rule,
+      (fixes?.[0]?.target ?? context).source,
+    ]);
+  };
+  await withPage('', async (project) => {
+    for (const [call, source] of [
+      ["import.meta.glob('./*.css')", './*.css'],
+      ["import.meta.glob('./*.CSS', { eager: true })", './*.CSS'],
+      [
+        "import.meta.glob('./src/**/*.module.scss', { query: '?inline', import: 'default' })",
+        './src/**/*.module.scss',
+      ],
+      ['import.meta.glob(`./a/*.pcss`)', './a/*.pcss'],
+      ["import.meta.glob<string>('./*.less')", './*.less'],
+      ["import.meta['glob']('./*.css')", './*.css'],
+      ["import.meta.glob(['./*.js', './*.css'])", './*.css'],
+      ["import.meta.glob('./*.{js,css}')", './*.{js,css}'],
+      ["import.meta.glob('./*.s[ac]ss')", './*.s[ac]ss'],
+      ["import.meta.glob('./*.@(sass|js)')", './*.@(sass|js)'],
+      ["import.meta.glob('./{a.js,b/*.{ts,css}}')", './{a.js,b/*.{ts,css}}'],
+    ])
+      expect([call, await codes(project, call)]).toEqual([
+        call,
+        [[channelCode, 'profile.closed.style-channel', source]],
+      ]);
+    for (const call of [
+      "import.meta.glob('./pages/*.jsx')",
+      "import.meta.glob('./pages/**/*.{js,jsx,ts,tsx}', { eager: true })",
+      "import.meta.glob(['./icons/*.svg', '!./icons/*.css'])",
+      "import.meta.glob('./css/*.js')",
+      "import.meta.glob('./{css,js}')",
+      "import.meta.glob('./*.css.js')",
+      "import.meta.glob('./*.!(css)')",
+      "other.glob('./*.css')",
+      "globalThis.meta.glob('./*.css')",
+      // Not seen, as the page of the packages says.
+      "import.meta.glob('./themes/*')",
+      "((name) => import.meta.glob(`./${name}/*.css`))('x')",
+      "new URL('./theme.css', import.meta.url).href",
+      "import.meta.webpackContext('./themes', { regExp: /\\.css$/ })",
+      "require.context('./themes', false, /\\.css$/)",
+      // A pattern of this kind has too many forms to read.
+      `import.meta.glob('./${'{a,b}'.repeat(40)}.js')`,
+    ])
+      expect([call, await codes(project, call)]).toEqual([call, []]);
   });
 });
 

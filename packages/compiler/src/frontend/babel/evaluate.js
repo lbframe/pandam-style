@@ -32,6 +32,7 @@ import {
   resolveDesignSystemModule,
   resolveRelativeFile,
   relayExportMap,
+  STYLESHEET_LANGUAGES,
 } from '../../project/graph/resolution';
 
 /** Export names the generated design-system module must provide. */
@@ -81,7 +82,7 @@ const FORBIDDEN_IMPORT_PATTERNS = [
 ];
 
 // A query can also ask another file for its styles: `./x.vue?type=style&lang=scss`.
-const STYLE_QUERY_RE = /\?.*\b(?:css|scss|sass|less|styl)\b/;
+const STYLE_QUERY_RE = new RegExp(`\\?.*\\b(?:${STYLESHEET_LANGUAGES})\\b`);
 const isStyleRequest = (request) =>
   isStylesheetRequest(request) || STYLE_QUERY_RE.test(request);
 
@@ -459,10 +460,34 @@ function refuseStylesheet(stmt, source, form, anchorPath, ctx) {
   );
 }
 
-/** `export ... from` loads its module too, so it takes no stylesheet (#620). */
+/** Engine entries and style libraries, forbidden in the closed profile. */
+function refuseForbiddenModule(stmt, source, anchorPath, ctx) {
+  const pattern = FORBIDDEN_IMPORT_PATTERNS.find(({ test }) => test(source));
+  if (pattern == null) return;
+  pushDiag(
+    ctx,
+    diagnostic({
+      code: Codes.FORBIDDEN_IMPORT,
+      phase: 'imports',
+      message:
+        `Import forbidden in the closed profile: "${source}" ` +
+        `(${pattern.reason}). Styles must go through the PandamStyle exports.`,
+      source: locationOf(stmt, ctx),
+      rule: 'profile.closed.imports',
+      anchorPath,
+      context: { source, reason: pattern.reason },
+    }),
+  );
+}
+
+/**
+ * `export ... from` loads its module too, so it takes no stylesheet (#620) and
+ * no style library (#625).
+ */
 function readReexport(stmt, ctx) {
   const { source, exportKind } = stmt.node;
   if (source == null || exportKind === 'type') return;
+  refuseForbiddenModule(stmt, source.value, null, ctx);
   if (isStyleRequest(source.value))
     refuseStylesheet(stmt, source.value, 'export', null, ctx);
 }
@@ -574,25 +599,7 @@ export function readStaticModuleFacts(programPath, ctx) {
     }
 
     // 2. Engine entries and style channels forbidden in the closed profile.
-    for (const pattern of FORBIDDEN_IMPORT_PATTERNS) {
-      if (pattern.test(source)) {
-        pushDiag(
-          ctx,
-          diagnostic({
-            code: Codes.FORBIDDEN_IMPORT,
-            phase: 'imports',
-            message:
-              `Import forbidden in the closed profile: "${source}" ` +
-              `(${pattern.reason}). Styles must go through the PandamStyle exports.`,
-            source: locationOf(stmt, ctx),
-            rule: 'profile.closed.imports',
-            anchorPath: importAnchor(stmt),
-            context: { source, reason: pattern.reason },
-          }),
-        );
-        break;
-      }
-    }
+    refuseForbiddenModule(stmt, source, importAnchor(stmt), ctx);
     if (isStyleRequest(source) && !isApproved(source, stmt, ctx))
       refuseStylesheet(stmt, source, 'import', importAnchor(stmt), ctx);
 
@@ -653,6 +660,10 @@ export function readDynamicModuleFacts(
         checkDynamicRequest(nodePath, arg, 'import()', ctx);
         return;
       }
+      if (isGlobOfVite(calleeNode)) {
+        refuseGlobOfStylesheets(nodePath, ctx);
+        return;
+      }
       const callee = nodePath.get('callee');
       if (!callee.isIdentifier?.() || callee.node.name !== 'require') return;
       // Only a global, unbound `require` is the CommonJS form; a local
@@ -662,6 +673,72 @@ export function readDynamicModuleFacts(
       checkDynamicRequest(nodePath, args[0] ?? null, 'require()', ctx);
     },
   });
+}
+
+// `import.meta` and `new.target` are the only two meta properties.
+const isGlobOfVite = (callee) =>
+  callee?.type === 'MemberExpression' &&
+  callee.object.type === 'MetaProperty' &&
+  callee.object.property.name === 'meta' &&
+  (callee.property.name ?? callee.property.value) === 'glob';
+
+// `{a,b}`, `@(a|b)` and `[ab]`, without another group in them.
+const GLOB_GROUP = /\{([^{}]*)\}|[@+?*]\(([^()]*)\)|\[([^\]!^-][^\]-]*)\]/;
+const MAX_GLOB_FORMS = 1000;
+
+/** Whether the text of a pattern says that it takes stylesheets: `*.s[ac]ss`. */
+function takesStylesheets(pattern) {
+  let forms = new Set([pattern]);
+  for (let isOpen = true; isOpen && forms.size < MAX_GLOB_FORMS; ) {
+    isOpen = false;
+    const next = new Set();
+    for (const form of forms) {
+      const group = GLOB_GROUP.exec(form);
+      if (group == null) {
+        next.add(form);
+        continue;
+      }
+      isOpen = true;
+      const [text, braces, list, letters] = group;
+      const rest = form.slice(group.index + text.length);
+      for (const choice of braces?.split(',') ?? list?.split('|') ?? letters)
+        next.add(form.slice(0, group.index) + choice + rest);
+    }
+    forms = next;
+  }
+  return [...forms].some(isStylesheetRequest);
+}
+
+/**
+ * `import.meta.glob('./*.css')` loads each stylesheet that it finds (#625). A
+ * pattern without an extension, such as `./themes/*`, says nothing of styles.
+ */
+function refuseGlobOfStylesheets(nodePath, ctx) {
+  const argument = nodePath.node.arguments[0];
+  const patterns =
+    argument?.type === 'ArrayExpression' ? argument.elements : [argument];
+  for (const pattern of patterns) {
+    const source =
+      pattern?.type === 'StringLiteral'
+        ? pattern.value
+        : pattern?.type === 'TemplateLiteral' && pattern.quasis.length === 1
+          ? pattern.quasis[0].value.cooked
+          : null;
+    if (source == null || source.startsWith('!') || !takesStylesheets(source))
+      continue;
+    pushDiag(
+      ctx,
+      diagnostic({
+        code: Codes.FORBIDDEN_STYLE_CHANNEL,
+        phase: 'imports',
+        message: `Unapproved stylesheets: "${source}", reached through import.meta.glob().`,
+        source: locationOf(nodePath, ctx),
+        rule: 'profile.closed.style-channel',
+        context: { source, form: 'import.meta.glob()' },
+      }),
+    );
+    return;
+  }
 }
 
 function checkDynamicRequest(nodePath, argPath, form, ctx) {

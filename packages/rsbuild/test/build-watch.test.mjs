@@ -228,9 +228,8 @@ for (const two of [false, true])
       fs.chmodSync(file(), 0o755);
       write('src/a.js', page('blue'));
       await host.accepted();
-      // Rspack can tell one of two compilers alone of the edit. Rsbuild then prints
-      // the error of the other one, which starts again by itself (#563).
-      assert.doesNotMatch(host.logged(), /PMS_INVALID_OUTPUT/);
+      // Also when Rspack tells one of two compilers alone of the edit (#627).
+      assert.doesNotMatch(host.logged(), /PMS_INVALID_OUTPUT|superseded/);
     });
 
     test(`a first build that is refused, ${kind}`, async (t) => {

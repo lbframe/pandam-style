@@ -122,7 +122,6 @@ Each one was open on 2027-01-01. The text is from the issue, and nothing was mea
 | Issue | What a project sees |
 | --- | --- |
 | #427 | Next: a file that changes while the server starts stays old until its next save or request |
-| #428 | Vite: after a save of the definition with an import of a file that does not exist, the new definition can stay untaken, also when that file exists, and the server may not close. Start it again |
 | #470 | Rsbuild: a file created just after an import that names it can stay unseen until the next save. Seen once |
 | #521 | Next with webpack: `global-error` and `global-not-found` have no PandamStyle stylesheet, without a message |
 | #526 | Vite: `.pandamstyle` can keep the previous generation with `sharedPlugins` and two environments. The next edit repairs it |

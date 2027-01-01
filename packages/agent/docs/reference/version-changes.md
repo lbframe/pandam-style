@@ -35,6 +35,8 @@ A project from `0.1.0-alpha.1` needs the two parts of this page: first
 | A `designSystemFile` that leaves `outDir` | `PMS_INVALID_CONFIG`, reason `path-out-of-bounds` | `designSystemFile: '../design.js'`, an absolute path, or a link to another directory | A path in `outDir`, relative to it |
 | Next with Turbopack that asks for the rewrite of `:dir()` or `light-dark()` | `PMS_UNSUPPORTED_FEATURE`, `next.host-contract`, option `experimental.lightningCssFeatures.include` | `include: ['selectors']` | Remove `selectors`, `dir-selector`, `colors` and `light-dark` from the list |
 | A stylesheet in `export … from`, or a stylesheet of a package or an alias with a query or a fragment. [Search 5](#searches) | `PMS_FORBIDDEN_STYLE_CHANNEL`, `profile.closed.style-channel`. A relative import with a query had `PMS_COVERAGE_GAP` | `export * from './theme.css'`, or `import css from '@acme/ui/theme.css?inline'` | Import it in a file outside `roots` that no covered file imports, or write the styles with `create` |
+| A style library in `export … from`. [Search 5](#searches) | `PMS_FORBIDDEN_IMPORT`, `profile.closed.imports`, as in an `import` | `export * from '@stylexjs/stylex'` | Remove it. Write the styles with `create` |
+| A stylesheet of a package or an alias that ends in `.pcss`, `.postcss`, `.sss` or `.stylus`, or in capitals, and `import.meta.glob` of stylesheets. [Search 5](#searches) | `PMS_FORBIDDEN_STYLE_CHANNEL`, `profile.closed.style-channel`. A relative import of such a file had `PMS_COVERAGE_GAP` | `import '@acme/ui/theme.pcss'`, or `import.meta.glob('./*.css')` | As in the row of `export * from './theme.css'` |
 
 The animation, in a definition:
 
@@ -108,8 +110,8 @@ grep -rnE '\[[^]]*:[A-Za-z-][^]]*:[A-Za-z-][^]]*\]' src
 grep -rnE "border(Block|Inline)?(Start|End|Top|Right|Bottom|Left)?['\"]?: *(\[|\{)" src
 # 4. A style with a set of declarations
 grep -rn '\$use' src
-# 5. A stylesheet in an import, an export or a require
-grep -rnE "(import|from|require).*\.(css|scss|sass|less|styl)\b" src
+# 5. A stylesheet or a style library in an import, an export, a require or a glob
+grep -rniE "(import|from|require).*(\.(css|less|styl|stylus|sss)\b|(\{|,|\.)([ps]c|sa|postc)ss\b|[{,]css\b|s\[ac\]ss|@(stylexjs|pandacss)/)" src
 ```
 
 ### Types

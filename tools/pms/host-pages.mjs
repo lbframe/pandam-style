@@ -168,7 +168,22 @@ const editPage = (host, text, extra = false, refused = false) =>
 const remove = (host, file) => fs.rmSync(path.join(host.root, file));
 
 /** An answer that no later try changes. */
-class Stop extends Error {}
+export class Stop extends Error {}
+
+/**
+ * The error for a page that is not a 200. In development Next reads a manifest of
+ * its own while webpack writes it, and answers this request alone with a 500: the
+ * next one has the whole file. Each other answer stays.
+ */
+export function refusedPage(status, url, text) {
+  const isHalfWritten =
+    status === 500 &&
+    /"message":"Unexpected end of JSON input"/.test(text) &&
+    /JSON\.parse[^"]*?\\n\s+at loadManifest \(/.test(text);
+  return new (isHalfWritten ? Error : Stop)(
+    `${status} ${url}: ${text.slice(0, 2000)}`,
+  );
+}
 
 async function until(predicate, label, limit = 20000) {
   const end = performance.now() + limit;
@@ -367,10 +382,11 @@ async function open(browser, url, { javaScript = true } = {}) {
       );
   });
   const first = await page.goto(url, { waitUntil: 'load', timeout: 20000 });
-  if (first.status() !== 200)
-    throw new Stop(
-      `${first.status()} ${url}: ${(await first.text()).slice(0, 2000)}`,
-    );
+  if (first.status() !== 200) {
+    const error = refusedPage(first.status(), url, await first.text());
+    await page.close();
+    throw error;
+  }
   return {
     page,
     answers,

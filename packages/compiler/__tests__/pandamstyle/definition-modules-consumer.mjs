@@ -171,7 +171,12 @@ export async function followsEachModule(t, open, options) {
   try {
     await editsOfEachKind(project, host, open);
   } finally {
-    await host.close();
+    // The last edit is refused: the host closes all the same (#428).
+    const end = new AbortController();
+    const late = delay(10_000, 'late', { signal: end.signal }).catch(() => {});
+    const first = await Promise.race([host.close(), late]);
+    end.abort();
+    assert.notEqual(first, 'late', 'the host does not close');
   }
 }
 
@@ -309,6 +314,18 @@ async function editsOfEachKind(project, host, open) {
     () => write('design/new/size.js', "export const gap = '30px';\n"),
     ':30px',
   );
+  // The definition is saved again once its module is there (#428).
+  const late = system('./new/late.js');
+  await delay(PAUSE);
+  write('design/system.js', late);
+  await refuses(/new\/late\.js/, 'a second missing module');
+  write('design/new/late.js', "export const gap = '33px';\n");
+  await delay(PAUSE);
+  write('design/system.js', `${late}// Again.\n`);
+  await shows(':33px', 'the definition again');
+  await delay(PAUSE);
+  write('design/system.js', system('./new/size.js'));
+  await shows(':30px', 'the first module again');
   await delay(PAUSE);
   write('design/new/size.js', "export const gap = '31px';\n");
   await shows(':31px', 'an edit of the added module');
@@ -335,6 +352,9 @@ async function editsOfEachKind(project, host, open) {
   assert.equal(evaluations(), dropped, 'a dropped module is evaluated');
   assert.equal((await host.served()).refusal, undefined);
   await sameAsNew(project, host, open, 'every edit');
+  await delay(PAUSE);
+  write('design/system.js', system('./never.js'));
+  await refuses(/never\.js/, 'a missing module before the close');
 }
 
 /**

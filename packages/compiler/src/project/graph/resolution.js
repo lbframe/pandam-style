@@ -640,12 +640,17 @@ function requireRequest(node) {
   return { form: 'require', source: node.arguments[0] };
 }
 
+/** What Vite, Rsbuild and Next take as a stylesheet, without the dot (#625). */
+export const STYLESHEET_LANGUAGES =
+  'css|scss|sass|less|styl|stylus|pcss|postcss|sss';
+const STYLESHEET = new RegExp(`\\.(?:${STYLESHEET_LANGUAGES})(?:$|[?#])`, 'i');
+
 /**
  * Whether the path of a request is a stylesheet, whatever query or fragment
  * follows it (#620): `./x.css?inline` is the same file as `./x.css`.
  */
 export function isStylesheetRequest(request) {
-  return /\.(?:css|scss|sass|less|styl)(?:$|[?#])/.test(request);
+  return STYLESHEET.test(request);
 }
 
 /**
