@@ -432,6 +432,9 @@ const resources = (token) => {
 const DOCUMENTED = {
   'text-overflow: ellipsis':
     'overflow: hidden; white-space: nowrap; text-overflow: ellipsis',
+  // It undoes `ellipsis`.
+  'text-overflow: clip':
+    'overflow: revert; white-space: revert; text-overflow: clip',
 };
 // Safari has no other name for these, or had none.
 const PREFIXED = /^(user-select|backdrop-filter): /;
@@ -440,6 +443,40 @@ const authored = (declaration) =>
   (PREFIXED.test(declaration)
     ? `-webkit-${declaration}; ${declaration}`
     : declaration);
+
+// A width is 0 without its style.
+const CONTEXT = {
+  ...Object.fromEntries(
+    ' -top -right -bottom -left -block -block-start -block-end -inline -inline-start -inline-end'
+      .split(' ')
+      .map((side) => [`border${side}-width`, `border${side}-style: solid`]),
+  ),
+  'outline-width': 'outline-style: solid',
+  'column-rule-width': 'column-rule-style: solid',
+};
+// Each property knows one of these. An engine drops the others.
+const OTHERS = [
+  '1px',
+  '2',
+  'red',
+  '1px 1px',
+  '1deg',
+  'other',
+  '"abcd"',
+  '"abcd" 2',
+  'url("#other")',
+  'circle(1px)',
+  'slashed-zero',
+  'ruby',
+];
+/** What the element can have before the class of a case, in the order to try. */
+const before = (property, values = []) => [
+  CONTEXT[property] ?? '',
+  ...[...values, ...OTHERS].map(
+    (value) =>
+      `${CONTEXT[property] ?? ''}; ${authored(`${property}: ${value}`)}`,
+  ),
+];
 
 /** What a definition cannot have, and no document claims. */
 export const REFUSED = [
@@ -465,7 +502,10 @@ const messageOf = (error) =>
 
 /**
  * `{ cases, refused, notAdmitted, resolution }`. A case is `{ id, admitted,
- * features, className, css, plain }`, and `plain` is a function of a class name.
+ * features, className, css, lost, plain, without }`. `plain` is a function of a
+ * class name, and `lost` is `css` without the rule that the case is about. The
+ * element has one of the declarations of `without` before the class of the case:
+ * another value, so that the loss of the initial value is seen too.
  * `refused` is what a definition cannot have, `notAdmitted` what the targets
  * refuse, or do not know, by feature.
  */
@@ -512,19 +552,8 @@ export function engineCases(profile = 'pandamstyle:default@1') {
   );
   const tokensOnly = everyValue.renderCss();
 
-  const add = (id, definition, style, plain) => {
-    let system = definition === null ? everyValue : null;
-    let sheet;
-    let variables;
-    try {
-      system ??= compiler.buildDesignSystem({ ...BASE, ...definition });
-      // Before `create`: the tokens and the resources, and no style.
-      variables = definition === null ? tokensOnly : system.renderCss();
-      sheet = system.create({ a: style });
-    } catch (error) {
-      refused.push({ id, message: messageOf(error) });
-      return;
-    }
+  const rules = (system, style) => {
+    const sheet = system.create({ a: style });
     const css = compiler.processStylexRules(
       Object.entries(sheet.injected).map(([key, rule]) => [
         key,
@@ -533,7 +562,24 @@ export function engineCases(profile = 'pandamstyle:default@1') {
       ]),
       { useLayers: false },
     );
-    const text = targets.applyTransforms(css);
+    return { sheet, text: targets.applyTransforms(css) };
+  };
+  const add = (id, definition, style, plain, { kept, without = [''] } = {}) => {
+    let system = definition === null ? everyValue : null;
+    let sheet;
+    let text;
+    let lost;
+    let variables;
+    try {
+      system ??= compiler.buildDesignSystem({ ...BASE, ...definition });
+      // Before `create`: the tokens and the resources, and no style.
+      variables = definition === null ? tokensOnly : system.renderCss();
+      ({ sheet, text } = rules(system, style));
+      lost = kept ? rules(system, kept).text : '';
+    } catch (error) {
+      refused.push({ id, message: messageOf(error) });
+      return;
+    }
     const features = [];
     for (const { record } of [
       ...targets.featuresOfCss(text),
@@ -554,7 +600,9 @@ export function engineCases(profile = 'pandamstyle:default@1') {
       features: features.map(({ feature }) => feature),
       className: system.props(sheet.compiled.a).className ?? '',
       css: `${variables}\n${text}`,
+      lost: `${variables}\n${lost}`,
       plain,
+      without,
     });
   };
 
@@ -566,6 +614,12 @@ export function engineCases(profile = 'pandamstyle:default@1') {
         null,
         { [key]: value },
         (name) => `.${name} { ${authored(`${kebab(key)}: ${value}`)} }`,
+        {
+          without: before(
+            kebab(key),
+            own.values.filter((other) => other !== value),
+          ),
+        },
       );
 
   // Each function and unit, as the value of a token.
@@ -582,6 +636,7 @@ export function engineCases(profile = 'pandamstyle:default@1') {
         },
         { [key]: token(`${category}.v`) },
         (own) => `.${own} { ${kebab(key)}: ${value} }`,
+        { without: before(kebab(key)) },
       );
   };
   values('colors', COLORS, 'backgroundColor');
@@ -605,6 +660,7 @@ export function engineCases(profile = 'pandamstyle:default@1') {
           : `.${name}${condition}`;
         return `${base} ${selector} { ${own} }`;
       },
+      { kept: { color: token('colors.ink') } },
     );
   }
 

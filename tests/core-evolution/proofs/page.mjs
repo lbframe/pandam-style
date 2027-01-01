@@ -106,8 +106,9 @@ links the tests, and the tooling tests check the links. The
   They stay refused, and are named below.
 - \`amended\` counts the assertions of the frozen corpus that the design contradicts. The corpus
   keeps its bytes, and \`${AMENDMENTS}\` has the new expectation of each.
-- E4 is Chromium. What ran in another browser is in [CE-13.4](ce-13.4-browsers.md), and its
-  job is not a required check. [CE-14.2](ce-14.2-comparison.md) has the ten pages in each.
+- E4 is Chromium. What ran in another browser is in [CE-13.4](ce-13.4-browsers.md). Its workflow
+  \`browsers\` already blocks each merge here by the rule of the coordinator.
+  [CE-14.2](ce-14.2-comparison.md) has the ten pages in each.
 
 ## The capabilities
 
@@ -146,7 +147,7 @@ ${Object.entries(requests.requests)
 
 \`${PROPERTIES}\` has one entry for each property that an accepted profile requires: how a
 definition writes it, and the browser proof that has its name. A proof is a case of
-\`tools/pms/engine-cases.mjs\` that changes the computed value, or a test that was seen to fail
+\`tools/pms/engine-cases.mjs\`, which fails when its rule is lost, or a test that was seen to fail
 when the compiler lost the declaration. The names without a row, and the names without a
 browser proof, are under their capability above: ${properties.notAdmitted.length} and ${properties.withoutBrowserProof.length}.
 `;
