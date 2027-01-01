@@ -230,7 +230,10 @@ async function main() {
     }
     output.push(values);
   }
-  process.stdout.write(JSON.stringify(output));
+  // `process.exit` would cut what the pipe has not taken yet.
+  await new Promise((resolve) => {
+    process.stdout.write(JSON.stringify(output), resolve);
+  });
 }
 
 async function finish(code) {
