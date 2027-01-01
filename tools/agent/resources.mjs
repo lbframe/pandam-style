@@ -21,6 +21,7 @@ const REFERENCES = [
   'README',
   'agent-cli',
   'compiler-api',
+  'component-packages',
   'component-tests',
   'definition-format',
   'layout-patterns',

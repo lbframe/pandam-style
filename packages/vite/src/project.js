@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runnerImport, transformWithOxc } from 'vite';
 
-/** The plugin's session configuration, as a function of Vite's root. */
+/** The plugin's session configuration, of Vite's root and its configuration. */
 const PROJECT = Symbol.for('pandamstyle.project');
 
 // The file that Vite takes, in its order.
@@ -65,5 +65,8 @@ export async function readProjects(projectDir) {
   let plugins = [config.plugins];
   do plugins = (await Promise.all(plugins)).flat(Infinity);
   while (plugins.some((plugin) => typeof plugin?.then === 'function'));
-  return plugins.flatMap((plugin) => plugin?.[PROJECT]?.(rootDir) ?? []);
+  const projects = await Promise.all(
+    plugins.map((plugin) => plugin?.[PROJECT]?.(rootDir, config) ?? []),
+  );
+  return projects.flat();
 }

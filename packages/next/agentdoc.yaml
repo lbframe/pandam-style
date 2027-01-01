@@ -105,6 +105,13 @@ spec:
         path: docs/release/alpha1.md
         section: qualified-hosts
         sha256: 86e3dcf9510f8c8f28a36c2371e2e1a0a344ef2d68625b2c6d46efdce1d3a645
+    - id: component-packages-one-repository-with-workspaces
+      key: requirement.component-packages-one-repository-with-workspaces
+      value: implemented
+      source:
+        path: docs/reference/component-packages.md
+        section: one-repository-with-workspaces
+        sha256: 902ac16532f1168b127917c8e8fd6a72477ea41d108ebc86026b5a12183df590
   context:
     docs:
       - docs/agent-install.md

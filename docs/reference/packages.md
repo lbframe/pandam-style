@@ -36,7 +36,8 @@ export default definePackage({
 - Write your own names, without a prefix. You can refer to no other name.
 - `needs` says what the project must allow: `propertyDomains`, and `reset: 'base'`.
 - The other fields are `tokens`, `themes`, `conditions`, `markers`, `recipes` and
-  `resources`. `patterns`, `resourceOrigins`, `enhancements` and `systemId` belong to the project.
+  `resources`. `patterns`, `resourceOrigins`, `approvedStylesheets`, `enhancements` and
+  `systemId` belong to the project.
 - A package cannot bring another one. Give it tokens of its own: the project
   [connects them](#override-a-value).
 
@@ -85,6 +86,21 @@ An address of a package needs its origin in your `resourceOrigins`.
 
 Two projects with the same package are still two systems. `props()` refuses to mix their
 references. An application that shares pages shares the definition.
+
+## The stylesheet of a package
+
+A page imports no stylesheet: `PMS_FORBIDDEN_STYLE_CHANNEL`. [A package of components](component-packages.md) brings one of its
+own, and the definition approves it by its exact name:
+
+```js fragment:definition
+approvedStylesheets: ['@acme/ui/styles.css'],
+```
+
+A page then writes `import '@acme/ui/styles.css';`, without a binding. Each name is one file of an
+installed package that ends in `.css`: no path, folder, pattern or query, and no name twice. This approves the
+import alone. The compiler does not read the file, so a stylesheet of another origin can change
+each page. A name that no page imports is no error. One that no package has is refused by the bundler, at
+its import.
 
 ## Override a value
 

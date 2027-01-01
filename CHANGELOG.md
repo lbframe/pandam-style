@@ -187,6 +187,16 @@ with the text before and after.
 
 ### Design-system packages
 
+- A new page, [Component packages](docs/reference/component-packages.md), has a whole package of React
+  components with its design system, for projects with and without PandamStyle (#580). The suites
+  of Vite and Rsbuild build it, from its archive and as the link of a workspace.
+- `@pandamstyle/vite` gives the class names of a library, `build.lib`, a prefix made from its
+  `systemId`, unless `engineOptions.classNamePrefix` names one (#580). Two stylesheets on one page
+  gave one name to the same declaration, each with another weight, and styles of a library or of
+  the project were lost. The names change in each library, and nothing else does.
+- `approvedStylesheets` in the definition names the stylesheets of installed packages that a page can
+  import, such as `'@acme/ui/styles.css'` (#580). Every other one stays refused, and the refusal of
+  one of a package says what to write. The compiler does not read the approved file.
 - Projects can share tokens, themes, conditions, recipes, fonts and images in a package (#70).
   The package exports `definePackage()`, and the project adds it in `packages` under a prefix
   that it chooses: `token('colors.brand.accent')`, `recipes['brand.button']`. The project
@@ -276,6 +286,10 @@ with the text before and after.
 
 ### Hosts
 
+- `pandamstyle-next` with Turbopack works in a repository with workspaces, without configuration
+  (#580). npm, pnpm and yarn install `next` above the application, and Turbopack reads no file
+  above its root, which was the application. The root is now the nearest directory with a
+  `node_modules` that holds both, or what `turbopack.root` or `outputFileTracingRoot` names.
 - Next with Turbopack: a `:dir(rtl)` condition and a `light-dark()` value work (#78).
   Turbopack made a list of languages of the first and two undeclared variables of the
   second, so a right-to-left page kept its left-to-right styles and the color was lost. The
@@ -302,6 +316,8 @@ with the text before and after.
 
 ### Cascade
 
+- The class of a theme weighs more than the base with each accepted `classNamePrefix` (#580). With a
+  prefix that has `-` or `_`, only the place of its rule decided.
 - Fallback values and order (#62): the `value` of a token can be a list, `['100vh', '100dvh']`. The
   browser uses the last value that it knows. `null` in a style, a recipe or a
   declaration set removes what an earlier one declared for that property. The refusal

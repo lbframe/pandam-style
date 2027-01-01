@@ -103,6 +103,9 @@ const INPUTS = {
     'https://cdn.example.com',
     'https://more.example.com',
   ]),
+  'definition.approvedStylesheets': field('approvedStylesheets', [
+    '@acme/ui/styles.css',
+  ]),
   'definition.reset': field('reset', 'base'),
   'definition.meta': field('meta', { description: 'Another text.' }),
   'definition.enhancements': field('enhancements', [
