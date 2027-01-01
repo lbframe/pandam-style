@@ -79,7 +79,9 @@ The tools in this directory support PandamStyle development and qualification.
   CE-02.2 migration examples (M1-M5, M7) against their Alpha 1 or CE-02.1
   baseline and the workspace build, skipping a baseline that is not given
   with its reason (the `migration-examples-test.js` suite reads
-  `PMS_ALPHA1_CLOSURE` and `PMS_CE021_PACK`); with `--examples` and
+  `PMS_ALPHA1_CLOSURE` and `PMS_CE021_PACK`, and
+  `published-baselines.mjs <new directory>` installs or builds each of them and
+  prints these variables: the CI does, where a skipped check fails); with `--examples` and
   `fixtures/version-changes/examples.json` it runs the rows of
   `docs/reference/version-changes.md` and the component of Alpha 1, against
   `--alpha1` and `--alpha2 <directory with the published packages>` (the

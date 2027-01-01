@@ -18,6 +18,9 @@ import { Codes, PmsError, diagnostic } from '../../protocol/diagnostics.js';
  *
  * A file that does not import the generated module is not concerned: a project
  * can have it for its own reasons.
+ *
+ * The same goes for a `.mts` or a `.cts` module (D-SF-01): the compiler reads one
+ * that a source imports, but no two bundlers agree to have it compiled.
  */
 
 /** The accepted files, as `SOURCE_RE` of the session reads them. */
@@ -31,6 +34,11 @@ const FORMATS = {
 
 /** The extensions of these files. The graph of the sources does not read them. */
 export const OTHER_FORMATS = Object.keys(FORMATS);
+// The graph reads these, so a source that imports one is still checked with it.
+const MODULES = { '.mts': 'a .mts file', '.cts': 'a .cts file' };
+const NAMES = { ...FORMATS, ...MODULES };
+// TypeScript removes it, so the module is not loaded.
+const TYPES_ONLY = /\b(?:import|export)\s+type\s+(?!from\s*['"])(?=[\w${*])/g;
 
 // The file is not JavaScript as a whole, so its requests are read as text. Each
 // part of this reads a character a fixed number of times: a text can be hostile.
@@ -165,7 +173,11 @@ function importsModule(source, file, designModule) {
   if (!source.includes(path.basename(design))) return false;
   // An alias of a project hides the directory: the last two names are left.
   const tail = design.split(path.sep).slice(-2).join('/');
-  for (const request of requestsOf(codeOf(source, /\.mdx$/i.test(file)))) {
+  const text = codeOf(source, /\.mdx$/i.test(file));
+  const code = Object.hasOwn(MODULES, path.extname(file).toLowerCase())
+    ? text.replace(TYPES_ONLY, 'type ')
+    : text;
+  for (const request of requestsOf(code)) {
     const name = withoutExtension(request.split(/[?#]/, 1)[0]);
     if (
       /^\.{1,2}\//.test(name)
@@ -190,7 +202,7 @@ export function sourceFormatRefusal({
 }) {
   const extension = path.extname(file).toLowerCase();
   if (
-    !Object.hasOwn(FORMATS, extension) ||
+    !Object.hasOwn(NAMES, extension) ||
     !roots.some((entry) => file.startsWith(entry + path.sep)) ||
     !importsModule(source, file, designModule)
   )
@@ -201,7 +213,7 @@ export function sourceFormatRefusal({
       code: Codes.UNSUPPORTED_FEATURE,
       phase: 'host',
       rule: 'host.source-format',
-      message: `${name} is ${FORMATS[extension]} that imports the generated module, and PandamStyle compiles JavaScript and TypeScript modules only (${ACCEPTED.join(', ')}). Move its styles to one of them, and import that module here.`,
+      message: `${name} is ${NAMES[extension]} that imports the generated module, and PandamStyle compiles JavaScript and TypeScript modules only (${ACCEPTED.join(', ')}). Move its styles to one of them, and import that module here.`,
       source: name,
       context: { file: name, format: extension, accepted: ACCEPTED },
     }),

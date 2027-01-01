@@ -3,16 +3,16 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-02",
   "capability": "CAP-02",
-  "state": "partial",
+  "state": "proved",
   "sets": {
     "css-wide-keyword-per-property": "proved",
     "finite-keyword-domain-negative": "proved",
-    "revert-layer-semantics": "partial"
+    "revert-layer-semantics": "accepted limit"
   },
   "classes": {
     "E2": "proved",
-    "E3": "partial",
-    "E4": "partial"
+    "E3": "accepted limit",
+    "E4": "accepted limit"
   },
   "proofs": [
     {
@@ -82,8 +82,8 @@
         "E3",
         "E4"
       ],
-      "state": "missing",
-      "missing": "`revert-layer` is refused everywhere, by decision of CE-07.3: its result changes between the native and the lowered layers. No layer semantics is offered."
+      "state": "accepted limit",
+      "missing": "`revert-layer` is refused everywhere, by decision of CE-07.3: its result changes between the native and the lowered layers. No layer semantics is offered. Accepted by the scope decision of 2027-01-01 (#85)."
     }
   ],
   "without": [

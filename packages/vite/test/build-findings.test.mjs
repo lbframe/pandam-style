@@ -238,6 +238,8 @@ test('a file of another format is refused for its import alone', () => {
     ['astro', 'an Astro file'],
     ['mdx', 'an MDX file'],
     ['VUE', 'a Vue file'],
+    ['mts', 'a .mts file'],
+    ['cts', 'a .cts file'],
   ]) {
     const error = refusal(
       `src/A.${extension}`,
@@ -278,6 +280,17 @@ test('a file of another format is refused for its import alone', () => {
     [`/* import { props } from '${design}' */`, false],
     [`import { props } from '${design}';`, false, 'other/A.vue'],
     [`import { props } from '${design}';`, false, 'src/A.jsx'],
+    // D-SF-01. TypeScript removes an import of types.
+    [`import type { Props } from '${design}';`, false, 'src/A.mts'],
+    [`export type * from '${design}';`, false, 'src/A.cts'],
+    [`import type from '${design}';`, true, 'src/A.mts'],
+    [`import { type A, props } from '${design}';`, true, 'src/A.mts'],
+    [
+      `import type { A } from './a.js';\nimport { props } from '${design}';`,
+      true,
+      'src/A.mts',
+    ],
+    [`const { props } = require('${design}');`, true, 'src/A.cts'],
     [
       "```js\nimport { props } from '../.pandamstyle/design.js';\n```",
       false,
@@ -361,7 +374,7 @@ test('a hostile text of 1 MB is read well below a second', () => {
     ).join(''),
   })) {
     const text = part.repeat(Math.ceil(2 ** 20 / part.length));
-    for (const extension of ['vue', 'mdx']) {
+    for (const extension of ['vue', 'mdx', 'mts']) {
       const started = performance.now();
       sourceFormatRefusal({
         root,

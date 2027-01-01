@@ -68,6 +68,8 @@ export function pageOf({
     (own?.notAdmitted ?? []).filter(
       (name) => (leftOut ?? '').includes(code([name])) === isLeftOut,
     );
+  const limitsOf = ({ gaps }) =>
+    gaps.filter(({ state }) => state === 'accepted limit').length;
   const gapsOf = (record) => [
     ...(record.deferred == null ? [] : [record.deferred]),
     ...record.gaps.map(
@@ -104,10 +106,15 @@ links the tests, and the tooling tests check the links. The
 - \`left out\` counts the properties that a browser lacks and that the
   [scope decision of 2026-12-31](../architecture/core-evolution-scope-2026-12-31.md) leaves out.
   They stay refused, and are named below.
+- \`accepted limit\` is no proof. It is a limit that the
+  [scope decision of 2027-01-01](../architecture/core-evolution-scope-2027-01-01.md) accepts: a
+  \`proved\` capability with one is proved without it. Each is named below, and the check
+  refuses one that grows.
 - \`amended\` counts the assertions of the frozen corpus that the design contradicts. The corpus
   keeps its bytes, and \`${AMENDMENTS}\` has the new expectation of each.
-- E4 is Chromium. What ran in another browser is in [CE-13.4](ce-13.4-browsers.md), and its
-  job is not a required check. [CE-14.2](ce-14.2-comparison.md) has the ten pages in each.
+- E4 is Chromium. What ran in another browser is in [CE-13.4](ce-13.4-browsers.md). Its workflow
+  \`browsers\` already blocks each merge here by the rule of the coordinator.
+  [CE-14.2](ce-14.2-comparison.md) has the ten pages in each.
 
 ## The capabilities
 
@@ -116,11 +123,11 @@ links the tests, and the tooling tests check the links. The
 ${records
   .map(
     (record) =>
-      `| ${record.capability} ${cell(nameOf.get(record.capability))} | ${record.state}${record.leftOut == null ? '' : `, ${refusedOf(record, true).length} left out`}${record.amended == null ? '' : `, ${record.amended.length} amended`} | ${record.deferred != null && record.proofs.length === 0 ? '-' : classesText(record.classes)} |`,
+      `| ${record.capability} ${cell(nameOf.get(record.capability))} | ${record.state}${limitsOf(record) === 0 ? '' : `, ${limitsOf(record)} accepted limit`}${record.leftOut == null ? '' : `, ${refusedOf(record, true).length} left out`}${record.amended == null ? '' : `, ${record.amended.length} amended`} | ${record.deferred != null && record.proofs.length === 0 ? '-' : classesText(record.classes)} |`,
   )
   .join('\n')}
 
-## What is not proved, left out or amended
+## What is not proved, accepted as a limit, left out or amended
 
 ${open
   .map(
@@ -146,7 +153,7 @@ ${Object.entries(requests.requests)
 
 \`${PROPERTIES}\` has one entry for each property that an accepted profile requires: how a
 definition writes it, and the browser proof that has its name. A proof is a case of
-\`tools/pms/engine-cases.mjs\` that changes the computed value, or a test that was seen to fail
+\`tools/pms/engine-cases.mjs\`, which fails when its rule is lost, or a test that was seen to fail
 when the compiler lost the declaration. The names without a row, and the names without a
 browser proof, are under their capability above: ${properties.notAdmitted.length} and ${properties.withoutBrowserProof.length}.
 `;

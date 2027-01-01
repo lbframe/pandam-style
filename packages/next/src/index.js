@@ -24,7 +24,7 @@ const loader = fileURLToPath(new URL('./loader.cjs', import.meta.url));
 const formatLoader = fileURLToPath(
   new URL('./format-loader.cjs', import.meta.url),
 );
-const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx)$/i;
+const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx|[cm]ts)$/i;
 const adapter = fileURLToPath(new URL('./adapter.js', import.meta.url));
 
 // CE-01.2 (AC3): the canonical stylesheet must reach the page with the
@@ -298,7 +298,8 @@ function configure(options) {
           });
           result.module.rules.push(
             sdkRule('source', {
-              test: /\.[cm]?[jt]sx?$/,
+              // The same files as with the other hosts.
+              test: /\.(?:[cm]?js|jsx|ts|tsx)$/,
               include: owner.roots,
               exclude: /[\\/]node_modules[\\/]/,
             }),

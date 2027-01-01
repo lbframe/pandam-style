@@ -12,8 +12,8 @@
 //
 // The spec holds `page` (a file), `size` ([width, height] of the picture),
 // `tiles` (`[x, y, width, height]` for each case), `states`, each a
-// `{ viewport: [width, height], state }`, and `flags`, more arguments of the
-// browser. The page defines
+// `{ width, state }` with the width of the window, and `flags`, more arguments of
+// the browser. The page defines
 // `show(side, state)`, `side` being 'ours', 'plain' or 'bare' (no style at
 // all), `computed()`, one text for each tile with the computed styles of its
 // boxes, and `ready`, a promise. Standard output gets, for each state and tile,
@@ -178,13 +178,13 @@ async function main() {
     const { data } = await send('Page.captureScreenshot', {
       format: 'png',
       clip: { x: 0, y: 0, width, height, scale: 1 },
-      captureBeyondViewport: true,
     });
     return data;
   };
-  // On a loaded machine a capture can miss a part that is not painted yet, so a
-  // picture counts once two captures in a row are the same, but for the rounding
-  // of the rasterizer (`spec.rounding`). Both sides alike.
+  // The window holds the whole picture (#528). For a part outside it, the browser
+  // gives the window another size during each capture: it painted that part after
+  // the capture, and rounded filters in another way from one capture to the next.
+  // On a loaded machine a picture counts once two captures in a row are the same.
   const whole = [0, 0, width, height];
   const picture = async () => {
     let previous = await capture();
@@ -198,17 +198,18 @@ async function main() {
         decoded,
         whole,
       );
-      if (difference[1] <= spec.rounding) return decoded;
       previous = current;
     }
     throw new Error(
       `the page never paints the same picture twice: ${difference[0]} pixels, ${difference[1]} levels at most between the last two`,
     );
   };
-  for (const { viewport, state } of spec.states) {
+  for (const { width: windowWidth, state } of spec.states) {
+    if (windowWidth < width)
+      throw new Error('the picture is wider than the window');
     await send('Emulation.setDeviceMetricsOverride', {
-      width: viewport[0],
-      height: viewport[1],
+      width: windowWidth,
+      height,
       deviceScaleFactor: 1,
       mobile: false,
     });

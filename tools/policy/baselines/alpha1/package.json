@@ -1,0 +1,12 @@
+{
+  "name": "pandamstyle-alpha1-packages",
+  "private": true,
+  "description": "The published 0.1.0-alpha.1 packages, without their hosts, for migration-examples.mjs.",
+  "dependencies": {
+    "@pandamstyle/core": "0.1.0-alpha.1",
+    "@pandamstyle/compiler": "0.1.0-alpha.1",
+    "@pandamstyle/next": "0.1.0-alpha.1",
+    "@pandamstyle/rsbuild": "0.1.0-alpha.1",
+    "@pandamstyle/vite": "0.1.0-alpha.1"
+  }
+}

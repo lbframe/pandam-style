@@ -3,7 +3,9 @@
 The [core evolution scope decision of 2026-12-28](architecture/core-evolution-scope-2026-12-28.md)
 records the current execution scope of the reviewed plan. The
 [decision of 2026-12-31](architecture/core-evolution-scope-2026-12-31.md) leaves out 18 properties
-that one of the three browsers lacks.
+that one of the three browsers lacks. The
+[decision of 2027-01-01](architecture/core-evolution-scope-2027-01-01.md) accepts two limits: the
+keyword `revert-layer`, and the order of borders in two style resolutions.
 
 ## Constraint before composition
 

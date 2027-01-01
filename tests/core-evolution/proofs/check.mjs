@@ -17,6 +17,7 @@
 // cannot claim more than it links.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -76,9 +77,98 @@ export const LEFT_OUT = Object.freeze({
 /** What a record says of the names that the decision leaves out. */
 export const leftOutText = (names) =>
   `Left out until Chrome, Firefox and Safari have ${names.length === 1 ? 'it' : 'them'}, by the scope decision of ${LEFT_OUT.decision} (${LEFT_OUT.issue}): ${names.map((name) => `\`${name}\``).join(', ')}.`;
+const ACCEPTED = 'accepted limit';
+/**
+ * The scope decision of 2027-01-01: what stays refused or without a promise. It
+ * is no proof: its pairs and their sets and classes are an `accepted limit`, and
+ * the capability counts it. `cells` is where a record may say so, `names` what
+ * the record and the page say. A limit that grows needs a new decision.
+ */
+export const ACCEPTED_LIMITS = Object.freeze({
+  decision: '2027-01-01',
+  issue: '#85',
+  page: 'docs/architecture/core-evolution-scope-2027-01-01.md',
+  cells: Object.freeze({
+    'CAP-02': ['revert-layer-semantics E3', 'revert-layer-semantics E4'],
+    'CAP-09': ['side-width-style-color E4'],
+    'CAP-28': ['shorthand-reset-logical-physical-conflicts E4'],
+  }),
+  names: Object.freeze({
+    'CAP-02': ['`revert-layer`'],
+    'CAP-09': [
+      '`application-order`',
+      '`legacy-expand-shorthands`',
+      '56',
+      '252',
+      '812 pairs',
+    ],
+    'CAP-28': [
+      '`application-order`',
+      '`legacy-expand-shorthands`',
+      '56',
+      '252',
+      '812 pairs',
+    ],
+  }),
+  keywords: Object.freeze(['revert-layer']),
+  // The pairs that leave the documented order, and the SHA-256 of their sorted
+  // lines.
+  pairs: Object.freeze({
+    'application-order': {
+      count: 56,
+      digest:
+        '7f6029b7b7265252e5851ea7f16a0ba7675c0f294e87e080e140b59cf43a73dd',
+    },
+    'legacy-expand-shorthands': {
+      count: 252,
+      digest:
+        '348b71aacf842d03584a913e248c49cb88908c135036fcf7071a124f277cb9bc',
+    },
+  }),
+});
+const KEYWORDS = 'packages/compiler/src/design-system/policy/domains.js';
+const PAIRS =
+  'packages/compiler/__tests__/pandamstyle/border-cascade-known.v1.json';
+
+/** What the compiler refuses or does not promise beyond the accepted limits. */
+export function limitProblems({
+  keywords = codeOf(KEYWORDS),
+  pairs = readJson(PAIRS),
+  page = fs.readFileSync(path.join(REPO, ACCEPTED_LIMITS.page), 'utf8'),
+} = {}) {
+  const problems = [];
+  const refused = /CSS_WIDE_UNSUPPORTED = Object\.freeze\(\[([^\]]*)\]\)/.exec(
+    keywords,
+  )?.[1];
+  const names = [...(refused ?? '').matchAll(/'([^']+)'/g)].map(
+    ([, name]) => name,
+  );
+  if (!same(names, ACCEPTED_LIMITS.keywords))
+    problems.push(
+      `${KEYWORDS} refuses the keywords ${names.join(', ') || '(not found)'}, and the accepted limit is ${ACCEPTED_LIMITS.keywords.join(', ')}`,
+    );
+  if (!same(Object.keys(pairs), Object.keys(ACCEPTED_LIMITS.pairs)))
+    problems.push(
+      `${PAIRS} lists ${Object.keys(pairs).join(', ')}, and the accepted limit is for ${Object.keys(ACCEPTED_LIMITS.pairs).join(', ')}`,
+    );
+  for (const [mode, { count, digest }] of Object.entries(
+    ACCEPTED_LIMITS.pairs,
+  )) {
+    const lines = [...(pairs[mode] ?? [])].sort();
+    const own = createHash('sha256').update(lines.join('\n')).digest('hex');
+    if (lines.length !== count || own !== digest)
+      problems.push(
+        `${PAIRS} has ${lines.length} pairs of ${mode} (${own}), and these are not the ${count} accepted ones`,
+      );
+  }
+  for (const name of new Set(Object.values(ACCEPTED_LIMITS.names).flat()))
+    if (!page.includes(name))
+      problems.push(`${ACCEPTED_LIMITS.page} does not name ${name}`);
+  return problems;
+}
 /** What a pending proof waits for. */
 const WAITS_FOR = /#83|#84|budgets of January/;
-const GAP_STATES = ['partial', 'missing', 'pending'];
+const GAP_STATES = ['partial', 'missing', 'pending', ACCEPTED];
 
 // ------------------------------------------------------------ what the CI runs
 
@@ -235,7 +325,10 @@ export function stateOf(cells) {
   if (states.size === 0) return null;
   if (states.size === 1) return [...states][0];
   states.delete('proved');
-  return states.size === 1 && states.has('pending') ? 'pending' : 'partial';
+  const [one] = states;
+  return states.size === 1 && ['pending', ACCEPTED].includes(one)
+    ? one
+    : 'partial';
 }
 
 const same = (a, b) =>
@@ -318,6 +411,22 @@ function capabilityProblems(record, planned, properties) {
   const open = slugs.filter((set) => !deferredSets.includes(set));
   const { cells, problems: wrong } = cellsOf(record, open, classes);
   problems.push(...wrong, ...record.proofs.flatMap(linkProblems));
+  const limits = [...cells].filter(([, state]) => state === ACCEPTED);
+  const accepted = ACCEPTED_LIMITS.cells[id] ?? [];
+  if (
+    !same(
+      limits.map(([pair]) => pair),
+      accepted,
+    )
+  )
+    problems.push('the accepted limits are not those of the scope decision');
+  for (const { missing } of record.gaps.filter((one) => one.state === ACCEPTED))
+    for (const name of [
+      ...(ACCEPTED_LIMITS.names[id] ?? []),
+      `Accepted by the scope decision of ${ACCEPTED_LIMITS.decision} (${ACCEPTED_LIMITS.issue})`,
+    ])
+      if (!missing.includes(name))
+        problems.push(`the accepted limit does not say ${name}`);
   if ((record.deferred == null) !== (deferredSets.length === 0))
     problems.push(`only what the scope decision defers is ${DEFERRED}`);
   const expected = {
@@ -374,7 +483,13 @@ function capabilityProblems(record, planned, properties) {
   const state =
     open.length === 0
       ? DEFERRED
-      : stateOf([...cells.values(), ...(isOpen ? ['partial'] : [])]);
+      : stateOf([
+          // The decision accepts a limit: it is counted, not proved.
+          ...[...cells.values()].map((one) =>
+            one === ACCEPTED ? 'proved' : one,
+          ),
+          ...(isOpen ? ['partial'] : []),
+        ]);
   if (record.state !== state)
     problems.push(
       `the state is "${record.state}", and it has to be "${state}"`,
@@ -391,6 +506,8 @@ function requestProblems(record, planned) {
     ),
   ].sort();
   const give = (row) => ({ ...row, sets: ['request'] });
+  if (record.gaps.some((one) => one.state === ACCEPTED))
+    problems.push('the scope decision accepts no limit of a request');
   const { cells, problems: wrong } = cellsOf(
     {
       proofs: record.proofs.map(give),
@@ -432,6 +549,8 @@ export function proofProblems(directory = path.join(REPO, DIRECTORY)) {
   const amendments = read(AMENDMENTS);
   if (amendments == null) return problems;
   add(AMENDMENTS, amendmentProblems(amendments));
+
+  problems.push(...limitProblems());
 
   const records = [];
   for (const planned of registry.capabilities) {

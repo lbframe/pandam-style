@@ -13,7 +13,10 @@
 // element that gets the class of the compiler, then the class of the plain CSS.
 // Nothing else changes between the two, so each computed value must be equal.
 // The engine must also keep each rule and each declaration: what it drops, it
-// drops on both sides, and the values would be equal.
+// drops on both sides, and the values would be equal. Each case is also read
+// without its own rule, and something must show that loss: a value, or the text
+// of a condition that does not hold in the page, or of a declaration that
+// `getComputedStyle` has no value for.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -35,6 +38,13 @@ const PORT = {
       why: 'the Linux build of WebKit 18.2 has it off; Safari has it from 16',
     },
   ],
+};
+
+// How many cases each profile has, and how many its targets take. Each of these
+// can fail. Change a number with the property or the value that changes it.
+const COUNT = {
+  'pandamstyle:default@1': [1729, 1535],
+  'pandamstyle:electron@1': [1735, 1711],
 };
 
 const PSEUDO = /::([a-z-]+)$/;
@@ -74,10 +84,16 @@ const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>cases<
 
 /** Runs in the page. */
 const COMPARE = ([cases, states]) => {
+  // The names that the plain CSS of the case declares.
+  let declared;
   const read = (element, pseudo) => {
     const style = getComputedStyle(element, pseudo);
-    // Of a shorthand each longhand is in the list, and a variable is not.
-    return [...style].map((name) => [name, style.getPropertyValue(name)]);
+    // Of a shorthand each longhand is in the list, and a variable is not. Nor is
+    // `page` in Chromium, so what the case declares is read by its name too.
+    return [...style, ...declared].map((name) => [
+      name,
+      style.getPropertyValue(name),
+    ]);
   };
   const leaves = (rules) =>
     [...rules].flatMap((rule) =>
@@ -107,28 +123,87 @@ const COMPARE = ([cases, states]) => {
       ),
     );
   };
-  const sheets = ['ours', 'plain'].map(() => {
+  // What the rule of a case asks for, without the classes: the last of the sheet.
+  const conditionOf = (sheet) => {
+    let rule = leaves(sheet.cssRules).at(-1);
+    const texts = [
+      rule?.selectorText.replaceAll(':not(#\\#)', '').replace(/\.[\w-]+/g, ''),
+    ];
+    while ((rule = rule?.parentRule))
+      texts.push(rule.conditionText ?? rule.cssText.split('{')[0]);
+    return texts.join(' in ');
+  };
+  // What the rule of a case declares, of the names that `getComputedStyle` has no
+  // value for: WebKit does not give `page`.
+  const unreadOf = (sheet) => {
+    const values = getComputedStyle(targets[0]);
+    const style = leaves(sheet.cssRules).at(-1)?.style;
+    return [...declared]
+      .filter((name) => values.getPropertyValue(name) === '')
+      .map((name) => `${name}: ${style?.getPropertyValue(name) ?? ''}`)
+      .join('; ');
+  };
+  const sheets = ['without', 'ours', 'plain'].map(() => {
     const style = document.createElement('style');
     document.head.append(style);
     return style;
   });
   const targets = [...document.querySelectorAll('.t')];
   const bank = [...document.querySelectorAll('.b')];
-  // Of an element without a class of a case: the same in each case.
-  const without = new Map();
-  const base = (element, pseudo) => {
-    const key = `${[...targets, ...bank].indexOf(element)} ${pseudo}`;
-    if (!without.has(key)) without.set(key, read(element, pseudo));
-    return without.get(key);
+  const readAs = (element, pseudo, name) => {
+    const own = element.className;
+    // Without a class between the two: in a popover, WebKit 18.2 gives no
+    // values of `::first-letter` when one rule for it replaces another.
+    if (pseudo) void getComputedStyle(element, pseudo).color;
+    element.className = `${own} without ${name}`;
+    const values = read(element, pseudo);
+    element.className = own;
+    return values;
   };
+  const isSame = (one, other) =>
+    one.length === other.length &&
+    one.every(([, value], at) => value === other[at][1]);
   const found = cases.map(
-    ({ className, css, plain, pseudo, selector, media }) => {
-      [css, plain].forEach((text, at) => {
-        sheets[at].textContent = text;
+    ({
+      className,
+      css,
+      lost,
+      plain,
+      pseudo,
+      selector,
+      media,
+      condition,
+      without,
+    }) => {
+      const elements = selector ? bank : targets;
+      const [base, ours, theirs] = sheets;
+      ours.textContent = lost;
+      theirs.textContent = plain;
+      declared = new Set(
+        leaves(theirs.sheet.cssRules).flatMap((rule) => [...rule.style]),
+      );
+      const textOf = condition ? conditionOf : unreadOf;
+      const lostText = textOf(ours.sheet);
+      // The first value that the element can have before, and that shows the loss.
+      const isSeen = without.some((declaration) => {
+        base.textContent = `.without { ${declaration} }`;
+        return elements.some(
+          (element) =>
+            !isSame(
+              readAs(element, pseudo, className),
+              readAs(element, pseudo, 'plain-css'),
+            ),
+        );
       });
+      if (!isSeen) base.textContent = `.without { ${without[0]} }`;
+      ours.textContent = css;
+      const texts = [ours, theirs].map((one) => textOf(one.sheet));
       const result = {
-        dropped: dropped(sheets[0].sheet, css),
-        droppedPlain: dropped(sheets[1].sheet, plain),
+        dropped: dropped(ours.sheet, css),
+        droppedPlain: dropped(theirs.sheet, plain),
+        // The values cannot tell, so the text of the rule does.
+        text: !isSeen && texts[0] !== texts[1] ? texts.join(', plain ') : null,
+        seen: isSeen || lostText !== texts[1],
         // Neither the query nor its negation: the engine does not know it.
         unknown:
           media != null &&
@@ -136,28 +211,18 @@ const COMPARE = ([cases, states]) => {
           !matchMedia(`not all and ${media}`).matches,
         different: [],
         compared: 0,
-        changed: false,
       };
-      for (const element of selector ? bank : targets) {
-        const own = element.className;
-        const none = base(element, pseudo);
-        const [ours, theirs] = [className, 'plain-css'].map((name) => {
-          // Without a class between the two: in a popover, WebKit 18.2 gives no
-          // values of `::first-letter` when one rule for it replaces another.
-          element.className = own;
-          if (pseudo) void getComputedStyle(element, pseudo).color;
-          element.className = `${own} ${name}`;
-          return read(element, pseudo);
-        });
-        element.className = own;
-        result.compared += theirs.length;
-        if (ours.length !== theirs.length)
-          result.different.push(`${ours.length} and ${theirs.length} values`);
-        theirs.forEach(([name, value], at) => {
-          if (value !== none[at]?.[1]) result.changed = true;
-          if (value !== ours[at]?.[1] && result.different.length < 4)
+      for (const element of elements) {
+        const [own, expected] = [className, 'plain-css'].map((name) =>
+          readAs(element, pseudo, name),
+        );
+        result.compared += expected.length;
+        if (own.length !== expected.length)
+          result.different.push(`${own.length} and ${expected.length} values`);
+        expected.forEach(([name, value], at) => {
+          if (value !== own[at]?.[1] && result.different.length < 4)
             result.different.push(
-              `${element.localName}${element.id && `#${element.id}`} ${name}: ${ours[at]?.[1]}, plain ${value} (${states})`,
+              `${element.localName}${element.id && `#${element.id}`} ${name}: ${own[at]?.[1]}, plain ${value} (${states})`,
             );
         });
       }
@@ -170,12 +235,15 @@ const COMPARE = ([cases, states]) => {
 };
 
 async function compareCases(engine, cases) {
-  const jobs = cases.map(({ id, className, css, plain }) => ({
+  const jobs = cases.map(({ id, className, css, lost, plain, without }) => ({
     className,
     css,
+    lost,
+    without,
     plain: plain('plain-css'),
     pseudo: PSEUDO.exec(id)?.[0] ?? null,
     selector: /^[:[]/.test(id),
+    condition: /^[:[@]/.test(id),
     media: /^@media (\([a-z-]+: [a-z0-9-]+\))$/.exec(id)?.[1] ?? null,
   }));
   const results = cases.map(({ id, admitted }) => ({
@@ -186,7 +254,8 @@ async function compareCases(engine, cases) {
     unknown: false,
     different: [],
     compared: 0,
-    changed: false,
+    text: null,
+    seen: false,
   }));
   // The two schemes have a page each, at the same time.
   const inScheme = async (scheme) => {
@@ -224,7 +293,8 @@ async function compareCases(engine, cases) {
         result[name] = found[name];
       result.different.push(...found.different);
       result.compared += found.compared;
-      result.changed ||= found.changed;
+      result.text ??= found.text;
+      result.seen ||= found.seen;
     });
   return results;
 }
@@ -233,7 +303,16 @@ async function compareCases(engine, cases) {
 function engineProblems(results, port) {
   const used = new Set();
   const problems = results.flatMap(
-    ({ id, admitted, dropped, droppedPlain, unknown, different }) => {
+    ({
+      id,
+      admitted,
+      dropped,
+      droppedPlain,
+      unknown,
+      different,
+      text,
+      seen,
+    }) => {
       const lost = [
         ...new Set([...dropped, ...droppedPlain]),
         ...(unknown ? ['the condition'] : []),
@@ -242,6 +321,10 @@ function engineProblems(results, port) {
       if (known && lost.length > 0) used.add(known);
       return [
         ...different.map((one) => `${id}: ${one}`),
+        ...(text ? [`${id}: the rule is ${text}`] : []),
+        ...(admitted && !known && lost.length === 0 && !seen
+          ? [`${id}: nothing shows the loss of its rule`]
+          : []),
         ...(admitted && !known
           ? lost.map((name) => `${id}: the engine does not know ${name}`)
           : []),
@@ -256,7 +339,8 @@ function engineProblems(results, port) {
   ];
 }
 
-// A case that is right, each time with another fault that must be seen.
+// A case that is right, each time with another fault that must be seen. It is
+// `spacing px`, or the one that `find` gives.
 const FAULTS = {
   'a value that is not the requested one': (one) => ({
     ...one,
@@ -280,23 +364,43 @@ const FAULTS = {
     ...one,
     id: '@media (nonsense: none)',
   }),
+  'an initial value that is lost': (_, find) => {
+    const one = find('margin-top: 0');
+    return { ...one, css: one.lost };
+  },
+  'a condition that does not hold, and is lost': (_, find) => {
+    const one = find('@media print');
+    return { ...one, css: one.lost };
+  },
+  'a value that WebKit does not give, and is lost': (_, find) => {
+    const one = find('page: cover');
+    return { ...one, css: one.lost };
+  },
+  'a case that cannot fail': (_, find) => ({
+    ...find('margin-top: 0'),
+    without: [''],
+  }),
 };
 
 export async function qualifyEngine(engine) {
-  const { cases, refused, notAdmitted } = engineCases(
-    ENGINES[engine.name].profile,
-  );
+  const { profile = 'pandamstyle:default@1' } = ENGINES[engine.name];
+  const { cases, refused, notAdmitted } = engineCases(profile);
+  const admitted = cases.filter((one) => one.admitted).length;
   const results = await compareCases(engine, cases);
   const port = PORT[engine.name] ?? [];
   const problems = engineProblems(results, port);
   const refusedNow = refused.map(({ id }) => id);
   if (refusedNow.join() !== REFUSED.join())
     problems.push(`the compiler refuses ${refusedNow.join(', ')}`);
-  const right = cases.find(({ id }) => id === 'spacing px');
+  if ([cases.length, admitted].join() !== COUNT[profile].join())
+    problems.push(
+      `${cases.length} cases, ${admitted} admitted: not ${COUNT[profile].join(' and ')}`,
+    );
+  const find = (wanted) => cases.find(({ id }) => id === wanted);
   const faults = Object.entries(FAULTS);
   const broken = await compareCases(
     engine,
-    faults.map(([, change]) => change(right)),
+    faults.map(([, change]) => change(find('spacing px'), find)),
   );
   faults.forEach(([name], at) => {
     if (engineProblems([broken[at]], []).length === 0)
@@ -309,8 +413,8 @@ export async function qualifyEngine(engine) {
     version: engine.version,
     chromium: engine.chromium,
     cases: cases.length,
-    admitted: cases.filter(({ admitted }) => admitted).length,
-    changed: results.filter(({ changed }) => changed).length,
+    admitted,
+    seen: results.filter((one) => one.admitted && one.seen).length,
     values: results.reduce((sum, { compared }) => sum + compared, 0),
     faults: faults.length,
     // The default targets refuse these, or `PORT` has the reason.

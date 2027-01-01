@@ -22,7 +22,7 @@ const NAME = 'pandamstyle-rsbuild';
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
-const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx)$/i;
+const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx|[cm]ts)$/i;
 const WATCH_GLOB = /[*?{}[\]()!+|]/;
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const member = (set, kind) => set.files.find((file) => file.kind === kind);
@@ -765,6 +765,10 @@ export function pandamstyle(options = {}) {
       }
       function close() {
         closeRequested = true;
+        // A start that still waits for the session ends too.
+        sessionEnded?.(
+          fail(Codes.SESSION_CLOSED, 'The Rsbuild project is closed.'),
+        );
         return (closePromise ??= (async () => {
           // A failed/interrupted commit releases its own resources. Waiting
           // here keeps the lease alive until a bridge start in flight settles.
@@ -1231,6 +1235,8 @@ export function pandamstyle(options = {}) {
             compilationRefused('publication', publicCode(error));
             emit('rejected', { reason: 'publication', message: error.message });
             if (!followsEdits) throw error;
+            // An error here would end the watch, and the build has written `dist`.
+            if (watchesBuild()) api.logger.error(error);
           }
         });
       }

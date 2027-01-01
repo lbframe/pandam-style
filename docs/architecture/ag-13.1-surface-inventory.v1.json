@@ -14,10 +14,10 @@
     "open": "The surface stays; `evidence` states what its removal waits for."
   },
   "counts": {
-    "total": 147,
-    "retain": 116,
+    "total": 148,
+    "retain": 117,
     "retainByClass": {
-      "agent": 98,
+      "agent": 99,
       "upstream-transitive": 6,
       "legal": 3,
       "contributor": 9
@@ -30,7 +30,7 @@
       "open": 0
     },
     "check": {
-      "archive": 85,
+      "archive": 86,
       "test": 47,
       "not-observable": 15
     }
@@ -2215,6 +2215,22 @@
       "evidence": "packages/rsbuild/test/owner-dev.test.mjs tests runtime-directory overlap; packages/rsbuild/test/owner-build.test.mjs injects a close fault",
       "ships": [
         "output @pandamstyle/rsbuild src/index.js api.logger.warn 2"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "LOG-rsbuild-publication-failure",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Rsbuild logger line of a watch build whose publication failed: the coded error",
+      "location": "packages/rsbuild/src/index.js",
+      "function": "States that `dist` is new and `.pandamstyle` is not: the watch goes on, so no exit code says it.",
+      "workflow": "`rsbuild build --watch`: an agent reads the output of the command that it ran",
+      "evidence": "#617. test: packages/rsbuild/test/build-watch.test.mjs",
+      "ships": [
+        "output @pandamstyle/rsbuild src/index.js api.logger.error 1"
       ],
       "check": {
         "by": "archive"

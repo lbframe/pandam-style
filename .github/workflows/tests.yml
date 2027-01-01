@@ -453,6 +453,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/pms-ci-browser
           key: ${{ steps.browser-archive.outputs.cache-primary-key }}
+      # The published versions that the migration examples start from. Their
+      # checks are skipped without them, and a skipped one fails here.
+      - name: published versions
+        run: |
+          yarn install --frozen-lockfile
+          node tools/policy/published-baselines.mjs "$RUNNER_TEMP/baselines" >> "$GITHUB_ENV"
       - run: |
           steps="$(node tools/pms/step-groups.js steps compiler)"
           PMS_ONLY_STEPS="$steps" ./verify-pms.sh

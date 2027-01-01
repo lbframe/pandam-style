@@ -35,6 +35,7 @@ the 48 capabilities, with its tests. They were compared with StyleX 0.19.1 and P
 | Responsive selections of a recipe | #68 |
 | Seven more layout patterns | #69 |
 | Design systems shared as packages | #70 |
+| One [package of React components](../reference/component-packages.md) for several projects, also in a repository with workspaces | #580 |
 | One verdict of the types and the compiler | #74 |
 | Incremental builds that give the bytes of a new process | #75 |
 | Variables only for tokens that something reads | #76 |
@@ -80,14 +81,19 @@ are read from public data, and no browser ran at these first versions.
 
 ## Known limits
 
-### Capabilities that are proved in part
+### Accepted limits
 
-| Capability | What is missing |
+The [scope decision of 2027-01-01](../architecture/core-evolution-scope-2027-01-01.md) accepts them.
+They are not proved.
+
+| Capability | The limit |
 | --- | --- |
 | CAP-02, keywords | `revert-layer` is refused everywhere: its result would change with `useCSSLayers` |
-| CAP-09, borders, and CAP-28, cascade | Only the default style resolution promises the order of a logical side beside a physical one. `application-order` and `legacy-expand-shorthands` [do not](../reference/property-values.md#which-declaration-wins) |
+| CAP-09, borders, and CAP-28, cascade | Only the default style resolution promises the order of a logical side beside a physical one. `application-order` and `legacy-expand-shorthands` [do not](../reference/property-values.md#which-declaration-wins): 56 and 252 of 812 pairs differ there |
 
-CAP-47, performance, and CAP-48, the published archives, are pending.
+### Pending
+
+CAP-47, performance, and CAP-48, the published archives.
 
 ### Left out
 
@@ -116,16 +122,13 @@ Each one was open on 2027-01-01. The text is from the issue, and nothing was mea
 | Issue | What a project sees |
 | --- | --- |
 | #427 | Next: a file that changes while the server starts stays old until its next save or request |
+| #428 | Vite: after a save of the definition with an import of a file that does not exist, the new definition can stay untaken, also when that file exists, and the server may not close. Start it again |
 | #470 | Rsbuild: a file created just after an import that names it can stay unseen until the next save. Seen once |
 | #521 | Next with webpack: `global-error` and `global-not-found` have no PandamStyle stylesheet, without a message |
-| #524 | Rsbuild: a watch build stays refused after the correction of a refused edit. Start it again |
 | #526 | Vite: `.pandamstyle` can keep the previous generation with `sharedPlugins` and two environments. The next edit repairs it |
-| #569 | Next development: an edit saved while the page reloads can be missing until the next save |
-| #570 | A file that is deleted and written again at once can leave `PMS_COVERAGE_GAP` until a restart |
 | #571 | In development, a definition that needs a loader of the host, such as `--import tsx`, may not load. A link that points to another file is not followed |
-| #592 | Rsbuild: a server that does not get the output directory keeps running without PandamStyle. Only the log says so |
+| #615 | Rsbuild: a watch build does not see that the link of a design-system package was removed |
 | #598 | Next with Turbopack: repeated edits of a large font can end with `PMS_TRANSPORT_RETENTION_LIMIT` |
-| #603 | Vite: a linked design-system package that disappears is still served until a restart |
 | #604 | Rsbuild: one save loads the page two or three times in development |
 | #612 | Vite: an edit made during a refusal can be missing in a file whose name needs an encoding |
 | #475, #547 | The types accept a few forms that the compiler refuses |
@@ -134,7 +137,13 @@ Each one was open on 2027-01-01. The text is from the issue, and nothing was mea
 | #493 | With declared targets, `paintOrder`, the `fill-box` and `stroke-box` clips and a few others are refused as unknown |
 | #542 | The two historical style resolutions get block sides wrong in vertical text |
 | #550 | The approval of a resource of a package is by name: a new version can give that name to another kind |
-| #580 | No page says how to build a package of React components with PandamStyle |
+
+Two more limits have no open issue:
+
+- Next development, also without PandamStyle: an edit saved while the page reloads can be missing
+  until the next save (#569).
+- Two versions of one package of components on one page do not work: the last stylesheet wins. These
+  packages were tried with npm workspaces only, not with pnpm or Yarn (#580).
 
 ## Moving from Alpha 2
 

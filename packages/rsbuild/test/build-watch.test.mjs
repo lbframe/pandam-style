@@ -126,6 +126,8 @@ async function watch(t, options, { root, file }) {
   const { birthtimeMs } = fs.statSync(file('src/main.js'));
   await delay(Math.max(0, birthtimeMs + 2100 - Date.now()));
   const instance = await open(file(), options, (text) => errors.push(text));
+  const logged = [];
+  instance.logger.error = (error) => logged.push(String(error));
   const { close } = await instance.build({ watch: true });
   t.after(close);
   const until = async (holds, what) => {
@@ -136,8 +138,13 @@ async function watch(t, options, { root, file }) {
   return {
     /** The builds since the last answer. */
     builds: () => errors.length,
+    /** What Rsbuild printed since the last answer. */
+    logged: () => logged.splice(0).join('\n'),
     async refused(cause) {
       await until(() => errors.at(-1)?.includes(cause), `refused: ${cause}`);
+    },
+    async built() {
+      await until(() => errors.length > 0, 'built');
     },
     /** The files that a build has which starts now. */
     async accepted() {
@@ -168,7 +175,8 @@ for (const two of [false, true])
   for (const mode of ['production', 'development']) {
     const kind = `${two ? 'two environments' : 'one environment'}, ${mode}`;
 
-    const [files, quiet, refused] = [project(), project(), project(REFUSED)];
+    const [files, quiet, failing] = [project(), project(), project()];
+    const refused = project(REFUSED);
 
     test(`each edit after a refusal is built, ${kind}`, async (t) => {
       const { file, write } = files;
@@ -201,6 +209,23 @@ for (const two of [false, true])
       await delay(800);
       assert.equal(host.builds(), 0);
       assert.deepEqual(outputOf(quiet.file()), before);
+    });
+
+    test(`a publication that fails is printed, ${kind}`, async (t) => {
+      const { file, write } = failing;
+      const host = await watch(t, { two, mode }, failing);
+      await host.accepted();
+      assert.equal(host.logged(), '');
+      // A publication replaces the output directory.
+      fs.chmodSync(file(), 0o555);
+      t.after(() => fs.chmodSync(file(), 0o755));
+      write('src/a.js', page('red'));
+      await host.built();
+      assert.match(host.logged(), /PMS_INVALID_OUTPUT/);
+      fs.chmodSync(file(), 0o755);
+      write('src/a.js', page('blue'));
+      await host.accepted();
+      assert.equal(host.logged(), '');
     });
 
     test(`a first build that is refused, ${kind}`, async (t) => {
