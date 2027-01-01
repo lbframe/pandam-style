@@ -781,7 +781,7 @@ function rewriteSelectors(
   return result + css.slice(start);
 }
 
-const THEME_SELECTOR = /\.([a-zA-Z0-9]+), \.[a-zA-Z0-9]+:root/g;
+const THEME_SELECTOR = /\.([\w-]+), \.\1:root/g;
 
 function repeatThemeClass(rule: string): string {
   if (!rule.includes(':root')) return rule;

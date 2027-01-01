@@ -63,6 +63,7 @@ ignored.
 | `patterns` | `PMS_INVALID_DEFINITION`, `definition.shape`, reason `pattern-list` or `pattern-name` | [Layout patterns](layout-patterns.md) |
 | `reset` | The same, reason `reset-name` | [Global rules](property-values.md#global-rules-reset-fonts-and-counters) |
 | `resourceOrigins` | The same, reason `resource-origins` | [Files and addresses](property-values.md#files-addresses-and-host-variables) |
+| `approvedStylesheets` | The same, reason `stylesheet-list`, `stylesheet-name` or `stylesheet-duplicate` | [Packages](packages.md#the-stylesheet-of-a-package) |
 | `packages` | `PMS_INVALID_DEFINITION`, `definition.packages`, reason `package-list` or `package-form` | [Packages](packages.md) |
 | `overrides`, `approvedResources` | The same, reason `package-missing` | [Packages](packages.md) |
 | `responsive` in a recipe | `PMS_INVALID_RECIPE`, `definition.recipes.responsive` | [Responsive recipes](responsive-recipes.md) |
@@ -90,6 +91,7 @@ These compile before and after, with another result.
 | `application-order` or `legacy-expand-shorthands`, and a style with `$use` that writes a property of the set too. [Search 4](#searches) | Each declaration is where it is written, so a shorthand of the set no longer removes the longhand of the same set, nor yours after it | Move the property before `$use`, or remove it |
 | Next with Turbopack, and a `:dir()` condition or a `light-dark()` value | It works. Turbopack made a list of languages of `:dir(rtl)`, so `dir="rtl"` alone had no effect, and a `light-dark()` color was lost | Nothing. Look at a right-to-left page |
 | Next with Turbopack, and a stylesheet of your own with `light-dark()` or `:dir()` | Turbopack no longer rewrites them for older browsers, in any stylesheet of the application. A browser without them ignores the declaration or the rule | Write the fallback: `@media (prefers-color-scheme: dark)`, or `[dir='rtl']` |
+| A library that Vite builds, with `build.lib` | Its class names and its hashed variables start with `k` and six characters, made from `systemId`. They started with `x`, as those of each project, and two stylesheets on one page broke each other. [Component packages](component-packages.md) has the rules | `engineOptions: { classNamePrefix: 'x' }`. Nothing else names a generated class |
 
 #### Searches
 

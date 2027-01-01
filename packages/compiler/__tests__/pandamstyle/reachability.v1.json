@@ -34,6 +34,7 @@
       "src/design-system/policy/recognized.js",
       "src/design-system/policy/scalar-token-bindings.js",
       "src/design-system/policy/scalar-token-grammar.js",
+      "src/design-system/policy/stylesheets.js",
       "src/design-system/policy/surface-domains.js",
       "src/design-system/policy/text-domains.js",
       "src/design-system/policy/typography-domains.js",

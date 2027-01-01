@@ -160,6 +160,18 @@ const WRONG = {
     to: '"verdict": "green"',
     refusal: /check-report\): verdict enum/,
   },
+  'a file of the package of components with another language': {
+    file: 'docs/reference/component-packages.md',
+    from: '```js file:design/tokens.js',
+    to: '```jsx file:design/tokens.js',
+    refusal: /the file has another language/,
+  },
+  'the mark of a file on another page': {
+    file: 'docs/reference/packages.md',
+    from: '```js package',
+    to: '```js file:design/tokens.js',
+    refusal: /unknown mark file:design\/tokens\.js/,
+  },
   'another form of a placeholder': {
     file: 'docs/agent-recover.md',
     from: '<from migration.plan>',

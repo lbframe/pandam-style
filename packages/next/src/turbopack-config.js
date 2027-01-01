@@ -6,6 +6,7 @@
  */
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unsupported } from './host-error.js';
@@ -46,6 +47,57 @@ export function keepCssFeatures(config) {
       ],
     },
   };
+}
+
+const within = (directory, file) => {
+  const relative = path.relative(directory, file);
+  return !path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..';
+};
+
+/**
+ * Turbopack reads no file above its root, and the root is the project by default.
+ * In a repository with workspaces, `next` is installed above the project: the root
+ * is then the nearest directory with a `node_modules` that holds both. What the
+ * configuration names comes first, in the order that Next gives to its two options.
+ */
+export function turbopackRoot(config, project) {
+  const option =
+    config.outputFileTracingRoot != null
+      ? 'outputFileTracingRoot'
+      : 'turbopack.root';
+  const named = config.outputFileTracingRoot ?? config.turbopack?.root;
+  if (named != null) {
+    let directory = null;
+    try {
+      directory = fs.realpathSync.native(named);
+    } catch {
+      // Refused below.
+    }
+    if (directory == null || !within(directory, project))
+      throw unsupported(
+        `\`${option}\` must be the project or a directory above it.`,
+        { option },
+      );
+    return directory;
+  }
+  let next;
+  try {
+    next = fs.realpathSync.native(
+      createRequire(path.join(project, 'package.json')).resolve(
+        'next/package.json',
+      ),
+    );
+  } catch {
+    return project;
+  }
+  for (let directory = project; ; directory = path.dirname(directory)) {
+    if (
+      within(directory, next) &&
+      fs.existsSync(path.join(directory, 'node_modules'))
+    )
+      return directory;
+    if (directory === path.dirname(directory)) return project;
+  }
 }
 
 /** The Turbopack configuration, or a refusal that the command can read. */
@@ -100,14 +152,7 @@ export async function configureTurbopack(options, config, phase) {
       'Composition with additional Turbopack loaders needs original-source ordering qualification.',
       { option: 'turbopack.rules' },
     );
-  if (
-    config.turbopack?.root != null &&
-    fs.realpathSync.native(config.turbopack.root) !== root
-  )
-    throw unsupported(
-      'The qualified Turbopack root must equal the supervised consumer directory.',
-      { option: 'turbopack.root' },
-    );
+  const hostRoot = turbopackRoot(config, root);
   const experimental = keepCssFeatures(config);
   const { onEvent, ...plainOptions } = options;
   const description = await transport.request(credentialFile, 'register', {
@@ -154,8 +199,9 @@ export async function configureTurbopack(options, config, phase) {
     subscription.callbacks.add(onEvent);
   }
   const escaped = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Turbopack gives a rule the paths from its own root.
   const fromRoot = (file) =>
-    path.relative(root, file).split(path.sep).join('/');
+    path.relative(hostRoot, file).split(path.sep).join('/');
   const excluded = [
     description.hostDir,
     description.outDir,
@@ -169,6 +215,10 @@ export async function configureTurbopack(options, config, phase) {
       { not: 'foreign' },
       { not: { path: /(?:^|\/)node_modules(?:\/|$)/ } },
       { not: { path: new RegExp('^(?:' + excluded.join('|') + ')') } },
+      // A linked package, or another application of the repository.
+      ...(hostRoot === root
+        ? []
+        : [{ path: new RegExp(`^${escaped(fromRoot(root))}/`) }]),
     ],
   };
   const loaderOptions = {
@@ -228,6 +278,6 @@ export async function configureTurbopack(options, config, phase) {
   return {
     ...config,
     experimental,
-    turbopack: { ...config.turbopack, root, rules },
+    turbopack: { ...config.turbopack, root: hostRoot, rules },
   };
 }

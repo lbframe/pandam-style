@@ -11,6 +11,7 @@ Load only the page needed for the current task. Workflow rules live in the
 | How does a selection of a recipe change with the width? | [Responsive recipes](responsive-recipes.md) |
 | How do I test a component with Vitest, and what does a test prove? | [Component tests](component-tests.md) |
 | How do projects share tokens, recipes and files in a package, and what does a refusal of a package ask for? | [Design-system packages](packages.md) |
+| How do I share React components with their styles in a package, in one repository or from a registry? | [Component packages](component-packages.md) |
 | Which property values and composite forms does the definition approve? | [Property values](property-values.md) |
 | What changes for a project of an earlier version of PandamStyle? | [Changes between versions](version-changes.md) |
 | How do I ask for the vocabulary, call an operation, select its record, or read its exit status? | [Agent CLI reference](agent-cli.md) |

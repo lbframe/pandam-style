@@ -25,6 +25,7 @@ import browserTooling from './browser.js';
 import { otherEngines } from './engines.mjs';
 import { BASE, qualifyHostPages } from './host-pages.mjs';
 import nextBrowserProfile from './next-browser-profile.js';
+import { qualifyNextWorkspace } from './next-workspace.mjs';
 import { STYLE_POLICY } from './style-policy.mjs';
 
 const DESIGN = 'design.js';
@@ -75,9 +76,9 @@ async function freePort() {
   return port;
 }
 
-function nextHost({ root, mode, node, output }) {
-  const next = 'node_modules/next/dist/bin/next';
-  const owner = 'node_modules/@pandamstyle/next/src/cli.js';
+function nextHost({ root, mode, node, output, modules = 'node_modules' }) {
+  const next = `${modules}/next/dist/bin/next`;
+  const owner = `${modules}/@pandamstyle/next/src/cli.js`;
   const command =
     mode === 'webpack'
       ? { dev: [next, 'dev', '--webpack'], build: [next, 'build', '--webpack'] }
@@ -249,9 +250,22 @@ async function main() {
       engines: others.engines,
       log: (line) => console.log(line),
     });
+    const logs = path.join(output, 'workspace');
+    fs.mkdirSync(logs, { recursive: true });
     const report = {
       node: version,
       ...pages,
+      // Once too: a repository with workspaces (#580).
+      ...(version === process.version
+        ? {
+            workspace: await qualifyNextWorkspace({
+              consumer,
+              mode,
+              hostOf: (place) =>
+                nextHost({ ...place, mode, node, output: logs }),
+            }),
+          }
+        : {}),
     };
     fs.writeFileSync(
       path.join(output, 'host-pages.json'),
