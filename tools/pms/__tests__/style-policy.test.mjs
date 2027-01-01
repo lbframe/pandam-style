@@ -23,6 +23,8 @@ const chromium = (text) =>
   `Applying inline style violates the following Content Security Policy directive 'style-src-elem 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-${createHash('sha256').update(text).digest('base64')}'), or a nonce is required.`;
 
 const CSS = '.a { color: red }';
+// The text of an element, which no event told.
+const SEEN = 'color: red';
 const element = { kind: 'style element', what: CSS, by: '' };
 const OVERLAY = { ...element, where: 'rsbuild-error-overlay > style' };
 const OTHER = { ...element, where: 'style' };
@@ -39,7 +41,7 @@ async function problemsOf(...pages) {
   const add = (page, records) =>
     list.push(...records.map((one) => ({ by: '', ...one, page })));
   const answers = {
-    KEPT: () => ({ list: [...list], texts: [CSS] }),
+    KEPT: () => ({ list: [...list], texts: [CSS], seen: [SEEN] }),
     NOW: () => ({ applied: [], adopted: 0, foreign: [] }),
     // The three styles that the check adds to the page that stays.
     CONTROLS() {
@@ -128,5 +130,66 @@ test('Chromium tells by the hash which style lost its event', async () => {
   assert.deepEqual(
     await problemsOf(unknown, {}),
     withoutEvent(chromium('.b {}')),
+  );
+});
+
+// An element that left the page before its event gives it to the document.
+const ATTRIBUTE = {
+  kind: 'style attribute',
+  where: 'rsbuild-error-overlay > div',
+  what: SEEN,
+};
+const gone = (type) => ({
+  kind: `violation style-src-${type}`,
+  where: '#document',
+  what: 'inline ',
+  by: 'http://127.0.0.1/overlay.js:353',
+});
+const goneLine = (type) =>
+  `violation style-src-${type}, #document: inline  (http://127.0.0.1/overlay.js:353)`;
+
+test('an event of the document is of a style of the host that left the page', async () => {
+  const records = [OVERLAY, ATTRIBUTE, gone('attr'), gone('elem')];
+  assert.deepEqual(
+    await problemsOf({ records, messages: [WEBKIT, WEBKIT] }),
+    [],
+  );
+});
+
+test('an event of the document that no style of the host explains is a problem', async () => {
+  for (const records of [
+    [gone('attr')],
+    // Another kind, one too many, a style that has its own event, another page.
+    [OVERLAY, eventOf(OVERLAY), gone('attr')],
+    [ATTRIBUTE, gone('attr'), gone('attr')],
+  ])
+    assert.deepEqual(await problemsOf({ records }), [goneLine('attr')]);
+  assert.deepEqual(
+    await problemsOf({ records: [OVERLAY, eventOf(OVERLAY), gone('elem')] }),
+    [goneLine('elem')],
+  );
+  assert.deepEqual(
+    await problemsOf({ records: [ATTRIBUTE] }, { records: [gone('attr')] }),
+    [goneLine('attr')],
+  );
+  // A style that is not of the host stays a problem, with its event.
+  assert.deepEqual(await problemsOf({ records: [OTHER, gone('elem')] }), [
+    `style element, style: ${CSS} ()`,
+    goneLine('elem'),
+  ]);
+});
+
+test('Chromium tells by the hash which style left the page', async () => {
+  const messages = [chromium(SEEN)];
+  const records = [ATTRIBUTE, gone('attr')];
+  assert.deepEqual(await problemsOf({ records, messages }), []);
+  assert.deepEqual(
+    await problemsOf({ records, messages: [chromium('color: blue')] }),
+    withoutEvent(chromium('color: blue')),
+  );
+  // Without such an event, the text of an element explains no message.
+  assert.deepEqual(
+    await problemsOf({ records: [ATTRIBUTE], messages }),
+    withoutEvent(chromium(SEEN)),
   );
 });
