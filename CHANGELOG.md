@@ -122,6 +122,11 @@ with the text before and after.
   `mode: 'development'`. An edit of a file that no module imports is now built too.
   A publication no longer starts another build. With two environments, this second build could
   begin before the end of the first one: files of `dist` were then missing, or the build never ended.
+- A linked design-system package can go away and come back during development (#603). `vite dev`
+  and `vite build --watch` served it on after its link in `node_modules` was removed, and
+  `vite dev` also after its directory of fonts and images was. They now show the cause. Once the
+  package is complete again, each host serves it without a restart: Next kept the refusal when the
+  link or the `package.json` came back, and `rsbuild dev` when the `package.json` did.
 - `rsbuild dev` ends with the error when its session cannot open (#592), as `vite dev` does: for
   example when another process holds the output directory. It kept running, and each page was a 404.
   `startDevServer()` now waits for the session, and rejects with that error.

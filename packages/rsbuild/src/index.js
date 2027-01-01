@@ -479,10 +479,17 @@ export function pandamstyle(options = {}) {
       let resourcePaths = [];
       const watchedResourceDirectories = new Set();
       let watchResourceFiles = null;
-      const followResourceFiles = async () => {
+      // A refused revision can have lost the file whose return corrects it, such
+      // as the link to a package. So each of them stays until a revision passes.
+      const followResourceFiles = async ({ passed = false } = {}) => {
         const watched = await host.resourceFiles();
         resourcePaths = watched.files;
-        packageFiles = watched.packageFiles;
+        packageFiles = [
+          ...new Set([
+            ...(passed ? [] : packageFiles),
+            ...watched.packageFiles,
+          ]),
+        ];
         watchResourceFiles?.();
         packageWatcher?.follow(packageFiles);
       };
@@ -996,6 +1003,7 @@ export function pandamstyle(options = {}) {
               new Set([...(missedFiles.get(name) ?? []), ...missed]),
             );
           const validation = await project.validate(revision);
+          if (validation.ok) await followResourceFiles({ passed: true });
           const diagnostics = await project.agentResult(revision);
           const set = validation.ok
             ? await host.readGeneratedArtifacts(revision)
