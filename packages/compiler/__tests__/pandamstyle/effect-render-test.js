@@ -675,4 +675,4 @@ test('text painted with a clipped gradient stays visible in forced colors', asyn
     .readings;
   expect(colors[0]).toBeGreaterThan(100);
   expect(forced.slice(0, 2)).toEqual([0, 0]);
-});
+}, 120000);

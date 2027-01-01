@@ -29,7 +29,7 @@ A project from `0.1.0-alpha.1` needs the two parts of this page: first
 | A token where a block of declarations belongs. It wrote nothing | `PMS_UNKNOWN_CONDITION`, `conditions.intersection` | `_hover: token('colors.ink')` | `_hover: { color: token('colors.ink') }` |
 | A token, a number or `false` where a style belongs. It wrote nothing | `PMS_NON_STATIC_VALUE`, `static-resolution` | `box: token('colors.ink')` | `box: { color: token('colors.ink') }` |
 | `textShadow` with a `shadows` token that has `inset` or a spread, in one of its values. The browser dropped the declaration | `PMS_FORBIDDEN_VALUE`, `category-strict`, reason `token-value-out-of-domain` | `ink: { value: '0 1px 2px 1px #000' }`, then `textShadow: token('shadows.ink')` | A token of its own without them, `'0 1px 2px #000'` |
-| An import of `create` or another helper through more modules than `engineOptions.maxRelayDepth`, 16 by default. A lower number had no effect before. Above 16 the page threw an error at run time | `PMS_COVERAGE_GAP`, `coverage.relay-depth`. The message names the chain | `engineOptions: { maxRelayDepth: 2 }`, and five modules that export the design module again | Remove the option, raise it, or import from a nearer module |
+| An import of `create` or another helper, also as `ds.create`, through more modules than `engineOptions.maxRelayDepth`, 16 by default. A lower number had no effect before. Above 16 the page threw an error at run time | `PMS_COVERAGE_GAP`, `coverage.relay-depth`. The message names the chain | `engineOptions: { maxRelayDepth: 2 }`, and five modules that export the design module again | Remove the option, raise it, or import from a nearer module |
 | Rsbuild with a build cache on the disk | `PMS_UNSUPPORTED_FEATURE`, `rsbuild.host-contract`, option `performance.buildCache` | `performance: { buildCache: true }`, or a `cache` in `tools.rspack` of the type `persistent` or `filesystem`. The second build failed, and a development server could serve old pages | Remove the option |
 | Rsbuild with a directory in `designSystemFile` | The bundler does not find the module | `designSystemFile: 'sub/design.js'`, imported as `.pandamstyle/design.js`: the directory was dropped without a word | Import `.pandamstyle/sub/design.js`, or write `designSystemFile: 'design.js'` |
 | A `designSystemFile` that leaves `outDir` | `PMS_INVALID_CONFIG`, reason `path-out-of-bounds` | `designSystemFile: '../design.js'`, an absolute path, or a link to another directory | A path in `outDir`, relative to it |
@@ -74,21 +74,37 @@ These compile before and after, with another result.
 | Who | What is seen | To keep the old result |
 | --- | --- | --- |
 | One property has `:disabled` and a state such as `:hover`, `:focus`, `:active`, `:checked`, `:invalid` or `:required` | `:disabled` wins. It lost to each of them | `disabled: { base: 0.4, hover: 0.8 }` |
-| One property has two conditions of one weight, such as `prefers-reduced-motion` and `prefers-color-scheme`, two `@container`, two attributes, or `:has([aria-invalid="true"])` and `:has(:focus-visible)` | [One order](property-values.md#order-of-conditions). The declared values decided before, so another token value could turn it | Write the value for both: `motion: { base: 0.4, dark: 0.8 }` |
+| One property has two conditions of one weight, such as `prefers-reduced-motion` and `prefers-color-scheme`, two `@container`, two attributes, `:has([aria-invalid="true"])` and `:has(:focus-visible)`, or a parent, `[data-theme] &`, and a condition that says only what does not hold, `:not([data-z])` | [One order](property-values.md#order-of-conditions). Here the first one of the last two pairs wins. The declared values decided before, so another token value could turn it | Write the value for both: `motion: { base: 0.4, dark: 0.8 }` |
 | One property has two states of one marked element: an attribute, such as `[aria-selected="true"]`, and a pseudo-class, such as `:hover` | The attribute wins, as [the order](compiler-api.md#markers-and-relationships) says. It lost, so a selected row lost its color under the pointer | `selected: { base: a, rowHover: b }`. A `:not([aria-selected="true"])` that you wrote in the condition for `:hover` can stay |
-| An attribute after a pseudo-class, such as `:hover[aria-selected="true"]`, inside `:is()` or `:where()`, or before two states. Find them with `grep -rnE ":[a-z-]+(\([^)]*\))?\[\|:(is\|where)\(\["` | It weighs as [an attribute](property-values.md#order-of-conditions), as `[aria-selected="true"]:hover` did. It lost to a plain `[aria-selected="true"]`, to `@media` and to `@container` | Write the value for both conditions inside one of them |
+| An attribute after a pseudo-class, such as `:hover[aria-selected="true"]`, inside `:is()` or `:where()`, or before two states. [Search 1](#searches) | It weighs as [an attribute](property-values.md#order-of-conditions), as `[aria-selected="true"]:hover` did. It lost to a plain `[aria-selected="true"]`, to `@media` and to `@container` | Write the value for both conditions inside one of them |
+| An attribute with two colons in its value, each before a letter, such as `[data-key="a:b:c"]`. [Search 2](#searches) | It weighs as [an attribute](property-values.md#order-of-conditions). It lost to `:hover`, to the other states, to `@media` and to `@container` | Write the value for both: `keyed: { base: 0.4, hover: 0.8 }` |
 | A pseudo-element after a function or an attribute, such as `:hover:not(:disabled)::before` or `[data-open]::before` | It wins over a plain `::before`. It lost | Remove the condition, or give both one value |
 | A style with a computed name, such as `const n = 'a'` and `create({ [n]: { opacity: 0.5 } })` | The style is `a`, the value of the constant. It was `n`, so `props(styles.n)` now gives nothing, and `check` says nothing. A name known at run time only is refused, `PMS_NON_STATIC_VALUE` | `create({ n: { opacity: 0.5 } })`, or read `styles.a` |
 | A stylesheet of your own names a hashed variable, such as `var(--x1abc)` | The variable is gone when no rule and no `token()` in a page reads its token. An override in a theme alone does not keep it | `token()`, in a file that is compiled |
 | Two sessions, with separate `roots` and outputs, compile the server and the client code | Server code that keeps `token()` in a constant can name a variable that the other stylesheet does not declare | One project whose roots cover both |
 | A stylesheet or a script of your own names a generated animation, or the class that uses it | Other names. They come from the frames, and change when a frame does | Select the resource. Never name a generated one |
-| One element has a border record of an axis or of a side, such as `borderInline` or `borderTop`, and `border`, `borderColor`, `borderStyle`, `borderWidth`, their inline forms, or another such record. Find them with `grep -rnE "border(Block\|Inline)?(Start\|End\|Top\|Right\|Bottom\|Left)?['\"]?: *(\[\|\{)"` | [The more specific one](property-values.md#which-declaration-wins) wins, in either order. The names decided before: `border` won over `borderInline`, and `borderWidth` over `borderTop` | Write the value in the stronger one: `borderTop: [{ borderWidth: w, borderStyle: 'solid', borderColor: c }]`, or `borderTopColor` |
+| One element has a border record of an axis or of a side, such as `borderInline` or `borderTop`, and `border`, `borderColor`, `borderStyle`, `borderWidth`, their inline forms, or another such record. [Search 3](#searches) | [The more specific one](property-values.md#which-declaration-wins) wins, in either order. The names decided before: `border` won over `borderInline`, and `borderWidth` over `borderTop` | Write the value in the stronger one: `borderTop: [{ borderWidth: w, borderStyle: 'solid', borderColor: c }]`, or `borderTopColor` |
 | `application-order`, and a logical longhand before its shorthand, such as `paddingInlineStart` before `padding` | The shorthand wins, as the later one. The longhand stayed before | Write the longhand after the shorthand |
 | A frame writes a longhand before its shorthand, in the default style resolution | The longhand wins, as in a style | Remove the longhand |
 | `application-order` or `legacy-expand-shorthands`, and a frame with two properties of one side, such as `paddingLeft` and `paddingInlineEnd` | [The order of a style](property-values.md#which-declaration-wins). The later one won | Write one kind of side in a frame |
-| `application-order` or `legacy-expand-shorthands`, and a style with `$use` that writes a property of the set too. Find them with `grep -rn '\$use' src` | Each declaration is where it is written, so a shorthand of the set no longer removes the longhand of the same set, nor yours after it | Move the property before `$use`, or remove it |
+| `application-order` or `legacy-expand-shorthands`, and a style with `$use` that writes a property of the set too. [Search 4](#searches) | Each declaration is where it is written, so a shorthand of the set no longer removes the longhand of the same set, nor yours after it | Move the property before `$use`, or remove it |
 | Next with Turbopack, and a `:dir()` condition or a `light-dark()` value | It works. Turbopack made a list of languages of `:dir(rtl)`, so `dir="rtl"` alone had no effect, and a `light-dark()` color was lost | Nothing. Look at a right-to-left page |
 | Next with Turbopack, and a stylesheet of your own with `light-dark()` or `:dir()` | Turbopack no longer rewrites them for older browsers, in any stylesheet of the application. A browser without them ignores the declaration or the rule | Write the fallback: `@media (prefers-color-scheme: dark)`, or `[dir='rtl']` |
+
+#### Searches
+
+Each one can also find a line that does not change. Write your roots in the place of `src`.
+
+```text
+# 1. An attribute after a pseudo-class, in a list, or before two states
+grep -rnE ':[a-z-]+(\(.*\))?\[|:(is|where)\(.*\[|\]:[a-z-]+(\(.*\))?:[a-z]' src
+# 2. An attribute with two colons in its value
+grep -rnE '\[[^]]*:[A-Za-z-][^]]*:[A-Za-z-][^]]*\]' src
+# 3. A border record
+grep -rnE "border(Block|Inline)?(Start|End|Top|Right|Bottom|Left)?['\"]?: *(\[|\{)" src
+# 4. A style with a set of declarations
+grep -rn '\$use' src
+```
 
 ### Types
 
@@ -118,7 +134,7 @@ The compiler accepted the first two and wrote nothing, or not what was meant.
   roots. Vite writes the link of the stylesheet once with a `base`, and
   `vite build --watch` builds again after an edit.
 - `build-report.json` has `loads`, and `coverage.json` names the import that brings a file.
-- The manifest keeps its version, 3. Its catalog of properties is version 8, and was 6. The
+- The manifest keeps its version, 3. Its catalog of properties is version 10, and was 6. The
   ABI of the generated module and the protocol of the agent are still version 1, with the
   same operations.
 

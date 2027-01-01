@@ -1,6 +1,6 @@
 # Effective coverage of the calibrated designs
 
-Measured on 2026-12-30 with property catalogue version 9, for
+Measured on 2027-01-01 with property catalogue version 10, for
 [#82](https://github.com/lbframe/pandam-style/issues/82). The measure exists since
 [#459](https://github.com/lbframe/pandam-style/issues/459). This page completes
 the [coverage matrix](core-evolution-coverage.md), a reviewed file that stays

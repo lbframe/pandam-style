@@ -560,7 +560,8 @@ a letter or `_`, then letters, digits, `_` or `-`. A `maxRelayDepth` is an
 integer, 0 or more. Their refusal gives this form in `context.acceptedForm`.
 
 `maxRelayDepth` is the number of modules that the compiler follows after the imported one,
-to find a helper that other modules export again. The default is 16. An import of a helper
+to find a helper that other modules export again, also as `ds.create` after
+`export * as ds`. The default is 16. An import of a helper
 that is farther away is refused, `PMS_COVERAGE_GAP`, rule `coverage.relay-depth`. The message
 names the chain and the lowest number that can be enough. Import from a nearer module, or raise the
 option.
