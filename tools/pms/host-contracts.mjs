@@ -11,7 +11,7 @@
 // - a font of the definition and an image of its package reach the page under a
 //   policy, and the identity of the package is the one that is installed;
 // - with an asset prefix they do too, in a build and in development, which shows
-//   an edit and names a file that is gone (a host with `prefix`);
+//   an edit, names a file that is gone and shows it again when it is back;
 // - a page with the references of two design systems is refused;
 // - a module of each accepted extension has its styles (D-SF-01), a file of
 //   another format is named, and a page outside the roots that shows the path of
@@ -111,6 +111,7 @@ async function deliveryProblems({
   base,
   hostStyles,
   image = IMAGE,
+  font = FONT,
 }) {
   const live = await open(browser, url);
   const { page, answers, styles } = live;
@@ -126,7 +127,7 @@ async function deliveryProblems({
     if (faces.join() !== 'loaded')
       problems.font.push(`the font is ${faces.join() || 'not declared'}`);
     for (const [type, expected] of [
-      ['font', FONT],
+      ['font', font],
       ['image', image],
     ]) {
       const loaded = answers.filter(
@@ -259,7 +260,8 @@ const named = (text, format) =>
  * The steps, after the ones of `qualifyHostPages`. `files` are those of the
  * project and `reset` writes them again. `open`, `until` and `proxy` are the
  * tools of its checks, `hostStyles` and `developmentStyles` those of the host in
- * each mode, and `row` writes a line of the report.
+ * each mode, `row` writes a line of the report, and `refusal` runs in an open page
+ * and gives the error that the host shows over it.
  */
 export async function qualifyContracts({
   host,
@@ -272,6 +274,7 @@ export async function qualifyContracts({
   proxy,
   hostStyles,
   developmentStyles,
+  refusal,
   row,
 }) {
   const before = packageIdentity(host);
@@ -344,63 +347,78 @@ export async function qualifyContracts({
     package: identity,
   });
 
-  if (host.prefix) {
-    started = performance.now();
-    reset();
-    for (const [file, text] of Object.entries(host.prefix.files))
-      host.write(file, text);
-    deliver(host, files);
-    const seen = (origin, styles, image) =>
-      deliveryProblems({
-        browser,
-        open,
-        until,
-        url: origin + base,
-        base: host.prefix.path,
-        hostStyles: styles,
-        image,
-      });
-    const none = { font: [], image: [], policy: [] };
-    await host.build();
-    const built = await host.start();
+  started = performance.now();
+  reset();
+  for (const [file, text] of Object.entries(host.prefix.files))
+    host.write(file, text);
+  deliver(host, files);
+  const seen = (origin, styles, delivered) =>
+    deliveryProblems({
+      browser,
+      open,
+      until,
+      url: origin + base,
+      base: host.prefix.path,
+      hostStyles: styles,
+      ...delivered,
+    });
+  const none = { font: [], image: [], policy: [] };
+  await host.build();
+  const built = await host.start();
+  try {
+    assert.deepEqual(await seen(built.origin, hostStyles), none, host.name);
+  } finally {
+    await built.stop();
+  }
+  const live = await host.dev();
+  try {
+    const shows = (delivered, label) =>
+      until(async () => {
+        const problems = await seen(live.origin, developmentStyles, delivered);
+        assert.deepEqual(problems, none);
+        return true;
+      }, `${host.name} development: ${label}`);
+    await shows({}, 'the font and the image');
+    // A host can follow the files of a package by another way than its own ones.
+    const font = Buffer.concat([FONT, Buffer.alloc(4)]);
+    host.write('design/files/a.ttf', font);
+    await shows({ font }, 'an edit of the font');
+    const image = Buffer.from(String(IMAGE).replace('#008000', '#000080'));
+    host.write(PICTURE, image);
+    await shows({ font, image }, 'an edit of the image');
+    // The host answers with the error, or shows it on a page that loads.
+    const names = (text) =>
+      ['No file is there', './files/a.svg', 'brand.picture'].every((part) =>
+        text.includes(part),
+      );
+    const answerOf = async () => {
+      const answer = await fetch(live.origin + base);
+      return { status: answer.status, text: await answer.text() };
+    };
+    const { page } = await open(browser, live.origin + base);
     try {
-      assert.deepEqual(await seen(built.origin, hostStyles), none, host.name);
-    } finally {
-      await built.stop();
-    }
-    const live = await host.dev();
-    try {
-      const shows = (image, label) =>
-        until(async () => {
-          const problems = await seen(live.origin, developmentStyles, image);
-          assert.deepEqual(problems, none);
-          return true;
-        }, `${host.name} development: ${label}`);
-      await shows(IMAGE, 'the font and the image');
-      const other = Buffer.from(String(IMAGE).replace('#008000', '#000080'));
-      host.write(PICTURE, other);
-      await shows(other, 'an edit of the image');
+      assert.equal(names(await page.evaluate(refusal)), false);
       fs.rmSync(path.join(host.root, PICTURE));
       await until(async () => {
-        const answer = await fetch(live.origin + base);
-        const said = await answer.text();
-        return (
-          answer.status === 500 &&
-          ['No file is there', './files/a.svg', 'brand.picture'].every((part) =>
-            said.includes(part),
-          )
-        );
+        const { status, text } = await answerOf();
+        if (status === 500 && names(text)) return true;
+        if (names(await page.evaluate(refusal))) return true;
+        await page.goto(live.origin + base);
+        return false;
       }, `${host.name} development: the name of the image that is gone`);
-      host.write(PICTURE, IMAGE);
-      await shows(IMAGE, 'the image that is back');
     } finally {
-      await live.stop();
+      await page.close();
     }
-    row(
-      'a font and an image, with an asset prefix and in development',
-      started,
+    host.write(PICTURE, IMAGE);
+    await until(
+      async () => (await answerOf()).status === 200,
+      `${host.name} development: an answer after the image is back`,
     );
+    await shows({ font }, 'the image that is back');
+  } finally {
+    await live.stop();
   }
+  row('a font and an image, with an asset prefix and in development', started);
 
   started = performance.now();
   reset();

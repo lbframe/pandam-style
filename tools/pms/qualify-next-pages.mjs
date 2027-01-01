@@ -142,17 +142,14 @@ function nextHost({ root, mode, node, output }) {
   };
   return {
     files: files(mode),
-    // Turbopack takes the files of a definition from the transport and names
-    // them itself. It also reads an MDX page, with these files.
+    prefix: {
+      // Next answers below a prefix that is a path.
+      path: '/cdn/_next/static/media/',
+      files: { 'next.config.mjs': configOf(mode, { assetPrefix: '/cdn' }) },
+    },
+    // Turbopack also reads an MDX page, with these files.
     ...(mode === 'turbopack'
       ? {
-          prefix: {
-            // Next answers below a prefix that is a path.
-            path: '/cdn/_next/static/media/',
-            files: {
-              'next.config.mjs': configOf(mode, { assetPrefix: '/cdn' }),
-            },
-          },
           mdx: {
             'next.config.mjs': configOf(mode, {
               experimental: ', mdxRs: true',
