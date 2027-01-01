@@ -122,6 +122,8 @@ with the text before and after.
   `mode: 'development'`. An edit of a file that no module imports is now built too.
   A publication no longer starts another build. With two environments, this second build could
   begin before the end of the first one: files of `dist` were then missing, or the build never ended.
+- `pandamstyle-agent --owner standalone` answers when it has released the output directory (#566).
+  A server that started at the answer could find the directory still held.
 - A linked design-system package can go away and come back during development (#603). `vite dev`
   and `vite build --watch` served it on after its link in `node_modules` was removed, and
   `vite dev` also after its directory of fonts and images was. They now show the cause. Once the

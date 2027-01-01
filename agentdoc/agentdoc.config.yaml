@@ -355,7 +355,7 @@ reviewedOverrides:
     reviewWhen: "When the options, the owner modes, the envelope or the CLI reference change."
     evidence:
       - path: packages/agent/src/cli.js
-        sha256: 4a1daaa57011a9f92f11e5165e991c0deb21ccb9d274b9573951809c1da2f748
+        sha256: 1f4ddf3e4a4393964fe5824a47705a2cc0defc47137132625e1457f63ff62dce
       - path: packages/agent/src/run.js
         sha256: 369e7ac9c27263987e02c55d440b2b40cc91f3df18294bfd09bf6dc597d3d4d4
       - path: packages/agent/bin/pandamstyle-agent.js
@@ -373,7 +373,7 @@ reviewedOverrides:
       - path: packages/agent/src/invocation.js
         sha256: f1f991decc18fa5d7f3e2d1a4de1f0305d20d90ec1ed369dd62e71fc9d1ef06f
       - path: packages/agent/src/cli.js
-        sha256: 4a1daaa57011a9f92f11e5165e991c0deb21ccb9d274b9573951809c1da2f748
+        sha256: 1f4ddf3e4a4393964fe5824a47705a2cc0defc47137132625e1457f63ff62dce
       - path: packages/agent/src/run.js
         sha256: 369e7ac9c27263987e02c55d440b2b40cc91f3df18294bfd09bf6dc597d3d4d4
       - path: packages/agent/src/mcp/discovery.js
@@ -3326,7 +3326,7 @@ reviewedOverrides:
     reviewWhen: "When the exit table, supervisor or cited normative section changes."
     evidence:
       - path: packages/agent/src/cli.js
-        sha256: 4a1daaa57011a9f92f11e5165e991c0deb21ccb9d274b9573951809c1da2f748
+        sha256: 1f4ddf3e4a4393964fe5824a47705a2cc0defc47137132625e1457f63ff62dce
       - path: packages/agent/bin/pandamstyle-agent.js
         sha256: 51698db3cafae7db780103be61cddbae7453b2456b9e27d4d2321230c16ad69a
       - path: packages/agent/bin/streams.js
