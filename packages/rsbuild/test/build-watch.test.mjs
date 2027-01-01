@@ -143,8 +143,12 @@ async function watch(t, options, { root, file }) {
     async refused(cause) {
       await until(() => errors.at(-1)?.includes(cause), `refused: ${cause}`);
     },
-    async built() {
-      await until(() => errors.length > 0, 'built');
+    async printed(cause) {
+      await until(
+        () => logged.some((text) => text.includes(cause)),
+        `printed: ${cause}`,
+      );
+      logged.length = 0;
     },
     /** The files that a build has which starts now. */
     async accepted() {
@@ -220,12 +224,13 @@ for (const two of [false, true])
       fs.chmodSync(file(), 0o555);
       t.after(() => fs.chmodSync(file(), 0o755));
       write('src/a.js', page('red'));
-      await host.built();
-      assert.match(host.logged(), /PMS_INVALID_OUTPUT/);
+      await host.printed('PMS_INVALID_OUTPUT');
       fs.chmodSync(file(), 0o755);
       write('src/a.js', page('blue'));
       await host.accepted();
-      assert.equal(host.logged(), '');
+      // Rspack can tell one of two compilers alone of the edit. Rsbuild then prints
+      // the error of the other one, which starts again by itself (#563).
+      assert.doesNotMatch(host.logged(), /PMS_INVALID_OUTPUT/);
     });
 
     test(`a first build that is refused, ${kind}`, async (t) => {
