@@ -100,7 +100,8 @@ with the text before and after.
 - Each host names a `.mts` or `.cts` module below a root that imports the generated module too (#85).
   Vite and Rsbuild did not compile it, so `token()` stopped in the page, and Next with Turbopack had
   no rule for it. Next with webpack gave it to the compiler, and now refuses it like the others:
-  rename it to `.ts`. An `import type` is no such import.
+  rename it to `.ts`. This is also so for a module with recipes only, which Vite and Rsbuild did
+  run. An `import type` is no such import, but `import { type X }` is one.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads

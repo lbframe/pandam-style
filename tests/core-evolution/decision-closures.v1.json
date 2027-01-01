@@ -452,11 +452,14 @@
       "status": "closed",
       "closesIn": "CE-10.3",
       "issue": 70,
-      "decision": "A reusable package ships a definition, neither built artifacts nor sources to extract. The project names it in packages and compiles it with its own definition, under a prefix, into one generated module. No host compiles a module in node_modules, and props() refuses the references of another design system.",
-      "rationale": "Settled by #70. Two built systems on one page would be two authorities for one set of names.",
+      "decision": "No reusable package ships sources to extract, and no host compiles a module in node_modules. A design-system package ships a definition: the project names it in packages and compiles it with its own definition, under a prefix, into one generated module. A package of React components ships what its own build made: JavaScript, types and one stylesheet, which the project imports. Its tokens reach the definition of the project as a design-system package. props() refuses the references of another design system.",
+      "rationale": "Settled by #70, and by #580 for components. In one definition, two systems would be two authorities for one set of names. Built components keep their own system: a prefix made from its systemId, or named in the build, starts their class names, so two packages share none. Two versions of one package on one page do share them, and do not work.",
       "evidence": [
         "docs/research/ce-10.3-design-note.md",
         "docs/reference/packages.md",
+        "docs/reference/component-packages.md",
+        "packages/vite/test/component-packages.test.mjs",
+        "packages/rsbuild/test/component-packages.test.mjs",
         "tools/pms/host-contracts.mjs"
       ],
       "commands": []

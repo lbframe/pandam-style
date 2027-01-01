@@ -122,10 +122,10 @@ Each one was open on 2027-01-01. The text is from the issue, and nothing was mea
 | Issue | What a project sees |
 | --- | --- |
 | #427 | Next: a file that changes while the server starts stays old until its next save or request |
+| #428 | Vite: after a save of the definition with an import of a file that does not exist, the new definition can stay untaken, also when that file exists, and the server may not close. Start it again |
 | #470 | Rsbuild: a file created just after an import that names it can stay unseen until the next save. Seen once |
 | #521 | Next with webpack: `global-error` and `global-not-found` have no PandamStyle stylesheet, without a message |
 | #526 | Vite: `.pandamstyle` can keep the previous generation with `sharedPlugins` and two environments. The next edit repairs it |
-| #569 | Next development, also without PandamStyle: an edit saved while the page reloads can be missing until the next save |
 | #571 | In development, a definition that needs a loader of the host, such as `--import tsx`, may not load. A link that points to another file is not followed |
 | #615 | Rsbuild: a watch build does not see that the link of a design-system package was removed |
 | #598 | Next with Turbopack: repeated edits of a large font can end with `PMS_TRANSPORT_RETENTION_LIMIT` |
@@ -137,7 +137,13 @@ Each one was open on 2027-01-01. The text is from the issue, and nothing was mea
 | #493 | With declared targets, `paintOrder`, the `fill-box` and `stroke-box` clips and a few others are refused as unknown |
 | #542 | The two historical style resolutions get block sides wrong in vertical text |
 | #550 | The approval of a resource of a package is by name: a new version can give that name to another kind |
-| #580 | Two versions of one package of components in one page: the last stylesheet wins. Tried with npm workspaces only, not with pnpm or Yarn |
+
+Two more limits have no open issue:
+
+- Next development, also without PandamStyle: an edit saved while the page reloads can be missing
+  until the next save (#569).
+- Two versions of one package of components on one page do not work: the last stylesheet wins. These
+  packages were tried with npm workspaces only, not with pnpm or Yarn (#580).
 
 ## Moving from Alpha 2
 

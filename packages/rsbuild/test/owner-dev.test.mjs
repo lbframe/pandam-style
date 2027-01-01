@@ -364,7 +364,9 @@ test(
     await waiting.promise;
     await waitFor(() => server?.httpServer.listening, 'the open server');
     const closing = server.close();
-    // Rsbuild waits for its compiler too.
+    // Rsbuild stops its compiler during this time. Released at once, the first
+    // compilation would still run, and end the start by itself.
+    await delay(1000);
     held.resolve();
     await assert.rejects(
       starting,
