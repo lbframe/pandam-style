@@ -184,6 +184,10 @@ with the text before and after.
 
 ### Design-system packages
 
+- `@pandamstyle/vite` gives the class names of a library, `build.lib`, a prefix made from its
+  `systemId`, unless `engineOptions.classNamePrefix` names one (#580). Two stylesheets on one page
+  gave one name to the same declaration, each with another weight, and styles of a library or of
+  the project were lost. The names change in each library, and nothing else does.
 - Projects can share tokens, themes, conditions, recipes, fonts and images in a package (#70).
   The package exports `definePackage()`, and the project adds it in `packages` under a prefix
   that it chooses: `token('colors.brand.accent')`, `recipes['brand.button']`. The project
