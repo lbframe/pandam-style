@@ -736,6 +736,106 @@
       }
     },
     {
+      "id": "style-library-export",
+      "title": "a style library in an export",
+      "baseline": "alpha2",
+      "guide": [
+        "profile.closed.imports",
+        "export * from '@stylexjs/stylex'"
+      ],
+      "before": {
+        "files": {
+          "theme.js": "export * from '@stylexjs/stylex';\n"
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_FORBIDDEN_IMPORT",
+          "rule": "profile.closed.imports"
+        }
+      },
+      "after": {
+        "role": "page",
+        "files": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "stylesheet-extension",
+      "title": "a stylesheet of a package with another extension",
+      "baseline": "alpha2",
+      "guide": [
+        "import '@acme/ui/theme.pcss'"
+      ],
+      "before": {
+        "files": {
+          "theme.js": "import '@acme/ui/theme.pcss';\nexport default 0;\n"
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_FORBIDDEN_STYLE_CHANNEL",
+          "rule": "profile.closed.style-channel"
+        }
+      },
+      "after": {
+        "role": "page",
+        "files": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
+      "id": "stylesheet-glob",
+      "title": "a glob of stylesheets",
+      "baseline": "alpha2",
+      "guide": [
+        "import.meta.glob('./*.css')"
+      ],
+      "before": {
+        "files": {
+          "theme.js": "export const themes = import.meta.glob('./*.css');\n"
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_FORBIDDEN_STYLE_CHANNEL",
+          "rule": "profile.closed.style-channel"
+        }
+      },
+      "after": {
+        "role": "page",
+        "files": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
       "id": "computed-axis",
       "title": "a computed recipe key, read by the name of its constant",
       "baseline": "alpha2",

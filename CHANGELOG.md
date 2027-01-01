@@ -254,6 +254,11 @@ with the text before and after.
   query, such as `./theme.css?inline`, was refused as a file that is not found: it now has
   `PMS_FORBIDDEN_STYLE_CHANNEL`. A file outside `roots` that no covered file imports can still read
   `styles.css?raw`. [Changes between versions](docs/reference/version-changes.md#searches) has a search.
+- A covered file is refused for three more ways to bring outside styles in (#625): a style library in
+  `export … from`, such as `@stylexjs/stylex`; a stylesheet of a package or an alias that ends in
+  `.pcss`, `.postcss`, `.sss` or `.stylus`, or in capitals, such as `.CSS`; and
+  `import.meta.glob('./*.css')`. [Packages](docs/reference/packages.md#the-stylesheet-of-a-package)
+  names the forms that are not seen, such as `new URL('./theme.css', import.meta.url)`.
 - `props(card.root)` on a recipe that the definition does not declare says
   `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
   without the name.

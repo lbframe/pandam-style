@@ -107,6 +107,15 @@ is a link. Otherwise the import is refused, with the same code:
 - The package is not installed, or the name is an alias of the bundler, such as `~/global.css`.
 - It is the project itself, by its own name and `exports`, or by a link to a directory that holds the page.
 
+The refusal covers each form whose text names a stylesheet: `import`, `export … from`, `import()`,
+`require()` and `import.meta.glob('./*.css')`, with each query, for `.css`, `.scss`, `.sass`, `.less`,
+`.styl`, `.stylus`, `.pcss`, `.postcss` and `.sss`, in capitals too. These forms are not seen, so look for
+them in a review:
+
+- `new URL('./theme.css', import.meta.url)`. It gives an address, which a page can also use for other things.
+- A glob that names no such extension, such as `import.meta.glob('./themes/*')`, or a computed one.
+- `require.context()` and `import.meta.webpackContext()`.
+
 A file that the package does not have is refused by the bundler. The compiler does not know the aliases:
 give none the name of an installed package. After an install, start the development server again.
 
