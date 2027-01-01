@@ -567,6 +567,17 @@ export function pandamstyle(options = {}) {
       };
       const startCompiler = (compiler) => {
         const { watching } = compiler;
+        // Rspack starts one compiler that is asked while it runs again, before
+        // `done`. One of several it ends first: Rsbuild then prints the error of
+        // a compilation that a newer one replaces (#627). So this asks as Rspack
+        // does for one compiler, and `compile` takes the missed files. `blocked`
+        // stays from an earlier wait, and `isBlocked()` has the present.
+        if (compilers.length > 1 && watching?.running) {
+          compiler.hooks.invalid.call(null, Date.now());
+          watching.blocked = false;
+          watching.invalid = true;
+          return;
+        }
         if (!missedFiles.get(compiler.name)?.size) {
           watching?.invalidate();
           return;
@@ -698,7 +709,7 @@ export function pandamstyle(options = {}) {
             if (absolute !== definitionFile || covered(absolute))
               pendingFiles.add(absolute);
           }
-          for (const item of compilers) item.watching?.invalidate();
+          for (const item of compilers) startCompiler(item);
         });
         return request.files.length === 0 ? null : outcome;
       }
@@ -1735,6 +1746,9 @@ export function pandamstyle(options = {}) {
       api.processAssets({ stage: 'report' }, async ({ compilation, sources }) =>
         inRound(compilation, async () => {
           if (compilationRounds.get(compilation) !== round) {
+            // The other compiler alone was told of the change that replaced it.
+            // The error stays: no plugin takes this compilation for a good one.
+            startCompiler(compilation.compiler);
             compilation.errors.push(
               fail(
                 Codes.STALE_REVISION,

@@ -102,6 +102,12 @@ with the text before and after.
   no rule for it. Next with webpack gave it to the compiler, and now refuses it like the others:
   rename it to `.ts`. This is also so for a module with recipes only, which Vite and Rsbuild did
   run. An `import type` is no such import, but `import { type X }` is one.
+- Rsbuild with a web and a node environment prints no error for a correct edit that replaces a
+  compilation that still runs (#627), in development and with `build --watch`. It printed
+  `PMS_STALE_REVISION: The asset compilation was superseded.`, then built the edit. An error that
+  stays is printed by the compilation that replaces it. A file that is saved in the short time between
+  its read by the bundler and the end of the build still gives
+  `PMS_STALE_REVISION: A loaded source changed during compilation`, then the build of the edit.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads
