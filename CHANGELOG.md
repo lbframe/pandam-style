@@ -280,6 +280,10 @@ with the text before and after.
 
 ### Hosts
 
+- `pandamstyle-next` with Turbopack works in a repository with workspaces, without configuration
+  (#580). npm, pnpm and yarn install `next` above the application, and Turbopack reads no file
+  above its root, which was the application. The root is now the nearest directory with a
+  `node_modules` that holds both, or what `turbopack.root` or `outputFileTracingRoot` names.
 - Next with Turbopack: a `:dir(rtl)` condition and a `light-dark()` value work (#78).
   Turbopack made a list of languages of the first and two undeclared variables of the
   second, so a right-to-left page kept its left-to-right styles and the color was lost. The

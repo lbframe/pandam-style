@@ -3560,7 +3560,7 @@ reviewedOverrides:
       - path: packages/next/src/host-error.js
         sha256: 8e553cc8da7cd9f18a9e519eb74debee1a77a2c69234e0bc219976c0583daa30
       - path: packages/next/test/semantic-dev/host-errors.test.mjs
-        sha256: 976cb5d4a19672df4a2d427d1f332d73fa4f3d22e9e0384a87a3dc66252ba76d
+        sha256: 39554c11a2eff0a4158c883f8ade8ac664ff28983a95f6147d4cad606aaf21a5
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-host-option-types
