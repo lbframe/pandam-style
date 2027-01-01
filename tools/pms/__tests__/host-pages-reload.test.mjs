@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { reload } from '../host-pages.mjs';
+import { refusedPage, reload, Stop } from '../host-pages.mjs';
 
 /** `answers`: what each reload does, the last one for every later one. */
 function fakePage(...answers) {
@@ -96,4 +96,19 @@ test('a page that its client loads without end fails', async () => {
   const page = fakePage(interrupted(CHROMIUM));
   await assert.rejects(reload(page), /ERR_ABORTED/);
   assert.equal(page.reloads, 5);
+});
+
+// What Next 16.3.8 answered in the CI (run 53117260872).
+const NEXT_ERROR = (message, frame) =>
+  `<script id="__NEXT_DATA__" type="application/json">{"err":{"name":"SyntaxError","source":"server","message":"${message}","stack":"SyntaxError: ${message}\\n    at JSON.parse (\\u003canonymous\\u003e)\\n    at ${frame} (/app/node_modules/next/dist/server/load-manifest.external.js:54:25)"}}</script>`;
+const CUT = 'Unexpected end of JSON input';
+
+test('a page is asked again only when Next read half of its manifest', () => {
+  const isFinal = (status, text) =>
+    refusedPage(status, 'http://127.0.0.1/', text) instanceof Stop;
+  assert.equal(isFinal(500, NEXT_ERROR(CUT, 'loadManifest')), false);
+  assert.equal(isFinal(404, NEXT_ERROR(CUT, 'loadManifest')), true);
+  assert.equal(isFinal(500, NEXT_ERROR(CUT, 'readSettings')), true);
+  assert.equal(isFinal(500, NEXT_ERROR('PMS_X', 'loadManifest')), true);
+  assert.equal(isFinal(500, 'Internal Server Error'), true);
 });
