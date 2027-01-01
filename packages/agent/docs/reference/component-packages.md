@@ -171,7 +171,7 @@ export function Button({
 
 import { useState, type ReactNode } from 'react';
 import { create, props, token } from '../.pandamstyle/design.pandamstyle.js';
-import { Button } from './Button';
+import { Button } from './Button.js';
 
 const styles = create({
   closed: { display: 'none' },
@@ -212,21 +212,26 @@ export function Theme({
 ```
 
 ```ts file:src/index.ts
-export { Button } from './Button';
-export { Details } from './Details';
-export { Theme } from './Theme';
+export { Button } from './Button.js';
+export { Details } from './Details.js';
+export { Theme } from './Theme.js';
 ```
 
 - `systemId` belongs to this package alone. No other package and no project has the same.
 - `build.lib` gives the class names a prefix of their own, made from `systemId`. Without it a page
   with two systems shows wrong styles, and no message says so. Another bundler does not do it: set
-  `engineOptions: { classNamePrefix: 'acme' }` in the options of the plugin. It is not `x`, and no other
+  `engineOptions: { classNamePrefix: 'acme' }` in the options of the plugin. Set it too when a
+  configuration has `build.lib` for the command `build` alone: the server and `check` read the one of
+  `serve`, and give other names than the build. It is not `x`, and no other
   package has the same.
 - `preserveModules` keeps `'use client'` in its own file. Next reads it there. Vite warns
   that the directive can be lost: with one file for each module it stays.
 - `emptyOutDir: false` keeps `dist` whole while a project runs. Otherwise each build removes
   the files first, and the development server of the project can lose the package
   until it starts again. Remove `dist` by hand before a release.
+- Keep `.js` in the relative imports of the TypeScript files: `./Button.js` is `Button.tsx`. The types
+  keep the name, and a project with `moduleResolution: nodenext` finds no other one. Its wrong
+  selections then pass, and with `skipLibCheck` no error says so.
 - Import no stylesheet in the components. Node, which renders them on a server, cannot load it.
 - Do not set `useCSSLayers`, `reset` or a `global` resource here. With layers, a plain `button {}`
   of a project wins over the components. The two others change the whole page of each project.
@@ -301,10 +306,9 @@ export function App({ dark = false }) {
   project. So each theme is put on twice, from one value, as above. Content that React renders
   elsewhere, such as a dialog in `body`, needs a `Theme` around it there.
 - **`approvedStylesheets`** is a list of files of installed packages that end in `.css`: no path, folder,
-  pattern or query. A page then writes `import '<name>';`, without a binding. It approves the import
-  alone: the compiler does not read the file, so check that it comes from such a package. Without the
-  entry the import is refused with `PMS_FORBIDDEN_STYLE_CHANNEL`. A name that no package has is refused by
-  the bundler, where it is imported.
+  pattern or query. A page then writes `import '<name>';`, without a binding. Without the entry the import is
+  refused with `PMS_FORBIDDEN_STYLE_CHANNEL`. [The rules](packages.md#the-stylesheet-of-a-package) say
+  which package counts.
 - **The order of the two stylesheets does not matter.** No class of one is in the other.
 - `overrides` and the themes of the project change its own pages. The components keep the values that they
   were built with. To change them, change the package.

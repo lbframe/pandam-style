@@ -200,6 +200,16 @@ test('the types of the package refuse a wrong selection', (t) => {
   const types = path.join(root, 'node_modules/@types/react');
   fs.mkdirSync(types, { recursive: true });
   fs.writeFileSync(
+    path.join(types, 'package.json'),
+    JSON.stringify({
+      ...{ name: '@types/react', version: '19.0.0', types: 'index.d.ts' },
+      exports: {
+        '.': { types: './index.d.ts' },
+        './jsx-runtime': { types: './jsx-runtime.d.ts' },
+      },
+    }),
+  );
+  fs.writeFileSync(
     path.join(types, 'index.d.ts'),
     `export type ReactNode = string | number | boolean | null | undefined | object;
 export function useState<T>(value: T): [T, (value: T) => void];
@@ -237,22 +247,30 @@ export const size = <Button size="xl">a</Button>;
 export const theme = <Theme name="night">a</Theme>;
 `,
   );
-  fs.writeFileSync(
-    site('tsconfig.json'),
-    JSON.stringify({
-      files: ['src/types.tsx'],
-      compilerOptions: {
-        ...{ noEmit: true, strict: true, jsx: 'react-jsx', target: 'es2022' },
-        ...{ module: 'esnext', moduleResolution: 'bundler' },
-      },
-    }),
-  );
-  const user = check(site(), 'tsconfig.json');
-  assert.equal(user.status, 0, user.stdout);
+  // Each way to find a module that a project can choose (#622).
+  const resolutions = [
+    { module: 'esnext', moduleResolution: 'bundler' },
+    { module: 'nodenext', moduleResolution: 'nodenext' },
+  ];
+  const checks = () =>
+    resolutions.map((resolution) => {
+      fs.writeFileSync(
+        site('tsconfig.json'),
+        JSON.stringify({
+          files: ['src/types.tsx'],
+          compilerOptions: {
+            ...{ noEmit: true, strict: true, jsx: 'react-jsx' },
+            ...{ target: 'es2022', ...resolution },
+          },
+        }),
+      );
+      return check(site(), 'tsconfig.json');
+    });
+  for (const user of checks()) assert.equal(user.status, 0, user.stdout);
   // Without the file that the page ships, each selection is accepted.
   fs.rmSync(ui('.pandamstyle/design.pandamstyle.d.ts'));
   fs.rmSync(ui('.pandamstyle/design.pandamstyle.js'), { force: true });
-  assert.match(check(site(), 'tsconfig.json').stdout, /TS2578/);
+  for (const { stdout } of checks()) assert.match(stdout, /TS2578/);
 });
 
 test('a stylesheet that the definition does not name is refused', async (t) => {

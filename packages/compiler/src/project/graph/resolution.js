@@ -420,6 +420,42 @@ export function resolveRelativeFile(fromFile, request) {
   return resolved;
 }
 
+function packageName(directory) {
+  try {
+    const file = path.join(directory, 'package.json');
+    return JSON.parse(fs.readFileSync(file, 'utf8')).name ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Why `@acme/ui/styles.css` in this file names no file of another package
+ * (#622): 'own', the package that the file is in, or 'missing'. Otherwise null.
+ *
+ * A package finds its own name through its `exports` before `node_modules`, and
+ * only a bundler knows an alias, such as `~/styles.css`. A workspace is a link
+ * in `node_modules`, so what counts is the directory that it leads to.
+ */
+export function packageFault(fromFile, request) {
+  const name = request.split('/', request.startsWith('@') ? 2 : 1).join('/');
+  const directories = [];
+  for (let at = path.resolve(path.dirname(fromFile)); ; at = path.dirname(at)) {
+    directories.push(at);
+    if (at === path.dirname(at)) break;
+  }
+  if (directories.some((directory) => packageName(directory) === name))
+    return 'own';
+  for (const directory of directories) {
+    const entry = path.join(directory, 'node_modules', name);
+    if (!fs.existsSync(path.join(entry, 'package.json'))) continue;
+    const real = fs.realpathSync.native(entry);
+    const page = fs.realpathSync.native(path.dirname(fromFile));
+    return `${page}${path.sep}`.startsWith(`${real}${path.sep}`) ? 'own' : null;
+  }
+  return 'missing';
+}
+
 function collectOwnExports(ast) {
   const names = new Set();
   for (const node of ast.program.body) {

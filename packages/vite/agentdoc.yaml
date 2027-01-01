@@ -167,7 +167,7 @@ spec:
       source:
         path: docs/reference/component-packages.md
         section: write-the-package
-        sha256: 3dee92bfe904cd6aef8f516d127021259a34dfc4d149f7cd9c7a47b6f5b6acab
+        sha256: c184c6c5aeb2789357180ab1cbd7e6115185e655011ae761a230312acc3684d3
     - id: component-packages-use-it-in-a-project-without-pandamstyle
       key: requirement.component-packages-use-it-in-a-project-without-pandamstyle
       value: implemented
@@ -181,7 +181,7 @@ spec:
       source:
         path: docs/reference/component-packages.md
         section: use-it-in-a-project-with-pandamstyle
-        sha256: 924a23a93b670e2fb6fe9607b5c0a275e600454a38f60e1887ca66789bd2ea53
+        sha256: bba967afd6fe473c7df74ead51f10131f71459d654bb678f3a9a24bf0b5ac42d
     - id: component-packages-several-packages
       key: requirement.component-packages-several-packages
       value: implemented

@@ -28,6 +28,7 @@ import {
   isStylesheetRequest,
   MAX_BEYOND_PATH,
   MAX_RELAY_DEPTH,
+  packageFault,
   resolveDesignSystemModule,
   resolveRelativeFile,
   relayExportMap,
@@ -404,7 +405,10 @@ export function readModuleFacts(programPath, ctx) {
   readDynamicModuleFacts(programPath, ctx);
 }
 
-/** #580: an import for its effect of a stylesheet that the definition names. */
+/**
+ * #580: an import for its effect of a stylesheet that the definition names, from
+ * another package (#622).
+ */
 function isApproved(source, stmt, ctx) {
   if (!isPackageStylesheet(source)) return false;
   addSemanticUnit(ctx, 'stylesheets');
@@ -412,16 +416,33 @@ function isApproved(source, stmt, ctx) {
     stmt.node.specifiers.length === 0 &&
     ctx.options.designSystem?.registry?.approvedStylesheets?.includes(
       source,
-    ) === true
+    ) === true &&
+    packageFault(ctx.filename, source) === null
   );
 }
 
+/** What a page does about the stylesheet of a package, in the words of its fault. */
+const PACKAGE_STYLESHEET = {
+  own: (name) =>
+    `"${name}" is a stylesheet of the project itself, and \`approvedStylesheets\` ` +
+    'admits only those of other packages. Write the styles with `create`, or ' +
+    'import it in a file outside the roots.',
+  missing: (name) =>
+    `"${name}" is no stylesheet of an installed package: no \`node_modules\` of ` +
+    'the page or above it has the package. `approvedStylesheets` admits no alias ' +
+    'of the bundler. Install the package, or import the file outside the roots.',
+  unapproved: (name) =>
+    `Unapproved stylesheet of a package: "${name}". If the project ` +
+    'accepts it, the author of the definition adds the name to ' +
+    '`approvedStylesheets`, and the page writes ' +
+    `\`import '${name}';\` without a binding.`,
+};
+
 function refuseStylesheet(stmt, source, form, anchorPath, ctx) {
   const message = isPackageStylesheet(source)
-    ? `Unapproved stylesheet of a package: "${source}". If the project ` +
-      'accepts it, the author of the definition adds the name to ' +
-      '`approvedStylesheets`, and the page writes ' +
-      `\`import '${source}';\` without a binding.`
+    ? PACKAGE_STYLESHEET[packageFault(ctx.filename, source) ?? 'unapproved'](
+        source,
+      )
     : `Unapproved local stylesheet: "${source}". PandamStyle CSS is ` +
       'static and extracted by the build.';
   pushDiag(

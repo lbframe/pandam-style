@@ -538,7 +538,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/css-state/index.js
         sha256: c4f4033286ba94a7ed39a639af76a69131b281fe49f12f6438973b4c353b90da
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/__tests__/pandamstyle/incremental-matrix.js
         sha256: 4c2185bb6b5257941297b86909622a1a84cf06cd6ef8af1024cc8f036b90a609
       - path: packages/compiler/__tests__/pandamstyle/incremental-matrix-test.js
@@ -1243,7 +1243,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -1357,7 +1357,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0bf729370f5b4f731390680679cca85503a97d7a4858704c23fdca3028fda371
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/design-system/patterns/compile.js
@@ -1750,7 +1750,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/frontend/babel/transform.js
@@ -1767,7 +1767,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/frontend/babel/transform.js
@@ -2350,11 +2350,11 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js
         sha256: f5572e833f26547a8cc7ca8e779f237e73aa422d259707ae521898a022388941
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/frontend/babel/transform.js
         sha256: ea7d11d8f69b806ad8d4823e75f8a49a3074365fc4df70fa347d6bb0fb9b0d23
       - path: packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js
-        sha256: 803f77d72cd851cadd4b06a07ebb9568630fcbd99bf14873ce713bf821fd25d6
+        sha256: dea647af951b08356ed9e3bf53ca3104269a4ff65caf40687837ed2e22801b8c
       - path: packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js
         sha256: 6d8d9e212f328c7cea355251ea271659478276cf964e746a740f1ccaea206273
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
@@ -2977,9 +2977,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/project/graph/resolution.js
-        sha256: 28744a0496bdb0e7432f852dee39eb897a0af78a53f9179e67193a8a84bf9972
+        sha256: 540fc667ef491d0c2af433e739838b8996060c8898a386d1e2f6d9438cf0bd70
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/project/session/index.js
         sha256: 5dfbaa6d5be41214ea1296962f17d78a151d9732ce7ec183f15bbb1f982fbc1d
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -2996,9 +2996,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/project/graph/resolution.js
-        sha256: 28744a0496bdb0e7432f852dee39eb897a0af78a53f9179e67193a8a84bf9972
+        sha256: 540fc667ef491d0c2af433e739838b8996060c8898a386d1e2f6d9438cf0bd70
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/project/session/index.js
         sha256: 5dfbaa6d5be41214ea1296962f17d78a151d9732ce7ec183f15bbb1f982fbc1d
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -3015,9 +3015,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/project/graph/resolution.js
-        sha256: 28744a0496bdb0e7432f852dee39eb897a0af78a53f9179e67193a8a84bf9972
+        sha256: 540fc667ef491d0c2af433e739838b8996060c8898a386d1e2f6d9438cf0bd70
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/src/project/session/index.js
         sha256: 5dfbaa6d5be41214ea1296962f17d78a151d9732ce7ec183f15bbb1f982fbc1d
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -3184,7 +3184,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 2795ddf506b3e50ca52dae954c39ea2b2237a2052c60c2b99790f3c0a9192dfe
+        sha256: 2156caddfdbe0544abc429fd0f50a1e28a8f6046761e8051716871dc570e1f8e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-use-a-package
@@ -3193,7 +3193,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 2795ddf506b3e50ca52dae954c39ea2b2237a2052c60c2b99790f3c0a9192dfe
+        sha256: 2156caddfdbe0544abc429fd0f50a1e28a8f6046761e8051716871dc570e1f8e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-stylesheet
@@ -3202,7 +3202,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 2795ddf506b3e50ca52dae954c39ea2b2237a2052c60c2b99790f3c0a9192dfe
+        sha256: 2156caddfdbe0544abc429fd0f50a1e28a8f6046761e8051716871dc570e1f8e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-overrides
@@ -3211,7 +3211,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 2795ddf506b3e50ca52dae954c39ea2b2237a2052c60c2b99790f3c0a9192dfe
+        sha256: 2156caddfdbe0544abc429fd0f50a1e28a8f6046761e8051716871dc570e1f8e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-files
@@ -3220,7 +3220,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 2795ddf506b3e50ca52dae954c39ea2b2237a2052c60c2b99790f3c0a9192dfe
+        sha256: 2156caddfdbe0544abc429fd0f50a1e28a8f6046761e8051716871dc570e1f8e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.reference-package-versions
@@ -3229,7 +3229,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/agent/docs/reference/packages.md
-        sha256: 2795ddf506b3e50ca52dae954c39ea2b2237a2052c60c2b99790f3c0a9192dfe
+        sha256: 2156caddfdbe0544abc429fd0f50a1e28a8f6046761e8051716871dc570e1f8e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.authoring-styles-and-tokens
@@ -3240,9 +3240,9 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/stylesheets.js
         sha256: adcdbbf7c544412b72c5231d74581facb9d026810b28382d4135e59c70577ad4
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c7b9737a04f1c58108b4c07a152900de3e2e3a0eae88a1d837ae3f750e5e7898
+        sha256: 0a20fa64a1982b95f4b85ffcc7fd3ec111bfd61ca0cd66683c4424115a5b0d72
       - path: packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js
-        sha256: 803f77d72cd851cadd4b06a07ebb9568630fcbd99bf14873ce713bf821fd25d6
+        sha256: dea647af951b08356ed9e3bf53ca3104269a4ff65caf40687837ed2e22801b8c
       - path: packages/compiler/src/design-system/registry/packages.js
         sha256: 035962a774455984391c768214401b83c5e621bffb0c1ce2fe8d933d1eb3a1ae
       - path: packages/compiler/src/project/resources/files.js
@@ -3939,7 +3939,7 @@ reviewedOverrides:
       - path: packages/vite/test/library-prefix.test.mjs
         sha256: 26f368d71d1521f44e8eebf8a50aa4e644e1321611c6bd13d3f9c53273a58c16
       - path: packages/vite/test/component-packages.test.mjs
-        sha256: 1cedacfcc2d47fec1ab4e5d28bdf0f6a6073ad3a190a7777f43ce544a2de5061
+        sha256: 44efae067ed19def9e9209ca10247ea8a19e34bc92c1edc1f67da1c40ff05998
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.component-packages-use-it-in-a-project-without-pandamstyle
@@ -3948,7 +3948,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/test/component-packages.test.mjs
-        sha256: 1cedacfcc2d47fec1ab4e5d28bdf0f6a6073ad3a190a7777f43ce544a2de5061
+        sha256: 44efae067ed19def9e9209ca10247ea8a19e34bc92c1edc1f67da1c40ff05998
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.component-packages-use-it-in-a-project-with-pandamstyle
@@ -3957,7 +3957,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/test/component-packages.test.mjs
-        sha256: 1cedacfcc2d47fec1ab4e5d28bdf0f6a6073ad3a190a7777f43ce544a2de5061
+        sha256: 44efae067ed19def9e9209ca10247ea8a19e34bc92c1edc1f67da1c40ff05998
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.component-packages-several-packages
@@ -4597,7 +4597,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/version-changes.md
     section: from-010-alpha2
-    sha256: 25ff927bd997019ddb370b6303a1df92b03ca9248512ae2022ad0ae030afa35b
+    sha256: dce2262acd6d7c2bc00032242cd15d3d838437b318b0a75306c4baabb57e5008
     disposition: no-implementation-obligation
     reason: "Tells the agent of a project on 0.1.0-alpha.2 what is refused or changes, and what to write. The pages of each subject state the behavior, and the version-changes suite compiles each refusal with its correction."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

@@ -33,6 +33,7 @@ async function withPage(text, run, options = {}) {
     const file = path.join(src, 'probe.jsx');
     fs.mkdirSync(src, { recursive: true });
     fs.writeFileSync(file, header + text);
+    options.prepare?.(root);
     session = compiler.createPublicProjectSession({
       projectId: 'style-diagnostic',
       rootDir: root,
@@ -337,11 +338,21 @@ describe('a request whose path is a stylesheet', () => {
 });
 
 const UI = '@acme/ui/styles.css';
-const approvedUi = { definition: { approvedStylesheets: [UI] } };
+const write = (root, name, text) => {
+  fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+  fs.writeFileSync(path.join(root, name), text);
+};
+const install = (root, name = '@acme/ui', at = 'node_modules') =>
+  write(root, `${at}/${name}/package.json`, JSON.stringify({ name }));
+const approvedUi = {
+  definition: { approvedStylesheets: [UI] },
+  prepare: (root) => install(root),
+};
 
 test('a page imports the stylesheet of a package that the definition names, for its effect', async () => {
   const page = `import '${UI}';\nexport const sheet = create({ root: { display: 'block' } });`;
-  await withPage(page, async (project) => {
+  const installed = { prepare: (root) => install(root) };
+  const run = async (project) => {
     const [refused] = await parity(project);
     expect(refused).toMatchObject({
       code: channelCode,
@@ -361,6 +372,110 @@ test('a page imports the stylesheet of a package that the definition names, for 
     expect((await project.check()).outcome).toBe('success');
     await project.approve(undefined);
     await parity(project);
+  };
+  await withPage(page, run, installed);
+});
+
+// #622: what the name leads to, whatever the definition says of it.
+describe('an approved stylesheet', () => {
+  const link = (root, target, name) => {
+    fs.mkdirSync(path.dirname(path.join(root, 'node_modules', name)), {
+      recursive: true,
+    });
+    fs.symlinkSync(target, path.join(root, 'node_modules', name), 'dir');
+  };
+  const answer = async (name, prepare, specifier = '') => {
+    let message;
+    await withPage(
+      `import ${specifier}'${name}';`,
+      async (project) => {
+        const { outcome, result } = await project.check();
+        if (outcome === 'success') return;
+        const [refused, ...more] = result.document.diagnostics;
+        expect(more).toEqual([]);
+        expect(refused.code).toBe(channelCode);
+        message = refused.message;
+      },
+      { definition: { approvedStylesheets: [name] }, prepare },
+    );
+    return message;
+  };
+
+  test.each([
+    ['an installed package', (root) => install(root)],
+    [
+      'a package above the project',
+      (root) => install(path.dirname(root), '@acme/ui'),
+    ],
+    [
+      'a workspace beside the project',
+      (root) => {
+        write(root, 'package.json', '{"name":"@acme/site"}');
+        install(path.dirname(root), '@acme/ui', 'packages');
+        link(
+          path.dirname(root),
+          path.join(path.dirname(root), 'packages/@acme/ui'),
+          '@acme/ui',
+        );
+      },
+    ],
+    [
+      'a workspace below the project',
+      (root) => {
+        write(root, 'package.json', '{"name":"@acme/root"}');
+        install(root, '@acme/ui', 'packages');
+        link(root, path.join(root, 'packages/@acme/ui'), '@acme/ui');
+      },
+    ],
+  ])('is the one of %s', async (_title, prepare) => {
+    expect(await answer(UI, prepare)).toBeUndefined();
+  });
+
+  const own = expect.stringContaining('of the project itself');
+  const missing = expect.stringContaining('no stylesheet of an installed');
+  test.each([
+    ['an alias of the bundler', '~/global.css', () => {}, missing],
+    ['a package that is not installed', UI, () => {}, missing],
+    [
+      'a directory of `node_modules` that is no package',
+      UI,
+      (root) => write(root, 'node_modules/@acme/ui/styles.css', ''),
+      missing,
+    ],
+    [
+      'the name of the project, through its `exports`',
+      UI,
+      (root) => {
+        write(
+          root,
+          'package.json',
+          '{"name":"@acme/ui","exports":{"./styles.css":"./src/site.css"}}',
+        );
+        // Its own name comes before an installed package.
+        install(root);
+      },
+      own,
+    ],
+    [
+      'a link to the project',
+      'site/src/site.css',
+      (root) => {
+        write(root, 'package.json', '{"name":"@acme/site"}');
+        link(root, root, 'site');
+      },
+      own,
+    ],
+    [
+      'a link to the sources of the project',
+      'site/site.css',
+      (root) => {
+        write(root, 'src/package.json', '{"type":"module"}');
+        link(root, path.join(root, 'src'), 'site');
+      },
+      own,
+    ],
+  ])('is not %s', async (_title, name, prepare, message) => {
+    expect(await answer(name, prepare)).toEqual(message);
   });
 });
 

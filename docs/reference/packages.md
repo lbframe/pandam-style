@@ -99,8 +99,16 @@ approvedStylesheets: ['@acme/ui/styles.css'],
 A page then writes `import '@acme/ui/styles.css';`, without a binding. Each name is one file of an
 installed package that ends in `.css`: no path, folder, pattern or query, and no name twice. This approves the
 import alone. The compiler does not read the file, so a stylesheet of another origin can change
-each page. A name that no page imports is no error. One that no package has is refused by the bundler, at
-its import.
+each page. A name that no page imports is no error.
+
+The page that imports it finds the package in a `node_modules` beside it or above, where a workspace
+is a link. Otherwise the import is refused, with the same code:
+
+- The package is not installed, or the name is an alias of the bundler, such as `~/global.css`.
+- It is the project itself, by its own name and `exports`, or by a link to a directory that holds the page.
+
+A file that the package does not have is refused by the bundler. The compiler does not know the aliases:
+give none the name of an installed package. After an install, start the development server again.
 
 ## Override a value
 

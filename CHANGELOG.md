@@ -196,7 +196,9 @@ with the text before and after.
   the project were lost. The names change in each library, and nothing else does.
 - `approvedStylesheets` in the definition names the stylesheets of installed packages that a page can
   import, such as `'@acme/ui/styles.css'` (#580). Every other one stays refused, and the refusal of
-  one of a package says what to write. The compiler does not read the approved file.
+  one of a package says what to write. The compiler does not read the approved file. The package is
+  one of `node_modules`, or a workspace (#622): an alias of the bundler and the name of the project itself
+  are refused where a page imports them.
 - Projects can share tokens, themes, conditions, recipes, fonts and images in a package (#70).
   The package exports `definePackage()`, and the project adds it in `packages` under a prefix
   that it chooses: `token('colors.brand.accent')`, `recipes['brand.button']`. The project
