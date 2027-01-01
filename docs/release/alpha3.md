@@ -139,8 +139,11 @@ Four more limits have no open issue:
 
 - Next development, also without PandamStyle: an edit saved while the page reloads can be missing
   until the next save (#569).
-- Rsbuild development: a save without a change loads the page once. Two loads for one save are rare:
-  Rspack reported it twice, or the page of a server was still loading (#604).
+- Rsbuild development (#604): a save loads the page once with one environment, and twice with
+  several, such as a browser and a server. One more load comes when a page was opened, reloaded or
+  still loading in the five seconds after a save, when a publication failed, or when Rspack reports
+  one save twice. A save without a change loads the page once. With a server that takes more than
+  five seconds for a document, a page can stay old until the next load.
 - Vite, also without PandamStyle: no module can import a file whose name has a `%`, a `#` or a `?`.
   A script of the HTML can name one with a `%`, but an edit of it needs a page load by hand.
 - Two versions of one package of components on one page do not work: the last stylesheet wins. These

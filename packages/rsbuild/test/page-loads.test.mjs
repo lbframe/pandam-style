@@ -6,11 +6,12 @@
  */
 
 /**
- * #604: one save loads the page once. Three parts can ask for a load: the client
- * of Rsbuild, for each compilation, the plugin, and a compilation that the
- * plugin starts. The page here runs the scripts that the server gives, so the
- * client of Rsbuild is the real one. Only the test tells the bundler of a
- * change, because its watcher can report one save twice.
+ * #604: one save loads the page once, and with a server no page keeps an old
+ * document. Three parts can ask for a load: the client of Rsbuild, for each
+ * compilation, the plugin, and a compilation that the plugin starts. The page
+ * here runs the scripts that the server gives, so the client of Rsbuild is the
+ * real one. Only the test tells the bundler of a change, because its watcher can
+ * report one save twice.
  */
 
 import assert from 'node:assert/strict';
@@ -40,7 +41,7 @@ const QUIET = 400;
 
 /** A page of the server, with the client of Rsbuild and no more of a browser. */
 function openPage(origin) {
-  const page = { documents: 0, html: null, text: null, holdScript: null };
+  const page = { documents: 0, html: null, text: null };
   const sockets = [];
   let opening = 0;
   // A browser ends the scripts of a document when the next one comes.
@@ -52,11 +53,12 @@ function openPage(origin) {
     if (own !== opening) return;
     leave();
     let isOpen = true;
+    // A browser takes no second reload of a document that waits for the first.
+    let isReloading = false;
     leave = () => {
       isOpen = false;
       for (const socket of sockets.splice(0)) socket.close();
     };
-    await page.holdScript;
     const scripts = [];
     for (const [, src] of html.matchAll(/<script[^>]* src="([^"]+)"/g))
       scripts.push(await (await fetch(new URL(src, origin))).text());
@@ -80,7 +82,11 @@ function openPage(origin) {
         port,
         protocol,
         pathname,
-        reload: () => isOpen && void load(),
+        reload() {
+          if (!isOpen || isReloading) return;
+          isReloading = true;
+          void load();
+        },
       },
     });
     global.self = global;
@@ -182,17 +188,35 @@ async function start(t, { hasServer, failure = null }) {
   });
   const host = await instance.createDevServer();
   const { web, node } = host.environments;
+  // The next document waits, after the server took its text.
+  let nextRender = null;
+  const holdRender = () => {
+    const held = {};
+    held.isTaken = new Promise((resolve) => (held.take = resolve));
+    held.isReleased = new Promise((resolve) => (held.release = resolve));
+    nextRender = held;
+    return held;
+  };
   const server = http.createServer(async (request, response) => {
     if (request.url !== '/') return void host.middlewares(request, response);
+    const held = nextRender;
+    nextRender = null;
     const html = await web.getTransformedHtml('index');
     const rendered = hasServer ? (await node.loadBundle('index')).page : '';
+    held?.take();
+    await held?.isReleased;
     response.end(`${html}<p>${rendered}</p>`);
   });
   host.connectWebSocket({ server });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const page = openPage(`http://127.0.0.1:${server.address().port}/`);
+  const pages = [];
+  const open = () => {
+    pages.push(openPage(`http://127.0.0.1:${server.address().port}/`));
+    return pages.at(-1);
+  };
+  const page = open();
   t.after(async () => {
-    page.close();
+    for (const item of pages) item.close();
     await host.close();
     server.closeAllConnections();
     server.close();
@@ -202,7 +226,7 @@ async function start(t, { hasServer, failure = null }) {
     for (const end = Date.now() + 8000; !seen(); await delay(10))
       assert.ok(
         Date.now() < end,
-        `${label}: ${JSON.stringify([page, events.slice(-4).map(({ kind, reason }) => reason ?? kind)])}`,
+        `${label}: ${JSON.stringify([pages, events.slice(-4).map(({ kind, reason }) => reason ?? kind)])}`,
       );
   };
   const of = (kind, from) =>
@@ -220,15 +244,17 @@ async function start(t, { hasServer, failure = null }) {
     }
   };
   /** Whether the open page has the text, from the scripts and from the server. */
-  const shows = (text) =>
-    page.text?.startsWith(`${text} `) &&
-    (!hasServer || page.html.includes(`<p>${text} `));
+  const shows = (text, of = page) =>
+    of.text?.startsWith(`${text} `) &&
+    (!hasServer || of.html.includes(`<p>${text} `));
   await page.load();
   assert.ok(shows('first'));
   await delay(QUIET);
   assert.equal(page.documents, 1);
   return {
     page,
+    open,
+    holdRender,
     gate,
     events,
     save,
@@ -241,10 +267,15 @@ async function start(t, { hasServer, failure = null }) {
   };
 }
 
+// With a server, the plugin adds its own load, and one more when the page came
+// back after it.
+const isLoadOfSave = (loads, hasServer) =>
+  hasServer ? loads === 2 || loads === 3 : loads === 1;
+
 for (const hasServer of [false, true]) {
   const environments = hasServer ? 'two environments' : 'one environment';
 
-  test(`a save loads the page once, ${environments}`, async (t) => {
+  test(`the loads of each save, ${environments}`, async (t) => {
     const h = await start(t, { hasServer });
     const loads = async (act, seen, label) => {
       const from = h.page.documents;
@@ -286,13 +317,10 @@ for (const hasServer of [false, true]) {
       () => h.of('settled', from).length > 0 && h.shows('third'),
       'the page as it was',
     );
-    assert.deepEqual(counts, {
-      definition: 1,
-      page: 1,
-      refused: 0,
-      corrected: 1,
-      back: 1,
-    });
+    const { refused, ...accepted } = counts;
+    assert.equal(refused, 0);
+    for (const loads of Object.values(accepted))
+      assert.ok(isLoadOfSave(loads, hasServer), JSON.stringify(counts));
   });
 
   test(`a late notice of a published save starts nothing, ${environments}`, async (t) => {
@@ -308,15 +336,15 @@ for (const hasServer of [false, true]) {
     await delay(QUIET);
     assert.ok(h.shows('second'));
     assert.equal(h.compilations(), before + 1);
-    assert.equal(h.page.documents, 2);
+    assert.ok(isLoadOfSave(h.page.documents - 1, hasServer));
   });
 
-  test(`a save that only the plugin sees loads the page once, ${environments}`, async (t) => {
+  test(`a save that only the plugin sees loads the page, ${environments}`, async (t) => {
     const h = await start(t, { hasServer });
     h.save({ 'src/page.js': source('second') }, []);
     await h.until(() => h.shows('second'), 'the page');
     await delay(QUIET);
-    assert.equal(h.page.documents, 2);
+    assert.ok(isLoadOfSave(h.page.documents - 1, hasServer));
   });
 
   test(`a compilation that fails once is tried again, ${environments}`, async (t) => {
@@ -334,20 +362,60 @@ for (const hasServer of [false, true]) {
   });
 }
 
-test('a page that takes its document before a save and its scripts after it is loaded again', async (t) => {
-  const h = await start(t, { hasServer: true });
-  let release;
-  h.page.holdScript = new Promise((resolve) => (release = resolve));
+test('a page that is loaded again during a save shows it', async (t) => {
+  const failure = { act: null };
+  const h = await start(t, { hasServer: true, failure });
+  const held = h.holdRender();
+  void h.page.load();
+  await held.isTaken;
+  // The old document comes while Rspack compiles, and its scripts after that.
+  let compile;
+  const isCompiled = new Promise((resolve) => (compile = resolve));
+  let isCompiling = false;
+  failure.act = () => {
+    isCompiling = true;
+    return isCompiled;
+  };
   h.save({ 'src/page.js': source('second') });
-  await h.until(() => h.page.documents === 2, 'the load of the first save');
+  await h.until(() => isCompiling, 'the compilation');
+  held.release();
   await delay(QUIET);
-  const from = h.events.length;
-  h.save({ 'src/page.js': source('third') });
-  await h.until(() => h.of('settled', from).length > 0, 'the second save');
-  h.page.holdScript = null;
-  release();
-  await h.until(() => h.shows('third'), 'the document of the second save');
+  compile();
+  await h.until(() => h.shows('second'), 'the document of the save');
 });
+
+test('a page that is opened during a save shows it', async (t) => {
+  const h = await start(t, { hasServer: true });
+  const held = h.holdRender();
+  const other = h.open();
+  void other.load();
+  await held.isTaken;
+  const from = h.events.length;
+  h.save({ 'src/page.js': source('second') });
+  await h.until(() => h.of('reload', from).length > 0, 'the end of the save');
+  await h.until(() => h.shows('second'), 'the first page');
+  held.release();
+  await h.until(() => h.shows('second', other), 'the page that was opened');
+  await delay(QUIET);
+  const documents = h.page.documents + other.documents;
+  await delay(QUIET);
+  assert.equal(h.page.documents + other.documents, documents);
+});
+
+for (const later of [['third'], ['third', 'fourth']])
+  test(`a page shows the last of ${later.length + 1} saves during its load`, async (t) => {
+    const h = await start(t, { hasServer: true });
+    const held = h.holdRender();
+    h.save({ 'src/page.js': source('second') });
+    await held.isTaken;
+    for (const text of later) {
+      const from = h.events.length;
+      h.save({ 'src/page.js': source(text) });
+      await h.until(() => h.of('reload', from).length > 0, text);
+    }
+    held.release();
+    await h.until(() => h.shows(later.at(-1)), 'the document of the last save');
+  });
 
 test('a page of a compilation without its server is loaded again with it', async (t) => {
   const h = await start(t, { hasServer: true });

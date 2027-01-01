@@ -19,6 +19,8 @@ import {
 } from '@pandamstyle/compiler/host';
 
 const NAME = 'pandamstyle-rsbuild';
+// How long a document that was asked for before a save can take.
+const FOLLOWED_MS = 5000;
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
@@ -661,49 +663,53 @@ export function pandamstyle(options = {}) {
           ({ changed }) => changed,
           () => true,
         );
-      // The client of Rsbuild loads its page when a compilation without an error
-      // has another hash than the page, and Rspack gives a new hash to each one,
-      // also for the same bytes. It does so before the plugin is told, and no
-      // option stops it alone. So the plugin asks for a load only when that
-      // client does not: when the server alone was compiled again.
-      let pageHash = null;
-      // The pages that connected since the last load of all of them, and how many
-      // it took away. With a server, a page that still loads can have the
-      // document of the last edit and the scripts of this one. Nothing else
-      // loads it again, so the plugin does, and one load can be too many.
+      // The client of Rsbuild loads its page after each compilation without an
+      // error, and no option stops it alone. So one environment needs no other
+      // load (#604). With a server, a page can have a document from before the
+      // last revision and the scripts of it, and nothing public tells which page
+      // does. So the plugin loads them all again. When more pages connect after
+      // that than it took away, one can have a document that was still on its
+      // way: all are loaded once more. This count only adds a load. It ends: each
+      // time it has one page more, and it stops after five seconds.
       let connectedPages = 0;
-      let leavingPages = 0;
+      let expectedPages = 0;
+      let followedUntil = 0;
       let isFollowingPages = false;
-      const pagesLeave = () => {
-        leavingPages = connectedPages;
+      const loadPages = () => {
+        expectedPages = connectedPages;
         connectedPages = 0;
+        for (const environment of Object.values(devEnvironments))
+          environment.hot.send('full-reload');
       };
-      /** Whether this compilation makes the client of Rsbuild load each page. */
-      const clientLoads = (stats, environments) => {
-        const web = Object.values(environments ?? {}).find(
-          ({ config }) => config.output.target === 'web',
-        );
-        if (!web || web.config.dev.hmr || !devEnvironments) return false;
-        if (!isFollowingPages) {
-          isFollowingPages = true;
-          devEnvironments[web.name].hot.onConnect(() => {
-            connectedPages += 1;
-          });
-        }
-        const results = stats?.stats ?? (stats ? [stats] : []);
-        const hash = results.find(
-          ({ compilation }) => compilation.compiler.name === web.name,
-        )?.hash;
+      const pageConnected = () => {
+        connectedPages += 1;
         if (
-          hash === undefined ||
-          hash === pageHash ||
-          results.some((item) => item.hasErrors())
+          connectedPages <= expectedPages ||
+          !round?.reloadSent ||
+          Date.now() > followedUntil
         )
-          return false;
-        pageHash = hash;
-        const areLoading = connectedPages < leavingPages;
-        pagesLeave();
-        return compilers.length === 1 || !areLoading;
+          return;
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          void enqueue(async () => {
+            if (round.reloadSent) loadPages();
+          }).catch((error) => {
+            if (!isClosing())
+              reloadFailure = failureRecord(
+                'reload-transport',
+                publicCode(error),
+              );
+          });
+        }, 100);
+      };
+      const followPages = () => {
+        // The client loads the open pages now.
+        connectedPages = 0;
+        if (isFollowingPages || !devEnvironments || compilers.length === 1)
+          return;
+        isFollowingPages = true;
+        for (const { hot } of Object.values(devEnvironments))
+          hot.onConnect(pageConnected);
       };
       const relative = (file) =>
         path.relative(root, file).split(path.sep).join('/');
@@ -1118,8 +1124,6 @@ export function pandamstyle(options = {}) {
             definitionBytes,
             definitionChanged: nextDefinition !== undefined,
             reloadSent: false,
-            // The client of Rsbuild loads the pages of this revision.
-            isLoaded: false,
             // Published, or refused by the compiler.
             isEnded: false,
             refusal: null,
@@ -1187,10 +1191,8 @@ export function pandamstyle(options = {}) {
           );
       }
 
-      async function settle({ stats, isFirstCompile, environments }) {
-        // Before the queue, in the order of the compilations.
-        const isLoaded =
-          api.context.action === 'dev' && clientLoads(stats, environments);
+      async function settle({ stats, isFirstCompile }) {
+        if (api.context.action === 'dev') followPages();
         return enqueue(async () => {
           const results = stats?.stats ?? (stats ? [stats] : []);
           const snapshots = results.map((item) =>
@@ -1272,7 +1274,6 @@ export function pandamstyle(options = {}) {
             const receipt = await host.commitPrepared(ticket);
             round.ticket = null;
             round.isEnded = true;
-            round.isLoaded ||= isLoaded;
             compilationFailure = null;
             compilationEnded();
             applySettled(target, 'published', receipt.generationId);
@@ -1300,10 +1301,10 @@ export function pandamstyle(options = {}) {
                   if (target.reloadSent) return;
                   if (!devEnvironments) return;
                   await authenticate(target, activeFiles);
-                  if (!target.isLoaded) {
-                    for (const environment of Object.values(devEnvironments))
-                      environment.hot.send('full-reload');
-                    pagesLeave();
+                  // One environment has the load of that client alone.
+                  if (compilers.length > 1) {
+                    loadPages();
+                    followedUntil = Date.now() + FOLLOWED_MS;
                   }
                   target.reloadSent = true;
                   reloadFailure = null;

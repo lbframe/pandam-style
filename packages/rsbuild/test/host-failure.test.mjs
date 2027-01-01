@@ -290,26 +290,14 @@ test(
     const transport = { broken: false };
     const sent = [];
     const h = await start(t, {
+      // With one environment, the client of Rsbuild alone loads the page.
+      config: {
+        environments: {
+          web: { output: { target: 'web' } },
+          node: { output: { target: 'node' } },
+        },
+      },
       wrap: (api) => ({
-        // The client of Rsbuild loads no page for a hash that the page has, as
-        // after an edit of the server alone. Then the plugin sends the reload.
-        onAfterDevCompile: ({ order, handler }) =>
-          api.onAfterDevCompile({
-            order,
-            handler: (result) =>
-              handler({
-                ...result,
-                stats: new Proxy(result.stats, {
-                  get: (stats, name) => {
-                    if (name === 'hash') return 'the page as it was';
-                    const value = Reflect.get(stats, name, stats);
-                    return typeof value === 'function'
-                      ? value.bind(stats)
-                      : value;
-                  },
-                }),
-              }),
-          }),
         onBeforeStartDevServer: (handler) =>
           api.onBeforeStartDevServer((context) => {
             for (const { hot } of Object.values(context.server.environments)) {

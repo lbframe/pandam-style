@@ -9,18 +9,31 @@ version, then follow `node_modules/@pandamstyle/agent/docs/agent-install.md`.
 
 ## Page loads in development
 
-An accepted save loads the open page once, and a refused one does not load it.
-The client of Rsbuild asks for that load after each compilation without an
-error. The adapter asks only when that client does not, as when the server
-environment alone was compiled again. `dev.hmr` stays off.
+A refused save does not load the page. `dev.hmr` stays off. An accepted save
+loads it:
 
-Three cases are not one load for one save:
+- **Once with one environment.** The client of Rsbuild asks for that load after
+  each compilation without an error.
+- **Twice with several environments**, such as a browser and a server. The
+  document can be older than its scripts when it was asked for before the save,
+  and nothing public tells which page has such a document. So the adapter loads
+  every open page again, about 100 ms after the publication.
 
-- A save without a change loads the page once. Rspack gives each compilation a
-  new hash, also for the same bytes, and the client compares only the hash.
-- Rspack can report one save twice, and then the page loads twice.
-- With a server environment, a save that comes while the page still loads can
-  load it twice. The first document can be older than its scripts.
+There is one more load in these cases:
+
+- With several environments, a page connects in the five seconds after the load
+  of the adapter, and that load did not take it away: a page that was reloaded
+  by hand or opened, or whose document takes longer than about 100 ms. All the
+  open pages are then loaded once more.
+- A publication fails after the compilation. The save is compiled again.
+- Rspack reports one save twice.
+
+A save without a change loads the page once: Rspack gives each compilation a new
+hash, also for the same bytes, and the client compares only the hash.
+
+With several environments, a page can still keep an old document when the server
+takes more than five seconds for it, or when another page was closed in these
+five seconds. The next save or a reload by hand shows the new one.
 
 ## Agent access
 
