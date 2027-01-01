@@ -161,6 +161,34 @@ spec:
         path: docs/reference/component-tests.md
         section: one-owner-for-one-output-directory
         sha256: b1ad6098d1264a59f1710fa71192f23093396c9a3a51ecda354440984209091b
+    - id: component-packages-write-the-package
+      key: requirement.component-packages-write-the-package
+      value: implemented
+      source:
+        path: docs/reference/component-packages.md
+        section: write-the-package
+        sha256: 3dee92bfe904cd6aef8f516d127021259a34dfc4d149f7cd9c7a47b6f5b6acab
+    - id: component-packages-use-it-in-a-project-without-pandamstyle
+      key: requirement.component-packages-use-it-in-a-project-without-pandamstyle
+      value: implemented
+      source:
+        path: docs/reference/component-packages.md
+        section: use-it-in-a-project-without-pandamstyle
+        sha256: 4374feda0174d223059c3b27fb0a8ce642888263ca941ea29de98200734d1ca8
+    - id: component-packages-use-it-in-a-project-with-pandamstyle
+      key: requirement.component-packages-use-it-in-a-project-with-pandamstyle
+      value: implemented
+      source:
+        path: docs/reference/component-packages.md
+        section: use-it-in-a-project-with-pandamstyle
+        sha256: 924a23a93b670e2fb6fe9607b5c0a275e600454a38f60e1887ca66789bd2ea53
+    - id: component-packages-several-packages
+      key: requirement.component-packages-several-packages
+      value: implemented
+      source:
+        path: docs/reference/component-packages.md
+        section: several-packages
+        sha256: ade898d250368419bbbc0acdd515f103818c1b456ce2008f53eed2e66687063b
   context:
     docs:
       - docs/agent-install.md

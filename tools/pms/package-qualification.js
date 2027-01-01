@@ -130,6 +130,7 @@ const EXPECTED = {
       'docs/reference/README.md',
       'docs/reference/agent-cli.md',
       'docs/reference/compiler-api.md',
+      'docs/reference/component-packages.md',
       'docs/reference/component-tests.md',
       'docs/reference/definition-format.md',
       'docs/reference/layout-patterns.md',

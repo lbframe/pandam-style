@@ -184,6 +184,9 @@ with the text before and after.
 
 ### Design-system packages
 
+- A new page, [Component packages](docs/reference/component-packages.md), has a whole package of React
+  components with its design system, for projects with and without PandamStyle (#580). The suites
+  of Vite and Rsbuild build it, from its archive and as the link of a workspace.
 - `@pandamstyle/vite` gives the class names of a library, `build.lib`, a prefix made from its
   `systemId`, unless `engineOptions.classNamePrefix` names one (#580). Two stylesheets on one page
   gave one name to the same declaration, each with another weight, and styles of a library or of

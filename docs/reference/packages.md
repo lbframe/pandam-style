@@ -89,7 +89,7 @@ references. An application that shares pages shares the definition.
 
 ## The stylesheet of a package
 
-A page imports no stylesheet: `PMS_FORBIDDEN_STYLE_CHANNEL`. A package of components brings one of its
+A page imports no stylesheet: `PMS_FORBIDDEN_STYLE_CHANNEL`. [A package of components](component-packages.md) brings one of its
 own, and the definition approves it by its exact name:
 
 ```js fragment:definition
