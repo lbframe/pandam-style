@@ -312,6 +312,10 @@ with the text before and after.
 
 ### Hosts
 
+- `rsbuild dev` loads the open page once for an accepted save, with one and with two environments
+  (#604). It loaded it two or three times: the client of Rsbuild, a second compilation of the same
+  bytes that the adapter started, and the adapter each asked for a load.
+  [The page of the adapter](packages/rsbuild/README.md) has the cases that still differ.
 - `pandamstyle-next` with Turbopack works in a repository with workspaces, without configuration
   (#580). npm, pnpm and yarn install `next` above the application, and Turbopack reads no file
   above its root, which was the application. The root is now the nearest directory with a

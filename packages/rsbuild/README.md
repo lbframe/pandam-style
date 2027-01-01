@@ -7,6 +7,21 @@ This package is **PandamStyle Alpha 3** (`0.1.0-alpha.3`); API and behavior may
 evolve before a stable release. To install it, add `@pandamstyle/agent` at this
 version, then follow `node_modules/@pandamstyle/agent/docs/agent-install.md`.
 
+## Page loads in development
+
+An accepted save loads the open page once, and a refused one does not load it.
+The client of Rsbuild asks for that load after each compilation without an
+error. The adapter asks only when that client does not, as when the server
+environment alone was compiled again. `dev.hmr` stays off.
+
+Three cases are not one load for one save:
+
+- A save without a change loads the page once. Rspack gives each compilation a
+  new hash, also for the same bytes, and the client compares only the hash.
+- Rspack can report one save twice, and then the page loads twice.
+- With a server environment, a save that comes while the page still loads can
+  load it twice. The first document can be older than its scripts.
+
 ## Agent access
 
 The plugin advertises its initialized Project Service through the compiler's
