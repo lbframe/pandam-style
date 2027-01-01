@@ -18,6 +18,7 @@ import test from 'node:test';
 import { createCoordinator } from '../src/coordinator.js';
 import { createOwner, transportSource, wireCompiler } from '../src/state.js';
 import {
+  followsALinkedPackage,
   followsEachModule,
   randomEdits,
 } from '../../compiler/__tests__/pandamstyle/definition-modules-consumer.mjs';
@@ -180,6 +181,9 @@ for (const [name, open] of [
 ]) {
   test(`a server with ${name} follows each module of the definition`, (t) =>
     followsEachModule(t, open));
+
+  test(`a server with ${name} follows a linked package that goes and comes`, (t) =>
+    followsALinkedPackage(t, open));
 
   test(`edits at random with ${name} give what a new server gives`, (t) =>
     randomEdits(t, open));

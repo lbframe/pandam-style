@@ -1375,7 +1375,7 @@ export function createProjectSession(config, isolatedInputs) {
    * A path whose CONTENT changed but whose EXISTENCE did not is not in this set,
    * and that is correct rather than an omission: a resolution answer is a
    * function of existence, so rewriting a file that already resolved cannot
-   * change any answer.
+   * change any answer. The answers say which file that is, not the declaration.
    *
    * The generated module is no file of a mutation: the configuration names it,
    * so another name for it retargets the keys of both names.
@@ -1393,6 +1393,11 @@ export function createProjectSession(config, isolatedInputs) {
       ...active.returnedFiles,
       ...(names[0] === names[1] ? [] : names),
     ]);
+    // A watcher can tell a file that came back as an edit. A request that found
+    // no such file, or another one, asks again.
+    for (const file of paths)
+      for (const key of resolutionCandidates.get(file) ?? [])
+        if (resolutionKeys.get(key).resolved !== file) scope.add(key);
     count('resolution_keys_scoped', scope.size);
     return scope;
   }

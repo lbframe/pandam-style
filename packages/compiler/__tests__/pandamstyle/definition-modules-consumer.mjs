@@ -337,6 +337,102 @@ async function editsOfEachKind(project, host, open) {
   await sameAsNew(project, host, open, 'every edit');
 }
 
+/**
+ * #603: what a linked package needs goes away and comes back. The server ends as
+ * one that starts then, and still follows the package.
+ */
+export async function followsALinkedPackage(t, open, options) {
+  const project = definitionProject(t, options);
+  const { write, file } = project;
+  const libs = '../libs/brand';
+  const link = file('design/node_modules/@acme/brand');
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  const putLink = () => fs.symlinkSync(file(libs), link, 'dir');
+  putLink();
+  write(
+    'design/system.js',
+    system()
+      .replace('../../libs/brand/index.js', '@acme/brand')
+      .replace(
+        'packages: { brand },',
+        "$&\n  approvedResources: ['brand.logo'],",
+      ),
+  );
+  write(
+    `${libs}/index.js`,
+    FILES[`${libs}/index.js`].replace(
+      'tokens:',
+      "resources: { logo: { kind: 'asset', value: { file: './files/logo.svg', svg: true } } }, $&",
+    ),
+  );
+  write(
+    `${libs}/files/logo.svg`,
+    '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
+  );
+  const away = file('../away');
+  const move = (name) => ({
+    go: () => fs.renameSync(file(name), away),
+    come: () => fs.renameSync(away, file(name)),
+  });
+  await delay(PAUSE);
+  const host = await open(project);
+  const shows = (text, what) =>
+    until(host.served, ({ css }) => css?.includes(text), what);
+  try {
+    await shows('#445566', 'the start');
+    let count = 0;
+    for (const [what, pattern, { go, come }] of [
+      [
+        'the link',
+        /@acme\/brand/,
+        { go: () => fs.unlinkSync(link), come: putLink },
+      ],
+      ['a directory of files', /logo\.svg/, move(`${libs}/files`)],
+      [
+        'a deleted directory of files',
+        /logo\.svg/,
+        {
+          go() {
+            fs.cpSync(file(`${libs}/files`), away, { recursive: true });
+            project.remove(`${libs}/files`);
+          },
+          come() {
+            fs.cpSync(away, file(`${libs}/files`), { recursive: true });
+            fs.rmSync(away, { recursive: true });
+          },
+        },
+      ],
+      ['`package.json`', /package\.json/, move(`${libs}/package.json`)],
+      ['the package', /@acme\/brand|brand\/index\.js/, move(libs)],
+    ]) {
+      const kept = await host.kept();
+      await delay(PAUSE);
+      go();
+      await until(
+        host.served,
+        ({ refusal }) => refusal !== undefined && pattern.test(refusal),
+        `${what} goes`,
+      );
+      assert.equal(await host.kept(), kept, `the output without ${what}`);
+      await delay(PAUSE);
+      come();
+      await until(
+        host.served,
+        ({ css }) => css !== undefined,
+        `${what} comes back`,
+      );
+      assert.equal(await host.kept(), kept, `the output after ${what}`);
+      await delay(PAUSE);
+      const colour = `#44556${(count += 1)}`;
+      write(`${libs}/palette.js`, palette(colour, ':active'));
+      await shows(colour, `an edit after ${what}`);
+    }
+    await sameAsNew(project, host, open, 'the package');
+  } finally {
+    await host.close();
+  }
+}
+
 /** A generator with a seed: one seed gives the same edits each time. */
 function randomFrom(seed) {
   let state = seed;

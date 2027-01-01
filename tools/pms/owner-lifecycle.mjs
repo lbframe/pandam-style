@@ -701,10 +701,6 @@ export async function verifyCommitRecovery(t, input, options, framework, mode) {
 
       await contender.request('start', 'output-owned');
       await assertRejectedContender();
-      if (framework === 'rsbuild' && mode === 'dev') {
-        await contender.request('invalidate', 'PMS_SESSION_CLOSED');
-        await assertRejectedContender();
-      }
       await contender.request('close');
       await assertIncumbent(fixture, owner.pid, incumbent);
       await checkOwner(fixture, revision);

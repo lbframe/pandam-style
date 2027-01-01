@@ -137,6 +137,22 @@ with the text before and after.
 - `rsbuild dev` compiles each page again after an install of another version of a design-system
   package (#597). The stylesheet was the new one, and the pages could keep the classes and the
   generated module of the old version until a restart.
+- `rsbuild build --watch` builds again after the correction of a refused edit (#524). It kept
+  the refusal until a new start, and a definition that did not load ended the watch without a
+  word. The output of the last accepted build stays during a refusal, also with
+  `mode: 'development'`. An edit of a file that no module imports is now built too.
+  A publication no longer starts another build. With two environments, this second build could
+  begin before the end of the first one: files of `dist` were then missing, or the build never ended.
+- `pandamstyle-agent --owner standalone` answers when it has released the output directory (#566).
+  A server that started at the answer could find the directory still held.
+- A linked design-system package can go away and come back during development (#603). `vite dev`
+  and `vite build --watch` served it on after its link in `node_modules` was removed, and
+  `vite dev` also after its directory of fonts and images was. They now show the cause. Once the
+  package is complete again, each host serves it without a restart: Next kept the refusal when the
+  link or the `package.json` came back, and `rsbuild dev` when the `package.json` did.
+- `rsbuild dev` ends with the error when its session cannot open (#592), as `vite dev` does: for
+  example when another process holds the output directory. It kept running, and each page was a 404.
+  `startDevServer()` now waits for the session, and rejects with that error.
 - Rsbuild with a web and a node environment: a save during a compilation could stay refused with
   `mixed-host-revisions` until the next save (#563). Rspack can tell one of the two compilers alone
   of a change. The other one now starts again by itself, with the files that it missed.
@@ -144,6 +160,8 @@ with the text before and after.
   development server could publish the deleted rule once more, then refuse each edit with
   "Covered file could not be read" until a restart. A module that still imports the file is
   now named in the refusal.
+- A module that is deleted and quickly written again is found again (#570). The files that
+  import it could keep `PMS_COVERAGE_GAP` in a development server until a restart.
 - `next build` on webpack keeps its cache between two runs. A page is now compiled again
   after an edit of a module that the definition imports. Before, it could keep classes that
   the new stylesheet does not have.

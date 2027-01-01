@@ -479,10 +479,17 @@ export function pandamstyle(options = {}) {
       let resourcePaths = [];
       const watchedResourceDirectories = new Set();
       let watchResourceFiles = null;
-      const followResourceFiles = async () => {
+      // A refused revision can have lost the file whose return corrects it, such
+      // as the link to a package. So each of them stays until a revision passes.
+      const followResourceFiles = async ({ passed = false } = {}) => {
         const watched = await host.resourceFiles();
         resourcePaths = watched.files;
-        packageFiles = watched.packageFiles;
+        packageFiles = [
+          ...new Set([
+            ...(passed ? [] : packageFiles),
+            ...watched.packageFiles,
+          ]),
+        ];
         watchResourceFiles?.();
         packageWatcher?.follow(packageFiles);
       };
@@ -614,6 +621,9 @@ export function pandamstyle(options = {}) {
         SOURCE.test(file);
       const covered = (file) =>
         isLocal(file) && roots.some((entry) => inside(entry, file));
+      const isRootDirectory = (file) =>
+        roots.some((entry) => inside(file, entry));
+      const watchesBuild = () => followsEdits && api.context.action !== 'dev';
       const addSourceRootDependency = (compilation, sourceRoot) => {
         let directory = false;
         try {
@@ -813,6 +823,18 @@ export function pandamstyle(options = {}) {
             );
         } else bridgeWarning({ started: false, reason: result.reason });
       }
+      // The first compilation opens the session. Rsbuild only logs its error, so
+      // the start of a server waits for the session, and ends with that error.
+      let sessionEnded;
+      let sessionOpened;
+      api.onAfterCreateCompiler(() => {
+        sessionOpened = new Promise((resolve) => (sessionEnded = resolve));
+      });
+      api.onAfterStartDevServer(async () => {
+        // Nothing to wait for with `runCompile: false`.
+        const error = await sessionOpened;
+        if (error) throw error;
+      });
       async function commit(watches) {
         assertOpen();
         if (commitPromise) return commitPromise;
@@ -839,11 +861,13 @@ export function pandamstyle(options = {}) {
             openWatchers();
             await followResourceFiles();
             assertOpen();
+            sessionEnded();
             await startAgentBridge();
             assertOpen();
             state = 'committed';
           } catch (error) {
             await release();
+            sessionEnded(error);
             throw error;
           }
         })();
@@ -863,7 +887,14 @@ export function pandamstyle(options = {}) {
           const current = await project.current();
           const changed = new Set(pendingFiles);
           pendingFiles.clear();
-          const discover = pendingDiscovery;
+          // A watch build has no watcher of its own. Of a file that no module of
+          // the last build has, as after a refusal, Rspack names the directory.
+          const discover =
+            pendingDiscovery ||
+            (watchesBuild() &&
+              compilers.some(({ modifiedFiles = [], removedFiles = [] }) =>
+                [...modifiedFiles, ...removedFiles].some(isRootDirectory),
+              ));
           pendingDiscovery = false;
           const removed = new Set();
           const isNew = async (file) =>
@@ -972,6 +1003,7 @@ export function pandamstyle(options = {}) {
               new Set([...(missedFiles.get(name) ?? []), ...missed]),
             );
           const validation = await project.validate(revision);
+          if (validation.ok) await followResourceFiles({ passed: true });
           const diagnostics = await project.agentResult(revision);
           const set = validation.ok
             ? await host.readGeneratedArtifacts(revision)
@@ -1071,7 +1103,7 @@ export function pandamstyle(options = {}) {
             compilationEnded();
             compilationRefused('mixed-host-revisions');
             emit('rejected', { reason: 'mixed-host-revisions' });
-            if (api.context.action === 'dev') startCompilers();
+            if (followsEdits) startCompilers();
             return;
           }
           if (target !== round) {
@@ -1198,7 +1230,7 @@ export function pandamstyle(options = {}) {
             compilationEnded();
             compilationRefused('publication', publicCode(error));
             emit('rejected', { reason: 'publication', message: error.message });
-            if (api.context.action !== 'dev') throw error;
+            if (!followsEdits) throw error;
           }
         });
       }
@@ -1229,8 +1261,10 @@ export function pandamstyle(options = {}) {
           // bundle with error stubs that can destroy its reload client.
           config.optimization ??= {};
           config.optimization.emitOnErrors = false;
-          ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         }
+        // Also for a watch build: its own publication would start it again, and
+        // Rsbuild empties the output until its first build has ended.
+        ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         // A file of its own at any size: `data:` is no source of the design
         // system, and a content policy would have to name it.
         config.module ??= {};
@@ -1318,7 +1352,15 @@ export function pandamstyle(options = {}) {
                 }
               }
             });
+            // The output of the last accepted build stays.
+            compiler.hooks.shouldEmit.tap(NAME, (compilation) =>
+              watchesBuild() && compilation.errors.length > 0
+                ? false
+                : undefined,
+            );
             compiler.hooks.failed.tap(NAME, (error) => {
+              // Another plugin can fail before the session opens.
+              sessionEnded();
               compilationDied(error);
               void enqueue(abort).catch(() => {});
             });
@@ -1517,22 +1559,24 @@ export function pandamstyle(options = {}) {
             );
         }
       }
-      api.onBeforeBuild({ order: 'post', handler: begin });
-      api.onBeforeDevCompile({
+      const follow = async () => {
+        try {
+          await begin();
+          // Each compilation of a round tells its own cause.
+          round.refusal = null;
+        } catch (error) {
+          const causeCode = publicCode(error);
+          compilationRefused('refresh-failed', causeCode);
+          if (error !== definitionRefusal || round === null) throw error;
+          round.refusal = { reason: 'refresh-failed', causeCode };
+        }
+      };
+      // An error here would end the watch of a build without a word.
+      api.onBeforeBuild({
         order: 'post',
-        handler: async () => {
-          try {
-            await begin();
-            // Each compilation of a round tells its own cause.
-            round.refusal = null;
-          } catch (error) {
-            const causeCode = publicCode(error);
-            compilationRefused('refresh-failed', causeCode);
-            if (error !== definitionRefusal || round === null) throw error;
-            round.refusal = { reason: 'refresh-failed', causeCode };
-          }
-        },
+        handler: () => (followsEdits ? follow() : begin()),
       });
+      api.onBeforeDevCompile({ order: 'post', handler: follow });
       api.transform(
         { test: (file) => canonical(file) === cssFile, order: 'pre' },
         (context) =>
