@@ -55,7 +55,7 @@
       "sets": [
         "migration-and-changelog"
       ],
-      "proves": "Each row of the migration page is compiled, before and after."
+      "proves": "Each row of the migration page is compiled as it is now and as it must be written. The half with an earlier version needs its published packages, and the CI does not run it."
     },
     {
       "file": "tools/pms/package-qualification.js",

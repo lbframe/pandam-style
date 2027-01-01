@@ -118,7 +118,7 @@ The compiler accepted the first two and wrote nothing, or not what was meant.
   roots. Vite writes the link of the stylesheet once with a `base`, and
   `vite build --watch` builds again after an edit.
 - `build-report.json` has `loads`, and `coverage.json` names the import that brings a file.
-- The manifest keeps its version, 3. Its catalog of properties is version 8, and was 6. The
+- The manifest keeps its version, 3. Its catalog of properties is version 10, and was 6. The
   ABI of the generated module and the protocol of the agent are still version 1, with the
   same operations.
 

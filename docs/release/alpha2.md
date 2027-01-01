@@ -80,8 +80,8 @@ another host version or mode. Without a host, `pandamstyle-agent check` and
 
 Two calibrated designs hold 1,902 declarations. 39 of them have no expression in this
 version. With Alpha 1, 418 had none. Both numbers come from
-[the effective coverage](../architecture/core-evolution-effective-coverage.md) and its
-[record](../../tests/core-evolution/corpus/calibration/effective.v1.json), measured
+[the effective coverage](https://github.com/lbframe/pandam-style/blob/v0.1.0-alpha.2/docs/architecture/core-evolution-effective-coverage.md) and its
+[record](https://github.com/lbframe/pandam-style/blob/v0.1.0-alpha.2/tests/core-evolution/corpus/calibration/effective.v1.json), measured
 with the same compiler files as the `0.1.0-alpha.2` archive.
 
 | Ticket | Count | Declarations |
