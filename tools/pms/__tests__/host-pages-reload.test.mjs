@@ -134,6 +134,17 @@ test('a page that the host loads again during the reading is read again', async 
   assert.equal(read.count, 3);
 });
 
+test('a page whose first load the host aborts is read again', async () => {
+  const aborted = () => {
+    throw new Error(
+      'page.goto: Navigation to "/" is interrupted by another navigation to "/"',
+    );
+  };
+  const read = readings([1, aborted], [1, () => 'clean']);
+  assert.equal(await readOneDocument(read), 'clean');
+  assert.equal(read.count, 2);
+});
+
 test('a failure on one document is not read again', async () => {
   const read = readings([1, destroyed], [1, () => 'clean']);
   await assert.rejects(readOneDocument(read), /context was destroyed/);

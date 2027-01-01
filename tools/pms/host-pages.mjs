@@ -488,9 +488,10 @@ const expectedStyles = (route, { gap }) =>
 /**
  * A reading of a page that the host may load again after an edit: with several
  * environments the Rsbuild adapter does so for a page opened within five seconds
- * (#604). A reading of two documents says nothing, so it is taken again until
- * `limit`. The last one counts, whatever it says. `read` gets the function that
- * tells how many documents its page got.
+ * (#604). A reading of two documents says nothing, and the second one can abort
+ * the first load. Such a reading is taken again until `limit`. The last one
+ * counts, whatever it says. `read` gets the function that tells how many
+ * documents its page got.
  */
 export async function readOneDocument(read, limit = 20000) {
   const end = performance.now() + limit;
@@ -499,7 +500,9 @@ export async function readOneDocument(read, limit = 20000) {
     const [{ value, reason }] = await Promise.allSettled([
       read((count) => (documents = count)),
     ]);
-    if (documents() < 2 || performance.now() > end) {
+    const [text] = String(reason?.message).split('\n');
+    const isMixed = documents() > 1 || (reason != null && ABORTED.test(text));
+    if (!isMixed || performance.now() > end) {
       if (reason) throw reason;
       return value;
     }
