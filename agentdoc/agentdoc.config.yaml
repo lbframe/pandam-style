@@ -116,7 +116,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/border-domains-test.js
         sha256: d0696ef7aa404222fc01ca7bf4d03e60e2c4648e126b94281e39b78826066e12
       - path: packages/compiler/__tests__/pandamstyle/border-cascade-test.js
-        sha256: ebb5ec62c36f91437ffae64d6c26c41789d84ee9a00fda1401248b4bf3a5efdc
+        sha256: 492c726fca8e6dc81118ad0f3cbb8c678fda0ea30016935127352060ab767cdc
       - path: packages/compiler/__tests__/pandamstyle/focus-treatment-test.js
         sha256: 999e369ce03cfee88b28b22cdaf8158f8e5b24052ab192c6cb3b1e2440b40bef
       - path: packages/compiler/src/engine/ordering/property-priorities.js
