@@ -2229,7 +2229,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: 6bd94914b5b0d5fbd8bc37dc38d288a03381e816342a3dec98d4c18c419b8583
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 138d67391a1fa3fd8f804c3e827b4b8bffe8130f1f618b51363fe498df19ed05
+        sha256: 6319c2ec0635772578b117737489f5068a1ce99f92ee20eacc21d41e2e20ae8f
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -2248,7 +2248,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, Rspack startup and shutdown, output lease ownership or the process fixture changes."
     evidence:
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 138d67391a1fa3fd8f804c3e827b4b8bffe8130f1f618b51363fe498df19ed05
+        sha256: 6319c2ec0635772578b117737489f5068a1ce99f92ee20eacc21d41e2e20ae8f
       - path: packages/rsbuild/test/owner-build.test.mjs
         sha256: 97b9bc9c03cba792826f11ecdde2928ad454015c4c4d590828003c670c3e4fea
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -2263,7 +2263,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 7cb590e0719f4f3f77c32cadfcd1cd8b6fac47e9e8ac29509afc83fb5e3aae5f
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 138d67391a1fa3fd8f804c3e827b4b8bffe8130f1f618b51363fe498df19ed05
+        sha256: 6319c2ec0635772578b117737489f5068a1ce99f92ee20eacc21d41e2e20ae8f
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: f8cf8e0e5b12dbf924f0f370bb515ccf89042dc81ebb0148ee72bc83005d92d3
   - fact: requirement-satisfaction
@@ -2276,7 +2276,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 7cb590e0719f4f3f77c32cadfcd1cd8b6fac47e9e8ac29509afc83fb5e3aae5f
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 138d67391a1fa3fd8f804c3e827b4b8bffe8130f1f618b51363fe498df19ed05
+        sha256: 6319c2ec0635772578b117737489f5068a1ce99f92ee20eacc21d41e2e20ae8f
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: f8cf8e0e5b12dbf924f0f370bb515ccf89042dc81ebb0148ee72bc83005d92d3
   - fact: requirement-satisfaction
