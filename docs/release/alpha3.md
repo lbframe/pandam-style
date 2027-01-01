@@ -80,14 +80,19 @@ are read from public data, and no browser ran at these first versions.
 
 ## Known limits
 
-### Capabilities that are proved in part
+### Accepted limits
 
-| Capability | What is missing |
+The [scope decision of 2027-01-01](../architecture/core-evolution-scope-2027-01-01.md) accepts them.
+They are not proved.
+
+| Capability | The limit |
 | --- | --- |
 | CAP-02, keywords | `revert-layer` is refused everywhere: its result would change with `useCSSLayers` |
-| CAP-09, borders, and CAP-28, cascade | Only the default style resolution promises the order of a logical side beside a physical one. `application-order` and `legacy-expand-shorthands` [do not](../reference/property-values.md#which-declaration-wins) |
+| CAP-09, borders, and CAP-28, cascade | Only the default style resolution promises the order of a logical side beside a physical one. `application-order` and `legacy-expand-shorthands` [do not](../reference/property-values.md#which-declaration-wins): 56 and 252 of 812 pairs differ there |
 
-CAP-47, performance, and CAP-48, the published archives, are pending.
+### Pending
+
+CAP-47, performance, and CAP-48, the published archives.
 
 ### Left out
 

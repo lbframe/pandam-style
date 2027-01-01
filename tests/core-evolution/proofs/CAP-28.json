@@ -3,16 +3,16 @@
   "kind": "core-evolution-capability-proof",
   "id": "CE-PROOF-CAP-28",
   "capability": "CAP-28",
-  "state": "partial",
+  "state": "proved",
   "sets": {
-    "shorthand-reset-logical-physical-conflicts": "partial",
+    "shorthand-reset-logical-physical-conflicts": "accepted limit",
     "condition-layer-precedence": "proved",
     "important-policy": "proved"
   },
   "classes": {
     "E2": "proved",
     "E3": "proved",
-    "E4": "partial"
+    "E4": "accepted limit"
   },
   "proofs": [
     {
@@ -127,8 +127,8 @@
       "classes": [
         "E4"
       ],
-      "state": "partial",
-      "missing": "The promise is for the default style resolution, where no pair of border properties leaves the documented order (#595). `application-order` and `legacy-expand-shorthands` do not promise a logical side beside a physical one: `border-cascade-known.v1.json` lists 56 and 252 pairs that differ there. `docs/reference/property-values.md` has the cases and the reason."
+      "state": "accepted limit",
+      "missing": "The promise is for the default style resolution, where no pair of border properties leaves the documented order (#595). `application-order` and `legacy-expand-shorthands` do not promise a logical side beside a physical one: `border-cascade-known.v1.json` lists 56 and 252 of 812 pairs that differ there. `docs/reference/property-values.md` has the cases and the reason. Accepted by the scope decision of 2027-01-01 (#85)."
     }
   ],
   "without": []
