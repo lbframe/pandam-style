@@ -189,7 +189,7 @@ export async function configureTurbopack(options, config, phase) {
       },
     ]),
   );
-  // Turbopack has no type for these files, so a loader runs only with `as`. The
+  // Turbopack has no type for most of these files, so a loader runs only with `as`. The
   // condition keeps each file that does not name the generated module as it is,
   // and each file outside the roots, which no refusal concerns.
   const designModule = path.join(
@@ -218,10 +218,11 @@ export async function configureTurbopack(options, config, phase) {
         options: { root, roots: description.roots, designModule },
       },
     ],
-    as: '*.js',
   };
   for (const pattern of ['*.vue', '*.svelte', '*.astro', '*.mdx'])
-    rules[pattern] = formatRule;
+    rules[pattern] = { ...formatRule, as: '*.js' };
+  // It has one for these, and keeps it.
+  for (const pattern of ['*.mts', '*.cts']) rules[pattern] = formatRule;
   // Preserve each resource extension. `as: '*.js'` changes client reference
   // names for JSX in the measured Next target.
   return {

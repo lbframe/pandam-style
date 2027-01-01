@@ -212,7 +212,9 @@ export default defineConfig({
 ```
 
 Styles are in JavaScript and TypeScript modules: `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts` and
-`.tsx`. Each host refuses a `.vue`, `.svelte`, `.astro` or `.mdx` file below a root that
+`.tsx`. Write them as ES modules: no host compiles styles behind `require`, and the build of
+Vite takes no `import` in a `.cjs` file. JSX is the one of React, with its automatic runtime.
+Each host refuses a `.vue`, `.svelte`, `.astro`, `.mdx`, `.mts` or `.cts` file below a root that
 imports the generated module, with `PMS_UNSUPPORTED_FEATURE` and the name of the file.
 A file can hide that import, and then no host names it: an alias that is not the path, another
 module that passes the import on, a link to a file outside the roots, an `import()` or a `require`

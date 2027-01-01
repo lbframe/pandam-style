@@ -212,13 +212,26 @@
     },
     {
       "id": "D-BP-12",
-      "status": "untouched",
-      "closesIn": "CE-13",
+      "status": "closed",
+      "closesIn": "CE-13.1 (pages); CE-13.4 (other engines, #81)",
       "issue": 78,
-      "decision": "Not addressed by CE-01.1.",
-      "rationale": "Owned by CE-13.",
-      "evidence": [],
-      "commands": []
+      "decision": "A project resolves its browser targets once, and its server-rendered pages have no target of their own. The proof is one set of pages on each announced host: the first page without JavaScript equals the hydrated one in each computed property, hydration gives no error, each file is below the base path, and the server, the browser and the published module have one registryDigest. They ran in Chromium, Firefox 142, WebKit 18.2 and 26.0 and Electron 44.7.2. Safari, iOS, Edge and Android rest on the public data of support.",
+      "rationale": "Settled by #78 and #81. A page that a server renders is read by the browsers of its application, so another list of targets could only differ from it.",
+      "evidence": [
+        "docs/research/ce-13.1-host-matrix.md",
+        "docs/research/ce-13.4-browsers.md",
+        "tools/pms/host-pages.mjs"
+      ],
+      "commands": [
+        "node tools/pilot/run-host-pages.js <vite|rsbuild> <consumer> <output>",
+        "node tools/pms/qualify-next-pages.mjs <consumer> <webpack|turbopack> <output>"
+      ],
+      "supersedes": {
+        "task": "CE-01.1",
+        "status": "untouched",
+        "decision": "Not addressed by CE-01.1.",
+        "rationale": "Owned by CE-13."
+      }
     },
     {
       "id": "D-BP-13",
@@ -246,7 +259,9 @@
         "tools/targets/transform-needs.mjs",
         "packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js"
       ],
-      "commands": ["node tools/targets/transform-needs.mjs"]
+      "commands": [
+        "node tools/targets/transform-needs.mjs"
+      ]
     },
     {
       "id": "CE-01.2-T2",
@@ -302,6 +317,163 @@
       ],
       "commands": [
         "npx jest --config jest.config.js packages/compiler/__tests__/pandamstyle/fallback-values-test.js"
+      ]
+    },
+    {
+      "id": "D-SF-01",
+      "status": "closed",
+      "closesIn": "CE-15.2",
+      "issue": 85,
+      "decision": "Accepted with every host: .js, .jsx, .mjs, .ts and .tsx, as ES modules. .cjs is read too, with one difference: Rsbuild bundles one that is written as an ES module, and the build of Vite refuses it. That form was not measured with Next. Styles behind require() are compiled by no host. .mts and .cts are not accepted: each host names such a file when it imports the generated module.",
+      "rationale": "Decision of the coordinator of 2027-01-01: the extensions that all hosts accept today. Measured from the archives in Vite, Rsbuild and Next with webpack; the same step runs for Turbopack in the CI. Before, the compiler read a .mts module that a source imports and emitted its rules, but Vite and Rsbuild did not compile the module, so that token() stopped in the page.",
+      "evidence": [
+        "docs/research/ce-13.1-host-matrix.md",
+        "packages/compiler/src/project/resources/source-format.js",
+        "packages/vite/test/build-findings.test.mjs",
+        "tools/pms/host-contracts.mjs"
+      ],
+      "commands": [
+        "node --test packages/vite/test/build-findings.test.mjs"
+      ]
+    },
+    {
+      "id": "D-SF-02",
+      "status": "closed",
+      "closesIn": "CE-15.2",
+      "issue": 460,
+      "decision": "A Vue single-file component is no accepted source. Each host refuses a .vue file below a root that imports the generated module, with PMS_UNSUPPORTED_FEATURE and its name. Another .vue file is left to the bundler.",
+      "rationale": "Deferred, not refused for ever: #460 holds it, by the scope decision of 2026-12-28. The refusal is the one of #583 and #588: without it, create would stop in the page or the bundler would give an error without the reason.",
+      "evidence": [
+        "docs/architecture/core-evolution-scope-2026-12-28.md",
+        "packages/compiler/src/project/resources/source-format.js",
+        "packages/vite/test/build-findings.test.mjs",
+        "tools/pms/host-contracts.mjs"
+      ],
+      "commands": [
+        "node --test packages/vite/test/build-findings.test.mjs"
+      ]
+    },
+    {
+      "id": "D-SF-03",
+      "status": "closed",
+      "closesIn": "CE-15.2",
+      "issue": 460,
+      "decision": "A Svelte component is no accepted source. Each host refuses a .svelte file below a root that imports the generated module, with PMS_UNSUPPORTED_FEATURE and its name. Another .svelte file is left to the bundler.",
+      "rationale": "Deferred, not refused for ever: #460 holds it, by the scope decision of 2026-12-28. The refusal is the one of #583 and #588: without it, create would stop in the page or the bundler would give an error without the reason.",
+      "evidence": [
+        "docs/architecture/core-evolution-scope-2026-12-28.md",
+        "packages/compiler/src/project/resources/source-format.js",
+        "packages/vite/test/build-findings.test.mjs",
+        "tools/pms/host-contracts.mjs"
+      ],
+      "commands": [
+        "node --test packages/vite/test/build-findings.test.mjs"
+      ]
+    },
+    {
+      "id": "D-SF-04",
+      "status": "closed",
+      "closesIn": "CE-15.2",
+      "issue": 460,
+      "decision": "An Astro component is no accepted source. Each host refuses a .astro file below a root that imports the generated module, with PMS_UNSUPPORTED_FEATURE and its name. Another .astro file is left to the bundler.",
+      "rationale": "Deferred, not refused for ever: #460 holds it, by the scope decision of 2026-12-28. The refusal is the one of #583 and #588: without it, create would stop in the page or the bundler would give an error without the reason.",
+      "evidence": [
+        "docs/architecture/core-evolution-scope-2026-12-28.md",
+        "packages/compiler/src/project/resources/source-format.js",
+        "packages/vite/test/build-findings.test.mjs",
+        "tools/pms/host-contracts.mjs"
+      ],
+      "commands": [
+        "node --test packages/vite/test/build-findings.test.mjs"
+      ]
+    },
+    {
+      "id": "D-SF-05",
+      "status": "closed",
+      "closesIn": "CE-15.2",
+      "issue": 460,
+      "decision": "MDX content is no accepted source. Each host refuses a .mdx file below a root that imports the generated module, with PMS_UNSUPPORTED_FEATURE and its name. Another .mdx file is left to the bundler.",
+      "rationale": "Deferred, not refused for ever: #460 holds it, by the scope decision of 2026-12-28. The refusal is the one of #583 and #588: without it, create would stop in the page or the bundler would give an error without the reason.",
+      "evidence": [
+        "docs/architecture/core-evolution-scope-2026-12-28.md",
+        "packages/compiler/src/project/resources/source-format.js",
+        "packages/vite/test/build-findings.test.mjs",
+        "tools/pms/host-contracts.mjs"
+      ],
+      "commands": [
+        "node --test packages/vite/test/build-findings.test.mjs"
+      ]
+    },
+    {
+      "id": "D-SF-06",
+      "status": "closed",
+      "closesIn": "CE-15.2",
+      "issue": 85,
+      "decision": "React only, with the automatic runtime. Solid, Preact and Vue JSX are not accepted. No check refuses the comment @jsxImportSource: Babel follows it, and nothing was proved with another runtime.",
+      "rationale": "Decision of the coordinator of 2027-01-01. Other runtimes are with #460, like the other source formats.",
+      "evidence": [
+        "packages/compiler/src/frontend/babel/compile-file.js",
+        "docs/architecture/core-evolution-scope-2026-12-28.md"
+      ],
+      "commands": []
+    },
+    {
+      "id": "D-SF-07",
+      "status": "closed",
+      "closesIn": "CE-15.2",
+      "issue": 460,
+      "decision": "Static HTML and markup templates are no accepted source. Content is written in the accepted modules, and a host can write their pages as files. No check names a template: it has no import of the generated module that a host could see.",
+      "rationale": "Deferred, not refused for ever: #460 holds it, by the scope decision of 2026-12-28. No issue speaks of HTML templates by name: they fall under its \"other source formats\".",
+      "evidence": [
+        "docs/architecture/core-evolution-scope-2026-12-28.md",
+        "docs/research/ce-13.1-host-matrix.md"
+      ],
+      "commands": []
+    },
+    {
+      "id": "D-SF-08",
+      "status": "closed",
+      "closesIn": "CE-13.1",
+      "issue": 78,
+      "decision": "One compiler owner for each project serves all environments of a host: client and ssr with Vite, web and node with Rsbuild, client, server and server components with Next. They share one revision, one generated module and one stylesheet, and a lazy chunk imports the same module. The registryDigest that the server ran, the one that the browser runs and the published one are equal.",
+      "rationale": "Settled by #78. Limits: Rsbuild takes one web and one node environment, and server components exist with Next only.",
+      "evidence": [
+        "docs/research/ce-13.1-host-matrix.md",
+        "tools/pms/host-pages.mjs",
+        "packages/rsbuild/test/superseded-round.test.mjs"
+      ],
+      "commands": [
+        "node tools/pilot/run-host-pages.js <vite|rsbuild> <consumer> <output>",
+        "node tools/pms/qualify-next-pages.mjs <consumer> <webpack|turbopack> <output>"
+      ]
+    },
+    {
+      "id": "D-SF-09",
+      "status": "closed",
+      "closesIn": "CE-10.3",
+      "issue": 70,
+      "decision": "A reusable package ships a definition, neither built artifacts nor sources to extract. The project names it in packages and compiles it with its own definition, under a prefix, into one generated module. No host compiles a module in node_modules, and props() refuses the references of another design system.",
+      "rationale": "Settled by #70. Two built systems on one page would be two authorities for one set of names.",
+      "evidence": [
+        "docs/research/ce-10.3-design-note.md",
+        "docs/reference/packages.md",
+        "tools/pms/host-contracts.mjs"
+      ],
+      "commands": []
+    },
+    {
+      "id": "D-SF-10",
+      "status": "closed",
+      "closesIn": "CE-13.2",
+      "issue": 79,
+      "decision": "Vitest 4.1.11 on Vite 8.3.1 with jsdom, through the Vite plugin of the application: one run and watch mode, edits and refusals of sources and of the definition, isolated workers, and two projects of a workspace. Not accepted: another version, the browser mode, coverage, another DOM library, Vitest beside Next or Rsbuild.",
+      "rationale": "Settled by #79. A test run writes nothing in the output directory, so it can run beside a server.",
+      "evidence": [
+        "docs/reference/component-tests.md",
+        "tools/pilot/qualify-vitest.mjs"
+      ],
+      "commands": [
+        "node tools/pilot/qualify-vitest.mjs <report.json>"
       ]
     }
   ],
@@ -483,6 +655,11 @@
       "task": "CE-07.3",
       "issue": 62,
       "record": "adds CE-07.3-T1, which closes the emission of alternative-value that CE-01.2-T2 re-deferred"
+    },
+    {
+      "task": "CE-15.2",
+      "issue": 85,
+      "record": "closes D-BP-12 (the CE-01.1 text is kept under supersedes) and adds D-SF-01..D-SF-10"
     }
   ]
 }

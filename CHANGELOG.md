@@ -97,6 +97,10 @@ with the text before and after.
   outside the roots or a computed name: `create` then stops with `PMS_UNCOMPILED_CREATE`. Rsbuild
   and Next gave the error of their bundler. Vite refused each `.vue` file of the project; one
   that does not import that module now passes.
+- Each host names a `.mts` or `.cts` module below a root that imports the generated module too (#85).
+  Vite and Rsbuild did not compile it, so `token()` stopped in the page, and Next with Turbopack had
+  no rule for it. Next with webpack gave it to the compiler, and now refuses it like the others:
+  rename it to `.ts`. An `import type` is no such import.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads

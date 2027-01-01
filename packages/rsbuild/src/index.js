@@ -22,7 +22,7 @@ const NAME = 'pandamstyle-rsbuild';
 // Shared with `./project.js`, which this module does not load.
 const PROJECT = Symbol.for('pandamstyle.project');
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
-const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx)$/i;
+const OTHER_FORMAT = /\.(?:vue|svelte|astro|mdx|[cm]ts)$/i;
 const WATCH_GLOB = /[*?{}[\]()!+|]/;
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const member = (set, kind) => set.files.find((file) => file.kind === kind);

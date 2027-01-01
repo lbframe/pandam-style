@@ -13,8 +13,9 @@
 // - with an asset prefix they do too, in a build and in development, which shows
 //   an edit and names a file that is gone (a host with `prefix`);
 // - a page with the references of two design systems is refused;
-// - a component file of a format that the compiler cannot read is named, and a
-//   page outside the roots that shows the path of the module is not.
+// - a module of each accepted extension has its styles (D-SF-01), a file of
+//   another format is named, and a page outside the roots that shows the path of
+//   the module is not.
 //
 // Each step has one build. The checks of the first one must see a proxy that
 // breaks what they look at.
@@ -230,7 +231,25 @@ function runIn(host, name, text) {
   assert.equal(status, 0, stderr);
 }
 
-const FORMATS = ['vue', 'svelte', 'astro', 'mdx'];
+// Each has another value, so that the styles of one do not serve another.
+const ACCEPTED = {
+  js: ['paddingLeft', 'spacing.dynamic', '23px'],
+  jsx: ['paddingRight', 'spacing.turned', '24px'],
+  mjs: ['paddingTop', 'spacing.lazy', '29px'],
+  ts: ['paddingBottom', 'spacing.extra', '71px'],
+  tsx: ['marginTop', 'spacing.orphan', '73px'],
+};
+const moduleOf = (design, extension, [property, value]) => {
+  const type = /^tsx?$/.test(extension) ? ': string' : '';
+  return `import { createElement } from 'react';
+import { create, props, token } from '../.pandamstyle/${design}';
+const styles = create({ own: { ${property}: token('${value}') } });
+const title${type} = '${extension}';
+export default () => createElement('p', { id: 'from-${extension}', title, ...props(styles.own) });
+`;
+};
+
+const FORMATS = ['vue', 'svelte', 'astro', 'mdx', 'mts', 'cts'];
 const named = (text, format) =>
   text.includes('PMS_UNSUPPORTED_FEATURE') &&
   text.includes(`src/View.${format} is a`) &&
@@ -407,11 +426,52 @@ export async function qualifyContracts({
 
   started = performance.now();
   reset();
-  for (const format of FORMATS)
+  const accepted = Object.entries(ACCEPTED);
+  for (const [extension, style] of accepted)
+    host.write(
+      `src/from-${extension}.${extension}`,
+      moduleOf(host.design, extension, style),
+    );
+  host.write(
+    'src/Extra.jsx',
+    `${accepted.map(([one]) => `import ${one.toUpperCase()} from './from-${one}.${one}';`).join('\n')}
+export default function Extra() { return <div>${accepted.map(([one]) => `<${one.toUpperCase()} />`).join('')}</div>; }
+`,
+  );
+  await host.build();
+  const formats = await host.start();
+  try {
+    const live = await open(browser, formats.origin + base);
+    const found = await live.page.evaluate(
+      (asked) =>
+        asked.map(([extension, [property]]) => {
+          const element = document.querySelector(`#from-${extension}`);
+          return element && getComputedStyle(element)[property];
+        }),
+      accepted,
+    );
+    await live.page.close();
+    assert.deepEqual(
+      found,
+      accepted.map(([, [, , value]]) => value),
+      `${host.name}: a module of each extension`,
+    );
+  } finally {
+    await formats.stop();
+  }
+  row('a module of each accepted extension', started);
+
+  started = performance.now();
+  reset();
+  for (const format of FORMATS) {
+    const use = `import { props } from '../.pandamstyle/${host.design}';`;
     host.write(
       `src/View.${format}`,
-      `<script>\nimport { props } from '../.pandamstyle/${host.design}';\n</script>\n\n# {title}\n\n<p {...props()}>{{ text }}</p>\n`,
+      format.endsWith('ts')
+        ? `${use}\nexport const own: unknown = props();\n`
+        : `<script>\n${use}\n</script>\n\n# {title}\n\n<p {...props()}>{{ text }}</p>\n`,
     );
+  }
   // A bundler can stop at the first file, so each build imports the others.
   let left = FORMATS;
   while (left.length > 0) {
