@@ -23,7 +23,8 @@
  *                 satisfy on this row, per whitespace-separated component;
  *                 null on rows whose token categories carry no number.
  *                 `keywords` (size rows) or `identifiers`, when present, are
- *                 the identifiers a token value may hold on this row
+ *                 the identifiers a token value may hold on this row;
+ *                 `without` names the parts of a shadow that it may not
  *   opaqueValues  CE-02.2: the reviewed `standard` values that only an
  *                 opaque grammar branch matches (exact strings)
  *   contexts      applicable contexts; 'element' only until CE-07
@@ -69,6 +70,7 @@ import {
   COMPOSITE_ALIASES,
   compositeForm,
   compositeMembers,
+  resourceKinds,
 } from './composite-forms';
 import { LAYOUT_ROWS } from './layout-domains';
 import { GRID_ROWS } from './grid-domains';
@@ -1267,6 +1269,12 @@ const SCALARS = {
   transitionDelay: scalar('<time>'),
   animationDuration: scalar('<time [0s,\u221E]>'),
   animationDelay: scalar('<time>'),
+  // What a shadow resource may not hold there, a token may not either (#529).
+  textShadow: {
+    constraints: [],
+    count: [1, 1],
+    without: resourceKinds.shadow.named.textShadow,
+  },
 };
 
 // Non-numeric shapes reuse the verdict memo, but supply shape facts instead

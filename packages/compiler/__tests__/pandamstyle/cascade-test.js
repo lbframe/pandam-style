@@ -630,6 +630,114 @@ const line = [
   },
 ];
 
+// #529: `text-shadow` has no spread and no `inset`, and loses the whole
+// declaration to one. A token of `shadows` can hold both.
+test('textShadow takes the tokens of shadows that a browser takes, wherever a value is', () => {
+  const lists = [
+    '0 0 red',
+    'red 0 0 1px',
+    '0 1px 2px rgb(0 0 0 / 0.5)',
+    'none',
+    '0 0 calc(1px + 1px) red',
+    '1px 1px red, 0 0 1em blue, red 1px 0 0',
+    '0 0 1px 1px red',
+    '0 0 1px 0 red',
+    'red 0 0 1px -1px',
+    '0 0 1px calc(1px + 1px) red',
+    'inset 0 0 1px red',
+    '0 0 1px red INSET',
+    'inset 0 0 1px 1px red',
+    '0 0 1px red, 0 0 1px 1px red',
+    '0 0 1px red, inset 0 0 red',
+  ];
+  const [[supported]] = browse([
+    {
+      html: '<!doctype html><p></p>',
+      steps: [
+        {
+          read: `${JSON.stringify(lists)}.map((value) => ['box-shadow', 'text-shadow'].map((name) => CSS.supports(name, value)))`,
+        },
+      ],
+    },
+  ]);
+  const refusalsOf = (extra, style) => {
+    try {
+      compiler
+        .buildDesignSystem({
+          systemId: 'shadows',
+          conditions: { dark: '@media (prefers-color-scheme: dark)' },
+          ...extra,
+        })
+        .create({ n: style });
+      return [];
+    } catch (error) {
+      return error.diagnostics.map(({ code, rule, context }) => [
+        code,
+        rule,
+        context.property,
+        context.tokenId,
+        context.reason,
+        context.cause,
+      ]);
+    }
+  };
+  const open = (value) => ({ shadows: { a: { value, visibility: 'public' } } });
+  const plain = '0 0 9px red';
+  lists.forEach((value, i) => {
+    const places = [
+      { tokens: open(value) },
+      { tokens: open([plain, value]) },
+      { tokens: open({ default: plain, dark: value }) },
+      {
+        tokens: open(plain),
+        themes: { t: { tokens: { shadows: { a: { value } } } } },
+      },
+    ];
+    for (const place of places) {
+      const [box, text] = ['boxShadow', 'textShadow'].map((property) =>
+        refusalsOf(place, { [property]: token('shadows.a') }),
+      );
+      expect([value, box]).toEqual([value, []]);
+      expect(supported[i]).toEqual([true, text.length === 0]);
+      if (text.length > 0)
+        expect(text).toEqual([
+          [
+            'PMS_FORBIDDEN_VALUE',
+            'category-strict',
+            'textShadow',
+            'shadows.a',
+            'token-value-out-of-domain',
+            /inset/i.test(value) ? 'inset' : 'spread',
+          ],
+        ]);
+    }
+  });
+  // The definition is a user too: a recipe, a frame and a global rule.
+  const style = { textShadow: token('shadows.a') };
+  const uses = {
+    recipe: { recipes: { r: { base: style } } },
+    frame: {
+      resources: {
+        k: { kind: 'keyframes', visibility: 'public', value: { to: style } },
+      },
+    },
+    global: {
+      resources: {
+        g: { kind: 'global', value: { elements: ['body'], style } },
+      },
+    },
+  };
+  for (const [name, use] of Object.entries(uses)) {
+    const cause = (value) =>
+      refusalsOf({ tokens: open(value), ...use }, {}).length > 0;
+    expect([name, cause(plain), cause(`${plain} inset`)]).toEqual([
+      name,
+      false,
+      true,
+    ]);
+  }
+}, 60000);
+
 test('null removes one property under one condition, for every value a page can write', () => {
   const built = compiler.buildDesignSystem(composites);
   const cases = {
@@ -794,6 +902,69 @@ test('all and an important value have one reason in a style and in a definition'
   ).toEqual([[null, RESET]]);
 });
 
+// #520: a property that stays refused names the supported way at each entry.
+test.each([
+  ['clip', 'rect(0,0,0,0)', ['`visuallyHidden`', "`clipPath: 'inset(50%)'`"]],
+  ...['outline', 'outlineStyle'].map((key) => [
+    key,
+    'none',
+    [
+      'Nothing removes the focus ring',
+      "`outline: [{ outlineStyle: 'solid' }]`",
+    ],
+  ]),
+  ...['WebkitTapHighlightColor', '-webkit-tap-highlight-color'].map((key) => [
+    key,
+    'transparent',
+    ['`:active`', 'on `html` in a stylesheet of the application'],
+  ]),
+])('the refusals of %s: %s name what to write', (key, value, ways) => {
+  const style = { [key]: value };
+  const approved = { outlineStyle: { values: ['solid'] } };
+  const build = (extra) => () =>
+    compiler.buildDesignSystem({ systemId: 'ways', ...extra });
+  for (const propertyDomains of [undefined, approved])
+    for (const refused of [
+      () => build({ propertyDomains })().create({ s: style }),
+      build({ propertyDomains, recipes: { r: { base: style } } }),
+      build({
+        propertyDomains,
+        resources: { set: { kind: 'declarations', value: style } },
+      }),
+      build({
+        propertyDomains,
+        resources: {
+          rule: { kind: 'global', value: { elements: ['a'], style } },
+        },
+      }),
+      build({ propertyDomains: { [key]: { values: [value] } } }),
+    ]) {
+      const [{ message }] = refusalsOf(refused);
+      for (const way of ways) expect(message).toContain(way);
+      expect(message).not.toMatch(/ {2}|undefined/);
+    }
+  // A style that has neither keeps its message.
+  const [other] = refusalsOf(() => build({})().create({ s: { zoom: 1 } }));
+  expect(other.message).toBe('Property not covered by the profile: zoom.');
+});
+
+test('what the refusals name compiles', () => {
+  const ways = compiler.buildDesignSystem({
+    systemId: 'ways',
+    patterns: ['visuallyHidden'],
+    conditions: { pressed: ':active', keyboard: ':focus-visible' },
+    propertyDomains: { outlineStyle: { values: ['solid'] } },
+  });
+  const { injected } = ways.create({
+    clipped: { clipPath: 'inset(50%)' },
+    ring: { outline: { keyboard: [{ outlineStyle: 'solid' }] } },
+    pressed: { opacity: { pressed: 0.5 } },
+  });
+  const css = compiler.renderCss(injected);
+  for (const text of ['clip-path:inset(50%)', 'outline-style:solid', ':active'])
+    expect(css).toContain(text);
+});
+
 // --------------------------------------------- the order of two conditions ---
 
 const conditionsOf = (list) =>
@@ -931,7 +1102,7 @@ const GUARDS = {
   'a double negation': (state) => `:not(:not(${state}))`,
   'a negated list': (state) => `:not(:is(:not(${state}), [data-a]))`,
   'the state beside it': (state) => `${state}:has([data-a]:disabled)`,
-  'two arms': (state) => `${state}:not([data-a]), ${state}[data-b]`,
+  'two arms': (state) => `${state}:not([data-a]), ${state}:not([data-b])`,
   'a recent selector': (state) =>
     `${state}:not([data-a]), ${state}:not([data-b], [data-c])`,
 };
@@ -996,7 +1167,7 @@ const VALUE_ORDERS = [
   (i, size) => (i * 11 + 3) % size,
 ];
 /** `names` is written from the condition that loses to the one that wins. */
-function expectOrder(conditions, names, options = {}) {
+function expectOrder(conditions, names, { levels = 1, ...options } = {}) {
   for (const styleResolution of MODES)
     for (const values of VALUE_ORDERS)
       for (const written of [names, [...names].reverse()]) {
@@ -1004,7 +1175,7 @@ function expectOrder(conditions, names, options = {}) {
           Object.fromEntries(written.map((name) => [name, conditions[name]])),
           { values, styleResolution, ...options },
         );
-        expect([weights.size, order]).toEqual([1, names]);
+        expect([weights.size, order]).toEqual([levels, names]);
       }
 }
 const guarded = (guard) =>
@@ -1025,7 +1196,10 @@ test.each(
 });
 
 test('a state under one guard keeps its place against each state under another', () => {
-  const guards = Object.values(GUARDS);
+  // An attribute that must hold is heavier than each state.
+  const guards = Object.values(GUARDS).filter(
+    (guard) => !guard(':x').startsWith(':x['),
+  );
   const conditions = {};
   STATES.forEach((state, i) =>
     guards.forEach((guard, k) => (conditions[`s${i}g${k}`] = guard(state))),
@@ -1100,6 +1274,167 @@ test('nested conditions, markers and the states around an element keep the order
     },
     ['negated', 'hover', 'around', 'two', 'visible', 'list'],
   );
+});
+
+// #530: which attributes must hold, inside a functional pseudo-class.
+const HELD = '[data-held]';
+const INSIDE = {
+  has: (state) => `:has(${state})`,
+  'has a child': (state) => `:has(> ${state}:not([data-b]))`,
+  is: (state) => `:is(${state})`,
+  where: (state) => `:where(${state})`,
+  nested: (state) => `:is(:where(${state}))`,
+  negated: (state) => `:not(:not(${state}))`,
+  'has a list': (state) => `:has(:is(${state}))`,
+};
+test.each(Object.entries(INSIDE))(
+  'an attribute that must hold in %s wins over each state there',
+  (_name, inside) => {
+    const states = {
+      none: `:not(${HELD})`,
+      hover: ':hover',
+      // One arm has it: it need not hold, and the state decides.
+      either: `:is(:active, ${HELD})`,
+      disabled: ':disabled',
+      // Two attributes weigh as one, then the text decides.
+      two: `:is(${HELD}[data-b], ${HELD}[data-c])`,
+      attribute: HELD,
+      attributeState: `:focus${HELD}`,
+    };
+    expectOrder(
+      Object.fromEntries(
+        Object.entries(states).map(([name, state]) => [name, inside(state)]),
+      ),
+      Object.keys(states),
+      // On the element itself, an attribute has a level of its own (#578).
+      { levels: inside('').startsWith(':has(') ? 1 : 2 },
+    );
+  },
+);
+
+test('an attribute inside a functional pseudo-class wins in a browser', () => {
+  const states = [':checked', ':required', ':disabled'];
+  const forms = Object.entries(INSIDE);
+  const documents = [];
+  for (const useLayers of [true, false])
+    for (const [, inside] of forms) {
+      const conditions = {
+        held: inside(HELD),
+        ...Object.fromEntries(
+          states.map((state, i) => [`s${i}`, inside(state)]),
+        ),
+      };
+      const built = compiler.buildDesignSystem({ ...definition, conditions });
+      const { compiled, injected } = built.create({
+        n: {
+          color: Object.fromEntries(
+            Object.keys(conditions).map((name) => [
+              name,
+              token(`colors.${name === 'held' ? 'green' : 'red'}`),
+            ]),
+          ),
+        },
+      });
+      const cls = built.props(compiled.n).className;
+      const input = (extra) =>
+        `<input type="checkbox" checked required disabled data-held ${extra}>`;
+      documents.push(
+        `<!doctype html><style>${compiler.renderCss(built.injected)}${sheet(injected, useLayers)}</style>` +
+          (inside('').startsWith(':has(')
+            ? `<div class="${cls}" data-read>${input('')}</div>`
+            : input(`class="${cls}" data-read`)),
+      );
+    }
+  expect(computed(documents).map(([[color]]) => color)).toEqual(
+    documents.map(() => 'rgb(0, 128, 0)'),
+  );
+});
+
+// #578: one meaning has one weight, wherever its attribute is written.
+const WRITINGS = {
+  attribute: [HELD, `:is(${HELD})`, `:where(${HELD})`, `:not(:not(${HELD}))`],
+  'an attribute and a state': [
+    `${HELD}:checked`,
+    `:checked${HELD}`,
+    `:is(${HELD}):checked`,
+    `:checked:is(${HELD})`,
+  ],
+  'an attribute and two states': [
+    `${HELD}:checked:required`,
+    `:checked${HELD}:required`,
+    `:checked:required${HELD}`,
+  ],
+  'an attribute and a guard': [
+    `${HELD}:not([data-b])`,
+    `:not([data-b])${HELD}`,
+  ],
+  'a text with colons': ['[data-text=":a:b"]', '[data-text]'],
+};
+const weigh = (selector) => {
+  const { injected } = compiler
+    .buildDesignSystem({ ...definition, conditions: { it: selector } })
+    .create({ n: { color: { it: token('colors.red') } } });
+  return Object.values(injected).map(({ priority }) => priority);
+};
+test('an attribute has one weight in each place of a selector', () => {
+  const [plain] = weigh(HELD);
+  for (const [name, selectors] of Object.entries(WRITINGS))
+    for (const selector of selectors) {
+      expect([name, selector, weigh(selector)]).toEqual([
+        name,
+        selector,
+        [plain],
+      ]);
+      const nested = weigh(`${selector}::before`);
+      expect(nested).toEqual([plain + 5000]);
+    }
+  // Above each state, and below a pseudo-element with or without a state.
+  expect(plain).toBeGreaterThan(weigh(':checked:required:disabled')[0]);
+  const [element] = weigh('::before');
+  expect(plain).toBeLessThan(element);
+  for (const state of [':hover', ':hover:not(:disabled)', ':has(p)', HELD])
+    expect(weigh(`${state}::before`)[0]).toBeGreaterThan(element);
+  // It need not hold in these: the weight is the one of a function.
+  for (const selector of [
+    `:is(:hover, ${HELD})`,
+    `:not(${HELD})`,
+    `:hover:not(${HELD})`,
+    `:is(${HELD} *)`,
+  ])
+    expect(weigh(selector)).toEqual(weigh(':not(:disabled)'));
+});
+
+test('an attribute wins in a browser wherever it is written, and a state after it', () => {
+  const documents = [];
+  const expected = [];
+  const page = (conditions, order, attributes) => {
+    for (const useLayers of [true, false]) {
+      const built = compiler.buildDesignSystem({ ...definition, conditions });
+      const { compiled, injected } = built.create({
+        n: {
+          color: Object.fromEntries(
+            order.map((name) => [
+              name,
+              token(`colors.${name === 'wins' ? 'green' : 'red'}`),
+            ]),
+          ),
+        },
+      });
+      documents.push(
+        `<!doctype html><style>${compiler.renderCss(built.injected)}${sheet(injected, useLayers)}</style>` +
+          `<input type="checkbox" checked required disabled data-text=":a:b" ${attributes} class="${built.props(compiled.n).className}" data-read>`,
+      );
+      expected.push('rgb(0, 128, 0)');
+    }
+  };
+  // One attribute against a state that CSS counts as much, or more.
+  for (const selectors of Object.values(WRITINGS))
+    for (const wins of selectors)
+      page({ wins, a: ':disabled' }, ['wins', 'a'], 'data-held');
+  // The state beside the attribute decides against the attribute alone.
+  for (const wins of WRITINGS['an attribute and a state'])
+    page({ wins, a: HELD }, ['wins', 'a'], 'data-held');
+  expect(computed(documents).map(([[color]]) => color)).toEqual(expected);
 });
 
 // #575: `names` of the states of one element, from the one that loses.

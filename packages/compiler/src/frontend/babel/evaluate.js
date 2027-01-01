@@ -19,10 +19,12 @@
  * acceptance.
  */
 
+import path from 'node:path';
 import { evaluateStaticExpression } from './static-evaluator';
 import { diagnostic, Codes } from '../../protocol/diagnostics';
 import { mintTokenRef } from '../../design-system/tokens/ref';
 import {
+  MAX_RELAY_DEPTH,
   resolveDesignSystemModule,
   resolveRelativeFile,
   relayExportMap,
@@ -272,6 +274,60 @@ function helperOf(binding, namespaceChain = []) {
     : null;
 }
 
+/** The names that the program reads from the module object of a binding. */
+function namesReadFrom(binding) {
+  const nameOf = (key, computed) =>
+    key?.type === 'StringLiteral' ? key.value : computed ? null : key?.name;
+  return new Set(
+    (binding?.referencePaths ?? []).flatMap(({ node, parent }) =>
+      parent.type === 'VariableDeclarator' && parent.id.type === 'ObjectPattern'
+        ? parent.id.properties.map((p) => nameOf(p.key, p.computed))
+        : parent.object === node
+          ? [nameOf(parent.property, parent.computed)]
+          : [],
+    ),
+  );
+}
+
+/**
+ * A helper behind more modules than `maxRelayDepth` lets the compiler read
+ * (#558): its calls would stay in the page and throw when it runs.
+ */
+function refuseBeyondDepth(stmt, { exported, chain }, local, ctx) {
+  const source = stmt.node.source.value;
+  const limit = ctx.options.engineOptions?.maxRelayDepth ?? MAX_RELAY_DEPTH;
+  const names = chain.map((module) => {
+    const name = path
+      .relative(path.dirname(ctx.filename), module)
+      .split(path.sep)
+      .join('/');
+    return name.startsWith('.') ? name : `./${name}`;
+  });
+  const distance = chain.length - 1;
+  const shown =
+    names.length > 4 ? [...names.slice(0, 2), '...', names.at(-1)] : names;
+  pushDiag(
+    ctx,
+    diagnostic({
+      code: Codes.COVERAGE_GAP,
+      phase: 'imports',
+      message:
+        `"${exported}" of "${source}" comes from the design system, ${distance} modules further ` +
+        `(${shown.join(' -> ')}). ` +
+        (distance > limit
+          ? `The compiler follows \`engineOptions.maxRelayDepth\` (${limit})`
+          : `An \`export *\` on this way has a chain longer than \`engineOptions.maxRelayDepth\` (${limit}), ` +
+            'and it could give the same name') +
+        ', so the styles would not be compiled. Import it from a nearer module, ' +
+        `or set the option to at least ${Math.max(distance, limit + 1)}.`,
+      source: locationOf(stmt, ctx),
+      rule: 'coverage.relay-depth',
+      anchorPath: importAnchor(stmt),
+      context: { source, exported, local, maxRelayDepth: limit, chain: names },
+    }),
+  );
+}
+
 /** The module object of a resolved request, as a forwarded namespace. */
 function namespaceOf(resolved) {
   return {
@@ -350,7 +406,19 @@ export function readStaticModuleFacts(programPath, ctx) {
             binding,
             kindsOfOtherName(helperOf(forwarded), exported),
           );
-        if (reached && descriptor == null && exported != null) {
+        const isNamespace = spec.type === 'ImportNamespaceSpecifier';
+        const read = isNamespace ? namesReadFrom(binding) : new Set([exported]);
+        const beyond = (resolved.beyondDepth ?? []).filter(
+          (entry) => read.has(entry.exported) && !relay.has(entry.exported),
+        );
+        for (const entry of beyond)
+          refuseBeyondDepth(stmt, entry, spec.local.name, ctx);
+        if (
+          reached &&
+          descriptor == null &&
+          exported != null &&
+          beyond.length === 0
+        ) {
           pushDiag(
             ctx,
             diagnostic({

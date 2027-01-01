@@ -18,6 +18,7 @@ import {
   resourceKinds,
   DECLARATION_SET_KEY,
 } from '../policy/composite-forms';
+import { propertyNote } from '../policy/domains';
 import { isDefinitionRecord } from '../tokens/leaf';
 import { ignoredInFrames } from '../policy/motion-domains';
 import { readGlobalRule, subjectOf } from '../policy/global-domains';
@@ -150,9 +151,12 @@ export function compileResourceRules(
               reason: context?.reason ?? rule,
               property: context?.property,
               refused: refusedIn(registry, context),
-              ...(rule === 'supported-properties.not-admitted'
-                ? { hint: resourceHint(context.property) }
-                : {}),
+              hint:
+                (rule === 'supported-properties.not-admitted'
+                  ? resourceHint(context.property)
+                  : null) ||
+                propertyNote(context?.property).trimStart() ||
+                null,
             },
           );
         },
@@ -227,11 +231,10 @@ export function compileResourceRules(
         const written = Object.keys(styles).find(ignoredInFrames);
         if (written != null) refuseMotion(written);
         validate({ frame: styles }, [offset], (own) => {
-          const declared = frameDeclarations(own.frame, options);
-          const pairs = declared.flatMap(([key, value]) => {
+          for (const [key, value] of Object.entries(own.frame)) {
             // A declaration set can hold one.
             if (ignoredInFrames(key)) refuseMotion(key);
-            if (value instanceof CompositeValue) return value.declarations;
+            if (value instanceof CompositeValue) continue;
             if (typeof value !== 'string' && typeof value !== 'number') {
               resourceDefinitionError(Codes.INVALID_RESOURCE, node, [offset], {
                 reason: 'keyframe-condition',
@@ -249,9 +252,15 @@ export function compileResourceRules(
                 'A browser can ignore the variable of a token in the easing of a frame. Approve the easing itself in propertyDomains.animationTimingFunction and write it here.',
               );
             }
-            return [[key, value]];
-          });
-          frames.push([at, pairs]);
+          }
+          frames.push([
+            at,
+            frameDeclarations(own.frame, options).flatMap(([key, value]) =>
+              value instanceof CompositeValue
+                ? value.declarations
+                : [[key, value]],
+            ),
+          ]);
         });
       }
       Object.assign(node, lowerKeyframes(frames, options));

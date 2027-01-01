@@ -5,7 +5,7 @@
   "generatedBy": "node tools/coverage/cli.mjs effective",
   "compiler": {
     "catalogVersion": 10,
-    "catalogDigest": "sha256:31298609025fe022473706a738805465f62d12a7c0cb2c6db5f695328d7b0eaa"
+    "catalogDigest": "sha256:71793563f6e79f03929e91b0c2e4ffdac459912ca25e9ec0ecea8cad4650167b"
   },
   "inputs": [
     {
@@ -216,7 +216,7 @@
   },
   "cases": [
     {"property":"-webkit-font-smoothing","value":"antialiased","count":{"W-MOCKUP-1559":1},"result":"approval","only":"pandamstyle:electron@1"},
-    {"property":"-webkit-tap-highlight-color","value":"transparent","count":{"W-MOCKUP-1559":1},"result":"none","reason":"vendor-property","disposition":"refused","decision":"CE-FX-PROP-webkit-tap-highlight-color (disposition-only); docs/research/ce-05.3-design-note.md, point 7","refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"-webkit-tap-highlight-color","value":"transparent","count":{"W-MOCKUP-1559":1},"result":"none","reason":"vendor-property","disposition":"refused","decision":"CE-FX-PROP-webkit-tap-highlight-color (disposition-only); docs/research/ce-05.3-design-note.md, point 7","owner":"#520","refusal":"PMS_UNSUPPORTED_PROPERTY"},
     {"property":"-webkit-user-select","value":"text","count":{"W-UTIL-343":1},"result":"rewrite","rule":"prefixed-form-written-by-compiler"},
     {"property":"accent-color","value":"var(--colors-fg)","count":{"W-UTIL-343":1},"result":"approval"},
     {"property":"accent-color","value":"var(--colors-accent)","count":{"W-UTIL-343":1},"result":"approval"},
@@ -823,7 +823,7 @@
     {"property":"outline","value":"2px solid transparent","count":{"W-UTIL-343":1},"result":"composite","form":"record","needs":["approval","token"]},
     {"property":"outline","value":"2px solid var(--colors-focus)","count":{"W-UTIL-343":2},"result":"composite","form":"record","needs":["approval","token"]},
     {"property":"outline","value":"2px solid var(--green)","count":{"W-MOCKUP-1559":1},"result":"composite","form":"record","needs":["approval","token"]},
-    {"property":"outline","value":"none","count":{"W-MOCKUP-1559":1},"result":"none","reason":"focus-ring-kept","disposition":"refused","decision":"docs/research/ce-05.1-design-note.md, point 4","refusal":"PMS_UNSUPPORTED_PROPERTY"},
+    {"property":"outline","value":"none","count":{"W-MOCKUP-1559":1},"result":"none","reason":"focus-ring-kept","disposition":"refused","decision":"docs/research/ce-05.1-design-note.md, point 4","owner":"#520","refusal":"PMS_UNSUPPORTED_PROPERTY"},
     {"property":"outline-offset","value":"2px","count":{"W-UTIL-343":1},"result":"approval"},
     {"property":"outline-offset","value":"1px","count":{"W-UTIL-343":1},"result":"approval"},
     {"property":"outline-offset","value":"4px","count":{"W-MOCKUP-1559":1},"result":"approval"},

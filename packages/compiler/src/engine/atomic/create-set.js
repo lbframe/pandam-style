@@ -36,6 +36,28 @@ type ClassPathsInNamespace = {
 
 type TClassNameTuples = $NonMaybeType<ComputedStyle>;
 
+/** What a namespace declares: each key once, where its last declaration is. */
+export function flattenNamespace(
+  namespace: RawStyles,
+  options: EngineOptions,
+): $ReadOnlyArray<$ReadOnly<[string, IPreRule]>> {
+  // filterReverse to remove duplicate keys and keep the last one always.
+  // This is the same behaviour as Object.fromEntries, except it maintains
+  // order correctly and is more efficient.
+  const seenProperties = new Set<string>();
+  return flattenRawStyleObject(namespace, options).reduceRight(
+    (arr, curr) => {
+      if (seenProperties.has(curr[0])) {
+        return arr;
+      }
+      seenProperties.add(curr[0]);
+      arr.unshift(curr);
+      return arr;
+    },
+    [] as Array<$ReadOnly<[string, IPreRule]>>,
+  );
+}
+
 // This takes the object of styles passed to `stylex.create` and transforms it.
 //   The transformation replaces style values with classNames.
 //
@@ -65,22 +87,7 @@ export default function lowerAtomicStyles(
 
     validateNamespace(namespace);
 
-    // filterReverse to remove duplicate keys and keep the last one always.
-    // This is the same behaviour as Object.fromEntries, except it maintains
-    // order correctly and is more efficient.
-    const seenProperties = new Set<string>();
-    const flattenedNamespace: $ReadOnlyArray<$ReadOnly<[string, IPreRule]>> =
-      flattenRawStyleObject(namespace, options).reduceRight(
-        (arr, curr) => {
-          if (seenProperties.has(curr[0])) {
-            return arr;
-          }
-          seenProperties.add(curr[0]);
-          arr.unshift(curr);
-          return arr;
-        },
-        [] as Array<$ReadOnly<[string, IPreRule]>>,
-      );
+    const flattenedNamespace = flattenNamespace(namespace, options);
 
     const compiledNamespaceTuples: $ReadOnlyArray<TPropTuple> =
       flattenedNamespace.map(([key, value]) => {

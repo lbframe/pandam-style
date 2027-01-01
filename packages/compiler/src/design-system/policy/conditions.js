@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { tokenize } from '@csstools/css-tokenizer';
 import { inspectAuthorText } from './value-safety';
 import { MARKER_RELATIONS, markerSelector } from './markers';
 import { MAX_CONDITIONS, selectorProduct } from './condition-names';
@@ -632,4 +633,172 @@ export function equivalentConditions(conditions, { atom }) {
         tree.children.length === 1 && atomKey(tree.children[0]) === key,
     )
     .map(({ name }) => name);
+}
+
+// ------------------------------------------------------------- one meaning ---
+
+const unique = (texts, separator) => [...new Set(texts)].sort().join(separator);
+const queryText = (text) => atomKey({ kind: 'media', css: text }).slice(6);
+
+function attributeForm(text) {
+  const [, name, operator, double, single, word, flag = ''] =
+    /^([\w-]+)(?:\s*([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))(?:\s+(i))?)?$/i.exec(
+      text.trim(),
+    );
+  return operator === undefined
+    ? `[${name}]`
+    : `[${name}${operator}${JSON.stringify(double ?? single ?? word)}${flag.toLowerCase()}]`;
+}
+
+/**
+ * The parts of a compound in one order, or null for the arms of `:is()` and
+ * `:where()` alone, which say what their list says.
+ */
+function compoundForms(nodes) {
+  const parts = [];
+  for (let i = 0; i < nodes.length; i += 1) {
+    const { type, text, items } = nodes[i];
+    if (type === '[-token') {
+      parts.push(attributeForm(textOf(items)));
+      continue;
+    }
+    if (type !== 'colon-token' && text !== '.') {
+      parts.push(type === 'ident-token' ? text.toLowerCase() : text);
+      continue;
+    }
+    let start = text;
+    if (nodes[i + 1].type === 'colon-token') start += nodes[++i].text;
+    const term = nodes[++i];
+    const name = text === '.' ? term.text : term.text.toLowerCase();
+    if (term.items === undefined) {
+      parts.push(start + name);
+    } else if (name === 'is(' || name === 'where(') {
+      const arms = selectorForms(term.items);
+      if (arms.length > 1 && nodes.length === i + 1 && parts.length === 0)
+        return arms;
+      if (arms.length === 1 && arms[0].parts !== null)
+        parts.push(...arms[0].parts);
+      else parts.push(`:is(${unique(textsOf(arms), ',')})`);
+    } else if (name === 'not(' || name === 'has(') {
+      parts.push(
+        `${start}${name}${unique(textsOf(selectorForms(term.items)), ',')})`,
+      );
+    } else {
+      parts.push(
+        `${start}${name}${textOf(term.items).trim().replace(/\s+/g, ' ')})`,
+      );
+    }
+  }
+  return [{ parts, text: unique(parts, '') }];
+}
+const textsOf = (arms) => arms.map(({ text }) => text);
+
+function selectorForms(nodes) {
+  return splitList(nodes).flatMap((arm) => {
+    const compounds = [[]];
+    const combinators = [];
+    let between = null;
+    for (const node of trimmed(arm)) {
+      if (node.type === 'whitespace-token') between ??= ' ';
+      else if (isCombinator(node.text)) between = node.text;
+      else {
+        if (between !== null) {
+          combinators.push(between);
+          compounds.push([]);
+          between = null;
+        }
+        compounds.at(-1).push(node);
+      }
+    }
+    const forms = compounds.map(compoundForms);
+    if (forms.length === 1) return forms[0];
+    const text = forms
+      .map((arms, i) => {
+        const compound =
+          arms.length === 1
+            ? arms[0].text
+            : `:is(${unique(textsOf(arms), ',')})`;
+        return compound + (combinators[i] ?? '');
+      })
+      .join('');
+    return [{ parts: null, text }];
+  });
+}
+
+/** What one feature asks: its bounds, or its text. */
+function featureForms(text, kind) {
+  const bounds = rangeFacts({ css: `@${kind} (${text})`, kind });
+  const asked = /^\s*(?:min|max)-/i.test(text)
+    ? 1
+    : (text.match(/[<>]/g) ?? []).length;
+  return asked === 0 || bounds.length !== asked
+    ? [queryText(`(${text})`)]
+    : bounds.map(
+        ({ key, lower, value, inclusive }) =>
+          `(${key}${lower ? '>' : '<'}${inclusive ? '=' : ''}${value})`,
+      );
+}
+
+/** What one arm of a query asks, each item once. */
+function queryForms(nodes, kind) {
+  const terms = compact(nodes);
+  const words = terms.map(({ text }) => text.toLowerCase());
+  const prefix =
+    kind === 'container' && /^[\w-]+$/.test(words[0]) && words[0] !== 'not'
+      ? [terms[0].text]
+      : [];
+  if (kind === 'supports' || words.includes('or') || words.includes('not'))
+    return [kind === 'media' ? queryText(textOf(nodes)) : textOf(nodes).trim()];
+  return [
+    ...prefix,
+    ...terms.slice(prefix.length).flatMap(({ type, items, text }, i) => {
+      if (type === '(-token') return featureForms(textOf(items), kind);
+      if (items !== undefined) return [`${text}${textOf(items).trim()})`];
+      return ['and', 'only', 'all'].includes(words[i]) ? [] : [words[i]];
+    }),
+  ];
+}
+
+/**
+ * One text for the conditions that ask the same of an element, however they are
+ * written: `conditions` are the selectors and the queries around a declaration.
+ * Two texts can still ask the same: docs/reference/property-values.md names what
+ * is not compared. Specificity is not a part of it.
+ */
+export function conditionForm(conditions) {
+  const asked = [];
+  const selectors = [];
+  for (const css of conditions) {
+    const nodes = groups(tokenize({ css }));
+    const first = compact(nodes)[0];
+    if (first.type !== 'at-keyword-token') {
+      selectors.push(css);
+      continue;
+    }
+    const kind = first.text.toLowerCase().slice(1);
+    const arms = splitList(nodes.slice(nodes.indexOf(first) + 1)).map((arm) =>
+      queryForms(arm, kind),
+    );
+    // Media queries around each other ask what one with `and` asks. Two
+    // containers can be two elements.
+    if (kind === 'media' && arms.length === 1) asked.push(...arms[0]);
+    else
+      asked.push(
+        `@${kind} ${unique(
+          arms.map((arm) => unique(arm, '&')),
+          ',',
+        )}`,
+      );
+  }
+  if (selectors.length > 0) {
+    const arms = selectorProduct(selectors).branches.flatMap(
+      ({ suffix, element }) =>
+        (suffix === ''
+          ? ['']
+          : textsOf(selectorForms(groups(tokenize({ css: suffix }))))
+        ).map((text) => text + element),
+    );
+    asked.push(unique(arms, ','));
+  }
+  return unique(asked, '\n');
 }

@@ -559,6 +559,12 @@ name (`context.reason` is `removed` or `unknown`) and any other value
 a letter or `_`, then letters, digits, `_` or `-`. A `maxRelayDepth` is an
 integer, 0 or more. Their refusal gives this form in `context.acceptedForm`.
 
+`maxRelayDepth` is the number of modules that the compiler follows after the imported one,
+to find a helper that other modules export again. The default is 16. An import of a helper
+that is farther away is refused, `PMS_COVERAGE_GAP`, rule `coverage.relay-depth`. The message
+names the chain and the lowest number that can be enough. Import from a nearer module, or raise the
+option.
+
 Leave `enableMediaQueryOrder` out. Its default is `false`. With `true`, a `@media`
 nested in a container or in another `@media` excludes the ones after it, also those
 of another property (#515).

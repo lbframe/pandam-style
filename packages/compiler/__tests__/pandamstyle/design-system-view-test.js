@@ -36,7 +36,7 @@ const path = require('path');
 
 jest.autoMockOff();
 
-const { openProject } = require('./session-helpers');
+const { differential, openProject } = require('./session-helpers');
 
 const BARREL = 'src/barrel.js';
 
@@ -583,5 +583,235 @@ describe('Spike 4 Phase D2: the incremental design-system view', () => {
 
     expect(h.session.verifyDesignSystemViews().differences).toEqual([]);
     expect(h.session.verifyCoverageGraph().differences).toEqual([]);
+  });
+});
+
+// #558: a page behind more modules than `maxRelayDepth` was accepted, was not
+// compiled, and threw when it ran.
+describe('a chain of modules longer than `maxRelayDepth`', () => {
+  const GENERATED = '../generated/design.pandamstyle';
+  let h;
+  afterEach(() => h.session.close());
+
+  /** `src/r0.js` to `src/r<count - 1>.js`, the last one from the generated one. */
+  const chain = (count, line = "export * from '%s';") => {
+    for (let i = 0; i < count; i++)
+      write(
+        h.project,
+        `src/r${i}.js`,
+        `${line.replace('%s', i === count - 1 ? GENERATED : `./r${i + 1}.js`)}\n`,
+      );
+  };
+  const page = (text) => write(h.project, 'src/far.js', text);
+  const STYLE = 'export const far = create({ box: { opacity: 0.35 } });\n';
+  const revision = (limit, changed) => {
+    if (limit === undefined)
+      return differential(h, 'depth', changed && { changed });
+    const engineOptions = { maxRelayDepth: limit };
+    // The cold build reads it too.
+    h.setBuildOption('engineOptions', engineOptions);
+    return differential(h, 'depth', { config: { engineOptions } });
+  };
+  /** Of `src/far.js`: the pages of the fixture have a barrel too. */
+  const relayGaps = ({ validation }) =>
+    validation.diagnostics
+      .filter(({ location }) => location.file.endsWith('src/far.js'))
+      .map(({ code, rule, context }) => {
+        expect([code, rule]).toEqual([
+          'PMS_COVERAGE_GAP',
+          'coverage.relay-depth',
+        ]);
+        return context;
+      });
+  const css = () => {
+    const out = path.resolve(h.project, h.config.outDir);
+    return fs.readFileSync(path.join(out, 'styles.css'), 'utf8');
+  };
+
+  test('the default follows 17 modules, and the next one is refused with the chain', () => {
+    h = openProject('valid');
+    chain(17);
+    page(`import { create } from './r1.js';\n${STYLE}`);
+    expect(h.revise({}).ok).toBe(true);
+    page(`import { create } from './r0.js';\n${STYLE}`);
+    const [far, ...others] = h.revise({}).diagnostics;
+    expect(others).toEqual([]);
+    expect(far).toMatchObject({
+      code: 'PMS_COVERAGE_GAP',
+      rule: 'coverage.relay-depth',
+      context: {
+        source: './r0.js',
+        exported: 'create',
+        local: 'create',
+        maxRelayDepth: 16,
+      },
+    });
+    expect(far.context.chain).toEqual([
+      ...Array.from({ length: 17 }, (_, i) => `./r${i}.js`),
+      '../generated/design.pandamstyle.js',
+    ]);
+    expect(far.message).toContain(
+      '17 modules further (./r0.js -> ./r1.js -> ... -> ../generated/design.pandamstyle.js)',
+    );
+    expect(far.message).toContain('`engineOptions.maxRelayDepth` (16)');
+    expect(far.message).toContain('set the option to at least 17');
+  });
+
+  // Each form of a relay and of an import, and the name that is refused.
+  test.each([
+    ['a star', "export * from '%s';", "import { create } from './r0.js';"],
+    [
+      'a name',
+      "export { create } from '%s';",
+      "import { create } from './r0.js';",
+    ],
+    [
+      'an import that is exported',
+      "import { create } from '%s';\nexport { create };",
+      "import { create } from './r0.js';",
+    ],
+    [
+      'another name in the page',
+      "export * from '%s';",
+      "import { create as make } from './r0.js';\nconst create = make;",
+    ],
+    [
+      'a member of the module object',
+      "export * from '%s';",
+      "import * as ds from './r0.js';\nconst create = ds.create;",
+    ],
+    [
+      'a part of the module object',
+      "export * from '%s';",
+      "import * as ds from './r0.js';\nconst { create } = ds;",
+    ],
+  ])('%s: refused below the length, never above it', (_name, line, head) => {
+    h = openProject('valid');
+    chain(4, line);
+    page(`${head}\nexport const far = create;\n`);
+    for (const limit of [0, 1, 2, 3]) {
+      const report = revision(limit);
+      expect(report.findings).toEqual([]);
+      expect(relayGaps(report)).toMatchObject([
+        { source: './r0.js', exported: 'create', maxRelayDepth: limit },
+      ]);
+    }
+    const { validation } = revision(4);
+    expect(
+      validation.diagnostics.filter(
+        ({ rule }) => rule === 'coverage.relay-depth',
+      ),
+    ).toEqual([]);
+  });
+
+  test('a renamed and a default export are refused under the name of the page', () => {
+    h = openProject('valid');
+    chain(3);
+    write(
+      h.project,
+      'src/r1.js',
+      "export { create as make, token as default } from './r2.js';\n",
+    );
+    write(
+      h.project,
+      'src/r0.js',
+      "export { make as style, default } from './r1.js';\n",
+    );
+    page(
+      "import ref, { style } from './r0.js';\nexport const far = [style, ref];\n",
+    );
+    expect(relayGaps(revision(1)).map(({ exported }) => exported)).toEqual([
+      'default',
+      'style',
+    ]);
+  });
+
+  test('what does not come from the design system is not refused', () => {
+    h = openProject('valid');
+    chain(4);
+    write(h.project, 'src/util.js', 'export const Button = 1;\n');
+    for (let i = 0; i < 6; i++)
+      write(
+        h.project,
+        `src/u${i}.js`,
+        `export * from './${i === 5 ? 'util' : `u${i + 1}`}.js';\n`,
+      );
+    write(
+      h.project,
+      'src/ui.js',
+      "export * from './r0.js';\nexport * from './u0.js';\nexport const create = 2;\n",
+    );
+    write(h.project, 'src/mid.js', "export * from './ui.js';\n");
+    // A long chain without a design system, a name of the application beside a
+    // far one, an own `create`, a type, and an import for its effect.
+    page(
+      "import { Button } from './u0.js';\nimport { Button as Other, create } from './ui.js';\n" +
+        "import * as ui from './ui.js';\nimport './r0.js';\n" +
+        "import { create as own } from './mid.js';\n" +
+        'export const far = [Button, Other, create, own, ui.Button, ui.create];\n',
+    );
+    const report = revision(2);
+    expect(report.findings).toEqual([]);
+    expect(report.validation.ok).toBe(true);
+  });
+
+  test('a longer star beside a near name: refused only when it hides the name', () => {
+    h = openProject('valid');
+    chain(5);
+    const near = (line) =>
+      write(h.project, 'src/ui.js', `export * from './r0.js';\n${line}\n`);
+    page(`import { create } from './ui.js';\n${STYLE}`);
+    near("export * from './r4.js';");
+    const hidden = revision(2);
+    expect(hidden.findings).toEqual([]);
+    expect(relayGaps(hidden)).toHaveLength(1);
+    expect(hidden.validation.diagnostics[0].message).toContain(
+      'An `export *` on this way has a chain longer than `engineOptions.maxRelayDepth` (2)',
+    );
+    // An explicit name wins over each star.
+    near("export { create } from './r4.js';");
+    const report = revision(2);
+    expect(report.findings).toEqual([]);
+    expect(report.validation.ok).toBe(true);
+    expect(css()).toContain('opacity:.35');
+  });
+
+  test('an edit deep in the chain and another limit give what a cold build gives', () => {
+    h = openProject('valid');
+    chain(5);
+    page(`import { create } from './r0.js';\n${STYLE}`);
+    const verdicts = [];
+    const step = (limit, changed) => {
+      const report = revision(limit, changed);
+      expect(report.findings).toEqual([]);
+      expect(h.session.verifyDesignSystemViews().differences).toEqual([]);
+      verdicts.push(report.validation.diagnostics.map(({ rule }) => rule));
+      return report;
+    };
+    step(2);
+    // The deepest module, which the compiler does not follow and which is not
+    // a file of the project, loses the name.
+    write(h.project, 'src/r4.js', "export * from '../lib/deep.js';\n");
+    write(h.project, 'lib/deep.js', `export * from '${GENERATED}';\n`);
+    step();
+    // As a host names it.
+    const deep = [h.src('lib/deep.js')];
+    write(
+      h.project,
+      'lib/deep.js',
+      'export const create = (value) => value;\n',
+    );
+    step(undefined, deep);
+    write(h.project, 'lib/deep.js', `export * from '${GENERATED}';\n`);
+    step(undefined, deep);
+    write(h.project, 'src/r1.js', `export * from '${GENERATED}';\n`);
+    step();
+    expect(css()).toContain('opacity:.35');
+    chain(5);
+    step();
+    step(5);
+    expect(css()).toContain('opacity:.35');
+    const refused = ['coverage.relay-depth'];
+    expect(verdicts).toEqual([refused, refused, [], refused, [], refused, []]);
   });
 });

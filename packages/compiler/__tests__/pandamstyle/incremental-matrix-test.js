@@ -96,16 +96,16 @@ describe('faults that this matrix found', () => {
       });
       model.config.engineOptions = { maxRelayDepth };
     };
-    const code = ({ warm }) => warm.sources['src/a.js'].javascript;
     const [none, design] = [
       { kind: 'values', value: 1 },
       { kind: 'relay', to: '$design' },
     ];
     await project.edit(relays(none, 1));
-    expect(code(await project.edit(relays(design, 1)))).toContain('create(');
-    expect(code(await project.edit(relays(design, 3)))).not.toContain(
-      'create(',
-    );
+    // Refused (#558), then followed. A page of before stayed not compiled.
+    expect((await project.edit(relays(design, 1))).verdict).toBe('refused');
+    const { verdict, warm } = await project.edit(relays(design, 3));
+    expect(verdict).toBe('accepted');
+    expect(warm.sources['src/a.js'].javascript).not.toContain('create(');
     expect(project.faults).toEqual([]);
   });
 

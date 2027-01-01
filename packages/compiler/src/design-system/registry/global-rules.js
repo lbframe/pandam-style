@@ -20,6 +20,7 @@ import {
 import { defaultOptions } from '../../engine/ordering/defaults';
 import { Codes } from '../../protocol/diagnostics';
 import { isResourceReference } from '../policy/composite-forms';
+import { conditionForm } from '../policy/conditions';
 import { fontFamilyOf, hostVariableOf } from '../policy/global-domains';
 import { refusedName, refusedValue } from './refusals';
 import { resourceDefinitionError } from './resources';
@@ -110,7 +111,7 @@ export function uniqueFamilies() {
   };
 }
 
-/** `[condition, property]` of each declaration of a normalized style. */
+/** `[conditions, property]` of each declaration of a normalized style. */
 function declarationsOf(style, conditions = []) {
   return Object.entries(style).flatMap(([key, value]) =>
     value !== null &&
@@ -120,7 +121,7 @@ function declarationsOf(style, conditions = []) {
       ? declarationsOf(value, [...conditions, key])
       : value === null
         ? []
-        : [[conditions.join('\n'), key]],
+        : [[conditions, key]],
   );
 }
 
@@ -130,13 +131,26 @@ function declarationsOf(style, conditions = []) {
  */
 export function globalConflicts() {
   const owners = new Map();
+  // Read only where one element has a property twice.
+  const forms = new Map();
+  const formOf = (conditions) => {
+    if (conditions.length === 0) return '';
+    const text = conditions.join('\n');
+    if (!forms.has(text)) forms.set(text, conditionForm(conditions));
+    return forms.get(text);
+  };
+  const ownerIn = (claims, node, conditions) =>
+    claims.find(
+      (claim) =>
+        claim.node !== node && formOf(claim.conditions) === formOf(conditions),
+    )?.node;
   return (node, elements, style) => {
-    for (const [condition, property] of declarationsOf(style)) {
-      const place = `${condition}\n${property}`;
-      if (!owners.has(place)) owners.set(place, new Map());
-      const byElement = owners.get(place);
+    for (const [conditions, property] of declarationsOf(style)) {
+      if (!owners.has(property)) owners.set(property, new Map());
+      const byElement = owners.get(property);
       for (const element of elements) {
-        const owner = byElement.get(element);
+        const claims = byElement.get(element) ?? [];
+        const owner = ownerIn(claims, node, conditions);
         if (owner != null)
           resourceDefinitionError(
             Codes.INVALID_RESOURCE,
@@ -149,7 +163,7 @@ export function globalConflicts() {
               hint: `This element already has ${property} under the same condition from ${ownerOf(owner)}. Leave it in one of them.`,
             },
           );
-        byElement.set(element, node);
+        byElement.set(element, [...claims, { node, conditions }]);
       }
     }
   };

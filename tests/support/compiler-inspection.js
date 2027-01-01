@@ -58,6 +58,7 @@ export {
 export { buildDesignSystem } from '../../packages/compiler/src/design-system/registry/build-system.js';
 export { toRuntimeRefs } from '../../packages/compiler/src/artifacts/javascript/refs.js';
 export { composeDefinition } from '../../packages/compiler/src/design-system/registry/packages.js';
+export { conditionForm } from '../../packages/compiler/src/design-system/policy/conditions.js';
 export { markerRef } from '../../packages/compiler/src/design-system/policy/markers.js';
 export { readDefinitionModule } from '../../packages/compiler/src/project/candidate/definition-module.js';
 export { publicVocabularyDelta } from '../../packages/compiler/src/design-system/semantics/vocabulary-delta.js';

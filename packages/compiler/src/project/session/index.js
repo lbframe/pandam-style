@@ -887,7 +887,8 @@ export function createProjectSession(config, isolatedInputs) {
       `${(info.exports ?? []).join(',')}|` +
       `${stableJson(info.exportsOfRelay ?? null)}|` +
       `${stableJson(info.unknownExports ?? null)}|` +
-      `${stableJson(info.issues ?? [])}`
+      `${stableJson(info.issues ?? [])}|` +
+      `${stableJson(info.beyondDepth ?? [])}`
     );
   }
 

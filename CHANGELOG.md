@@ -53,6 +53,25 @@ with the text before and after.
 - In `application-order`, `margin`, `padding`, `inset`, `borderColor`, `borderStyle`, `borderWidth` and
   their axes now remove each earlier logical longhand (#595). `paddingInlineStart` stayed after a
   later `padding`. The page says which pairs the two other style resolutions do not promise.
+- A frame and a `$use` give what the same declarations give in a style, in the three style
+  resolutions (#474). In `application-order` and `legacy-expand-shorthands` a frame took its
+  declarations as text, and a property that `$use` or a later line wrote again kept its first
+  place. The default gives the same output as before.
+- `textShadow` refuses a `shadows` token with `inset` or a spread length, at the place of the use
+  (#529). A browser dropped that declaration without a word, and with it the earlier values of a list.
+- The refusals of `clip`, of `outline: none` and of `-webkit-tap-highlight-color` name what to write
+  instead (#520), and so does the [migration guide](docs/agent-migration.md#cascade-animation-and-motion).
+
+### Order of conditions
+
+- An attribute inside `:has()`, `:is()` or `:where()` wins over the states there (#530):
+  `:has([aria-invalid="true"])` over `:has(:focus-visible)`. The states won before.
+  [Order of conditions](docs/reference/property-values.md#order-of-conditions) has the rule for a list.
+- A selector has one weight for one meaning (#578). `:hover[aria-selected="true"]` weighed less than
+  `[aria-selected="true"]` alone, so its style was lost, and `[data-open]::before` less than
+  `::before`. The place of an attribute no longer counts, and a pseudo-element keeps its
+  weight after a function. The default conditions, and definitions without such a selector, keep
+  their output.
 
 ### Browsers
 
@@ -146,7 +165,10 @@ with the text before and after.
   the new stylesheet does not have.
 - `engineOptions.maxRelayDepth` now has an effect on the compiled page. The compiler always
   followed 16 re-exporting modules. A project that sets a lower number, and has a longer
-  chain, must raise it: styles behind that chain are no longer compiled.
+  chain, must raise it.
+- An import of `create` or another helper through more modules than `maxRelayDepth` is refused,
+  `PMS_COVERAGE_GAP`, rule `coverage.relay-depth`, with the chain and the number to try
+  (#558). Its styles were not compiled, `check` said nothing, and the page threw an error.
 - A correction of `designSystemFile` alone is enough. A session could still refuse the
   imports of the right name until it read the whole project again.
 - The order of the rules no longer follows the locale of the machine. An English machine
@@ -245,6 +267,9 @@ with the text before and after.
 - A string never changes the rule around it (#538). Without `useCSSLayers`, an attribute value of a
   condition or an address with `::` or `{` broke the rule. An SVG file can start with a doctype
   that has no internal subset. A `variable` cannot take a name that the compiler gives to tokens.
+- Two `global` resources with one property of one element are refused also when their conditions
+  are one condition in two spellings, such as `:hover:focus` and `:focus:hover` (#533). The page
+  names what is not compared.
 
 ### Hosts
 

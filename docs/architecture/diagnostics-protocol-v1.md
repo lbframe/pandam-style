@@ -340,6 +340,7 @@ is known, its content is not checked) or `not-applicable` with the reason in
 | `PMS_ROLE_VIOLATION`, `profile.closed.roles` | `composition` | `remove-authority-key`, `equivalent` for a reserved `__pms` name and a placeholder for `role` and `trusted`; `remove-the-import` placeholder for an author entry point | `edit-source` |
 | `PMS_UNVERIFIED_PROPS_SOURCE`, `PMS_UNVERIFIED_PROVENANCE` | ambiguous: `composition`, `compiler-capability` | `pass-compiled-reference`, `keep-inside-helpers` placeholders | `edit-source` |
 | `PMS_COVERAGE_GAP`, `coverage.local-imports`, `.dynamic-modules`, `.source-syntax` | `incomplete-validation` | `resolve-the-reference`, `make-import-static`, `fix-syntax` placeholders | `edit-source` |
+| `PMS_COVERAGE_GAP`, `coverage.relay-depth` | `incomplete-validation` | `use-forwarded-binding` placeholder; the target has `maxRelayDepth` | `edit-source` |
 | `PMS_COVERAGE_GAP`, `coverage.roots`, `.readable`, `.expected-vs-analysed` | `incomplete-validation` | not applicable, `requires-host` | `resync` |
 | `PMS_GENERATED_ARTIFACT_MISMATCH`, `provenance.generated-artifact` | ambiguous: `composition`, `environment` | not applicable | `report` |
 | Rules `definition.*`, `property-domains.*`, `metadata.*` | `definition` | `edit-design-system-definition`, not applicable, prerequisite `role:design-system` | `report` |

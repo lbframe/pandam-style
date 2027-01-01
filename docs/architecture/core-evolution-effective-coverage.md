@@ -36,10 +36,11 @@ The 11 without an expression:
 | `direction: incoming`, `direction: outgoing` | 2 | invalid input: no such keyword | SF-03 |
 | `background: var(--surface)` | 1 | invalid input: no stylesheet declares the variable | - |
 | `!important` on `animation`, `display`, `font-size`, `font-weight`, `scroll-behavior`, `transition` | 6 | refused | [CE-07.3](../research/ce-07.3-design-note.md#important) |
-| `outline: none` | 1 | refused: the focus ring stays | [CE-05.1](../research/ce-05.1-design-note.md), point 4 |
-| `-webkit-tap-highlight-color` | 1 | refused: no profile requires it | registry, `disposition-only`; [CE-05.3](../research/ce-05.3-design-note.md), point 7 |
+| `outline: none` | 1 | refused: the focus ring stays | [CE-05.1](../research/ce-05.1-design-note.md), point 4; #520 |
+| `-webkit-tap-highlight-color` | 1 | refused: no profile requires it | registry, `disposition-only`; [CE-05.3](../research/ce-05.3-design-note.md), point 7; #520 |
 
-Each of the six values compiles without `!important`. Before #82 there were 21.
+The refusals of #520, and the [migration guide](../agent-migration.md#cascade-animation-and-motion),
+say what a project writes instead. Each of the six values compiles without `!important`. Before #82 there were 21.
 The ten others:
 
 | Declaration | Count | Now |

@@ -237,7 +237,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: 7641c92ed570489f83009515ba79d13f580dda378d55c5ae81fa63701eaa15e5
+        sha256: 1f9facb5a86510ec1bb98a8c0a39ce20f44b01c97e630d4c39fd70893c0593cd
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
@@ -300,14 +300,14 @@ spec:
       source:
         path: docs/architecture/phase-4-derived-source-provenance.md
         section: subsystem-mapping
-        sha256: 208270c8f3932a4222ee45810aa51ea0bacf0d5acf8ea96db4d2cd192c07e6f1
+        sha256: 8b6fd5a1ac087fd6d90b44372facfd25a808265fd8139c0163dd3e09c138bcf9
     - id: phase-4-engine-absorption-map-required-behavior-and-source-modu
       key: requirement.phase-4-engine-absorption-map-required-behavior-and-source-modu
       value: implemented
       source:
         path: docs/architecture/phase-4-engine-absorption-map.md
         section: required-behavior-and-source-module-decisions
-        sha256: daa15e75956cdd31f4f30e395c2d70fc1bf358165e728c88703759e0f4b74e92
+        sha256: 73be326964cd6c79aaf52ad0214bbeb698f1728d7650d5dbade7003c504234e2
     - id: phase-4-engine-absorption-map-transitive-media-query-parser-clo
       key: requirement.phase-4-engine-absorption-map-transitive-media-query-parser-clo
       value: implemented
@@ -363,7 +363,7 @@ spec:
       source:
         path: docs/forwarding-semantics-2026-09.md
         section: scope-and-limits
-        sha256: d16a43b52443e8206c617678a88588fbd0e6810451ebd9e9c3b0205dd15459a4
+        sha256: 6579f07fb628af4c842df46559ee704d16c0faec65f0886b24d35b36e814c240
     - id: authoring-styles-and-tokens
       key: requirement.authoring-styles-and-tokens
       value: implemented
@@ -405,7 +405,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: faf3920984b61b42add41778219961e0b118c98ddce34e3226d208ea329dc209
+        sha256: ff05a0967813af58447b5f0dc938a24ed71776d5a69a06bcd63feb943eed6e07
     - id: compiler-api-diagnostics
       key: requirement.compiler-api-diagnostics
       value: implemented
@@ -447,14 +447,14 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 606c505e97c6a26027fc1b59645c4d089d16ca12d0c493ebc07aac5952204ab0
+        sha256: b2b40810337cb7ebc884c09711c1ff8e2424e636fdee50917cf29aff36b960dc
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: f7dd15288c2a511e999220d6cf79fa60ab4ba9669db3678a89b9a792b384293a
+        sha256: cd68586bc11559b58fe310745f667ce7bfb5a95e09d6b1b0bce4300cdde2333b
   context:
     docs:
       - docs/reference/compiler-api.md

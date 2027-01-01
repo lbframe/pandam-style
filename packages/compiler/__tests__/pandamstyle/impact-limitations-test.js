@@ -79,6 +79,15 @@ async function limitedKinds(project, rev) {
   return limited.sort();
 }
 
+async function expectTooDeep(project, rev) {
+  const { diagnostics } = await project.session.validate(rev);
+  expect(diagnostics.map(({ rule }) => rule)).toEqual(['coverage.relay-depth']);
+  expect(await impactOf(project, rev, ENTITIES.recipe)).toMatchObject({
+    completeness: 'partial',
+    limitations: ['failed-files'],
+  });
+}
+
 async function withProject(sources, run) {
   const project = await openDiscoveryFixture(definition(), sources);
   try {
@@ -353,31 +362,10 @@ export const a = ds.recipes.button({});`,
       readNamespace,
     ],
     [
-      'the depth budget, for a named import',
-      ALL,
-      chain(17, RELAY),
-      `import { recipes } from './r0';
-export const a = recipes.button({});`,
-    ],
-    [
-      'the depth budget, for a namespace',
-      ALL,
-      chain(17, RELAY),
-      `import * as r from './r0';
-export const a = r.recipes.button({});`,
-    ],
-    [
       'the depth budget, for import()',
       ALL,
       chain(17, RELAY),
       "export const a = () => import('./r0');",
-    ],
-    [
-      'the depth budget of named re-exports',
-      ALL,
-      chain(17, RELAY, '{ recipes }'),
-      `import { recipes } from './r0';
-export const a = recipes.button({});`,
     ],
     [
       'a copy of a generated module, through import()',
@@ -393,6 +381,24 @@ export const a = recipes.button({});`,
       expect(await limitedKinds(project, rev)).toEqual(kinds);
     }),
   );
+
+  // #558: refused, so nothing is left without a limitation.
+  test.each([
+    ['a named import', '*', "import { recipes } from './r0';"],
+    ['a namespace', '*', "import * as r from './r0'; const { recipes } = r;"],
+    ['named re-exports', '{ recipes }', "import { recipes } from './r0';"],
+  ])('beyond the depth budget, %s is refused', async (_name, forward, head) => {
+    const project = await openDiscoveryFixture(definition(), {
+      ...chain(17, RELAY, forward),
+      'page.js': `${head}\nexport const a = recipes.button({});`,
+    });
+    try {
+      const rev = await project.revision();
+      await expectTooDeep(project, rev);
+    } finally {
+      await project.close();
+    }
+  });
 
   const readManifest = 'export const a = manifest.recipes.button.axes.size;';
   test.each([
@@ -644,13 +650,6 @@ const button = (input) => r.recipes.button(input);`,
 const button = (input) => r.recipes.button(input);`,
   ],
   [
-    'a recipe behind a chain of relays beyond the depth budget',
-    'button is not a function',
-    chain(17, RELAY),
-    `import { recipes } from './r0';
-const button = (input) => recipes.button(input);`,
-  ],
-  [
     'a recipe read from the manifest',
     "reading 'axes'",
     {},
@@ -750,7 +749,7 @@ export const a = recipes.button({});`;
         [{ 'relay.js': relay('create, themes') }, ['theme']],
         [{ 'relay.js': relay('create') }, []],
         // A relay loses its complete export set and gets it back, by a package
-        // star, a cycle and the depth budget. No consumer changes.
+        // star and a cycle. No consumer changes.
         [{ 'lazy.js': null, 'use.js': viaNamespace, 'relay.js': RELAY }, []],
         [{ 'relay.js': `${RELAY} ${VENDOR}` }, ALL],
         [{ 'relay.js': RELAY }, []],
@@ -777,7 +776,6 @@ export const a = recipes.button({});`;
           },
           [],
         ],
-        [{ 'r15.js': "export * from './r16';", 'r16.js': RELAY }, ALL],
         [{ 'r8.js': RELAY }, []],
       ];
       for (const [edit, kinds] of steps) {
@@ -799,6 +797,19 @@ export const a = recipes.button({});`;
           expect(hot).toEqual(answers);
         });
       }
+
+      // One relay more is refused, and accepted again when one is taken out.
+      const deeper = { ...chain(16, RELAY) };
+      for (const [file, content] of Object.entries(deeper))
+        project.write(file, content);
+      const { revision } = await project.session.applyChanges({
+        ...emptyMutation(rev),
+        mode: 'verified-explicit',
+        changed: Object.keys(deeper).map((file) => `src/${file}`),
+      });
+      await expectTooDeep(project, revision);
+      rev = await revise(project, revision, { 'r8.js': RELAY });
+      expect(await limitedKinds(project, rev)).toEqual([]);
     });
   });
 
