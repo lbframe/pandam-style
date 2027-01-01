@@ -1190,6 +1190,101 @@
       }
     },
     {
+      "id": "parent-and-negation",
+      "title": "a parent and a condition that only says what does not hold",
+      "baseline": "alpha2",
+      "guide": [
+        "[data-theme] &",
+        ":not([data-z])"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "themed": "[data-theme] &",
+            "plain": ":not([data-z])"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, themed: 0.4, plain: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, plain: 0.8, themed: { base: 0.4, plain: 0.8 } } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            ":not([data-z])"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attribute-text-colons",
+      "title": "an attribute with two colons in its value",
+      "baseline": "alpha2",
+      "guide": [
+        "[data-key=\"a:b:c\"]"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "keyed": "[data-key=\"a:b:c\"]",
+            "hover": ":hover"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, keyed: 0.4, hover: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, hover: 0.8, keyed: { base: 0.4, hover: 0.8 } } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            ":hover"
+          ]
+        }
+      }
+    },
+    {
       "id": "element-after-function",
       "title": "a pseudo-element after a function",
       "baseline": "alpha2",

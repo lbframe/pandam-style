@@ -804,6 +804,9 @@ export function moduleSummaryOfFile(file) {
 /** The modules between a page and the generated one, by default. */
 export const MAX_RELAY_DEPTH = 16;
 
+/** The names that `beyondDepth` keeps of a path such as `ui.ds.create`. */
+export const MAX_BEYOND_PATH = 4;
+
 /**
  * Walks `request` from `fromFile` up to the design-system module.
  *
@@ -812,7 +815,8 @@ export const MAX_RELAY_DEPTH = 16;
  * `modulePath` is null when the walk found no design system but stopped at the
  * depth budget. `unknownExports` lists what the module may export and the walk
  * could not bind, with the design-system exports each may be. `beyondDepth` lists
- * the exports that come from a design system the budget did not reach.
+ * the exports that come from a design system the budget did not reach, each one
+ * as a path: `['ds', 'create']` behind `export * as ds`.
  */
 /**
  * THE SESSION'S RELAY ANSWER STORE.
@@ -1104,8 +1108,9 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
   }
   /**
    * The exports of the first module that lead to a generated module, for a walk
-   * that the budget stopped: `[{ exported, chain }]`, with the modules from the
+   * that the budget stopped: `[{ path, chain }]`, with the modules from the
    * first one to the generated one. Each module is read once, however deep it is.
+   * A longer path ends after `MAX_BEYOND_PATH` names.
    */
   function exportsBeyondDepth(first) {
     const modules = new Map();
@@ -1133,23 +1138,28 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
       ]);
       pending.push(...entry.specs.map((spec) => spec.module));
     }
-    // From the deepest module up, until no module learns a name.
+    // From the deepest module up, until no module learns a name. The names of a
+    // path are one key.
+    const SEP = '\u0000';
+    const cut = (key) => key.split(SEP).slice(0, MAX_BEYOND_PATH).join(SEP);
     const upwards = [...modules.values()].reverse();
     for (let learned = true; learned; ) {
       learned = false;
       for (const { sources, specs, explicit } of upwards)
         for (const { kind, exported, imported, module } of specs) {
           const names = [...(modules.get(module)?.sources.keys() ?? [])];
-          const found =
-            kind === 'star'
-              ? names
-                  .filter((name) => name !== 'default' && !explicit.has(name))
-                  .map((name) => [name, name])
-              : kind === 'namespace'
-                ? names.slice(0, 1).map((name) => [exported, name])
-                : names.includes(imported)
-                  ? [[exported, imported]]
-                  : [];
+          const found = names.flatMap((name) => {
+            const [head, ...below] = name.split(SEP);
+            if (kind === 'star')
+              return head === 'default' || explicit.has(head)
+                ? []
+                : [[name, name]];
+            if (kind === 'namespace')
+              return [[cut([exported, name].join(SEP)), name]];
+            return head === imported
+              ? [[[exported, ...below].join(SEP), name]]
+              : [];
+          });
           for (const [name, from] of found) {
             if (sources.has(name)) continue;
             sources.set(name, { module, name: from });
@@ -1157,14 +1167,14 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
           }
         }
     }
-    return [...(modules.get(first)?.sources.keys() ?? [])].map((exported) => {
+    return [...(modules.get(first)?.sources.keys() ?? [])].map((name) => {
       const chain = [first];
-      let source = modules.get(first).sources.get(exported);
+      let source = modules.get(first).sources.get(name);
       while (source != null) {
         chain.push(source.module);
         source = modules.get(source.module).sources.get(source.name);
       }
-      return { exported, chain };
+      return { path: name.split(SEP), chain };
     });
   }
   const publicBinding = (b) =>

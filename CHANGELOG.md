@@ -70,8 +70,10 @@ with the text before and after.
 - A selector has one weight for one meaning (#578). `:hover[aria-selected="true"]` weighed less than
   `[aria-selected="true"]` alone, so its style was lost, and `[data-open]::before` less than
   `::before`. The place of an attribute no longer counts, and a pseudo-element keeps its
-  weight after a function. The default conditions, and definitions without such a selector, keep
-  their output.
+  weight after a function. Two other definitions change (#614): a parent, `[data-theme] &`, now
+  wins over `:not([data-z])`, where the declared values decided before, and an attribute with two
+  colons in its value, `[data-key="a:b:c"]`, weighs as each other attribute. It lost to `:hover`.
+  The default conditions keep their output.
 
 ### Browsers
 
@@ -168,7 +170,8 @@ with the text before and after.
   chain, must raise it.
 - An import of `create` or another helper through more modules than `maxRelayDepth` is refused,
   `PMS_COVERAGE_GAP`, rule `coverage.relay-depth`, with the chain and the number to try
-  (#558). Its styles were not compiled, `check` said nothing, and the page threw an error.
+  (#558), also when a module on the way has `export * as ds` and the page reads `ds.create`
+  (#614). Its styles were not compiled, `check` said nothing, and the page threw an error.
 - A correction of `designSystemFile` alone is enough. A session could still refuse the
   imports of the right name until it read the whole project again.
 - The order of the rules no longer follows the locale of the machine. An English machine

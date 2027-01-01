@@ -25,6 +25,7 @@ import { diagnostic, Codes } from '../../protocol/diagnostics';
 import { isPackageStylesheet } from '../../design-system/policy/stylesheets';
 import { mintTokenRef } from '../../design-system/tokens/ref';
 import {
+  MAX_BEYOND_PATH,
   MAX_RELAY_DEPTH,
   resolveDesignSystemModule,
   resolveRelativeFile,
@@ -275,19 +276,75 @@ function helperOf(binding, namespaceChain = []) {
     : null;
 }
 
-/** The names that the program reads from the module object of a binding. */
-function namesReadFrom(binding) {
+/**
+ * The paths that the program reads from a binding, such as `['ds', 'create']`
+ * for `ui.ds.create`, also through a destructuring or another name for it.
+ */
+function pathsReadFrom(binding, seen = new Set()) {
+  if (binding == null || seen.has(binding)) return [];
+  seen.add(binding);
   const nameOf = (key, computed) =>
     key?.type === 'StringLiteral' ? key.value : computed ? null : key?.name;
-  return new Set(
-    (binding?.referencePaths ?? []).flatMap(({ node, parent }) =>
-      parent.type === 'VariableDeclarator' && parent.id.type === 'ObjectPattern'
-        ? parent.id.properties.map((p) => nameOf(p.key, p.computed))
-        : parent.object === node
-          ? [nameOf(parent.property, parent.computed)]
-          : [],
-    ),
-  );
+  const below = (pattern, scope) => {
+    if (pattern?.type === 'AssignmentPattern') pattern = pattern.left;
+    if (pattern?.type === 'Identifier')
+      return [[], ...pathsReadFrom(scope.getBinding(pattern.name), seen)];
+    if (pattern?.type !== 'ObjectPattern') return [[]];
+    return pattern.properties.flatMap(({ key, computed, value }) => {
+      const name = nameOf(key, computed);
+      return name == null
+        ? []
+        : below(value, scope).map((rest) => [name, ...rest]);
+    });
+  };
+  return binding.referencePaths.flatMap((reference) => {
+    const names = [];
+    let at = reference;
+    for (; ; at = at.parentPath) {
+      const { node, parent } = at;
+      if (parent.type.startsWith('TS') && parent.expression === node) continue;
+      if (!/^(Optional)?MemberExpression$/.test(parent.type)) break;
+      if (parent.object !== node) break;
+      const name = nameOf(parent.property, parent.computed);
+      if (name == null) break;
+      names.push(name);
+    }
+    const { node, parent, scope } = at;
+    const rest =
+      parent.type === 'VariableDeclarator' && parent.init === node
+        ? below(parent.id, scope)
+        : [[]];
+    return rest.map((path_) => [...names, ...path_]);
+  });
+}
+
+/**
+ * What the page reads and `maxRelayDepth` hides: the shortest path that the
+ * relay does not have, with the modules on its way to the design system.
+ */
+function readBeyondDepth(resolved, paths) {
+  const found = new Map();
+  for (const read of paths) {
+    let members = resolved.exportsOfRelay ?? [];
+    const known = read.findIndex((name) => {
+      const member = members?.find(({ exported }) => exported === name);
+      if (member == null) return members != null;
+      members = member.kind === 'namespace' ? member.members : null;
+      return false;
+    });
+    if (known === -1) continue;
+    const missing = read.slice(0, known + 1);
+    const startsWith = (one, other) =>
+      other.every((name, index) => one[index] === name);
+    const entry = (resolved.beyondDepth ?? []).find(
+      ({ path: far }) =>
+        startsWith(far, missing) ||
+        (far.length === MAX_BEYOND_PATH && startsWith(missing, far)),
+    );
+    if (entry != null)
+      found.set(missing.join('.'), { ...entry, exported: missing.join('.') });
+  }
+  return [...found.values()];
 }
 
 /**
@@ -420,9 +477,11 @@ export function readStaticModuleFacts(programPath, ctx) {
             kindsOfOtherName(helperOf(forwarded), exported),
           );
         const isNamespace = spec.type === 'ImportNamespaceSpecifier';
-        const read = isNamespace ? namesReadFrom(binding) : new Set([exported]);
-        const beyond = (resolved.beyondDepth ?? []).filter(
-          (entry) => read.has(entry.exported) && !relay.has(entry.exported),
+        const read =
+          resolved.beyondDepth?.length > 0 ? pathsReadFrom(binding) : [];
+        const beyond = readBeyondDepth(
+          resolved,
+          isNamespace ? read : [[], ...read].map((rest) => [exported, ...rest]),
         );
         for (const entry of beyond)
           refuseBeyondDepth(stmt, entry, spec.local.name, ctx);
