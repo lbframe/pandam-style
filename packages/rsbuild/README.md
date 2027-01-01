@@ -35,6 +35,11 @@ With several environments, a page can still keep an old document when the server
 takes more than five seconds for it, or when another page was closed in these
 five seconds. The next save or a reload by hand shows the new one.
 
+With one environment, a page can keep an old stylesheet beside the new script: a
+save compiled between the two requests of a page that was loading. It was seen
+with a script request 40 ms or more after the one of the stylesheet, as on a slow
+connection to the development server. The next save or a reload by hand repairs it.
+
 ## Agent access
 
 The plugin advertises its initialized Project Service through the compiler's
