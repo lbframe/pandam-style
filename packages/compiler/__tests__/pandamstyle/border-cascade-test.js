@@ -546,13 +546,19 @@ async function compareInBrowser(
       ],
       { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 240000 },
     );
-    const found = /<pre id="out">([^<]+)<\/pre>/.exec(run.stdout ?? '');
-    if (found == null) {
+    // An answer of many megabytes: an expression can use all its stack on it.
+    const text = run.stdout ?? '';
+    const [open, close] = ['<pre id="out">', '</pre>'];
+    const start = text.indexOf(open) + open.length;
+    const end = text.indexOf(close, start);
+    if (start < open.length || end <= start) {
       throw new Error(
         `CE-05.1 needs Chrome (PMS_CHROMIUM=${BROWSER}): ${run.error ?? run.stderr}`,
       );
     }
-    const computed = JSON.parse(Buffer.from(found[1], 'base64').toString());
+    const computed = JSON.parse(
+      Buffer.from(text.slice(start, end), 'base64').toString(),
+    );
     const differences = [];
     for (const [mode, boxes] of Object.entries(computed)) {
       boxes.forEach(([ours, plain], i) => {
