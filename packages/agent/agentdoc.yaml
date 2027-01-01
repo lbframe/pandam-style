@@ -97,7 +97,7 @@ spec:
       source:
         path: docs/reference/packages.md
         section: write-a-package
-        sha256: 15de8dbd05bc12f8c693abacb7cbddb2027a9577a610eff96a0bd1fea5b91863
+        sha256: 7d2d466b37d3aebfc46f5337bdf0fda7de6a2cd6527846bea77179697406583c
     - id: reference-use-a-package
       key: requirement.reference-use-a-package
       value: implemented
@@ -105,6 +105,13 @@ spec:
         path: docs/reference/packages.md
         section: use-a-package
         sha256: 0c04a985b561af6959a0340a4c3829128253c59d3aacb1d953e3de2f9fe40845
+    - id: reference-package-stylesheet
+      key: requirement.reference-package-stylesheet
+      value: implemented
+      source:
+        path: docs/reference/packages.md
+        section: the-stylesheet-of-a-package
+        sha256: e8cf1031c9308fdd0d851e99e9dea248eda140bd8a009420f8c8994c40374643
     - id: reference-package-overrides
       key: requirement.reference-package-overrides
       value: implemented

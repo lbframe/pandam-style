@@ -188,6 +188,9 @@ with the text before and after.
   `systemId`, unless `engineOptions.classNamePrefix` names one (#580). Two stylesheets on one page
   gave one name to the same declaration, each with another weight, and styles of a library or of
   the project were lost. The names change in each library, and nothing else does.
+- `approvedStylesheets` in the definition names the stylesheets of installed packages that a page can
+  import, such as `'@acme/ui/styles.css'` (#580). Every other one stays refused, and the refusal of
+  one of a package says what to write. The compiler does not read the approved file.
 - Projects can share tokens, themes, conditions, recipes, fonts and images in a package (#70).
   The package exports `definePackage()`, and the project adds it in `packages` under a prefix
   that it chooses: `token('colors.brand.accent')`, `recipes['brand.button']`. The project

@@ -63,6 +63,7 @@ ignored.
 | `patterns` | `PMS_INVALID_DEFINITION`, `definition.shape`, reason `pattern-list` or `pattern-name` | [Layout patterns](layout-patterns.md) |
 | `reset` | The same, reason `reset-name` | [Global rules](property-values.md#global-rules-reset-fonts-and-counters) |
 | `resourceOrigins` | The same, reason `resource-origins` | [Files and addresses](property-values.md#files-addresses-and-host-variables) |
+| `approvedStylesheets` | The same, reason `stylesheet-list`, `stylesheet-name` or `stylesheet-duplicate` | [Packages](packages.md#the-stylesheet-of-a-package) |
 | `packages` | `PMS_INVALID_DEFINITION`, `definition.packages`, reason `package-list` or `package-form` | [Packages](packages.md) |
 | `overrides`, `approvedResources` | The same, reason `package-missing` | [Packages](packages.md) |
 | `responsive` in a recipe | `PMS_INVALID_RECIPE`, `definition.recipes.responsive` | [Responsive recipes](responsive-recipes.md) |

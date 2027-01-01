@@ -858,6 +858,10 @@ export function createProjectSession(config, isolatedInputs) {
     // revalidates every file that compiles declarations, and nothing else.
     setBoth('property-domains', properties.digest);
 
+    // #580: read again each page that imports the stylesheet of a package.
+    if (registry.approvedStylesheets !== undefined)
+      setBoth('stylesheets', registry.approvedStylesheets);
+
     return { semanticUnits, fileInputs };
   }
 

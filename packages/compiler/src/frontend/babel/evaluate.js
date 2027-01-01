@@ -22,6 +22,7 @@
 import path from 'node:path';
 import { evaluateStaticExpression } from './static-evaluator';
 import { diagnostic, Codes } from '../../protocol/diagnostics';
+import { isPackageStylesheet } from '../../design-system/policy/stylesheets';
 import { mintTokenRef } from '../../design-system/tokens/ref';
 import {
   MAX_RELAY_DEPTH,
@@ -343,6 +344,18 @@ export function readModuleFacts(programPath, ctx) {
   readDynamicModuleFacts(programPath, ctx);
 }
 
+/** #580: an import for its effect of a stylesheet that the definition names. */
+function isApproved(source, stmt, ctx) {
+  if (!isPackageStylesheet(source)) return false;
+  addSemanticUnit(ctx, 'stylesheets');
+  return (
+    stmt.node.specifiers.length === 0 &&
+    ctx.options.designSystem?.registry?.approvedStylesheets?.includes(
+      source,
+    ) === true
+  );
+}
+
 /** Reads import declarations without walking the AST for dynamic requests. */
 export function readStaticModuleFacts(programPath, ctx) {
   for (const stmt of programPath.get('body')) {
@@ -464,15 +477,20 @@ export function readStaticModuleFacts(programPath, ctx) {
         break;
       }
     }
-    if (FORBIDDEN_CSS_RE.test(source)) {
+    if (FORBIDDEN_CSS_RE.test(source) && !isApproved(source, stmt, ctx)) {
+      const ofPackage = isPackageStylesheet(source);
       pushDiag(
         ctx,
         diagnostic({
           code: Codes.FORBIDDEN_STYLE_CHANNEL,
           phase: 'imports',
-          message:
-            `Unapproved local stylesheet: "${source}". PandamStyle CSS is ` +
-            'static and extracted by the build.',
+          message: ofPackage
+            ? `Unapproved stylesheet of a package: "${source}". If the project ` +
+              'accepts it, the author of the definition adds the name to ' +
+              '`approvedStylesheets`, and the page writes ' +
+              `\`import '${source}';\` without a binding.`
+            : `Unapproved local stylesheet: "${source}". PandamStyle CSS is ` +
+              'static and extracted by the build.',
           source: locationOf(stmt, ctx),
           rule: 'profile.closed.style-channel',
           anchorPath: importAnchor(stmt),
