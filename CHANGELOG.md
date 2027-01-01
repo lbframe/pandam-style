@@ -120,6 +120,8 @@ with the text before and after.
   the refusal until a new start, and a definition that did not load ended the watch without a
   word. The output of the last accepted build stays during a refusal, also with
   `mode: 'development'`. An edit of a file that no module imports is now built too.
+  A publication no longer starts another build. With two environments, this second build could
+  begin before the end of the first one: files of `dist` were then missing, or the build never ended.
 - `rsbuild dev` ends with the error when its session cannot open (#592), as `vite dev` does: for
   example when another process holds the output directory. It kept running, and each page was a 404.
   `startDevServer()` now waits for the session, and rejects with that error.

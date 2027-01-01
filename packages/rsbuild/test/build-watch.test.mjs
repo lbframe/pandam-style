@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createRsbuild } from '@rsbuild/core';
@@ -32,11 +32,16 @@ const design = (ink) =>
 `;
 const REFUSED = page('none');
 
-function project(t) {
+const roots = [];
+after(() => {
+  for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+});
+
+function project(text = page('ink')) {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'pms-rsbuild-watch-')),
   );
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  roots.push(root);
   const file = (...names) => path.join(root, 'project', ...names);
   fs.mkdirSync(file('src'), { recursive: true });
   fs.symlinkSync(
@@ -47,7 +52,7 @@ function project(t) {
   const write = (name, text) => fs.writeFileSync(file(name), text);
   write('package.json', '{"type":"module"}');
   write('design.js', design('#123456'));
-  write('src/a.js', page('ink'));
+  write('src/a.js', text);
   write('src/main.js', "import './a.js';\n");
   return { root, file, write };
 }
@@ -116,6 +121,10 @@ function outputOf(directory) {
 
 async function watch(t, options, { root, file }) {
   const errors = [];
+  // Rspack takes a file of the last two seconds for an edit, and Rsbuild empties
+  // the output again for an edit during the first build.
+  const { birthtimeMs } = fs.statSync(file('src/main.js'));
+  await delay(Math.max(0, birthtimeMs + 2100 - Date.now()));
   const instance = await open(file(), options, (text) => errors.push(text));
   const { close } = await instance.build({ watch: true });
   t.after(close);
@@ -125,6 +134,8 @@ async function watch(t, options, { root, file }) {
     errors.length = 0;
   };
   return {
+    /** The builds since the last answer. */
+    builds: () => errors.length,
     async refused(cause) {
       await until(() => errors.at(-1)?.includes(cause), `refused: ${cause}`);
     },
@@ -157,8 +168,9 @@ for (const two of [false, true])
   for (const mode of ['production', 'development']) {
     const kind = `${two ? 'two environments' : 'one environment'}, ${mode}`;
 
+    const [files, quiet, refused] = [project(), project(), project(REFUSED)];
+
     test(`each edit after a refusal is built, ${kind}`, async (t) => {
-      const files = project(t);
       const { file, write } = files;
       const host = await watch(t, { two, mode }, files);
       await host.accepted();
@@ -182,13 +194,23 @@ for (const two of [false, true])
       }
     });
 
+    test(`a publication starts no other build, ${kind}`, async (t) => {
+      const host = await watch(t, { two, mode }, quiet);
+      await host.accepted();
+      const before = outputOf(quiet.file());
+      await delay(800);
+      assert.equal(host.builds(), 0);
+      assert.deepEqual(outputOf(quiet.file()), before);
+    });
+
     test(`a first build that is refused, ${kind}`, async (t) => {
-      const files = project(t);
-      files.write('src/a.js', REFUSED);
-      const host = await watch(t, { two, mode }, files);
+      const host = await watch(t, { two, mode }, refused);
       await host.refused('PMS_UNKNOWN_TOKEN');
-      assert.equal(fs.existsSync(files.file('.pandamstyle/styles.css')), false);
-      files.write('src/a.js', page('red'));
+      assert.equal(
+        fs.existsSync(refused.file('.pandamstyle/styles.css')),
+        false,
+      );
+      refused.write('src/a.js', page('red'));
       await host.accepted();
     });
   }

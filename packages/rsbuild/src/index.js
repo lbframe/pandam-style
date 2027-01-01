@@ -1253,8 +1253,10 @@ export function pandamstyle(options = {}) {
           // bundle with error stubs that can destroy its reload client.
           config.optimization ??= {};
           config.optimization.emitOnErrors = false;
-          ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         }
+        // Also for a watch build: its own publication would start it again, and
+        // Rsbuild empties the output until its first build has ended.
+        ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         // A file of its own at any size: `data:` is no source of the design
         // system, and a content policy would have to name it.
         config.module ??= {};
