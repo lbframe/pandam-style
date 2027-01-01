@@ -675,10 +675,11 @@ export function readDynamicModuleFacts(
   });
 }
 
+// `import.meta` and `new.target` are the only two meta properties.
 const isGlobOfVite = (callee) =>
   callee?.type === 'MemberExpression' &&
   callee.object.type === 'MetaProperty' &&
-  callee.object.meta.name === 'import' &&
+  callee.object.property.name === 'meta' &&
   (callee.property.name ?? callee.property.value) === 'glob';
 
 // `{a,b}`, `@(a|b)` and `[ab]`, without another group in them.
