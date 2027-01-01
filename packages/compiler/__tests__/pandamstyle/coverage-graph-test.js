@@ -114,6 +114,36 @@ describe('BC-3: the closure follows re-exports', () => {
     expect(css.resolved).toBeNull();
   });
 
+  test('a stylesheet with a query is a stylesheet, not a resource (#620)', () => {
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pms-query-'));
+    try {
+      let files = 0;
+      const edgesOf = (text) => {
+        const file = path.join(dir, `${(files += 1)}.js`);
+        fs.writeFileSync(file, text);
+        return moduleEdgesOf(file).edges.map((edge) => [
+          edge.request,
+          edge.isStylesheet,
+          edge.resource === true,
+        ]);
+      };
+      const requests = ['./x.css?inline', './x.scss?a=b', './x.css#x'];
+      for (const write of [
+        (request) => `import css from '${request}';`,
+        (request) => `export * from '${request}';`,
+        (request) => `import('${request}');`,
+        (request) => `require('${request}');`,
+      ])
+        expect(edgesOf(requests.map(write).join('\n'))).toEqual(
+          requests.map((request) => [request, true, false]),
+        );
+      for (const request of ['./x.css.js', './css?x', './i.svg?url'])
+        expect(edgesOf(`import '${request}';`)[0][1]).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('a local resource import stays with the host loader', () => {
     const dir = fs.mkdtempSync(
       path.join(require('os').tmpdir(), 'pms-resource-'),

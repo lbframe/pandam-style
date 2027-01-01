@@ -160,7 +160,7 @@ spec:
       source:
         path: docs/reference/component-tests.md
         section: one-owner-for-one-output-directory
-        sha256: b1ad6098d1264a59f1710fa71192f23093396c9a3a51ecda354440984209091b
+        sha256: 53f7b0afbf5c6fa11923e40650a072f230c5aa5c30b81ccffc11fedaa029bc5f
   context:
     docs:
       - docs/agent-install.md

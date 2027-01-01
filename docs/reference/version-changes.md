@@ -34,6 +34,7 @@ A project from `0.1.0-alpha.1` needs the two parts of this page: first
 | Rsbuild with a directory in `designSystemFile` | The bundler does not find the module | `designSystemFile: 'sub/design.js'`, imported as `.pandamstyle/design.js`: the directory was dropped without a word | Import `.pandamstyle/sub/design.js`, or write `designSystemFile: 'design.js'` |
 | A `designSystemFile` that leaves `outDir` | `PMS_INVALID_CONFIG`, reason `path-out-of-bounds` | `designSystemFile: '../design.js'`, an absolute path, or a link to another directory | A path in `outDir`, relative to it |
 | Next with Turbopack that asks for the rewrite of `:dir()` or `light-dark()` | `PMS_UNSUPPORTED_FEATURE`, `next.host-contract`, option `experimental.lightningCssFeatures.include` | `include: ['selectors']` | Remove `selectors`, `dir-selector`, `colors` and `light-dark` from the list |
+| A stylesheet in `export … from`, or a stylesheet of a package or an alias with a query or a fragment. [Search 5](#searches) | `PMS_FORBIDDEN_STYLE_CHANNEL`, `profile.closed.style-channel`. A relative import with a query had `PMS_COVERAGE_GAP` | `export * from './theme.css'`, or `import css from '@acme/ui/theme.css?inline'` | Import it in a file outside `roots` that no covered file imports, or write the styles with `create` |
 
 The animation, in a definition:
 
@@ -104,6 +105,8 @@ grep -rnE '\[[^]]*:[A-Za-z-][^]]*:[A-Za-z-][^]]*\]' src
 grep -rnE "border(Block|Inline)?(Start|End|Top|Right|Bottom|Left)?['\"]?: *(\[|\{)" src
 # 4. A style with a set of declarations
 grep -rn '\$use' src
+# 5. A stylesheet in an import, an export or a require
+grep -rnE "(import|from|require).*\.(css|scss|sass|less|styl)\b" src
 ```
 
 ### Types

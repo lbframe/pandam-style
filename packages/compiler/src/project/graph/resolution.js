@@ -604,7 +604,13 @@ function requireRequest(node) {
   return { form: 'require', source: node.arguments[0] };
 }
 
-const STYLESHEET_RE = /\.(css|scss|sass|less|styl)$/;
+/**
+ * Whether the path of a request is a stylesheet, whatever query or fragment
+ * follows it (#620): `./x.css?inline` is the same file as `./x.css`.
+ */
+export function isStylesheetRequest(request) {
+  return /\.(?:css|scss|sass|less|styl)(?:$|[?#])/.test(request);
+}
 
 /**
  * Every LOCAL module edge leaving `file`, whatever syntax carries it.
@@ -670,7 +676,7 @@ function extractModuleFacts(ast) {
   const importSources = [];
   const add = (request, form, node) => {
     if (request == null || typeof request !== 'string') return;
-    const isStylesheet = STYLESHEET_RE.test(request);
+    const isStylesheet = isStylesheetRequest(request);
     const local = request.startsWith('.');
     const resource = local && !isStylesheet && isLocalResourceRequest(request);
     edges.push({

@@ -84,5 +84,6 @@ Correct the file, or add the missing one: the tests run again. The page of `vite
 - The types for `tsc` and the editor are in `outDir`, from the last build or the development server.
   A CI that only runs the tests needs no build. One that runs `tsc` builds first.
 - The fonts and images in the `styles.css` of a test are `data:` addresses.
-  `styles.css?raw` has the published text.
+  `styles.css?raw` has the published text. Import it in a file outside `roots`, such as the
+  setup file: a covered file cannot import a stylesheet, with a query or without.
 - An agent attaches to the development server, never to a test run.

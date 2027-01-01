@@ -538,7 +538,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/css-state/index.js
         sha256: c4f4033286ba94a7ed39a639af76a69131b281fe49f12f6438973b4c353b90da
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/__tests__/pandamstyle/incremental-matrix.js
         sha256: 4c2185bb6b5257941297b86909622a1a84cf06cd6ef8af1024cc8f036b90a609
       - path: packages/compiler/__tests__/pandamstyle/incremental-matrix-test.js
@@ -623,7 +623,7 @@ reviewedOverrides:
       - path: packages/vite/src/index.js
         sha256: 1e4ea77434ea473ecac8d2077a782620210c3ac8d3da72897ee42d666fda52ee
       - path: packages/vite/test/without-publication.test.mjs
-        sha256: 44943be09121cbeb2d1ca64b7e1640a6c3c1cedafb936cc9740010b948d7304a
+        sha256: 98c8f06f96693fb17b1ed1f935b552a15da4375fc511281e14cb7181ffe880cb
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
@@ -1243,7 +1243,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -1357,7 +1357,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0bf729370f5b4f731390680679cca85503a97d7a4858704c23fdca3028fda371
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/design-system/patterns/compile.js
@@ -1750,7 +1750,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/frontend/babel/transform.js
@@ -1767,7 +1767,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/frontend/babel/transform.js
@@ -2350,11 +2350,11 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js
         sha256: f5572e833f26547a8cc7ca8e779f237e73aa422d259707ae521898a022388941
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/frontend/babel/transform.js
         sha256: ea7d11d8f69b806ad8d4823e75f8a49a3074365fc4df70fa347d6bb0fb9b0d23
       - path: packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js
-        sha256: b2493b534df55651622ab8135a73dcafbf7aaa5b155dbcce8a32b4e4978ad3db
+        sha256: f1f5c4622ff1ace02a9539b7640da079c36d1379ef853acd37b9a0786cf00a6f
       - path: packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js
         sha256: 6d8d9e212f328c7cea355251ea271659478276cf964e746a740f1ccaea206273
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
@@ -2977,9 +2977,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/project/graph/resolution.js
-        sha256: 2a32c482199fd4f033ce552551844ee32c33678e6162ee4e4b97124fc0f30b89
+        sha256: 28744a0496bdb0e7432f852dee39eb897a0af78a53f9179e67193a8a84bf9972
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/project/session/index.js
         sha256: eb05471d5375fa2fc25a0e413550725454a52b34f3cfc6ad059470fab1ccac91
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -2996,9 +2996,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/project/graph/resolution.js
-        sha256: 2a32c482199fd4f033ce552551844ee32c33678e6162ee4e4b97124fc0f30b89
+        sha256: 28744a0496bdb0e7432f852dee39eb897a0af78a53f9179e67193a8a84bf9972
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/project/session/index.js
         sha256: eb05471d5375fa2fc25a0e413550725454a52b34f3cfc6ad059470fab1ccac91
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -3015,9 +3015,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/project/graph/resolution.js
-        sha256: 2a32c482199fd4f033ce552551844ee32c33678e6162ee4e4b97124fc0f30b89
+        sha256: 28744a0496bdb0e7432f852dee39eb897a0af78a53f9179e67193a8a84bf9972
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: c34beb12c9b9ed58ab53bb7f57425709be8c17fffb4f7f223c635cd2219b120a
+        sha256: 2dab86f7afadaaf9b988330aa797b63266d7944fdca8b068b8e1edb81e937acf
       - path: packages/compiler/src/project/session/index.js
         sha256: eb05471d5375fa2fc25a0e413550725454a52b34f3cfc6ad059470fab1ccac91
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -4527,7 +4527,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/version-changes.md
     section: from-010-alpha2
-    sha256: 303b26f2e9ba56046c3d04791749b4f3e27cf3ae223042c41189a86c1308d3ef
+    sha256: db1f4aea039c18231861e3cba16e53d8c8ce78d3c558a3d5ffee5527c6893d20
     disposition: no-implementation-obligation
     reason: "Tells the agent of a project on 0.1.0-alpha.2 what is refused or changes, and what to write. The pages of each subject state the behavior, and the version-changes suite compiles each refusal with its correction."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

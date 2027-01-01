@@ -229,6 +229,11 @@ with the text before and after.
   located diagnostic. A `counterStyle` with a list as its value has one too. The generated
   types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
   type is accepted as before.
+- A stylesheet is refused in a covered file with each query and fragment too, such as
+  `@acme/ui/theme.css?inline`, and in `export … from` (#620). Both passed. A relative import with a
+  query, such as `./theme.css?inline`, was refused as a file that is not found: it now has
+  `PMS_FORBIDDEN_STYLE_CHANNEL`. A file outside `roots` that no covered file imports can still read
+  `styles.css?raw`. [Changes between versions](docs/reference/version-changes.md#searches) has a search.
 - `props(card.root)` on a recipe that the definition does not declare says
   `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
   without the name.

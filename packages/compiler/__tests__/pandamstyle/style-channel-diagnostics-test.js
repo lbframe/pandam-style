@@ -195,6 +195,20 @@ test.each([
     { source: './bad.css', form: 'require()' },
     'position',
   ],
+  [
+    'query',
+    "import css from './bad.css?inline';",
+    'imports',
+    { source: './bad.css?inline', form: 'import' },
+    'structural',
+  ],
+  [
+    're-export',
+    "export * from './bad.css';",
+    'imports',
+    { source: './bad.css', form: 'export' },
+    'position',
+  ],
 ])(
   '%s exposes the forbidden channel without granting an edit',
   async (_title, text, phase, target, anchor) => {
@@ -227,6 +241,94 @@ test.each([
     });
   },
 );
+
+// #620: a bundler takes the query away, and loads the file before it.
+describe('a request whose path is a stylesheet', () => {
+  const forms = {
+    import: (request) => `import '${request}';`,
+    binding: (request) => `import css from '${request}'; export { css };`,
+    'export *': (request) => `export * from '${request}';`,
+    'export * as': (request) => `export * as css from '${request}';`,
+    'export named': (request) => `export { default as css } from '${request}';`,
+    'import()': (request) => `export const css = () => import('${request}');`,
+    require: (request) => `export const css = () => require('${request}');`,
+  };
+  const codesOf = async (project, text) => {
+    await project.edit(text);
+    const { result } = await project.check();
+    return result.document.diagnostics.map(({ code, target, context }) => [
+      code,
+      (target ?? context)?.source,
+    ]);
+  };
+
+  test.each(Object.entries(forms))(
+    'is refused with each query and fragment: %s',
+    async (_form, write) => {
+      await withPage('', async (project) => {
+        for (const name of ['x.css', 'x.module.scss', 'x.less'])
+          fs.writeFileSync(path.join(project.root, 'src', name), '');
+        for (const request of [
+          ...['', '?inline', '?url', '?raw', '?module', '?x', '?', '#x'].map(
+            (end) => `./x.css${end}`,
+          ),
+          ...['./x.module.scss?inline', './x.less?a=b#c'],
+          ...['pkg/x.css?inline', '@/x.css?raw', '#styles/x.css?url'],
+          '!!raw-loader!./x.css?y',
+          // The styles of another file.
+          './x.vue?type=style&lang=scss',
+        ])
+          expect([request, await codesOf(project, write(request))]).toEqual([
+            request,
+            [[channelCode, request]],
+          ]);
+      });
+    },
+  );
+
+  test.each(Object.entries(forms))(
+    'is not one that only looks like it: %s',
+    async (_form, write) => {
+      await withPage('', async (project) => {
+        for (const name of ['css.js', 'x.css.js'])
+          fs.writeFileSync(
+            path.join(project.root, 'src', name),
+            'export default 1;\n',
+          );
+        for (const request of [
+          './css',
+          './x.css.js',
+          'pkg/css?x',
+          'pkg/x.css.js?x',
+        ])
+          expect([request, await codesOf(project, write(request))]).toEqual([
+            request,
+            [],
+          ]);
+        // The compiler does not resolve this one, as before: no style channel.
+        for (const request of ['./css?x', './x.css.js?x'])
+          expect([request, await codesOf(project, write(request))]).toEqual([
+            request,
+            expect.not.arrayContaining([[channelCode, request]]),
+          ]);
+      });
+    },
+  );
+
+  test('is accepted as a type, and in a file outside the roots', async () => {
+    await withPage('', async (project) => {
+      const outside = path.join(project.root, 'test');
+      fs.mkdirSync(outside);
+      fs.writeFileSync(
+        path.join(outside, 'published.test.js'),
+        "import css from '../generated/styles.css?raw';\nexport { css };\n",
+      );
+      expect(
+        await codesOf(project, "export type { Css } from './x.css?inline';"),
+      ).toEqual([]);
+    });
+  });
+});
 
 test('opening later checks by removing a stylesheet does not imply resolution', async () => {
   const invalid =

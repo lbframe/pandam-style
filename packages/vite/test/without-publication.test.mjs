@@ -177,6 +177,9 @@ test('a server and two test runs share one output', async (t) => {
   const runs = [await start(true), await start(true)];
   const expected = await owner.page();
   const digest = await owner.digest();
+  // The published text, in a file outside the roots. A covered one is refused.
+  const text = `export { default } from '../${CSS}?raw';\n`;
+  write('test/published.js', text);
   const published = treeOf(path.join(root, '.pandamstyle'));
   for (const run of runs) {
     assert.equal(await run.page(), expected);
@@ -185,6 +188,10 @@ test('a server and two test runs share one output', async (t) => {
       await run.load(`/${CSS}?raw`),
       fs.readFileSync(path.join(root, CSS), 'utf8'),
     );
+    assert.equal(
+      await run.load('/test/published.js'),
+      await run.load(`/${CSS}?raw`),
+    );
   }
   assert.deepEqual(treeOf(path.join(root, '.pandamstyle')), published);
   // A refusal is the one of the run, and the output stays the one of the owner.
@@ -192,6 +199,10 @@ test('a server and two test runs share one output', async (t) => {
   const late = await start(true);
   await assert.rejects(late.page(), /PMS_FORBIDDEN_VALUE/);
   await late.server.close();
+  write('src/a.js', text);
+  const covered = await start(true);
+  await assert.rejects(covered.page(), /PMS_FORBIDDEN_STYLE_CHANNEL/);
+  await covered.server.close();
   assert.deepEqual(
     Object.keys(treeOf(path.join(root, '.pandamstyle'))),
     Object.keys(published),

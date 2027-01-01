@@ -24,6 +24,7 @@ import { evaluateStaticExpression } from './static-evaluator';
 import { diagnostic, Codes } from '../../protocol/diagnostics';
 import { mintTokenRef } from '../../design-system/tokens/ref';
 import {
+  isStylesheetRequest,
   MAX_BEYOND_PATH,
   MAX_RELAY_DEPTH,
   resolveDesignSystemModule,
@@ -77,8 +78,10 @@ const FORBIDDEN_IMPORT_PATTERNS = [
   },
 ];
 
-const FORBIDDEN_CSS_RE =
-  /(^|\/)[^?]*\.(css|scss|sass|less|styl)$|\?.*\b(css|scss|sass|less|styl)\b/;
+// A query can also ask another file for its styles: `./x.vue?type=style&lang=scss`.
+const STYLE_QUERY_RE = /\?.*\b(?:css|scss|sass|less|styl)\b/;
+const isStyleRequest = (request) =>
+  isStylesheetRequest(request) || STYLE_QUERY_RE.test(request);
 
 export const FAIL = Symbol('pandamstyle.evalFail');
 
@@ -400,10 +403,38 @@ export function readModuleFacts(programPath, ctx) {
   readDynamicModuleFacts(programPath, ctx);
 }
 
-/** Reads import declarations without walking the AST for dynamic requests. */
+function refuseStylesheet(stmt, source, form, anchorPath, ctx) {
+  pushDiag(
+    ctx,
+    diagnostic({
+      code: Codes.FORBIDDEN_STYLE_CHANNEL,
+      phase: 'imports',
+      message:
+        `Unapproved local stylesheet: "${source}". PandamStyle CSS is ` +
+        'static and extracted by the build.',
+      source: locationOf(stmt, ctx),
+      rule: 'profile.closed.style-channel',
+      anchorPath,
+      context: { source, form },
+    }),
+  );
+}
+
+/** `export ... from` loads its module too, so it takes no stylesheet (#620). */
+function readReexport(stmt, ctx) {
+  const { source, exportKind } = stmt.node;
+  if (source == null || exportKind === 'type') return;
+  if (isStyleRequest(source.value))
+    refuseStylesheet(stmt, source.value, 'export', null, ctx);
+}
+
+/** Reads the static requests without walking the AST for dynamic ones. */
 export function readStaticModuleFacts(programPath, ctx) {
   for (const stmt of programPath.get('body')) {
-    if (!stmt.isImportDeclaration()) continue;
+    if (!stmt.isImportDeclaration()) {
+      readReexport(stmt, ctx);
+      continue;
+    }
     const source = stmt.node.source.value;
 
     if (stmt.node.importKind === 'type' || stmt.node.importKind === 'typeof') {
@@ -523,26 +554,12 @@ export function readStaticModuleFacts(programPath, ctx) {
         break;
       }
     }
-    if (FORBIDDEN_CSS_RE.test(source)) {
-      pushDiag(
-        ctx,
-        diagnostic({
-          code: Codes.FORBIDDEN_STYLE_CHANNEL,
-          phase: 'imports',
-          message:
-            `Unapproved local stylesheet: "${source}". PandamStyle CSS is ` +
-            'static and extracted by the build.',
-          source: locationOf(stmt, ctx),
-          rule: 'profile.closed.style-channel',
-          anchorPath: importAnchor(stmt),
-          context: { source, form: 'import' },
-        }),
-      );
-    }
+    if (isStyleRequest(source))
+      refuseStylesheet(stmt, source, 'import', importAnchor(stmt), ctx);
 
     // 3. A local import from a covered root must resolve, or it is a gap.
     //    Stylesheets were already reported above as a style channel.
-    if (source.startsWith('.') && !FORBIDDEN_CSS_RE.test(source)) {
+    if (source.startsWith('.') && !isStyleRequest(source)) {
       const target = resolveRelativeFile(ctx.filename, source);
       if (target == null) {
         pushDiag(
@@ -687,7 +704,7 @@ function checkDynamicLiteral(nodePath, request, form, ctx) {
       return;
     }
   }
-  if (FORBIDDEN_CSS_RE.test(request)) {
+  if (isStyleRequest(request)) {
     pushDiag(
       ctx,
       diagnostic({
