@@ -17,7 +17,8 @@
  *   PMS_ALPHA2_CLOSURE  a directory with node_modules/@pandamstyle/{core,compiler}
  *                       of the published 0.1.0-alpha.2
  *
- * Without them, the `before` of each row is skipped, and the suite says so.
+ * tools/policy/published-baselines.mjs installs them. Without them, the `before`
+ * of each row is a skipped test, which fails in the CI.
  */
 
 const fs = require('fs');
@@ -44,13 +45,13 @@ const { status, stdout, stderr } = spawnSync(process.execPath, args, {
 });
 if (status !== 0 && status !== 1) throw new Error(stderr);
 const report = JSON.parse(stdout);
-if (report.skipped.length > 0)
-  // eslint-disable-next-line no-console
-  console.warn(
-    `version changes: ${report.skipped.length} checks of an earlier version SKIPPED (set PMS_ALPHA1_CLOSURE and PMS_ALPHA2_CLOSURE to run them)`,
-  );
-
 describe('changes between versions', () => {
+  // The CI has each earlier version, so a check that it skips is a failure.
+  for (const name of report.skipped)
+    (process.env.CI ? test : test.skip)(`an earlier version: ${name}`, () => {
+      throw new Error('tools/policy/published-baselines.mjs installs it');
+    });
+
   test('no check fails', () => {
     expect(report.failures).toEqual([]);
     expect(status).toBe(0);
