@@ -112,8 +112,15 @@ const verdict = ({ message, ...seen }) =>
 async function open(t, host, files) {
   const { root, write } = project(t, files);
   const server = await createServer(options(root, host));
-  // A server that waits for itself never closes.
-  t.after(() => Promise.race([server.close(), delay(2000)]));
+  // A server that waits for itself never closes (#428).
+  const close = async () => {
+    const end = new AbortController();
+    const late = delay(5000, 'late', { signal: end.signal }).catch(() => {});
+    const first = await Promise.race([server.close(), late]);
+    end.abort();
+    assert.notEqual(first, 'late', `${host}: the server does not close`);
+  };
+  t.after(close);
   if (host === 'vite dev') await server.listen();
   if (!server.watcher._readyEmitted) await once(server.watcher, 'ready');
   const state = async () => {
@@ -126,6 +133,7 @@ async function open(t, host, files) {
   return {
     root,
     server,
+    close,
     state,
     // Resolves at the event of the save. Vite's watcher drops a save that
     // follows another one at once, so save again until it names the file.
@@ -206,6 +214,38 @@ for (const host of HOSTS) {
     await until(fails('./sizes'), 'a missing directory');
     await save('design/sizes/index.ts', gap(19));
     await until(has(19), 'the directory that comes');
+  });
+
+  // #428: the load of the definition waited for the operation that started it,
+  // and the close of the server waited for both.
+  for (const saved of ['after its module', 'before its module', 'alone'])
+    test(`${host}: a definition with a missing import is taken, and the server closes, ${saved}`, async (t) => {
+      const { close, save, until } = await open(t, host);
+      await until(has(16), 'the start');
+      const late = system("import { gap } from './late.js';");
+      await save('design/system.js', late);
+      await until(fails('./late.js', '(design/system.js'), 'the definition');
+      if (saved === 'after its module') await save('design/late.js', gap(17));
+      if (saved !== 'alone')
+        await save('design/system.js', `${late}// Saved again.\n`);
+      if (saved === 'before its module') {
+        await until(fails('./late.js'), 'the definition again');
+        await save('design/late.js', gap(17));
+      }
+      if (saved !== 'alone') await until(has(17), 'the new definition');
+      await close();
+    });
+
+  test(`${host}: the server closes during a load that never ends`, async (t) => {
+    const { close, save, until } = await open(t, host);
+    await until(has(16), 'the start');
+    await save(
+      'design/system.js',
+      system('await new Promise(() => {});', "'17px'"),
+    );
+    // The load has begun, and holds the queue of the plugin.
+    await delay(300);
+    await close();
   });
 
   test(`${host}: text that is wrong and a definition that throws give the cause and the file`, async (t) => {

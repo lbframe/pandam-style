@@ -322,7 +322,8 @@ with the text before and after.
 - A development page with a `base` other than `/` has the stylesheet at its first load. The
   adapter wrote the base twice in the link.
 - A development server no longer stops after a save of a definition that imports a module of
-  the project (#78). A module with styles that the definition no longer imports is compiled
+  the project (#78). It never took a definition whose import came after it, and did not close
+  either (#428). A module with styles that the definition no longer imports is compiled
   at once for a page that uses it.
 - The first page of a development server no longer loads twice (#78). Vite met
   `@pandamstyle/core` only then, prepared it, and could load the page again. The browser now
