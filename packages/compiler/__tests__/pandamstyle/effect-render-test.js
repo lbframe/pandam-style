@@ -571,7 +571,6 @@ window.computed = () =>
         size: [COLUMNS * TILE[0], Math.ceil(shown.length / COLUMNS) * TILE[1]],
         tiles,
         states,
-        rounding: ROUNDING,
         flags,
       }),
     );
@@ -596,11 +595,9 @@ window.computed = () =>
   }
 }
 
-// The rasterizer rounds the same page differently from one capture to the next:
-// 2 to 4 of 255 levels were measured, and at least 247 for a part that was not
-// painted yet. Between two boxes a few levels are this noise only when the
-// browser gave them the same styles: a wrong rule can be as faint (7 % of the
-// declarations, when one is left out).
+// Two boxes can differ by a few of 255 levels on some machines, which is the
+// rounding of the rasterizer only when the browser gave them the same styles: a
+// wrong rule can be as faint (7 % of the declarations, when one is left out).
 const ROUNDING = 8;
 const isSame = ([pixels, largest, , sameStyles]) =>
   pixels === 0 || (largest <= ROUNDING && sameStyles);
@@ -609,7 +606,7 @@ const STATES = ['ltr', 'rtl'].flatMap((dir) =>
   [false, true].flatMap((narrow) =>
     [0, 1].map((theme) => ({
       // Two windows, so that each condition is on and off with each direction.
-      viewport: [narrow === (theme === 0) ? 1200 : 940, 800],
+      width: narrow === (theme === 0) ? 1200 : 940,
       state: { dir, narrow, theme },
     })),
   ),
@@ -619,21 +616,15 @@ test(`${CASES} cases paint the pixels of the plain CSS in ${STATES.length} state
   const BATCH = 72;
   const different = [];
   let visible = 0;
+  let rounded = 0;
   for (let from = 0; from < cases.length; from += BATCH) {
     const shown = cases.slice(from, from + BATCH);
     const { readings, plain } = await paint(shown, STATES);
     expect(readings).toHaveLength(shown.length * STATES.length);
-    // The rasterizer can paint the same page with a few other pixels in another
-    // run of the browser. A wrong rule differs in every run, so a picture counts
-    // as different only when it is so in three.
-    for (let run = 0; run < 2 && !readings.every(isSame); run++) {
-      const again = (await paint(shown, STATES)).readings;
-      for (const [at, reading] of again.entries())
-        if (reading[0] < readings[at][0]) readings[at] = reading;
-    }
     for (const [at, reading] of readings.entries()) {
       const [pixels, largest, changed, sameStyles] = reading;
       if (changed > 0) visible++;
+      if (pixels > 0) rounded = Math.max(rounded, largest);
       if (isSame(reading)) continue;
       const index = at % shown.length;
       different.push({
@@ -649,7 +640,7 @@ test(`${CASES} cases paint the pixels of the plain CSS in ${STATES.length} state
     }
   }
   process.stdout.write(
-    `effects: ${cases.length * STATES.length} pictures, ${visible} changed by the style, ${different.length} different\n`,
+    `effects: ${cases.length * STATES.length} pictures, ${visible} changed by the style, ${different.length} different, ${rounded} levels at most\n`,
   );
   expect(different.slice(0, 3)).toEqual([]);
   // The comparison is not empty: the styles do paint.
@@ -666,7 +657,7 @@ test('text painted with a clipped gradient stays visible in forced colors', asyn
     inner: { style: {}, plain: [] },
   };
   const states = [
-    { viewport: [940, 800], state: { dir: 'ltr', narrow: false, theme: 0 } },
+    { width: 940, state: { dir: 'ltr', narrow: false, theme: 0 } },
   ];
   // With colors the gradient shows through the text; in forced colors the same
   // text is painted in the system color, as text without the effect is.
