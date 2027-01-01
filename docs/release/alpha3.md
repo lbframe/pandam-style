@@ -143,7 +143,9 @@ Four more limits have no open issue:
   several, such as a browser and a server. One more load comes when a page was opened, reloaded or
   still loading in the five seconds after a save, when a publication failed, or when Rspack reports
   one save twice. A save without a change loads the page once. With a server that takes more than
-  five seconds for a document, a page can stay old until the next load.
+  five seconds for a document, a page can stay old until the next load. With one environment and a
+  slow connection to the development server, a page that loads during a save can keep the old
+  stylesheet until the next load (#633).
 - Vite, also without PandamStyle: no module can import a file whose name has a `%`, a `#` or a `?`.
   A script of the HTML can name one with a `%`, but an edit of it needs a page load by hand.
 - Two versions of one package of components on one page do not work: the last stylesheet wins. These
