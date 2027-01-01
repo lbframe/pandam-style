@@ -157,6 +157,9 @@ function namespaces(pool) {
 
 // The `application-order` digest was taken again for #595: only the entries that
 // remove a longhand changed. The rules and the stylesheet are the earlier ones.
+// Two digests were taken again for #474: a frame has the order of a style, so the
+// one frame of `pulse` writes `color` before `opacity`. The animation has another
+// name, and with it the classes that name it. Nothing else changed.
 test.each([
   [
     'property-specificity',
@@ -164,11 +167,11 @@ test.each([
   ],
   [
     'application-order',
-    '5aa778ca51953ac467880a2f52a340e4b4ee040763016d3bbd987f6df710c3d8',
+    '4f25b690fb7b43be62ff08b15d628db894d4a7e4e4ae2ada5081a704f86758e9',
   ],
   [
     'legacy-expand-shorthands',
-    '6c09082d5fbee163513e40e214ef0dbbf6339567ffe7a16cd2d9bf6eee71b7ad',
+    'eead00d3e6bfcfc6ee7ad262d4d3d0acfc0f3d258ddf1330d98a5715683ed8ba',
   ],
 ])('%s output is the one of the base', (styleResolution, expected) => {
   const system = build(styleResolution);
