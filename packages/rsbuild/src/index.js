@@ -486,8 +486,9 @@ export function pandamstyle(options = {}) {
         watchResourceFiles?.();
         packageWatcher?.follow(packageFiles);
       };
-      // Rspack watches them, missing ones too, but not in `node_modules`. A
-      // refused load has its own list: one of them has the correction.
+      // Rspack watches them, missing ones too. In `node_modules` it can miss
+      // another version, which has the same time. A refused load has its own
+      // list: one of them has the correction.
       const definitionParts = () => [
         ...(definitionLoader?.files() ?? []),
         ...packageFiles,
@@ -1258,8 +1259,9 @@ export function pandamstyle(options = {}) {
           apply(compiler) {
             compiler.hooks.beforeRun.tapPromise(NAME, () => commit(false));
             compiler.hooks.watchRun.tapPromise(NAME, () => commit(true));
-            // The round opens before this. Rspack takes `node_modules` for fixed,
-            // so a start without a name would use each old module again.
+            // The round opens before this. Rspack builds a module again only for
+            // the name of a file with another modification time. The archives of
+            // npm have one fixed time, so their other version gives it no name.
             compiler.hooks.compile.tap(NAME, () => {
               const { changed, removed } = takeMissed(compiler);
               const { modifiedFiles = [], removedFiles = [] } = compiler;

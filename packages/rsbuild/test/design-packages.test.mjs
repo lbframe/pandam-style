@@ -203,7 +203,9 @@ async function serve(t, file, { two, held }) {
     refused: () => last.hasErrors(),
     /** Ends when nothing was compiled or told for a moment. */
     async quiet() {
+      const end = Date.now() + 30_000;
       for (let seen = -1; seen !== events.length + compilations; ) {
+        assert.ok(Date.now() < end, 'the server does not come to rest');
         seen = events.length + compilations;
         await delay(700);
       }
@@ -240,6 +242,11 @@ const nextRecipe = (source) => {
   );
 };
 
+// Without a refusal, the event of the font starts Rspack on its old modules: that
+// is the defect of #597. A refused compilation drops the modules of the
+// application, and the correction builds each one again. So the cases `during a
+// refusal` do not show that defect. They guard that the page keeps what it has
+// until the correction, and then loads the installed version once.
 for (const two of [false, true])
   for (const refused of [false, true])
     test(`another version of a package ${refused ? 'during a refusal ' : ''}is in each module, ${two ? 'two environments' : 'one environment'}`, async (t) => {

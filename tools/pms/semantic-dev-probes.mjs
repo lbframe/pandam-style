@@ -16,6 +16,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import browserTooling from './browser.js';
+import { reload } from './host-pages.mjs';
 
 const { browserExecutable } = browserTooling;
 
@@ -602,7 +603,7 @@ export default function Page() { return <main><p id="lazy" className={className}
           ? seen
           : false;
       }, 'status invalid visible 500');
-      await page.reload({ waitUntil: 'domcontentloaded' });
+      await reload(page, { waitUntil: 'domcontentloaded' });
       const overlay = await page.evaluate(() => document.body.innerText);
       await select({ fail: false, label: 'status-repaired' });
       const repaired = await expect({ status: 'status-repaired' });
