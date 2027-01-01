@@ -895,14 +895,17 @@ function inPage(VALUES_, HOLDS) {
       document.elementFromPoint(...at(find('late')))?.click();
       const cover = at(find('cover'));
       node.focus();
-      return (
-        clicked.join() === 'main,early,late' &&
-        document.elementFromPoint(...at(parent.querySelector('p'))) === node &&
+      const wrong = Object.entries({
+        [`clicks ${clicked}`]: clicked.join() === 'main,early,late',
+        'the point over the text':
+          document.elementFromPoint(...at(parent.querySelector('p'))) === node,
         // Nothing of the card leaves its layer.
-        document.elementFromPoint(...cover) === find('cover') &&
-        document.activeElement === node &&
-        getComputedStyle(node).outlineStyle !== 'none'
-      );
+        'the cover': document.elementFromPoint(...cover) === find('cover'),
+        'the focus': document.activeElement === node,
+        [`no outline, window focus ${document.hasFocus()}`]:
+          getComputedStyle(node).outlineStyle !== 'none',
+      }).flatMap(([what, holds]) => (holds ? [] : [what]));
+      return wrong.length === 0 || wrong.join(', ');
     },
   };
   checks.copied = (_box, node, parent) => {
@@ -970,8 +973,18 @@ function inPage(VALUES_, HOLDS) {
       const parent = root.querySelector('[p]') ?? node.parentNode;
       const [check, ...values] = [holds].flat();
       results.held += 1;
-      if (!checks[check](logical(node, parent, mode), node, parent, ...values))
-        fail(at, `${check} (${root === ours ? 'compiler' : 'plain CSS'})`);
+      const held = checks[check](
+        logical(node, parent, mode),
+        node,
+        parent,
+        ...values,
+      );
+      // A text says what does not hold.
+      if (held !== true)
+        fail(
+          at,
+          `${check}${held ? ` [${held}]` : ''} (${root === ours ? 'compiler' : 'plain CSS'})`,
+        );
     }
   }
   return results;
@@ -1008,9 +1021,8 @@ function pageOf() {
   });
   return `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:16px/20px monospace}i{font-style:normal}.root{margin:12px 60px;min-block-size:20px}
 ${css.join('\n')}</style><style>${system.renderCss()}</style>
-${scenes.join('\n')}<pre id="out"></pre><script>
-const out = (${inPage})(${JSON.stringify(VALUES.split(' '))}, ${JSON.stringify(holds)});
-document.getElementById('out').textContent = 'RESULT' + JSON.stringify(out) + 'END';
+${scenes.join('\n')}<script>
+window.out = (${inPage})(${JSON.stringify(VALUES.split(' '))}, ${JSON.stringify(holds)});
 </script>`;
 }
 
@@ -1024,31 +1036,22 @@ test('each pattern renders as the CSS written by hand, and keeps its rule', asyn
     const outputs = await Promise.all(
       WINDOWS.map((size, index) =>
         run(
-          BROWSER,
+          process.execPath,
           [
-            '--headless',
-            '--disable-gpu',
-            '--no-first-run',
-            `--user-data-dir=${path.join(dir, `profile${index}`)}`,
-            `--window-size=${size}`,
-            '--virtual-time-budget=5000',
-            '--dump-dom',
-            `file://${file}`,
+            path.join(__dirname, 'cdp-read.mjs'),
+            BROWSER,
+            path.join(dir, `profile${index}`),
+            size,
+            file,
+            'window.out',
           ],
           { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 },
         ),
       ),
     );
-    for (const [index, { stdout, stderr }] of outputs.entries()) {
+    for (const [index, { stdout }] of outputs.entries()) {
       const size = WINDOWS[index];
-      const text = /RESULT(\{.*\})END<\/pre>/s.exec(stdout)?.[1];
-      if (text == null) throw new Error(`no result: ${stderr.slice(-800)}`);
-      const { compared, held, failures } = JSON.parse(
-        text
-          .replaceAll('&lt;', '<')
-          .replaceAll('&gt;', '>')
-          .replaceAll('&amp;', '&'),
-      );
+      const { compared, held, failures } = JSON.parse(stdout);
       expect({ size, failures: failures.slice(0, 12) }).toEqual({
         size,
         failures: [],

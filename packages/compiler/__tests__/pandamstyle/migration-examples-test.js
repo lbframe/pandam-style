@@ -17,9 +17,9 @@
  *   PMS_ALPHA1_CLOSURE  the CE-00.3 alpha1 store closure (digest-verified)
  *   PMS_CE021_PACK      a CE-02.1 candidate pack of b1b2ab4 (#132 merged)
  *
- * Without them, the baseline checks (the `before` outcome and every
- * byte-equality with the baseline) are skipped loudly: the suite prints the
- * skipped checks and their reason, and the tool reports each one.
+ * tools/policy/published-baselines.mjs installs them. Without them, each
+ * baseline check (the `before` outcome and every byte-equality with the
+ * baseline) is a skipped test with its reason, which fails in the CI.
  */
 
 const path = require('path');
@@ -50,14 +50,13 @@ const baselinesGiven = {
   alpha1: Boolean(process.env.PMS_ALPHA1_CLOSURE),
   ce021: Boolean(process.env.PMS_CE021_PACK),
 };
-if (report.skipped.length > 0) {
-  // eslint-disable-next-line no-console
-  console.warn(
-    `CE-02.2 migration examples: ${report.skipped.length} baseline checks SKIPPED (set PMS_ALPHA1_CLOSURE and PMS_CE021_PACK to run them):\n  ${report.skipped.join('\n  ')}`,
-  );
-}
-
 describe('CE-02.2 migration examples', () => {
+  // The CI has each earlier version, so a check that it skips is a failure.
+  for (const name of report.skipped)
+    (process.env.CI ? test : test.skip)(`an earlier version: ${name}`, () => {
+      throw new Error('tools/policy/published-baselines.mjs installs it');
+    });
+
   test('cover M1-M7 against their stated baselines', () => {
     expect(examples.examples.map((e) => [e.id, e.baseline])).toEqual([
       ['M1', 'alpha1'],

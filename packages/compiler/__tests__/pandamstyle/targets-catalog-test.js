@@ -164,6 +164,7 @@ describe('decision-closures.v1.json', () => {
       ['CE-01.1', 44],
       ['CE-01.2', 45],
       ['CE-07.3', 62],
+      ['CE-15.2', 85],
     ]);
     const ids = CLOSURES.closures.map((c) => c.id);
     expect(ids).toEqual([
@@ -175,6 +176,10 @@ describe('decision-closures.v1.json', () => {
       'CE-01.2-T2',
       'CE-01.2-T3',
       'CE-07.3-T1',
+      ...Array.from(
+        { length: 10 },
+        (_, i) => `D-SF-${String(i + 1).padStart(2, '0')}`,
+      ),
     ]);
     for (const closure of CLOSURES.closures) {
       expect(['closed', 'split', 'deferred', 'untouched']).toContain(
@@ -186,9 +191,17 @@ describe('decision-closures.v1.json', () => {
       expect(Array.isArray(closure.evidence)).toBe(true);
       expect(Array.isArray(closure.commands)).toBe(true);
     }
+    // No decision of the frozen scope stays open.
+    const scope = readJson(
+      path.join(REPO, 'tests/core-evolution/scope-decisions.v1.json'),
+    );
+    for (const { id } of scope.decisions)
+      expect(CLOSURES.closures.find((c) => c.id === id)).toMatchObject({
+        status: expect.stringMatching(/^(closed|split)$/),
+      });
     expect(CLOSURES.closures.find((c) => c.id === 'D-BP-12')).toMatchObject({
-      status: 'untouched',
-      closesIn: 'CE-13',
+      issue: 78,
+      supersedes: { task: 'CE-01.1', status: 'untouched' },
     });
     // CE-01.2 closes the CE-01.1 deferrals in place and keeps their text.
     for (const id of ['D-BP-07', 'D-BP-09', 'D-BP-10']) {

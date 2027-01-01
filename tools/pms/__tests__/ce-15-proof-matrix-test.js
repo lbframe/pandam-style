@@ -15,6 +15,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const REPO = path.resolve(__dirname, '../../..');
 const proofs = path.join(REPO, 'tests/core-evolution/proofs');
@@ -116,7 +117,91 @@ describe('the proof records of the core evolution', () => {
       (record) => {
         record.classes.E4 = 'proved';
       },
-      /E4 is "proved", and its proofs give "partial"/,
+      /E4 is "proved", and its proofs give "accepted limit"/,
+    ],
+    [
+      'an accepted limit that is told as proved, without its gap',
+      'CAP-28',
+      (record) => {
+        record.gaps = [];
+        record.classes.E4 = 'proved';
+        for (const set of Object.keys(record.sets)) record.sets[set] = 'proved';
+      },
+      /the accepted limits are not those of the scope decision/,
+    ],
+    [
+      'an accepted limit of another class',
+      'CAP-09',
+      (record) => {
+        record.gaps[0].classes.push('E3');
+        record.classes.E3 = 'accepted limit';
+      },
+      /the accepted limits are not those of the scope decision/,
+    ],
+    [
+      'an accepted limit that no decision accepts',
+      'CAP-22',
+      (record) => {
+        record.gaps = [
+          {
+            sets: [Object.keys(record.sets)[0]],
+            classes: ['E4'],
+            state: 'accepted limit',
+            missing: 'Something.',
+          },
+        ];
+      },
+      /the accepted limits are not those of the scope decision/,
+    ],
+    [
+      'an accepted limit that the record does not name',
+      'CAP-02',
+      (record) => {
+        const [gap] = record.gaps;
+        gap.missing = gap.missing.replace('`revert-layer`', 'A keyword');
+      },
+      /the accepted limit does not say `revert-layer`/,
+    ],
+    [
+      'an accepted limit with another number of pairs',
+      'CAP-28',
+      (record) => {
+        const [gap] = record.gaps;
+        gap.missing = gap.missing.replace('56 and 252', '56 and 253');
+      },
+      /the accepted limit does not say 252/,
+    ],
+    [
+      'an accepted limit without its decision',
+      'CAP-09',
+      (record) => {
+        const [gap] = record.gaps;
+        gap.missing = gap.missing.replace(' (#85)', '');
+      },
+      /the accepted limit does not say Accepted by the scope decision of 2027-01-01 \(#85\)/,
+    ],
+    [
+      'an accepted limit that keeps its capability partial',
+      'CAP-02',
+      (record) => {
+        record.state = 'partial';
+      },
+      /the state is "partial", and it has to be "proved"/,
+    ],
+    [
+      'an accepted limit of a request',
+      'requests',
+      (record) => {
+        const [one] = Object.values(record.requests);
+        one.gaps = [
+          {
+            classes: one.proofs[0].classes,
+            state: 'accepted limit',
+            missing: 'Something.',
+          },
+        ];
+      },
+      /the scope decision accepts no limit of a request/,
     ],
     [
       'a gap that is taken away with its state',
@@ -454,6 +539,88 @@ describe('the proof records of the core evolution', () => {
     expect(Object.values(browser.cases).filter((id) => !ids.has(id))).toEqual(
       [],
     );
+  });
+});
+
+// The limits that the scope decision of 2027-01-01 accepts (#85). The records
+// repeat them, and the compiler and its list of pairs have them.
+describe('the accepted limits', () => {
+  const PAIRS =
+    'packages/compiler/__tests__/pandamstyle/border-cascade-known.v1.json';
+  const PAGE = 'docs/architecture/core-evolution-scope-2027-01-01.md';
+  const text = (file) => fs.readFileSync(path.join(REPO, file), 'utf8');
+  const problemsOf = (inputs) => {
+    const { stdout, stderr } = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { limitProblems } from ${JSON.stringify(pathToFileURL(path.join(proofs, 'check.mjs')).href)};
+console.log(JSON.stringify(limitProblems(${JSON.stringify(inputs)})));`,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(stderr).toBe('');
+    return JSON.parse(stdout);
+  };
+  const withPairs = (change) => {
+    const pairs = JSON.parse(text(PAIRS));
+    change(pairs);
+    return { pairs };
+  };
+
+  test('are those of this checkout', () => {
+    expect(problemsOf({})).toEqual([]);
+  });
+
+  test.each([
+    [
+      'one more pair',
+      () =>
+        withPairs((pairs) =>
+          pairs['application-order'].push('border + borderTop | ltr: none'),
+        ),
+      /has 57 pairs of application-order .* not the 56 accepted ones/,
+    ],
+    [
+      'another pair in the place of an accepted one',
+      () =>
+        withPairs((pairs) => {
+          pairs['legacy-expand-shorthands'][0] =
+            'border + borderTop | ltr: none';
+        }),
+      /has 252 pairs of legacy-expand-shorthands .* not the 252 accepted ones/,
+    ],
+    [
+      'pairs of the default style resolution',
+      () =>
+        withPairs((pairs) => {
+          pairs['property-specificity'] = ['border + borderTop | ltr: none'];
+        }),
+      /lists application-order, legacy-expand-shorthands, property-specificity, and the accepted limit is for/,
+    ],
+    [
+      'another refused keyword',
+      () => ({
+        keywords:
+          "const CSS_WIDE_UNSUPPORTED = Object.freeze(['revert-layer', 'revert']);",
+      }),
+      /refuses the keywords revert-layer, revert, and the accepted limit is revert-layer/,
+    ],
+    [
+      'a list of refused keywords that is not found',
+      () => ({ keywords: '' }),
+      /refuses the keywords \(not found\)/,
+    ],
+    [
+      'a page without the keyword',
+      () => ({ page: text(PAGE).replaceAll('`revert-layer`', 'a keyword') }),
+      /does not name `revert-layer`/,
+    ],
+  ])('refuse %s', (_name, inputs, problem) => {
+    const problems = problemsOf(inputs());
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(problem);
   });
 });
 

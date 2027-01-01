@@ -29,10 +29,18 @@ const consumer = path.dirname(fileURLToPath(import.meta.url));
 const DESIGN = 'design.pandamstyle.js';
 const PANDAMSTYLE = { definition: './design/system.js', roots: ['src'] };
 const ROUTES = ['/', '/lazy'];
+// Where the files of the host are, when it is not below the base path.
+const PREFIX = 'asset-prefix.txt';
+const prefixOf = (root) => fs.readFileSync(path.join(root, PREFIX), 'utf8');
+const withPrefix = (prefix) => ({
+  path: `${prefix}/`,
+  files: { [PREFIX]: prefix },
+});
 const MARK = '<!--page-->';
 
 const FILES = {
   'package.json': '{"private":true,"type":"module"}\n',
+  [PREFIX]: '',
   'src/App.jsx': `import { lazy, startTransition, Suspense, useState } from 'react';
 import Page from './Page.jsx';
 const Lazy = lazy(() => import('./Lazy.jsx'));
@@ -111,21 +119,25 @@ const TYPES = {
   '.ttf': 'font/ttf',
 };
 
-/** Files of `directory` below the base path, and pages when `render` is given. */
-function serve(directory, render) {
+/**
+ * Files of `directory` below the base path or the prefix, and pages when `render`
+ * is given.
+ */
+function serve(directory, prefix, render) {
   return listen(
     http.createServer((request, response) => {
       const { pathname } = new URL(request.url, 'http://host.invalid');
       const route = routeOf(request.url);
       if (route != null && render)
         return void sendPage(response, render(route));
+      const from = route == null && prefix !== '' ? prefix : BASE;
       const file = path.join(
         directory,
-        path.normalize(pathname.slice(BASE.length)),
+        path.normalize(pathname.slice(from.length)),
         route == null ? '' : 'index.html',
       );
       if (
-        !pathname.startsWith(BASE + (route === '/' ? '' : '/')) ||
+        !pathname.startsWith(from + (route === '/' ? '' : '/')) ||
         !fs.existsSync(file)
       ) {
         response.writeHead(404);
@@ -159,7 +171,8 @@ function production(root, client, entry) {
     return async (route) => fill(template, route, await render(route));
   };
   return {
-    start: async () => serve(path.join(root, client), await renderer()),
+    start: async () =>
+      serve(path.join(root, client), prefixOf(root), await renderer()),
     // The pages written as files: the server only reads them.
     async startStatic() {
       const render = await renderer();
@@ -173,7 +186,7 @@ function production(root, client, entry) {
           await render(route),
         );
       }
-      return serve(site);
+      return serve(site, prefixOf(root));
     },
   };
 }
@@ -222,7 +235,7 @@ async function viteHost(root) {
   const config = () => ({
     configFile: false,
     root,
-    base: `${BASE}/`,
+    base: `${prefixOf(root) || BASE}/`,
     logLevel: 'error',
     plugins: [react(), pandamstyle(PANDAMSTYLE)],
   });
@@ -278,6 +291,8 @@ async function viteHost(root) {
       });
       await builder.buildApp();
     },
+    // The pages are not below the base of Vite then.
+    prefix: withPrefix('/cdn'),
     ...production(root, 'dist/client', 'entry-server.js'),
   };
 }
@@ -286,15 +301,17 @@ async function rsbuildHost(root) {
   const { createRsbuild } = await import('@rsbuild/core');
   const { pluginReact } = await import('@rsbuild/plugin-react');
   const { pandamstyle } = await import('@pandamstyle/rsbuild');
-  const create = (mode) =>
-    createRsbuild({
+  const create = (mode) => {
+    const assetPrefix = prefixOf(root) || undefined;
+    return createRsbuild({
       cwd: root,
       rsbuildConfig: {
         mode,
         logLevel: 'error',
         plugins: [pluginReact(), pandamstyle(PANDAMSTYLE)],
         server: { base: BASE, middlewareMode: true },
-        dev: { lazyCompilation: false },
+        dev: { lazyCompilation: false, assetPrefix },
+        output: { assetPrefix },
         environments: {
           web: {
             source: { entry: { index: './src/entry-client.jsx' } },
@@ -308,6 +325,7 @@ async function rsbuildHost(root) {
         },
       },
     });
+  };
   return {
     files: { ...FILES, 'index.html': documentWith('') },
     async dev() {
@@ -347,6 +365,8 @@ async function rsbuildHost(root) {
       await result.close();
       assert.deepEqual(errors, []);
     },
+    // In development, Rsbuild serves no file outside the base path.
+    prefix: withPrefix(`${BASE}/cdn`),
     ...production(root, 'dist/client', 'index.js'),
   };
 }

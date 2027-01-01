@@ -34,6 +34,7 @@ A project from `0.1.0-alpha.1` needs the two parts of this page: first
 | Rsbuild with a directory in `designSystemFile` | The bundler does not find the module | `designSystemFile: 'sub/design.js'`, imported as `.pandamstyle/design.js`: the directory was dropped without a word | Import `.pandamstyle/sub/design.js`, or write `designSystemFile: 'design.js'` |
 | A `designSystemFile` that leaves `outDir` | `PMS_INVALID_CONFIG`, reason `path-out-of-bounds` | `designSystemFile: '../design.js'`, an absolute path, or a link to another directory | A path in `outDir`, relative to it |
 | Next with Turbopack that asks for the rewrite of `:dir()` or `light-dark()` | `PMS_UNSUPPORTED_FEATURE`, `next.host-contract`, option `experimental.lightningCssFeatures.include` | `include: ['selectors']` | Remove `selectors`, `dir-selector`, `colors` and `light-dark` from the list |
+| A stylesheet in `export … from`, or a stylesheet of a package or an alias with a query or a fragment. [Search 5](#searches) | `PMS_FORBIDDEN_STYLE_CHANNEL`, `profile.closed.style-channel`. A relative import with a query had `PMS_COVERAGE_GAP` | `export * from './theme.css'`, or `import css from '@acme/ui/theme.css?inline'` | Import it in a file outside `roots` that no covered file imports, or write the styles with `create` |
 
 The animation, in a definition:
 
@@ -89,6 +90,7 @@ These compile before and after, with another result.
 | A frame writes a longhand before its shorthand, in the default style resolution | The longhand wins, as in a style | Remove the longhand |
 | `application-order` or `legacy-expand-shorthands`, and a frame with two properties of one side, such as `paddingLeft` and `paddingInlineEnd` | [The order of a style](property-values.md#which-declaration-wins). The later one won | Write one kind of side in a frame |
 | `application-order` or `legacy-expand-shorthands`, and a style with `$use` that writes a property of the set too. [Search 4](#searches) | Each declaration is where it is written, so a shorthand of the set no longer removes the longhand of the same set, nor yours after it | Move the property before `$use`, or remove it |
+| A `classNamePrefix` with `-` or `_`, such as `acme-`, and a theme | The class of the theme weighs more than the base, as with each other prefix. Only the place of its rule decided, so a stylesheet of your own with `:root` and a variable of the system could win over the theme | Nothing. Remove such a rule |
 | Next with Turbopack, and a `:dir()` condition or a `light-dark()` value | It works. Turbopack made a list of languages of `:dir(rtl)`, so `dir="rtl"` alone had no effect, and a `light-dark()` color was lost | Nothing. Look at a right-to-left page |
 | Next with Turbopack, and a stylesheet of your own with `light-dark()` or `:dir()` | Turbopack no longer rewrites them for older browsers, in any stylesheet of the application. A browser without them ignores the declaration or the rule | Write the fallback: `@media (prefers-color-scheme: dark)`, or `[dir='rtl']` |
 | A library that Vite builds, with `build.lib` | Its class names and its hashed variables start with `k` and six characters, made from `systemId`. They started with `x`, as those of each project, and two stylesheets on one page broke each other. [Component packages](component-packages.md) has the rules | `engineOptions: { classNamePrefix: 'x' }`. Nothing else names a generated class |
@@ -106,6 +108,8 @@ grep -rnE '\[[^]]*:[A-Za-z-][^]]*:[A-Za-z-][^]]*\]' src
 grep -rnE "border(Block|Inline)?(Start|End|Top|Right|Bottom|Left)?['\"]?: *(\[|\{)" src
 # 4. A style with a set of declarations
 grep -rn '\$use' src
+# 5. A stylesheet in an import, an export or a require
+grep -rnE "(import|from|require).*\.(css|scss|sass|less|styl)\b" src
 ```
 
 ### Types

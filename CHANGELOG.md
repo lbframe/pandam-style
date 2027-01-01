@@ -97,6 +97,11 @@ with the text before and after.
   outside the roots or a computed name: `create` then stops with `PMS_UNCOMPILED_CREATE`. Rsbuild
   and Next gave the error of their bundler. Vite refused each `.vue` file of the project; one
   that does not import that module now passes.
+- Each host names a `.mts` or `.cts` module below a root that imports the generated module too (#85).
+  Vite and Rsbuild did not compile it, so `token()` stopped in the page, and Next with Turbopack had
+  no rule for it. Next with webpack gave it to the compiler, and now refuses it like the others:
+  rename it to `.ts`. This is also so for a module with recipes only, which Vite and Rsbuild did
+  run. An `import type` is no such import, but `import { type X }` is one.
 - `vite dev` follows an edit of a module that the definition imports, directly or not (#560).
   The page kept the old design system until a save of the definition itself. A save that empties
   the file first no longer gives a refusal that stays, and a server that closes while it loads
@@ -141,6 +146,8 @@ with the text before and after.
   the refusal until a new start, and a definition that did not load ended the watch without a
   word. The output of the last accepted build stays during a refusal, also with
   `mode: 'development'`. An edit of a file that no module imports is now built too.
+  When the files of the design system cannot be written, the error is printed, and the next edit
+  builds again (#617).
   A publication no longer starts another build. With two environments, this second build could
   begin before the end of the first one: files of `dist` were then missing, or the build never ended.
 - `pandamstyle-agent --owner standalone` answers when it has released the output directory (#566).
@@ -152,7 +159,8 @@ with the text before and after.
   link or the `package.json` came back, and `rsbuild dev` when the `package.json` did.
 - `rsbuild dev` ends with the error when its session cannot open (#592), as `vite dev` does: for
   example when another process holds the output directory. It kept running, and each page was a 404.
-  `startDevServer()` now waits for the session, and rejects with that error.
+  `startDevServer()` now waits for the session, and rejects with that error, also when the server
+  closes before its first compilation. In middleware mode `afterListen()` does the same.
 - Rsbuild with a web and a node environment: a save during a compilation could stay refused with
   `mixed-host-revisions` until the next save (#563). Rspack can tell one of the two compilers alone
   of a change. The other one now starts again by itself, with the files that it missed.
@@ -196,7 +204,9 @@ with the text before and after.
   the project were lost. The names change in each library, and nothing else does.
 - `approvedStylesheets` in the definition names the stylesheets of installed packages that a page can
   import, such as `'@acme/ui/styles.css'` (#580). Every other one stays refused, and the refusal of
-  one of a package says what to write. The compiler does not read the approved file.
+  one of a package says what to write. The compiler does not read the approved file. The package is
+  one of `node_modules`, or a workspace (#622): an alias of the bundler and the name of the project itself
+  are refused where a page imports them.
 - Projects can share tokens, themes, conditions, recipes, fonts and images in a package (#70).
   The package exports `definePackage()`, and the project adds it in `packages` under a prefix
   that it chooses: `token('colors.brand.accent')`, `recipes['brand.button']`. The project
@@ -239,6 +249,11 @@ with the text before and after.
   located diagnostic. A `counterStyle` with a list as its value has one too. The generated
   types gain 207 bytes. A style that is annotated with `PmsStyleRule` or another exported
   type is accepted as before.
+- A stylesheet is refused in a covered file with each query and fragment too, such as
+  `@acme/ui/theme.css?inline`, and in `export … from` (#620). Both passed. A relative import with a
+  query, such as `./theme.css?inline`, was refused as a file that is not found: it now has
+  `PMS_FORBIDDEN_STYLE_CHANNEL`. A file outside `roots` that no covered file imports can still read
+  `styles.css?raw`. [Changes between versions](docs/reference/version-changes.md#searches) has a search.
 - `props(card.root)` on a recipe that the definition does not declare says
   `unknown recipe "card"` (#83). The reason was that a recipe selection has no style member,
   without the name.

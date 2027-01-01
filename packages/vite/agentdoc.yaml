@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: 0112641429055523bab9d25a606cbc6259f00cce250c199fe70afa26b85e816c
+        sha256: 9598620d51226483d3c0e0a9be2b91980d0852e6affeca4147134cc54806e37e
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -104,7 +104,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 97a82bdf04d3186b4deb12bd006efb57742e53b34eaa4a896355e0d24fee2ca1
+        sha256: 4654af62cc8ddc7cda0c1fa1ef7f6ab078c0e402392981df6601d264dd196912
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
@@ -160,14 +160,14 @@ spec:
       source:
         path: docs/reference/component-tests.md
         section: one-owner-for-one-output-directory
-        sha256: b1ad6098d1264a59f1710fa71192f23093396c9a3a51ecda354440984209091b
+        sha256: 53f7b0afbf5c6fa11923e40650a072f230c5aa5c30b81ccffc11fedaa029bc5f
     - id: component-packages-write-the-package
       key: requirement.component-packages-write-the-package
       value: implemented
       source:
         path: docs/reference/component-packages.md
         section: write-the-package
-        sha256: 3dee92bfe904cd6aef8f516d127021259a34dfc4d149f7cd9c7a47b6f5b6acab
+        sha256: c184c6c5aeb2789357180ab1cbd7e6115185e655011ae761a230312acc3684d3
     - id: component-packages-use-it-in-a-project-without-pandamstyle
       key: requirement.component-packages-use-it-in-a-project-without-pandamstyle
       value: implemented
@@ -181,7 +181,7 @@ spec:
       source:
         path: docs/reference/component-packages.md
         section: use-it-in-a-project-with-pandamstyle
-        sha256: 924a23a93b670e2fb6fe9607b5c0a275e600454a38f60e1887ca66789bd2ea53
+        sha256: bba967afd6fe473c7df74ead51f10131f71459d654bb678f3a9a24bf0b5ac42d
     - id: component-packages-several-packages
       key: requirement.component-packages-several-packages
       value: implemented

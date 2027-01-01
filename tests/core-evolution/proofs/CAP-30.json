@@ -170,7 +170,7 @@
     },
     {
       "file": "tools/pms/host-contracts.mjs",
-      "text": "await shows(other, 'an edit of the image');",
+      "text": "await shows({ font, image }, 'an edit of the image');",
       "classes": [
         "E5"
       ],
@@ -178,7 +178,7 @@
         "self-hosted-font-face",
         "asset-url-base-path-hash"
       ],
-      "proves": "Next with Turbopack serves both below an asset prefix, in a build and in development, which shows an edit and names a file that is gone."
+      "proves": "Each host serves both below an asset prefix, in a build and in development, which shows an edit of each and names a file that is gone."
     }
   ],
   "gaps": [],

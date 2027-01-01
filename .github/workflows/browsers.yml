@@ -1,5 +1,5 @@
 # CE-13.4 (#81): the output of the compiler and the pages of each host in other
-# engines. Not a required check yet: see docs/research/ce-13.4-browsers.md.
+# engines. Nothing is merged while it is red: see docs/research/ce-13.4-browsers.md.
 name: browsers
 
 on:

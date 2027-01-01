@@ -68,7 +68,7 @@
       "sets": [
         "unsupported-format-diagnostics"
       ],
-      "proves": "One check names `.vue`, `.svelte`, `.astro` and `.mdx` files for all hosts, and lets a comment, an example and another module pass."
+      "proves": "One check names `.vue`, `.svelte`, `.astro`, `.mdx`, `.mts` and `.cts` files for all hosts, and lets a comment, an example and another module pass."
     },
     {
       "file": "tools/pms/host-contracts.mjs",
@@ -80,7 +80,18 @@
       "sets": [
         "unsupported-format-diagnostics"
       ],
-      "proves": "Vite, Rsbuild, Next with webpack and with Turbopack name each of the four files, from the archives."
+      "proves": "Vite, Rsbuild, Next with webpack and with Turbopack name each of the six files, from the archives."
+    },
+    {
+      "file": "tools/pms/host-contracts.mjs",
+      "text": "`${host.name}: a module of each extension`,",
+      "classes": [
+        "E5"
+      ],
+      "sets": [
+        "existing-host-mode-requalification"
+      ],
+      "proves": "A `.js`, `.jsx`, `.mjs`, `.ts` and `.tsx` module has its own styles in the built page of each host, from the archives."
     }
   ],
   "gaps": [],

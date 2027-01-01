@@ -700,6 +700,42 @@
       }
     },
     {
+      "id": "stylesheet-query",
+      "title": "a stylesheet with a query, or in an export",
+      "baseline": "alpha2",
+      "guide": [
+        "profile.closed.style-channel",
+        "export * from './theme.css'",
+        "import css from '@acme/ui/theme.css?inline'"
+      ],
+      "before": {
+        "files": {
+          "theme.css": "",
+          "theme.js": "import css from '@acme/ui/theme.css?inline';\nexport * from './theme.css';\nexport { css };\n"
+        },
+        "page": [
+          "create({ box: { opacity: 1 } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_FORBIDDEN_STYLE_CHANNEL",
+          "rule": "profile.closed.style-channel"
+        }
+      },
+      "after": {
+        "role": "page",
+        "files": {},
+        "expect": {
+          "accepted": true,
+          "cssEqualsBaseline": true
+        }
+      }
+    },
+    {
       "id": "computed-axis",
       "title": "a computed recipe key, read by the name of its constant",
       "baseline": "alpha2",

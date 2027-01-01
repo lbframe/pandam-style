@@ -948,8 +948,7 @@ const IN_OVERLAY = [
  * `{ origin, stop }`, and `dev()` maybe `reloads()`: each page load that the
  * host asked for, as a text with its reason. A build that fails throws what the host says. It has
  * `prefix` with the `files` that give it an asset prefix and the `path` of its
- * files then, and
- * `contracts: false` to leave out host-contracts.mjs, and `mdx` with the files
+ * files then, maybe `contracts: false` to leave out host-contracts.mjs, and `mdx` with the files
  * that let it read an MDX page. `browser` has `newPage`
  * and `colorScheme`, and `engines` are others like it, with a `name` and a
  * `version`: they get the first page, the links and the edit, and must compute
@@ -1425,6 +1424,7 @@ export async function qualifyHostPages({
       proxy,
       hostStyles: hostStyles.production,
       developmentStyles: hostStyles.development,
+      refusal: OPEN_PAGE.refusal,
       row(name, started, more) {
         row('production', name, started, []);
         Object.assign(report.modes.at(-1), more);
