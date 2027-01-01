@@ -704,6 +704,93 @@ describe('a chain of modules longer than `maxRelayDepth`', () => {
     ).toEqual([]);
   });
 
+  // #614: the module object of the chain is a name of the first module.
+  test.each([
+    [
+      'a member',
+      "import { ds } from './r0.js';\nconst create = ds.create;",
+      'ds.create',
+    ],
+    [
+      'a part',
+      "import { ds } from './r0.js';\nconst { create } = ds;",
+      'ds.create',
+    ],
+    [
+      'another name of it',
+      "import { ds } from './r0.js';\nconst other = ds;\nconst create = other.create;",
+      'ds.create',
+    ],
+    [
+      'a member of a member',
+      "import * as ui from './r0.js';\nconst create = ui.ds.create;",
+      'ds.create',
+    ],
+    [
+      'a part of a part',
+      "import * as ui from './r0.js';\nconst { ds: { create } } = ui;",
+      'ds.create',
+    ],
+  ])(
+    '%s of `export * as ds`: refused below the length, never above it',
+    (_name, head, exported) => {
+      h = openProject('valid');
+      chain(4);
+      write(h.project, 'src/r0.js', "export * as ds from './r1.js';\n");
+      page(`${head}\nexport const far = create;\n`);
+      for (const limit of [0, 1, 2, 3]) {
+        const report = revision(limit);
+        expect(report.findings).toEqual([]);
+        expect(relayGaps(report)).toMatchObject([
+          { source: './r0.js', exported, maxRelayDepth: limit },
+        ]);
+      }
+      const { validation } = revision(4);
+      expect(
+        validation.diagnostics.filter(
+          ({ rule }) => rule === 'coverage.relay-depth',
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  test('a module object in the middle of the chain, and one in another', () => {
+    h = openProject('valid');
+    chain(6);
+    write(h.project, 'src/r3.js', "export * as ds from './r4.js';\n");
+    write(h.project, 'src/r1.js', "export * as ui from './r2.js';\n");
+    page(
+      "import { ui } from './r0.js';\nexport const far = ui.ds.create({ box: { opacity: 0.35 } });\n",
+    );
+    const report = revision(4);
+    expect(report.findings).toEqual([]);
+    const [gap, ...others] = relayGaps(report);
+    expect(others).toEqual([]);
+    expect(gap).toMatchObject({ exported: 'ui.ds.create', local: 'ui' });
+    expect(gap.chain).toHaveLength(7);
+    const near = revision(6);
+    expect(near.findings).toEqual([]);
+    expect(relayGaps(near)).toEqual([]);
+    expect(css()).toContain('opacity:.35');
+  });
+
+  test('a member of the application in a far module object is not refused', () => {
+    h = openProject('valid');
+    chain(4);
+    write(h.project, 'src/r0.js', "export * as ds from './r1.js';\n");
+    write(
+      h.project,
+      'src/r1.js',
+      "export * from './r2.js';\nexport const Button = 1;\nexport const token = 2;\n",
+    );
+    page(
+      "import { ds } from './r0.js';\nexport const far = [ds.Button, ds.token, ds.unknown];\n",
+    );
+    const report = revision(1);
+    expect(report.findings).toEqual([]);
+    expect(report.validation.ok).toBe(true);
+  });
+
   test('a renamed and a default export are refused under the name of the page', () => {
     h = openProject('valid');
     chain(3);

@@ -57,7 +57,7 @@ These gave a wrong style without a message, and no longer do:
 | A frame or a `$use` with two properties of one side | The order of a style | #474 |
 | `textShadow` with a token that has `inset` or a spread | Refused | #529 |
 | Two global rules, one condition in two spellings | Refused | #533 |
-| `create` behind more modules than `maxRelayDepth` | Refused, with the chain | #558 |
+| `create`, or `ds.create`, behind more modules than `maxRelayDepth` | Refused, with the chain | #558, #614 |
 
 ## Hosts
 

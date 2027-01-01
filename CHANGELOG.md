@@ -150,7 +150,8 @@ with the text before and after.
   chain, must raise it.
 - An import of `create` or another helper through more modules than `maxRelayDepth` is refused,
   `PMS_COVERAGE_GAP`, rule `coverage.relay-depth`, with the chain and the number to try
-  (#558). Its styles were not compiled, `check` said nothing, and the page threw an error.
+  (#558), also when a module on the way has `export * as ds` and the page reads `ds.create`
+  (#614). Its styles were not compiled, `check` said nothing, and the page threw an error.
 - A correction of `designSystemFile` alone is enough. A session could still refuse the
   imports of the right name until it read the whole project again.
 - The order of the rules no longer follows the locale of the machine. An English machine
