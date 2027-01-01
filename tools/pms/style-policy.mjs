@@ -50,8 +50,8 @@ const OBSERVE = () => {
     sessionStorage.setItem('pms-style', String(next + 1));
   };
   // A message of the console has the hash of the whole text.
-  const keepText = (text) => {
-    const name = `pms-text-${text.length}-${text.slice(0, 160)}`;
+  const keepText = (text, kind = 'text') => {
+    const name = `pms-${kind}-${text.length}-${text.slice(0, 160)}`;
     if (sessionStorage.getItem(name) == null)
       sessionStorage.setItem(name, text);
   };
@@ -97,10 +97,14 @@ const OBSERVE = () => {
   const look = (node, by) => {
     if (!isElement(node)) return;
     for (const one of [node, ...node.querySelectorAll('style, [style]')]) {
-      if (one.localName === 'style')
+      if (one.localName === 'style') {
+        keepText(one.textContent, 'seen');
         add('style element', one, one.textContent, by);
-      if (one.hasAttribute('style'))
+      }
+      if (one.hasAttribute('style')) {
+        keepText(one.getAttribute('style'), 'seen');
         add('style attribute', one, one.getAttribute('style'), by);
+      }
     }
   };
   // No script is known here. In a shadow root, what comes with the content of the
@@ -219,15 +223,25 @@ const CONTROLS = ([name, texts]) => {
   attribute.setAttribute('style', texts.attribute);
 };
 
-/** Runs in the page: what the tab keeps of all its pages. */
+/**
+ * Runs in the page: what the tab keeps of all its pages. `texts` are those of
+ * the events, `seen` those of the elements.
+ */
 const KEPT = () => ({
   list: Array.from(
     { length: Number(sessionStorage.getItem('pms-style')) },
     (_, at) => JSON.parse(sessionStorage.getItem(`pms-style-${at}`)),
   ),
-  texts: Object.entries(sessionStorage)
-    .filter(([name]) => name.startsWith('pms-text-'))
-    .map(([, text]) => text),
+  ...Object.fromEntries(
+    Object.entries({ texts: 'pms-text-', seen: 'pms-seen-' }).map(
+      ([key, start]) => [
+        key,
+        Object.entries(sessionStorage)
+          .filter(([name]) => name.startsWith(start))
+          .map(([, text]) => text),
+      ],
+    ),
+  ),
 });
 
 /** Runs in the page: what it has now, and which control it applies. */
@@ -268,18 +282,44 @@ const isControl = ({ where, what }) =>
   what.includes(CONTROL) || where.includes(CONTROL);
 const isViolation = ({ kind }) => kind.startsWith('violation ');
 
-/** The styles of a page that the policy can refuse and that have no event. */
-const withoutEvent = (ofPage) => {
+// An element that left the page before its event gives it to the document, and
+// its text is lost: an overlay that a host replaces at once.
+const LEFT = {
+  'style element': 'violation style-src-elem',
+  'style attribute': 'violation style-src-attr',
+};
+const isOfDocument = ({ where, what }) =>
+  where === '#document' && what.trim() === 'inline';
+
+/**
+ * The styles of one page that the policy can refuse, against its events: those
+ * that have none, and the events of the document with the style of each one.
+ */
+const matched = (ofPage) => {
   const events = ofPage.filter(isViolation);
-  return ofPage.filter(({ kind, where, what }) => {
-    if (!/^style (element|attribute)$/.test(kind)) return false;
-    const text = `inline ${what}`.slice(0, 160);
-    const at = events.findIndex(
-      (event) => event.where === where && event.what === text,
-    );
-    if (at >= 0) events.splice(at, 1);
-    return at < 0;
-  });
+  const take = (isOne) => {
+    const at = events.findIndex(isOne);
+    return at < 0 ? null : events.splice(at, 1)[0];
+  };
+  const left = new Map();
+  const silent = ofPage
+    .filter(
+      ({ kind, where, what }) =>
+        kind in LEFT &&
+        !take(
+          (event) =>
+            event.where === where &&
+            event.what === `inline ${what}`.slice(0, 160),
+        ),
+    )
+    .filter((style) => {
+      const event = take(
+        (one) => isOfDocument(one) && one.kind === LEFT[style.kind],
+      );
+      if (event) left.set(event, style);
+      return !event;
+    });
+  return { silent, left };
 };
 
 /**
@@ -381,8 +421,14 @@ export async function observeStyles({ page, beforeScripts }) {
   let current = null;
   const hashes = new Set();
   const read = async () => {
-    const { list: kept, texts } = await page.evaluate(KEPT);
-    for (const text of [...texts, ...Object.values(CONTROL_TEXTS)])
+    const { list: kept, texts, seen } = await page.evaluate(KEPT);
+    // An event of the document has no text, so its element tells it.
+    const lost = kept.some((one) => one.errorPage == null && isOfDocument(one));
+    for (const text of [
+      ...texts,
+      ...(lost ? seen : []),
+      ...Object.values(CONTROL_TEXTS),
+    ])
       hashes.add(createHash('sha256').update(text).digest('base64'));
     const errorPages = new Set(kept.map(({ errorPage }) => errorPage));
     heard.length = 0;
@@ -425,7 +471,7 @@ export async function observeStyles({ page, beforeScripts }) {
       const excused =
         id === current
           ? 0
-          : Math.min(styles.length, withoutEvent(ofPage).length);
+          : Math.min(styles.length, matched(ofPage).silent.length);
       return told.length > ofPage.filter(isViolation).length + excused
         ? [told.at(-1).text]
         : [];
@@ -498,11 +544,18 @@ export async function observeStyles({ page, beforeScripts }) {
       if (adopted > 0) problems.push(`${adopted} adopted sheets`);
       problems.push(...missing);
       problems.push(...applied.map((one) => `a refused ${one} is applied`));
+      const isKnown = (one) => known.some((entry) => isOf(one, entry));
+      const pages = [...new Set(heard.map((one) => one.page))];
+      const left = new Map(
+        pages.flatMap((id) => [
+          ...matched(heard.filter((one) => one.page === id)).left,
+        ]),
+      );
       return [
         ...problems,
         ...heard
           .filter((one) => !isControl(one))
-          .filter((one) => !known.some((entry) => isOf(one, entry)))
+          .filter((one) => !isKnown(left.get(one) ?? one))
           .map(line),
       ];
     },

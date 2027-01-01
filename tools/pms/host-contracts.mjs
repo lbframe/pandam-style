@@ -395,9 +395,15 @@ export async function qualifyContracts({
       const answer = await fetch(live.origin + base);
       return { status: answer.status, text: await answer.text() };
     };
-    const { page } = await open(browser, live.origin + base);
+    // The host can load the page once more for the last edit (#604).
+    let page;
     try {
-      assert.equal(names(await page.evaluate(refusal)), false);
+      await until(async () => {
+        await page?.close();
+        page = null;
+        ({ page } = await open(browser, live.origin + base));
+        return !names(await page.evaluate(refusal));
+      }, `${host.name} development: a page that names no refused image`);
       fs.rmSync(path.join(host.root, PICTURE));
       await until(async () => {
         const { status, text } = await answerOf();
@@ -407,7 +413,7 @@ export async function qualifyContracts({
         return false;
       }, `${host.name} development: the name of the image that is gone`);
     } finally {
-      await page.close();
+      await page?.close();
     }
     host.write(PICTURE, IMAGE);
     await until(
