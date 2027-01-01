@@ -11,6 +11,7 @@ import test from 'node:test';
 import { createRsbuild } from '@rsbuild/core';
 import { pandamstyle } from '../src/index.js';
 import {
+  followsALinkedPackage,
   followsEachModule,
   randomEdits,
 } from '../../compiler/__tests__/pandamstyle/definition-modules-consumer.mjs';
@@ -66,6 +67,9 @@ export async function open(project) {
 
 test('a server follows each module of the definition', (t) =>
   followsEachModule(t, open));
+
+test('a server follows a linked package that goes and comes', (t) =>
+  followsALinkedPackage(t, open));
 
 test('edits at random give what a new server gives', (t) =>
   randomEdits(t, open));

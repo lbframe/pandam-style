@@ -589,24 +589,34 @@ export function pandamstyle(options = {}) {
     resourceFiles = watched.files;
     if (resourceFiles.length > 0) server?.watcher.add([...resourceFiles]);
     packageFiles = watched.packageFiles;
-    if (packageFiles.length === 0 && packageWatcher == null) return;
+    // Vite follows the directories of its root. Of a file outside, it does not
+    // tell that its directory went away or came back.
+    const followed = [
+      ...packageFiles,
+      ...resourceFiles.filter(
+        (file) => isNodeModules(file) || !within(root, file),
+      ),
+    ];
+    if (followed.length === 0 && packageWatcher == null) return;
     if (server != null) {
       packageWatcher ??= watchPackages(() => queuePackageEvent(record));
-      packageWatcher.follow([
-        ...packageFiles,
-        ...resourceFiles.filter(isNodeModules),
-      ]);
+      packageWatcher.follow(followed);
       // An edit can come between the load and this watcher. A load that failed
       // changed no watcher, and has not looked at the packages.
       if (definitionFault == null && packagesMoved()) queuePackageEvent(record);
     }
   }
 
-  // Vite sees no file of a directory that is missing. A watch of the directory
-  // above would see the output, and build for ever. So this writes a file.
+  // Vite sees no file of a directory that is missing, and no link that goes. A
+  // watch of the directory above would see the output, and build for ever. So
+  // this writes a file.
   function definitionWatchFiles() {
     const files = definitionLoader?.files() ?? [];
-    if (files.some((file) => !fs.existsSync(path.dirname(file)))) {
+    const followed = [...files, ...packageFiles, ...resourceFiles];
+    if (
+      packageFiles.length > 0 ||
+      files.some((file) => !fs.existsSync(path.dirname(file)))
+    ) {
       if (directoryReturned == null) {
         const directory = fs.mkdtempSync(
           path.join(os.tmpdir(), 'pandamstyle-watch-'),
@@ -614,11 +624,17 @@ export function pandamstyle(options = {}) {
         directoryReturned = path.join(directory, 'returned');
         fs.writeFileSync(directoryReturned, '');
       }
+      const record = owner;
       packageWatcher ??= watchPackages(() => {
-        if (packagesMoved()) fs.appendFileSync(directoryReturned, '.');
+        const buildAgain = () => fs.appendFileSync(directoryReturned, '.');
+        if (packagesMoved()) buildAgain();
+        else
+          void enqueue(async () => {
+            if ((await record.host.resourceFiles()).changed) buildAgain();
+          }).catch(() => {});
       });
     }
-    packageWatcher?.follow(files);
+    packageWatcher?.follow(followed);
     return directoryReturned == null ? files : [...files, directoryReturned];
   }
 
@@ -2529,7 +2545,11 @@ export function pandamstyle(options = {}) {
         watchDefinition();
       }
       if (this.meta.watchMode) {
-        await followResourceFiles();
+        await validateAndFollow((await currentState()).revision);
+        watchDefinition();
+        // An edit can come between the load and the watchers.
+        if (packagesMoved() && directoryReturned != null)
+          fs.appendFileSync(directoryReturned, '.');
         for (const file of [...resourceFiles, ...packageFiles])
           this.addWatchFile(file);
       }

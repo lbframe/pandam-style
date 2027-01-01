@@ -137,6 +137,7 @@ const definitionInputs = (owner) => [
     ...(owner.definitionPath == null ? [] : [owner.definitionPath]),
     ...(owner.definitionLoader?.files() ?? []),
     ...owner.resourcePaths,
+    ...owner.packageFiles,
   ]),
 ];
 
@@ -205,8 +206,8 @@ function settleLater(owner) {
 function restartForDefinition(owner) {
   void enqueue(owner, async () => {
     if (owner.closeRequested || owner.state !== 'committed') return;
-    const { changed, packageFiles } = await owner.host.resourceFiles();
-    if (!changed && !owner.definitionLoader?.moved(packageFiles)) return;
+    const { changed } = await owner.host.resourceFiles();
+    if (!changed && !owner.definitionLoader?.moved(owner.packageFiles)) return;
     for (const compiler of owner.compilers.keys())
       compiler.watching?.invalidate();
   }).catch(() => {});
@@ -380,9 +381,14 @@ async function refreshInputs(owner) {
   await flushWatcher(owner);
   await resynchronize(owner);
   const { changed, packageFiles } = await owner.host.resourceFiles();
+  // A refused revision can have lost the file whose return corrects it, such as
+  // the link to a package. So each of them stays until a revision passes.
+  const follow = (files) =>
+    (owner.packageFiles = [...new Set([...owner.packageFiles, ...files])]);
+  let passed;
   let definition;
   try {
-    definition = await movedDefinition(owner, packageFiles);
+    definition = await movedDefinition(owner, follow(packageFiles));
     // A font or an image of the definition can change without it.
     if (definition !== undefined || changed) {
       const current = await owner.project.current();
@@ -397,7 +403,9 @@ async function refreshInputs(owner) {
       });
     }
     const watched = await owner.host.resourceFiles();
-    owner.resourcePaths = [...watched.files, ...watched.packageFiles];
+    owner.resourcePaths = watched.files;
+    passed = watched.packageFiles;
+    follow(passed);
   } catch (error) {
     if (definition !== undefined) owner.definitionLoader?.refused(error);
     throw error;
@@ -409,6 +417,7 @@ async function refreshInputs(owner) {
     }
   }
   await validate(owner);
+  owner.packageFiles = passed;
 }
 
 async function generated(owner) {
@@ -592,6 +601,7 @@ export function createOwner(root, options, dev, distDir) {
     designPath: path.resolve(outDir, designFile),
     // The files that the definition names, missing ones too.
     resourcePaths: [],
+    packageFiles: [],
     // What loads the definition, and what watches the files that make it.
     definitionLoader:
       definitionPath == null ? null : createDefinitionLoader(definitionPath),

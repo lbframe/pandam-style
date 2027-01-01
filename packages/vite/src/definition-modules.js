@@ -38,7 +38,7 @@ export function createDefinitionModules(server, definitionPath, { tests }) {
       'ssr',
       {
         ...config,
-        // Without a watcher Vite keeps no answer about a file.
+        // Without a watcher Vite keeps no answer about a file by its path.
         server: { ...config.server, watch: null },
         environments: {
           ...config.environments,
@@ -84,7 +84,14 @@ export function createDefinitionModules(server, definitionPath, { tests }) {
   }
 
   async function load() {
-    const { moduleGraph, runner } = await opened();
+    const { moduleGraph, pluginContainer, runner } = await opened();
+    // The resolver of Vite keeps where it found a package, also when its link in
+    // `node_modules` has gone. It forgets that only when a file is deleted, so
+    // this tells it of one that never was there.
+    await pluginContainer.watchChange(
+      path.join(server.config.root, 'node_modules/.pandamstyle-definition'),
+      { event: 'delete' },
+    );
     moduleGraph.invalidateAll();
     runner.clearCache();
     missing.clear();

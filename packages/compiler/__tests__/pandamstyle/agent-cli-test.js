@@ -859,6 +859,34 @@ test('standalone contains both descriptors, reports child exit and releases its 
   expect(leaseNames(outDir)).toBe(0);
 });
 
+test('a standalone answer comes after the release of the output lease', async () => {
+  const { project, outDir } = openProject('valid');
+  fs.writeFileSync(
+    path.join(project, 'slow.mjs'),
+    `
+    import net from 'node:net';
+    const { close } = net.Server.prototype;
+    net.Server.prototype.close = function (...args) {
+      setTimeout(() => close.apply(this, args), 300);
+      return this;
+    };
+    export { default } from './pandamstyle.config.js';
+  `,
+  );
+  const { child, done } = createCli(project)([
+    'check',
+    '--owner',
+    'standalone',
+    '--session-input',
+    JSON.stringify({ config: 'slow.mjs', mode: 'standalone' }),
+  ]);
+  const held = new Promise((resolve) =>
+    child.stdout.once('data', () => resolve(leaseNames(outDir))),
+  );
+  expect(await held).toBe(0);
+  answer(await done, 0, 'check');
+});
+
 test('supervisor failures before a response use the exact SDK envelope', async () => {
   const { project } = openProject('valid');
   const start = createCli(project);

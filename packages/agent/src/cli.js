@@ -7,6 +7,7 @@
 
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseEnvelope } from '../bin/streams.js';
 import { parseInvocation } from './invocation.js';
 import { DISPOSAL_MS, runInvocation } from './run.js';
 
@@ -45,14 +46,16 @@ export function runStage(args, invocation, io) {
     let timer;
     let signalRequests = 0;
     const maxSignalRequests = invocation.check == null ? 1 : 2;
-    let answered = false;
+    // Given once the process has closed: a caller that goes on at the answer can
+    // then start a server, which needs the output lease of this process.
+    let answer = null;
     let settled = false;
     const finish = () => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       io.onStage(null);
-      if (!answered) io.failStage();
+      if (answer === null || !io.envelope(answer)) io.failStage();
       resolve();
     };
     const send = (message) =>
@@ -63,18 +66,18 @@ export function runStage(args, invocation, io) {
       if (settled) return;
       if (
         message?.kind === 'signal' &&
-        !answered &&
+        answer === null &&
         signalRequests < maxSignalRequests
       ) {
         signalRequests += 1;
         send({ kind: 'signal-state', aborted: io.signal().aborted });
-      } else if (message?.kind === 'envelope' && !answered) {
-        answered = io.envelope(message.line);
-        if (answered)
-          timer = setTimeout(() => {
-            io.log('dispose-timeout');
-            stage.kill('SIGKILL');
-          }, DISPOSAL_MS);
+      } else if (message?.kind === 'envelope' && answer === null) {
+        if (parseEnvelope(message.line) === null) return;
+        answer = message.line;
+        timer = setTimeout(() => {
+          io.log('dispose-timeout');
+          stage.kill('SIGKILL');
+        }, DISPOSAL_MS);
       } else if (message?.kind === 'log') {
         // The child's log vocabulary is smaller than the supervisor's.
         if (
@@ -87,7 +90,7 @@ export function runStage(args, invocation, io) {
     });
     stage.once('close', finish);
     stage.once('disconnect', () => {
-      if (!answered) stage.kill('SIGKILL');
+      if (answer === null) stage.kill('SIGKILL');
     });
     stage.once('error', () => {
       if (stage.pid == null) finish();

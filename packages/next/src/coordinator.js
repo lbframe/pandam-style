@@ -254,8 +254,12 @@ export async function createCoordinator(
   // CE-09.2: the fonts and images that the definition names, missing ones too.
   let resourceFiles = [];
   let packageWatcher = null;
-  async function followDefinition() {
+  // A refused revision can have lost the file whose return corrects it, such as
+  // the link to a package. So each of them stays until a revision passes.
+  async function followDefinition({ passed = false } = {}) {
+    const before = passed ? [] : packageFiles;
     ({ files: resourceFiles, packageFiles } = await host.resourceFiles());
+    packageFiles = [...new Set([...before, ...packageFiles])];
     if (command === 'build') return;
     const followed = [
       // A refused load has its own list: one of them has the correction.
@@ -752,6 +756,7 @@ export async function createCoordinator(
         validatedRevision = result.revision;
         invalidRevision = null;
         invalidError = null;
+        await followDefinition({ passed: true });
       }
       if (command === 'dev' && same(receipt?.associationRevision, revision))
         return await acceptTransport(receipt);
