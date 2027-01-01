@@ -47,7 +47,11 @@ const definition = {
   tokens: {
     spacing: { a: open('4px') },
     colors: { c: open('#123456'), d: open('rgb(1 2 3 / 0.5)') },
-    shadows: { s: open('0 1px 2px #123456, inset 0 0 1px red') },
+    shadows: {
+      s: open('0 1px 2px #123456, inset 0 0 1px red'),
+      // A text takes no inset (#529).
+      t: open('0 1px 2px #123456'),
+    },
     filters: { f: open('blur(2px) grayscale(0.2)') },
     opacities: { o: open('0.33') },
   },
@@ -82,7 +86,7 @@ const POOL = [
   ['backgroundClip', ['border-box', 'padding-box', 'content-box', 'text']],
   ['backgroundImage', [ref('shade'), gradients]],
   ['boxShadow', [token('shadows.s'), ref('lift'), layers]],
-  ['textShadow', [token('shadows.s')]],
+  ['textShadow', [token('shadows.t')]],
   ['opacity', [0, 0.5, 1, token('opacities.o')]],
   ['filter', ['grayscale(1)', token('filters.f')]],
   ['isolation', ['auto', 'isolate']],
@@ -140,18 +144,22 @@ function namespaces(mode) {
 // classes and the rules are the earlier ones, and the specificity decides that pair.
 // The `application-order` digest was taken again for #595: only the entries that
 // remove a longhand changed. The rules and the stylesheet are the earlier ones.
+// Taken again for #529: `textShadow` takes a token without `inset`. The compiler of
+// before gives the same default digest with it. The two others also changed for
+// #474: `$use` keeps its place, so 41 class lists have another order. The
+// classes, the rules and the stylesheet are the earlier ones.
 test.each([
   [
     'property-specificity',
-    '48769f977d74bdd14aa8ec5834cad1bcc2a0c6dd343d4ed9ede3ffc67b81b70a',
+    '2be5822fbdafe53b9bc9b1789d8727b6e4f81b5c3935b1d9d064d7efa7f4a1be',
   ],
   [
     'application-order',
-    'd03b68d52a45b93784c61ec191665858d6b171f6f5ae8b65266019f495267fec',
+    '0b31565f26666c38dd60f1682cc0330918b3ade058db39d8d06999922d7e4324',
   ],
   [
     'legacy-expand-shorthands',
-    'a815f94e3ddd8dae23dbc59955e7684c57d757ae1acbeb895c2fe2447a955557',
+    'eda115cc0f00f810805f84e0a3135cfb24d4b45e34313fc56c7a8b18c2e1c477',
   ],
 ])('%s output is the one of main', (styleResolution, expected) => {
   const result = compiler.compileStyles({

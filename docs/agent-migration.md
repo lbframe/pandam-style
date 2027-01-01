@@ -383,6 +383,17 @@ reads [Changes between versions](reference/version-changes.md) too.
 - Move a written `transform` to a `transform` resource, and `translate`, `rotate`,
   `scale`, `animation-direction`, `animation-fill-mode` and the others to approved
   values: [the table](reference/property-values.md#motion-and-transforms).
+- Replace `clip: rect(0, 0, 0, 0)`, which hides a text from the screen and keeps it for a
+  screen reader, with the pattern [`visuallyHidden`](reference/layout-patterns.md). For
+  another box out of the flow, write `clipPath: 'inset(50%)'`.
+- Delete `outline: none`. No style removes the focus ring of the browser. For another ring,
+  approve `outlineStyle: { values: ['solid'] }` and write
+  `outline: [{ outlineStyle: 'solid' }]` under
+  [`:focus-visible`](reference/property-values.md#borders-outlines-and-focus). Tell the user
+  when the design wants no ring at all.
+- Delete `-webkit-tap-highlight-color`, and write the look of a pressed element under `:active`.
+  To keep the highlight away, leave the declaration, on `html`, in a stylesheet that you do
+  not migrate.
 - `transform: none` in a rule for `:disabled` or for reduced motion stays
   `transform: { disabled: 'none' }`. It does not undo `translate`, `rotate` or `scale`.
 - List the properties of a transition by their authoring names,

@@ -104,6 +104,8 @@ boundary; this batch does not authenticate manually forged generated modules.
 
 Missing/ambiguous named imports use `PMS_FORBIDDEN_IMPORT`, rule
 `module.forwarding`, source location, structured forwarding issues and
-`context.repairShape`. Existing static-value/coverage/provenance diagnostics apply
+`context.repairShape`. A name of a generated module behind more modules than
+`engineOptions.maxRelayDepth` uses `PMS_COVERAGE_GAP`, rule `coverage.relay-depth`: the
+message and `context.chain` name the modules (#558). Existing static-value/coverage/provenance diagnostics apply
 when an unrecognized namespace member or ordinary value is used in a style.
 These limitations are not a claim of complete ECMAScript module support.

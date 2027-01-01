@@ -801,6 +801,9 @@ export function moduleSummaryOfFile(file) {
   return { unreadable: false, edges, importSources, parseLocation: null };
 }
 
+/** The modules between a page and the generated one, by default. */
+export const MAX_RELAY_DEPTH = 16;
+
 /**
  * Walks `request` from `fromFile` up to the design-system module.
  *
@@ -808,7 +811,8 @@ export function moduleSummaryOfFile(file) {
  * `chain` lists the files traversed so coverage can report them.
  * `modulePath` is null when the walk found no design system but stopped at the
  * depth budget. `unknownExports` lists what the module may export and the walk
- * could not bind, with the design-system exports each may be.
+ * could not bind, with the design-system exports each may be. `beyondDepth` lists
+ * the exports that come from a design system the budget did not reach.
  */
 /**
  * THE SESSION'S RELAY ANSWER STORE.
@@ -855,7 +859,7 @@ export function relayAnswerKey(fromFile, request, maxDepth) {
     firstHop = resolveRelativeFile(fromFile, request);
     context.firstHopCache.set(cacheKey, firstHop);
   }
-  return `${maxDepth ?? 16}\u0000${firstHop ?? ''}`;
+  return `${maxDepth ?? MAX_RELAY_DEPTH}\u0000${firstHop ?? ''}`;
 }
 
 export function resolveDesignSystemModule(fromFile, request, config = {}) {
@@ -882,7 +886,7 @@ export function resolveDesignSystemModule(fromFile, request, config = {}) {
     return computed;
   }
   if (workEliminated()) {
-    const key = `${resolutionKey(fromFile, request)}\u0000${config.maxDepth ?? 16}`;
+    const key = `${resolutionKey(fromFile, request)}\u0000${config.maxDepth ?? MAX_RELAY_DEPTH}`;
     if (context.designSystemCache.has(key)) {
       count('ds_module_walk_hits');
       return context.designSystemCache.get(key);
@@ -903,7 +907,7 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
   const systems = new Map();
   const artifactMismatches = new Map();
   const issues = [];
-  const budget = config.maxDepth ?? 16;
+  const budget = config.maxDepth ?? MAX_RELAY_DEPTH;
   const resolve = (file, source) =>
     source.startsWith('.')
       ? probeRelativeFile(file, source, resolutionDependencies)
@@ -1098,6 +1102,71 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
       }))
       .filter((u) => u.exported != null || u.designExports?.length !== 0);
   }
+  /**
+   * The exports of the first module that lead to a generated module, for a walk
+   * that the budget stopped: `[{ exported, chain }]`, with the modules from the
+   * first one to the generated one. Each module is read once, however deep it is.
+   */
+  function exportsBeyondDepth(first) {
+    const modules = new Map();
+    const pending = [first];
+    for (const module of pending) {
+      if (module == null || modules.has(module)) continue;
+      const entry = { sources: new Map(), specs: [], explicit: new Set() };
+      modules.set(module, entry);
+      const { ast } = parseModuleFile(module);
+      if (ast == null || ast.errors?.length > 0) continue;
+      const own = collectOwnExports(ast);
+      if (extractMarker(ast) != null) {
+        for (const name of own) entry.sources.set(name, null);
+        continue;
+      }
+      entry.specs = collectReexports(ast).map((spec) => ({
+        ...spec,
+        module: resolve(module, spec.request),
+      }));
+      entry.explicit = new Set([
+        ...own,
+        ...entry.specs
+          .filter(({ kind }) => kind !== 'star')
+          .map(({ exported }) => exported),
+      ]);
+      pending.push(...entry.specs.map((spec) => spec.module));
+    }
+    // From the deepest module up, until no module learns a name.
+    const upwards = [...modules.values()].reverse();
+    for (let learned = true; learned; ) {
+      learned = false;
+      for (const { sources, specs, explicit } of upwards)
+        for (const { kind, exported, imported, module } of specs) {
+          const names = [...(modules.get(module)?.sources.keys() ?? [])];
+          const found =
+            kind === 'star'
+              ? names
+                  .filter((name) => name !== 'default' && !explicit.has(name))
+                  .map((name) => [name, name])
+              : kind === 'namespace'
+                ? names.slice(0, 1).map((name) => [exported, name])
+                : names.includes(imported)
+                  ? [[exported, imported]]
+                  : [];
+          for (const [name, from] of found) {
+            if (sources.has(name)) continue;
+            sources.set(name, { module, name: from });
+            learned = true;
+          }
+        }
+    }
+    return [...(modules.get(first)?.sources.keys() ?? [])].map((exported) => {
+      const chain = [first];
+      let source = modules.get(first).sources.get(exported);
+      while (source != null) {
+        chain.push(source.module);
+        source = modules.get(source.module).sources.get(source.name);
+      }
+      return { exported, chain };
+    });
+  }
   const publicBinding = (b) =>
     b.kind !== 'namespace'
       ? b
@@ -1111,6 +1180,7 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
   // dependencies, but consumer-specific first-hop candidates are not shared.
   const file = resolveRelativeFile(fromFile, request);
   const result = walk(file, 0);
+  const beyondDepth = truncated ? exportsBeyondDepth(file) : [];
   // The cache owner's dependencies include existence/order inputs separately
   // from the modules whose bytes were read. This also runs for null answers.
   for (const candidate of resolutionDependencies) consulted?.add(candidate);
@@ -1136,6 +1206,7 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
       exportsOfRelay,
       unknownExports: unknownExportsOf(result.unknown),
       issues,
+      beyondDepth,
     };
   }
   // The current compiler compiles one generated system per project. Do not
@@ -1155,6 +1226,7 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
     consulted: [...readModules],
     resolutionDependencies: [...resolutionDependencies],
     issues,
+    beyondDepth,
   };
 }
 

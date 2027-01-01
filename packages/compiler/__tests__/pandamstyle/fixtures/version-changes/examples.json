@@ -651,10 +651,8 @@
       },
       "now": {
         "expect": {
-          "accepted": true,
-          "cssNotContains": [
-            "opacity:.5"
-          ]
+          "code": "PMS_COVERAGE_GAP",
+          "rule": "coverage.relay-depth"
         }
       },
       "after": {
@@ -929,6 +927,58 @@
       }
     },
     {
+      "id": "text-shadow-spread",
+      "title": "a shadow with a spread on `textShadow`",
+      "baseline": "alpha2",
+      "guide": [
+        "textShadow",
+        "token-value-out-of-domain"
+      ],
+      "before": {
+        "tokens": {
+          "shadows": {
+            "ink": {
+              "value": "0 1px 2px 1px #000000",
+              "visibility": "public"
+            }
+          }
+        },
+        "page": [
+          "create({ box: { textShadow: token('shadows.ink') } })"
+        ],
+        "expect": {
+          "accepted": true
+        }
+      },
+      "now": {
+        "expect": {
+          "code": "PMS_FORBIDDEN_VALUE",
+          "rule": "category-strict",
+          "reason": "token-value-out-of-domain"
+        }
+      },
+      "after": {
+        "role": "design-system",
+        "tokens": {
+          "shadows": {
+            "ink": {
+              "value": "0 1px 2px #000000",
+              "visibility": "public"
+            }
+          }
+        },
+        "page": [
+          "create({ box: { textShadow: token('shadows.ink') } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "text-shadow:"
+          ]
+        }
+      }
+    },
+    {
       "id": "disabled-hover",
       "title": "`:disabled` with a state of the pointer",
       "baseline": "alpha2",
@@ -1053,6 +1103,100 @@
           "accepted": true,
           "cssContains": [
             "@media"
+          ]
+        }
+      }
+    },
+    {
+      "id": "attribute-after-state",
+      "title": "an attribute after a pseudo-class",
+      "baseline": "alpha2",
+      "guide": [
+        ":hover[aria-selected=\"true\"]"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "both": ":hover[aria-selected=\"true\"]",
+            "selected": "[aria-selected=\"true\"]"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, both: 0.4, selected: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, selected: { base: 0.8, both: 0.8 }, both: 0.4 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "[aria-selected=\"true\"]"
+          ]
+        }
+      }
+    },
+    {
+      "id": "element-after-function",
+      "title": "a pseudo-element after a function",
+      "baseline": "alpha2",
+      "guide": [
+        ":hover:not(:disabled)::before"
+      ],
+      "before": {
+        "definition": {
+          "conditions": {
+            "guarded": ":hover:not(:disabled)::before",
+            "before": "::before"
+          }
+        },
+        "page": [
+          "create({ box: { opacity: { base: 1, guarded: 0.4, before: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.4",
+            "opacity:.8"
+          ]
+        }
+      },
+      "now": {
+        "expect": {
+          "accepted": true,
+          "cssOrder": [
+            "opacity:.8",
+            "opacity:.4"
+          ]
+        }
+      },
+      "after": {
+        "role": "page",
+        "page": [
+          "create({ box: { opacity: { base: 1, before: 0.8 } } })"
+        ],
+        "expect": {
+          "accepted": true,
+          "cssContains": [
+            "::before"
           ]
         }
       }

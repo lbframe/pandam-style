@@ -371,7 +371,7 @@ test('arms share a rule only when they need the same recent selectors', () => {
   const d = build({
     pair: '::before, ::after',
     marks: '::before, ::selection',
-    open: ':open, :where([data-open])',
+    open: ':open, :where(:empty)',
     level4: ':not([data-a], [data-b]), [data-c]',
     states: ':checked, :indeterminate',
     attrs: '[data-text="a:blank"], [data-ready]',
@@ -384,7 +384,7 @@ test('arms share a rule only when they need the same recent selectors', () => {
     '.x::before{opacity:.5}.x::selection{opacity:.5}',
   ]);
   expect(css('open')).toEqual([
-    '.x:open{opacity:.5}.x.x:where([data-open]){opacity:.5}',
+    '.x:open{opacity:.5}.x.x:where(:empty){opacity:.5}',
   ]);
   expect(css('level4')).toContain('.x:not([data-a], [data-b]){opacity:.5}');
   expect(css('states')).toEqual([

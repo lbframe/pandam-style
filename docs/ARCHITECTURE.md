@@ -48,6 +48,9 @@ divergent caches or host-specific publication truth. The accepted ADR discusses
 the original Vite/Next boundary; the present Rsbuild integration follows the
 same public compiler interface.
 
+An application has one stylesheet, with the rules of every route:
+[ADR 0012](architecture/adr/0012-one-stylesheet.md) says why and what it costs.
+
 ## Diagnostics and evidence
 
 Structured diagnostics are a versioned agent protocol, as recorded in

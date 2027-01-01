@@ -92,6 +92,28 @@ const KEEPS_RING = new Set(
   SURFACE_ROWS.filter((row) => row.keepsRing).map((row) => row.key),
 );
 
+const RING_NOTE =
+  "The definition approves the styles of a ring in `propertyDomains.outlineStyle`. Nothing removes the focus ring of the browser: leave the declaration out, or draw your own ring with `outline: [{ outlineStyle: 'solid' }]`.";
+// #520: what to write in place of a property that stays refused.
+const PROPERTY_NOTES = new Map([
+  [
+    'clip',
+    "Hide a text that a screen reader still reads with the pattern `visuallyHidden`, which the definition lists in `patterns`. Clip a box with `clipPath: 'inset(50%)'`.",
+  ],
+  [
+    'WebkitTapHighlightColor',
+    'The browser draws this highlight on a touch. Write the look of a pressed element under `:active`. To remove the highlight, write the property on `html` in a stylesheet of the application.',
+  ],
+  ...[...KEEPS_RING].map((key) => [key, RING_NOTE]),
+]);
+
+/** The end of a refusal that names the supported way, or an empty text. */
+export function propertyNote(property) {
+  const key = property?.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  const note = PROPERTY_NOTES.get(key);
+  return note == null ? '' : ` ${note}`;
+}
+
 /**
  * The effective domain of a descriptor. With an override, exactly the
  * override: a member it does not restate is empty, whatever `default` holds.
@@ -540,12 +562,12 @@ function approvableValue(descriptor, value) {
       // #498: a system color is a color as any other, and a color is a token.
       message: standard.tokens.includes('colors')
         ? `${shown} cannot be approved for ${property}: the color literals it takes are ${standard.values.join(', ')}. Declare any other color, a system color included, as a token in tokens.colors.`
-        : `${shown} cannot be approved for ${property}: the compiler admits only its reviewed values and grammar keywords and numbers (${descriptor.grammar}).`,
+        : `${shown} cannot be approved for ${property}: the compiler admits only its reviewed values and grammar keywords and numbers (${descriptor.grammar}).${propertyNote(property)}`,
     };
   }
   return {
     rule: 'grammar-mismatch',
-    message: `${shown} is not a value of ${property} (${descriptor.grammar}).`,
+    message: `${shown} is not a value of ${property} (${descriptor.grammar}).${propertyNote(property)}`,
   };
 }
 
@@ -595,7 +617,7 @@ export function normalizePropertyDomains(input, tokens = {}) {
         'unknown-property',
         property === 'all'
           ? ALL_NOTE
-          : `"${property}" is not a property the compiler describes.`,
+          : `"${property}" is not a property the compiler describes.${propertyNote(property)}`,
         {
           ...at,
           // The rows admitted by default: an opt-in row (CE-04.1, CE-04.3)
@@ -622,7 +644,7 @@ export function normalizePropertyDomains(input, tokens = {}) {
     if (descriptor.status !== 'standard' && descriptor.default == null) {
       fail(
         'platform-extension',
-        `"${property}" is a platform extension; platform extensions are not admitted.`,
+        `"${property}" is a platform extension; platform extensions are not admitted.${propertyNote(property)}`,
         {
           ...at,
           platform: descriptor.platform,

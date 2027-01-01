@@ -63,6 +63,20 @@ spec:
         path: docs/architecture/adr/0010-host-adapter-isolation.md
         section: consequences-and-acceptance-evidence
         sha256: e1960b62b4abaf733c51489230ccf12f2cae6e86905fb6f5f1e9f5da6eb6d022
+    - id: adr0012-decision
+      key: requirement.adr0012-decision
+      value: implemented
+      source:
+        path: docs/architecture/adr/0012-one-stylesheet.md
+        section: decision
+        sha256: dabab7ee94b0e056d7bcb762ea417e57d18c897606b3194063685e92fc68b3b9
+    - id: adr0012-consequences-and-acceptance-evidence
+      key: requirement.adr0012-consequences-and-acceptance-evidence
+      value: implemented
+      source:
+        path: docs/architecture/adr/0012-one-stylesheet.md
+        section: consequences-and-acceptance-evidence
+        sha256: 9e0d9fae227afe1c1578e40c7b70924c764d6d73f31650d1ba02a9c125515d42
     - id: package-architecture-v1-dependency-boundaries
       key: requirement.package-architecture-v1-dependency-boundaries
       value: implemented
@@ -118,7 +132,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: faf3920984b61b42add41778219961e0b118c98ddce34e3226d208ea329dc209
+        sha256: ff05a0967813af58447b5f0dc938a24ed71776d5a69a06bcd63feb943eed6e07
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented

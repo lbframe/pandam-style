@@ -356,6 +356,9 @@
               "CE-FX-PROP-webkit-tap-highlight-color (disposition-only); docs/research/ce-05.3-design-note.md, point 7"
             ]
           },
+          "owner": {
+            "enum": ["#520"]
+          },
           "withoutImportance": {
             "enum": ["default", "token", "approval"]
           },

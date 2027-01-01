@@ -651,3 +651,109 @@ test('a text of quotes and of content keeps its value and its rank', () => {
     }
   }
 }, 120000);
+
+// #533: equal texts must ask the same. The other way round is not promised.
+test('two conditions with one form match the same elements at each width', () => {
+  let state = 533;
+  const next = (size) => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return (state >>> 8) % size;
+  };
+  const pick = (list) => list[next(list.length)];
+  const some = (make, separator, most = 3) =>
+    [...new Set(Array.from({ length: 1 + next(most) }, make))].join(separator);
+  const SIMPLE = [
+    ':checked',
+    ':disabled',
+    ':required',
+    ':first-child',
+    '[data-a]',
+    '[data-a="x"]',
+    '[data-a=x]',
+    "[data-a='y']",
+  ];
+  const compound = (depth) =>
+    some(
+      () =>
+        depth > 0 && next(3) === 0
+          ? `:${pick(['is', 'where', 'not'])}(${some(() => complex(depth - 1), ', ')})`
+          : pick(SIMPLE),
+      '',
+    );
+  const complex = (depth) =>
+    next(4) === 0
+      ? `${compound(depth)}${pick([' ', ' > ', '>', ' + ', ' ~ '])}${compound(depth)}`
+      : compound(depth);
+  const selector = () =>
+    next(5) === 0
+      ? `:has(${pick(['', '> ', '+ '])}${complex(1)})`
+      : some(() => compound(2), ', ');
+  const feature = () => {
+    const size = pick([400, 500, 600]);
+    return pick([
+      `(min-width: ${size}px)`,
+      `(max-width: ${size}px)`,
+      `(width >= ${size}px)`,
+      `(${size}px <= width)`,
+      `(width < ${size}px)`,
+      `(${size}px > width)`,
+      `(400px <= width <= ${size}px)`,
+      '(orientation: portrait)',
+    ]);
+  };
+  const query = () =>
+    pick(['', '', '', 'not ', 'screen and ', 'only screen and ']) +
+    some(feature, pick([' and ', ' and ', ' or ']), 2);
+  const media = () => {
+    const text = some(query, ', ', 2);
+    // `or` needs brackets beside a type or `not`.
+    return /\bor\b/.test(text) && /not|screen/.test(text)
+      ? `@media ${feature()}`
+      : `@media ${text}`;
+  };
+  const conditions = Array.from({ length: 6000 }, (_, i) =>
+    i % 2 === 0
+      ? [selector()]
+      : Array.from({ length: 1 + next(2) }, () => media()),
+  );
+  const forms = conditions.map(compiler.conditionForm);
+  const input = (attributes) => `<input type="checkbox" ${attributes}>`;
+  const states = ['checked', 'disabled', 'required', 'data-a', 'data-a="x"'];
+  const inputs = Array.from({ length: 40 }, () =>
+    input(states.filter(() => next(2) === 0).join(' ')),
+  );
+  const body = `<div>${inputs.slice(0, 20).join('')}<section data-a="y">${inputs.slice(20).join('')}</section></div>`;
+  const matched = inBrowser(`<!doctype html><body><script>
+const conditions=${JSON.stringify(conditions).replaceAll('<', '\\u003c')};
+const read=()=>JSON.stringify([399,400,450,500,501,600,700].map(width=>{
+  const frame=document.createElement('iframe');
+  frame.style.cssText='width:'+width+'px;height:550px;border:0';
+  document.body.append(frame);
+  const inner=frame.contentDocument;
+  inner.open();inner.write(${JSON.stringify(body).replaceAll('<', '\\u003c')});inner.close();
+  const all=[...inner.querySelectorAll('*')];
+  const out=conditions.map(list=>list[0][0]==='@'
+    ?String(list.every(text=>frame.contentWindow.matchMedia(text.slice(7)).matches))
+    :all.map(element=>Number(element.matches(list[0]))).join(''));
+  frame.remove();
+  return out;
+}));
+</script>`);
+  const groups = new Map();
+  forms.forEach((form, i) => {
+    if (!groups.has(form)) groups.set(form, []);
+    groups.get(form).push(i);
+  });
+  let spellings = 0;
+  for (const [form, members] of groups) {
+    const texts = new Set(members.map((i) => conditions[i].join(' {')));
+    if (texts.size > 1) spellings += texts.size;
+    const answers = new Set(
+      members.map((i) => matched.map((answer) => answer[i]).join()),
+    );
+    expect([form, [...texts], answers.size]).toEqual([form, [...texts], 1]);
+  }
+  // Enough of them are written in several ways.
+  expect(spellings).toBeGreaterThan(500);
+  expect(new Set(matched.flat()).size).toBeGreaterThan(200);
+}, 60000);

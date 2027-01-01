@@ -70,7 +70,7 @@ What follows from it:
 - `registryDigest` does not cover the order of a definition, its descriptions, the targets
   or the engine options. Do not use it alone as the key of a cache.
 - `resourceOrigins` and `approvedResources` only refuse. `maxRelayDepth` changes a page only when more modules
-  than that lie between it and the design system: its styles are then not compiled.
+  than that lie between it and the design system: its import is then refused.
 - The files of a resource are inputs: their names in the output hold a digest of the bytes.
 - A package counts by its prefix, name, version and data, and by the bytes of its files. Its
   place does not count: linked or installed, it gives the same output. Another version

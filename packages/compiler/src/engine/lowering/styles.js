@@ -53,6 +53,7 @@ import {
 import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-domains';
 import { mixedWidthFinder } from '../../design-system/policy/width-units';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
+import { flattenNamespace } from '../atomic/create-set';
 import dashify from '../atomic/utils/dashify';
 import getPriority from '../ordering/property-priorities';
 import transformValue from '../atomic/utils/transform-value';
@@ -61,6 +62,7 @@ import generateLtr from '../atomic/direction/generate-ltr';
 import {
   admittedValues,
   ALL_NOTE,
+  propertyNote,
   effectivePropertiesOf,
   IMPORTANT_NOTE,
   isPrototypeName,
@@ -483,7 +485,7 @@ function unsupportedProperty(
       Codes.UNSUPPORTED_PROPERTY,
       'supported-properties.vendor-extension',
       () => ({
-        message: `The vendor extension ${property} is not a supported property.`,
+        message: `The vendor extension ${property} is not a supported property.${propertyNote(property)}`,
         source: where,
         context: {
           property,
@@ -524,7 +526,7 @@ function unsupportedProperty(
       message:
         property === 'all'
           ? ALL_NOTE
-          : `${literal === undefined ? `Property not covered by the profile: ${property}` : `${JSON.stringify(literal)} is not a value that ${property} takes`}.${hint == null ? '' : ` ${hint}`}`,
+          : `${literal === undefined ? `Property not covered by the profile: ${property}` : `${JSON.stringify(literal)} is not a value that ${property} takes`}.${hint == null ? '' : ` ${hint}`}${propertyNote(property)}`,
       source: where,
       context,
     };
@@ -1165,7 +1167,10 @@ function checkValue({
         : admitted.indexOf(refusal.canonical);
     if (at > 0) admitted.unshift(...admitted.splice(at, 1));
     const facts = refusal == null ? undefined : { reason: refusal.reason };
-    const note = refusal?.reason === 'important' ? ` ${IMPORTANT_NOTE}` : '';
+    const note =
+      refusal?.reason === 'important'
+        ? ` ${IMPORTANT_NOTE}`
+        : propertyNote(property);
     // The default opacity grid keeps its literal repair contract when a
     // typed token is also available. Explicit domains use their own shape.
     if (literalOnly || (property === 'opacity' && row.origin === 'default')) {
@@ -1393,6 +1398,10 @@ export function compileStyles({
     registry.resourceGraph == null
       ? null
       : ({ cssName, rule }) => keyframes.set(cssName, rule);
+  const engineOptions = {
+    ...normalizeEngineOptions(options),
+    __pmsCount: perfCollector() === null ? null : count,
+  };
   const policyStart = process.hrtime.bigint();
 
   for (const nsName of Object.keys(namespaces)) {
@@ -1461,8 +1470,16 @@ export function compileStyles({
             setOwnStyleValue(destination, css, {});
           destination = destination[css];
         }
-        if (lowered === null) delete destination[property];
-        else
+        // A second value of a property, which a `$use` or a block brings: it is
+        // where it is written, not where the first one was. The order says
+        // nothing in the default resolution.
+        if (
+          lowered === null ||
+          (engineOptions.styleResolution !== 'property-specificity' &&
+            Object.hasOwn(destination, property))
+        )
+          delete destination[property];
+        if (lowered !== null)
           setOwnStyleValue(
             destination,
             property,
@@ -1608,10 +1625,6 @@ export function compileStyles({
   }
   onNormalized?.(normalized);
 
-  const engineOptions = {
-    ...normalizeEngineOptions(options),
-    __pmsCount: perfCollector() === null ? null : count,
-  };
   // Atomic lowering is timed separately, so the policy figure EXCLUDES it.
   // Two nested numbers that are added by a reader is one number reported wrong;
   // the two phases are disjoint here, which makes the split exact rather than
@@ -1651,23 +1664,19 @@ function withKeyframes(injected, keyframes) {
 
 /**
  * The declarations of one frame in the order in which the classes of a style
- * apply, since a frame has no classes and its last declaration wins. The two
- * modes that apply a style as it is written keep the written order.
+ * apply, since a frame has no classes and its last declaration wins. The style
+ * resolution decides, as for a style, what a later declaration removes and
+ * which longhands a shorthand becomes.
  */
-export function frameDeclarations(frame, { styleResolution } = {}) {
-  const entries = Object.entries(frame);
-  if ((styleResolution ?? 'property-specificity') !== 'property-specificity')
-    return entries;
-  const places = new Map(
-    entries.map(([key]) => {
-      const css = dashify(key);
-      return [key, { css, priority: getPriority(css) }];
-    }),
-  );
-  return entries.sort(([keyA], [keyB]) => {
-    const [a, b] = [places.get(keyA), places.get(keyB)];
-    return a.priority - b.priority || compareText(a.css, b.css);
-  });
+export function frameDeclarations(frame, options) {
+  return flattenNamespace(frame, normalizeEngineOptions(options))
+    .filter(([, rule]) => rule.value != null)
+    .map(([, { property, value }]) => {
+      const css = dashify(property);
+      return { property, value, css, priority: getPriority(css) };
+    })
+    .sort((a, b) => a.priority - b.priority || compareText(a.css, b.css))
+    .map(({ property, value }) => [property, value]);
 }
 
 /**

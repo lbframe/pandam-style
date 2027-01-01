@@ -13,6 +13,7 @@ import {
 import { PROPERTY_SPECIFICITY_ONLY } from '../policy/layout-domains';
 import { conditionHint } from '../policy/condition-names';
 import { resourceHint } from '../policy/composite-forms';
+import { propertyNote } from '../policy/domains';
 import { addressKey, canonicalAddress } from '../semantics/schema';
 import { namedMessage, refusedName } from './refusals';
 import { resourceMessage } from './resources';
@@ -201,6 +202,12 @@ const RECIPE_STYLE_MESSAGES = {
   },
 };
 
+// Codes whose refusal can name the supported way of a property (#520).
+const NOTED_CODES = new Set([
+  Codes.UNSUPPORTED_PROPERTY,
+  Codes.FORBIDDEN_VALUE,
+]);
+
 export function recipeStyleDiagnostic(code, policyRule, site, facts) {
   const unsafeCondition =
     code === Codes.UNKNOWN_CONDITION && policyRule.startsWith('value-safety.');
@@ -225,7 +232,9 @@ export function recipeStyleDiagnostic(code, policyRule, site, facts) {
           : policyRule === 'supported-properties.not-admitted' &&
               resourceHint(site.property) != null
             ? `${message} ${resourceHint(site.property)}`
-            : message,
+            : NOTED_CODES.has(code) && site.property != null
+              ? `${message}${propertyNote(site.property)}`
+              : message,
     ...site,
     ...facts,
     ...(code === Codes.UNKNOWN_TOKEN ? { token: null } : {}),

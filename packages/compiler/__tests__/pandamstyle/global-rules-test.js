@@ -729,6 +729,101 @@ test('one element has one value for a property under a condition, whatever the o
     );
 });
 
+// #533: two spellings of one condition, as names or one inside the other.
+const ONE_CONDITION = [
+  [':hover:focus', ':focus:hover'],
+  [':hover:focus', [':focus', ':hover']],
+  [':hover', ':is(:hover)'],
+  [':hover', ':where( :hover )'],
+  [':hover:focus', ':is(:focus):hover'],
+  [':hover, :focus', ':focus, :hover'],
+  [':hover, :focus', ':is(:focus, :hover)'],
+  [':not(:hover, :focus)', ':not(:is(:focus, :hover))'],
+  [':has(> :hover:focus)', ':has( > :focus:hover )'],
+  [':hover::before', ['::before', ':hover']],
+  ['[data-a="x"]', '[data-a=x]'],
+  ["[data-a='x']:hover", ':HOVER[data-a = "x"]'],
+  ['@media (min-width: 600px)', '@media (width >= 600px)'],
+  ['@media (min-width: 600px)', '@media (600.0px <= width)'],
+  ['@media (min-width: 600px)', '@media all and (min-width:600PX)'],
+  [
+    '@media (300px <= width <= 700px)',
+    ['@media (max-width: 700px)', '@media (min-width: 300px)'],
+  ],
+  ['@media print, (min-width: 1px)', '@media (width >= 1px), print'],
+  ['@media screen and (hover: hover)', '@media only screen and (hover: hover)'],
+  ['@container card (min-width: 1px)', '@container card (width >= 1px)'],
+];
+// The last ones ask the same, and property-values.md names them.
+const TWO_CONDITIONS = [
+  [':hover', ':focus'],
+  [':hover', ':hover:focus'],
+  [':hover', ':hover, :focus'],
+  [':hover', ':not(:hover)'],
+  [':hover', ':hover::before'],
+  ['::after', '::before'],
+  [':has(:hover)', ':has(> :hover)'],
+  [':has(:hover:focus)', ':has(:hover :focus)'],
+  [':is([data-a] > :hover)', ':is(:hover > [data-a])'],
+  ['[data-a="x"]', '[data-a="X"]'],
+  ['[data-a="x"]', '[data-a="x" i]'],
+  ['[data-a="x"]', '[data-a^="x"]'],
+  ['@media (min-width: 600px)', '@media (width > 600px)'],
+  ['@media (min-width: 600px)', '@media (max-width: 600px)'],
+  ['@media (min-width: 600px)', '@media (min-height: 600px)'],
+  ['@media (min-width: 600px)', '@container (min-width: 600px)'],
+  ['@media screen', '@media print'],
+  ['@media (min-width: 1px), print', '@media print'],
+  ['@container card (min-width: 1px)', '@container (min-width: 1px)'],
+  [
+    '@container (min-width: 1px) and (max-width: 9px)',
+    ['@container (min-width: 1px)', '@container (max-width: 9px)'],
+  ],
+  ['@media (min-width: 16px)', '@media (min-width: 1rem)'],
+  ['@media (min-width: 1px)', '@media not (width < 1px)'],
+  [':hover', ':not(:not(:hover))'],
+  [':first-child', ':nth-child(1)'],
+  [':nth-child(odd)', ':nth-child(2n+1)'],
+  ['@supports (gap: 1px)', '@supports (gap: 1px) and (color: red)'],
+];
+const conflictsOf = ([one, two], elements = ['p']) => {
+  const conditions = {};
+  const under = (written, name) =>
+    [written].flat().reduceRight(
+      (style, css, i) => {
+        conditions[`${name}${i}`] = css;
+        return { [`_${name}${i}`]: style };
+      },
+      { color: token('colors.ink') },
+    );
+  const resources = {
+    first: global(['p'], under(one, 'a')),
+    second: global(elements, under(two, 'b')),
+  };
+  return refusalsOf(() => build({ conditions, resources })).map(
+    ({ context }) => [context.reason, context.resource, context.property],
+  );
+};
+test.each(ONE_CONDITION)('%s and %s are one condition', (one, two) => {
+  const conflict = [['global-conflict', 'second', 'color']];
+  expect(conflictsOf([one, two])).toEqual(conflict);
+  expect(conflictsOf([two, one])).toEqual(conflict);
+  expect(conflictsOf([one, two], ['h1'])).toEqual([]);
+});
+test.each(TWO_CONDITIONS)('%s and %s are compared as two', (one, two) => {
+  expect(conflictsOf([one, two])).toEqual([]);
+  expect(conflictsOf([one, one])).toHaveLength(1);
+});
+test('one global rule with two spellings of a condition keeps the order of a style', () => {
+  const conditions = { a: ':hover', b: ':is(:hover)' };
+  const both = { a: token('colors.ink'), b: token('colors.link') };
+  expect(
+    refusalsOf(() =>
+      build({ conditions, resources: { r: global(['p'], { color: both }) } }),
+    ),
+  ).toEqual([]);
+});
+
 test('the conditions decide between two global rules, never the names of the elements', () => {
   const [ink, link] = [token('colors.ink'), token('colors.link')];
   const conditions = {

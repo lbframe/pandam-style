@@ -490,7 +490,8 @@ scroll offsets, corners, sizes and overscroll:
 When two conditions match, their place in the map or the block does not decide which
 one wins for a property. Their weight does. From light to heavy: `@supports`, the
 pseudo-classes, `@media`, `@container`, an attribute such as
-`[aria-disabled="true"]`, a pseudo-element.
+`[aria-disabled="true"]`, a pseudo-element. An attribute has this weight wherever it is
+written: `:hover[data-open]`, `[data-open]:hover`, `:is([data-open])`.
 
 - Common pseudo-classes, from light to heavy: `:checked`, `:invalid`, `:hover`,
   `:focus-within`, `:focus`, `:focus-visible`, `:active`, `:disabled`. So `disabled`
@@ -527,7 +528,9 @@ pseudo-classes, `@media`, `@container`, an attribute such as
   `:hover:not(:disabled)`. When two selectors have one weight, the states that must
   hold on the element decide, the heaviest first, then those of another element, as in
   `:has(:active)`. A state inside `:not()` does not count. A list counts as its
-  heaviest state. The specificity of CSS stays: `:hover:not(:disabled)` wins over a bare
+  heaviest state. An attribute is heavier than each state there too:
+  `:has([aria-invalid="true"])` wins over `:has(:focus-visible)`. In one list with a state,
+  as in `:is(:hover, [data-hover])`, the attribute need not hold and does not count. The specificity of CSS stays: `:hover:not(:disabled)` wins over a bare
   `:active`, so write the same guard on each state.
 - Two `@supports`, two attributes, or two selectors with the same states, take the
   alphabetical order of their CSS text: the later one wins.
@@ -602,8 +605,8 @@ A page writes `token('sizes.page')`. It cannot write a list itself.
 - The compiler puts each value after the first under an `@supports` that declares it.
   Two declarations of one custom property would never fall back: a browser accepts any
   text there, and an unknown value then gives the inherited or the initial value.
-- A list in `shadows` is tested as a `box-shadow`. A later value with `inset` or a
-  spread length passes that test, so it has no fallback in `textShadow`.
+- `text-shadow` has no spread length and no `inset`. A `shadows` token with one of them is
+  refused where `textShadow` uses it, alone, in a list, under a condition or in a theme.
 - The browser targets require the first value. The others are optional: where a browser
   lacks one, the build reports `PMS_TARGET_ENHANCEMENT_DEGRADED`.
 
@@ -977,8 +980,8 @@ written name such as `'spin'` is refused, also when another stylesheet defines i
 The stylesheet has an `@keyframes` rule only when a style that names it is
 published. Its name comes from the emitted frames: two equal animations are one
 rule, and an edit of a frame gives another name. A frame refuses `!important`, a
-condition and [the properties that CSS ignores there](#motion-and-transforms). By default a longhand wins over its shorthand in
-a frame, as in a style.
+condition and [the properties that CSS ignores there](#motion-and-transforms). The declarations of a frame have the order
+of a style, in each style resolution: by default a longhand wins over its shorthand.
 
 An undeclared, incompatible or cyclic reference stops compilation. A public
 resource cannot reference a private resource or select a private token.
@@ -1210,6 +1213,18 @@ condition in `style`, which takes what the style of a recipe takes, private toke
 included. Two global rules cannot give one element the same property under the same
 condition: the refusal has the reason `global-conflict` and names both. Their order in the
 definition changes nothing.
+
+The spelling of the condition does not count: `:hover:focus` and `:focus:hover`, `:hover` and
+`:is(:hover)`, two orders of one list, one condition inside another and
+`(min-width: 600px)` and `(width >= 600px)` are one condition. These are compared as two, and
+[the order of conditions](#order-of-conditions) then decides without a message:
+
+- two units, such as `16px` and `1rem`;
+- a query with `not` or `or`, and the same one written without it;
+- `:not(:not(:hover))` and `:hover`, or `:first-child` and `:nth-child(1)`;
+- two spellings of one `@supports`;
+- one `@container` with `and`, and two `@container` around each other: they can be two elements;
+- a condition that holds more often than another, such as `:hover, :focus` and `:hover`.
 
 **`reset`.** `'base'` is the only value. Without the field there is no reset. It sets:
 

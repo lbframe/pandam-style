@@ -482,6 +482,23 @@ const PAGES = {
     fixes: ['make-import-static placeholder'],
     next: ['edit-source'],
   },
+  'PMS_COVERAGE_GAP/coverage.relay-depth': {
+    // The default follows 16 modules after the first one.
+    files: Object.fromEntries(
+      Array.from({ length: 17 }, (_, i) => [
+        `src/relay${i}.js`,
+        `export * from '${i === 16 ? '../generated/design.pandamstyle' : `./relay${i + 1}`}';\n`,
+      ]),
+    ),
+    source: "import { create } from './relay0';\ncreate({ box: {} });",
+    accepted: "import { create } from './relay1';\ncreate({ box: {} });",
+    target: { source: './relay0', exported: 'create', maxRelayDepth: 16 },
+    cause: 'incomplete-validation',
+    reason: 'relay-depth-exceeded',
+    fixes: ['use-forwarded-binding placeholder'],
+    next: ['edit-source'],
+    anchor: 'structural',
+  },
   'PMS_COVERAGE_GAP/coverage.source-syntax': {
     source: 'export const = 3;',
     accepted: 'export const three = 3;',
@@ -616,8 +633,18 @@ describe('the contract of each page rule', () => {
   afterAll(() => project?.close());
 
   test.each(Object.entries(PAGES))('%s', async (key, example) => {
-    const { source, accepted, choice, list, target, anchor, ...wanted } =
-      example;
+    const {
+      source,
+      accepted,
+      choice,
+      list,
+      target,
+      anchor,
+      files = {},
+      ...wanted
+    } = example;
+    for (const [name, text] of Object.entries(files))
+      fs.writeFileSync(project.fixture.src(name), text);
     const { response, document } = await check(project, source);
     expect(document.ok).toBe(false);
     const record = document.diagnostics.find(

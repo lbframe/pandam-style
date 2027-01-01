@@ -250,6 +250,83 @@ describe('the proof records of the core evolution', () => {
       /FORMS-V1: the new expectation is a list of diagnostics/,
     ],
     [
+      'an amended rule twice',
+      'amendments.v1',
+      (record) => {
+        const { rules } = amended(record, 'SSR-C1').now;
+        rules.push(rules[0]);
+      },
+      /SSR-C1: a rule twice: .*route#001/,
+    ],
+    [
+      'an amended state twice',
+      'amendments.v1',
+      (record) => amended(record, 'SSR-C1').now.states.push('wide rest'),
+      /SSR-C1: a state twice: wide rest/,
+    ],
+    [
+      'an amended diagnostic twice',
+      'amendments.v1',
+      (record) => {
+        const { diagnostics } = amended(record, 'NOTICES-V1').now;
+        diagnostics.push(diagnostics[0]);
+      },
+      /NOTICES-V1: a diagnostic twice: .*value:text-wrap\/pretty/,
+    ],
+    ...[
+      ['the record', (record) => record, 'record'],
+      ['an amendment', (record) => amended(record, 'FORMS-V1'), 'amendment'],
+      [
+        'the evidence',
+        (record) => amended(record, 'FORMS-V1').evidence,
+        'evidence',
+      ],
+      [
+        'a diagnostic',
+        (record) => amended(record, 'FORMS-V1').now.diagnostics[0],
+        'diagnostic',
+      ],
+      [
+        'a place',
+        (record) => amended(record, 'FORMS-V1').now.diagnostics[0].place,
+        'place',
+      ],
+      ['a stylesheet', (record) => amended(record, 'SSR-C1').now, 'stylesheet'],
+      ['a rule', (record) => amended(record, 'SSR-C1').now.rules[0], 'rule'],
+      ['a cost', (record) => amended(record, 'SSR-C1').now.cost, 'cost'],
+    ].map(([name, find, kind]) => [
+      `an unknown key of ${name}`,
+      'amendments.v1',
+      (record) => {
+        find(record).atLeast = 1;
+      },
+      new RegExp(`atLeast is no part of the ${kind}`),
+    ]),
+    [
+      'an amendment without its cost',
+      'amendments.v1',
+      (record) => {
+        delete amended(record, 'SSR-C1').now.cost;
+      },
+      /SSR-C1: the stylesheet has no cost/,
+    ],
+    [
+      'an evidence that names another record',
+      'amendments.v1',
+      (record) => {
+        amended(record, 'FORMS-V1').evidence.record = 'tests/none.v1.json';
+      },
+      /FORMS-V1: the evidence is .*forms\.v1\.json, not tests\/none/,
+    ],
+    [
+      'a corpus that is not the corpus',
+      'amendments.v1',
+      (record) => {
+        record.corpus = 'tests/none.v1.json';
+      },
+      /tests\/none\.v1\.json is not the corpus/,
+    ],
+    [
       'an amendment that matches nothing',
       'amendments.v1',
       (record) => {
@@ -391,7 +468,8 @@ describe('the amended expectations', () => {
       [path.join(proofs, 'amendments.mjs'), ...args],
       { encoding: 'utf8' },
     );
-  const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const read = (file, parse = JSON.parse) =>
+    parse(fs.readFileSync(file, 'utf8'));
   const problemsOf = (change) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-ce152-'));
     try {
@@ -451,7 +529,58 @@ describe('the amended expectations', () => {
       /CONTENT-V1: a missing place: .*"value":"avoid","conditions":\[\]/,
     );
     expect(stderr).toMatch(
-      /the stylesheet has not route#006: \.x \{ max-width: var\(--x\) \/\* 421px/,
+      /<section> \.settings-panel has not route#006: \.x \{ max-width: var\(--x\) \/\* 421px/,
+    );
+  }, 60000);
+
+  test('miss each declaration of the second route that its elements lose', () => {
+    // Seven of the thirteen are also declarations of the first route.
+    const rows = read(path.join(migrated, '../accounting.v1.json'))
+      .pages.flatMap((page) => page.rows)
+      .filter(({ id }) => id.includes('-SSR-01:route#'));
+    const edits = rows.map(({ at: [place] }) => {
+      const [file, line] = place.split(':');
+      const source = read(path.join(migrated, '..', file), String).split('\n');
+      const text = source[line - 1].trim();
+      // The hint has its whole style on one line.
+      const style = /\{.*\}/.exec(text)?.[0];
+      return {
+        file,
+        line: Number(line),
+        from: style ?? text,
+        to: style == null ? '' : '{}',
+      };
+    });
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { measureAmendments } = await import(${JSON.stringify(path.join(proofs, 'amendments.mjs'))});
+        const [record, edits] = process.argv.slice(1).map((text) => JSON.parse(text));
+        const found = [];
+        for (const edit of edits) found.push(await measureAmendments(record, [edit]));
+        process.stdout.write(JSON.stringify(found));`,
+        JSON.stringify({
+          amendments: read(committed).amendments.filter(
+            ({ id }) => id === 'SSR-C1',
+          ),
+        }),
+        JSON.stringify(edits),
+      ],
+      { encoding: 'utf8' },
+    );
+    expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
+    const found = JSON.parse(stdout).map((problems) => [
+      ...new Set(problems.map((one) => /route#\d+/.exec(one)?.[0] ?? one)),
+    ]);
+    const hint = ['route#012', 'route#013'];
+    expect(rows).toHaveLength(13);
+    expect(found).toEqual(
+      rows.map(({ id }) => {
+        const own = id.split(':')[1];
+        return hint.includes(own) ? hint : [own];
+      }),
     );
   }, 60000);
 
