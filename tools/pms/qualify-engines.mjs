@@ -15,7 +15,8 @@
 // The engine must also keep each rule and each declaration: what it drops, it
 // drops on both sides, and the values would be equal. Each case is also read
 // without its own rule, and something must show that loss: a value, or the text
-// of a condition that does not hold in the page.
+// of a condition that does not hold in the page, or of a declaration that
+// `getComputedStyle` has no value for.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -132,6 +133,16 @@ const COMPARE = ([cases, states]) => {
       texts.push(rule.conditionText ?? rule.cssText.split('{')[0]);
     return texts.join(' in ');
   };
+  // What the rule of a case declares, of the names that `getComputedStyle` has no
+  // value for: WebKit does not give `page`.
+  const unreadOf = (sheet) => {
+    const values = getComputedStyle(targets[0]);
+    const style = leaves(sheet.cssRules).at(-1)?.style;
+    return [...declared]
+      .filter((name) => values.getPropertyValue(name) === '')
+      .map((name) => `${name}: ${style?.getPropertyValue(name) ?? ''}`)
+      .join('; ');
+  };
   const sheets = ['without', 'ours', 'plain'].map(() => {
     const style = document.createElement('style');
     document.head.append(style);
@@ -171,7 +182,8 @@ const COMPARE = ([cases, states]) => {
       declared = new Set(
         leaves(theirs.sheet.cssRules).flatMap((rule) => [...rule.style]),
       );
-      const lostCondition = condition && conditionOf(ours.sheet);
+      const textOf = condition ? conditionOf : unreadOf;
+      const lostText = textOf(ours.sheet);
       // The first value that the element can have before, and that shows the loss.
       const isSeen = without.some((declaration) => {
         base.textContent = `.without { ${declaration} }`;
@@ -185,17 +197,13 @@ const COMPARE = ([cases, states]) => {
       });
       if (!isSeen) base.textContent = `.without { ${without[0]} }`;
       ours.textContent = css;
-      const conditions =
-        condition && [ours, theirs].map((one) => conditionOf(one.sheet));
+      const texts = [ours, theirs].map((one) => textOf(one.sheet));
       const result = {
         dropped: dropped(ours.sheet, css),
         droppedPlain: dropped(theirs.sheet, plain),
-        // The values cannot tell, so the text of the condition does.
-        condition:
-          !isSeen && condition && conditions[0] !== conditions[1]
-            ? conditions.join(', plain ')
-            : null,
-        seen: isSeen || (condition && lostCondition !== conditions[1]),
+        // The values cannot tell, so the text of the rule does.
+        text: !isSeen && texts[0] !== texts[1] ? texts.join(', plain ') : null,
+        seen: isSeen || lostText !== texts[1],
         // Neither the query nor its negation: the engine does not know it.
         unknown:
           media != null &&
@@ -246,7 +254,7 @@ async function compareCases(engine, cases) {
     unknown: false,
     different: [],
     compared: 0,
-    condition: null,
+    text: null,
     seen: false,
   }));
   // The two schemes have a page each, at the same time.
@@ -285,7 +293,7 @@ async function compareCases(engine, cases) {
         result[name] = found[name];
       result.different.push(...found.different);
       result.compared += found.compared;
-      result.condition ??= found.condition;
+      result.text ??= found.text;
       result.seen ||= found.seen;
     });
   return results;
@@ -302,7 +310,7 @@ function engineProblems(results, port) {
       droppedPlain,
       unknown,
       different,
-      condition,
+      text,
       seen,
     }) => {
       const lost = [
@@ -313,7 +321,7 @@ function engineProblems(results, port) {
       if (known && lost.length > 0) used.add(known);
       return [
         ...different.map((one) => `${id}: ${one}`),
-        ...(condition ? [`${id}: the condition is ${condition}`] : []),
+        ...(text ? [`${id}: the rule is ${text}`] : []),
         ...(admitted && !known && lost.length === 0 && !seen
           ? [`${id}: nothing shows the loss of its rule`]
           : []),
@@ -362,6 +370,10 @@ const FAULTS = {
   },
   'a condition that does not hold, and is lost': (_, find) => {
     const one = find('@media print');
+    return { ...one, css: one.lost };
+  },
+  'a value that WebKit does not give, and is lost': (_, find) => {
+    const one = find('page: cover');
     return { ...one, css: one.lost };
   },
   'a case that cannot fail': (_, find) => ({

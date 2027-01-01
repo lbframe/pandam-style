@@ -460,6 +460,7 @@ const OTHERS = [
   '2',
   'red',
   '1px 1px',
+  'red red',
   '1deg',
   'other',
   '"abcd"',
