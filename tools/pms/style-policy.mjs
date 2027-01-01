@@ -56,6 +56,8 @@ const OBSERVE = () => {
       sessionStorage.setItem(name, text);
   };
   const page = String(Math.random());
+  // The messages of the console that follow are of this page, in each engine.
+  if (window === window.top) console.debug(`pms-page ${page}`);
   // Each page of the project has this element, also when no script runs.
   addEventListener('DOMContentLoaded', () => {
     if (document.querySelector('#page') == null) tell({ errorPage: page });
@@ -266,6 +268,20 @@ const isControl = ({ where, what }) =>
   what.includes(CONTROL) || where.includes(CONTROL);
 const isViolation = ({ kind }) => kind.startsWith('violation ');
 
+/** The styles of a page that the policy can refuse and that have no event. */
+const withoutEvent = (ofPage) => {
+  const events = ofPage.filter(isViolation);
+  return ofPage.filter(({ kind, where, what }) => {
+    if (!/^style (element|attribute)$/.test(kind)) return false;
+    const text = `inline ${what}`.slice(0, 160);
+    const at = events.findIndex(
+      (event) => event.where === where && event.what === text,
+    );
+    if (at >= 0) events.splice(at, 1);
+    return at < 0;
+  });
+};
+
 /**
  * What the hosts do with styles for their own use, by host and mode. `where` is
  * the element, `what` its text and `by` the nearest frame of the script. Anything
@@ -361,6 +377,8 @@ const line = ({ kind, where, what, by }) =>
 export async function observeStyles({ page, beforeScripts }) {
   const heard = [];
   const refusals = [];
+  // The page that the console tells of, or null before the first one.
+  let current = null;
   const hashes = new Set();
   const read = async () => {
     const { list: kept, texts } = await page.evaluate(KEPT);
@@ -373,13 +391,13 @@ export async function observeStyles({ page, beforeScripts }) {
         heard.push({ ...one, errorPage: errorPages.has(one.page) });
   };
   // A page that is replaced at once can tell the console and lose the event. The
-  // same text is heard in another page, or it is a problem. WebKit gives no
-  // hash, so its messages are counted. So are the texts of attributes that
-  // Firefox emptied, whose hash nobody can compute: each one needs an element.
+  // same text is heard in another page, or it is a problem: Chromium and Firefox
+  // give its hash. The texts of attributes that Firefox emptied have a hash that
+  // nobody can compute, so they are counted: each one needs an element.
   const refusedOnly = () => {
     const hashOf = (text) => /'sha256-([^']+)'/.exec(text)?.[1];
-    const others = refusals.filter((text) => hashOf(text) == null);
-    const unknown = refusals.filter(
+    const texts = refusals.map(({ text }) => text);
+    const unknown = texts.filter(
       (text) => hashOf(text) && !hashes.has(hashOf(text)),
     );
     const lost = unknown.filter((text) => text.includes('style-src-attr'));
@@ -388,18 +406,38 @@ export async function observeStyles({ page, beforeScripts }) {
       ...(new Set(lost.map(hashOf)).size > emptied.length
         ? unknown
         : unknown.filter((text) => !lost.includes(text))),
-      ...(others.length > heard.filter(isViolation).length
-        ? others.slice(-1)
-        : []),
+      ...unexplained(refusals.filter(({ text }) => hashOf(text) == null)),
     ];
   };
+  // WebKit gives no hash, so its messages are counted, page by page: each one
+  // needs an event of its page. Of a page that was replaced, a style can have
+  // lost its event. Its element was still seen, so a refused style counts with
+  // that, and the element has to be of the host. A page that stays and a refused
+  // file have no such excuse.
+  // What WebKit does not tell of a replaced page: which style a message is of.
+  // One that no element shows passes when another element there has no event.
+  // Chromium and Firefox tell it by the hash.
+  const unexplained = (others) =>
+    [...new Set(others.map((one) => one.page))].flatMap((id) => {
+      const told = others.filter((one) => one.page === id);
+      const ofPage = heard.filter((one) => one.page === id);
+      const styles = told.filter(({ text }) => /refused to apply/i.test(text));
+      const excused =
+        id === current
+          ? 0
+          : Math.min(styles.length, withoutEvent(ofPage).length);
+      return told.length > ofPage.filter(isViolation).length + excused
+        ? [told.at(-1).text]
+        : [];
+    });
   await beforeScripts(page, `(${OBSERVE})();`);
   return {
     heard,
     /** Whether a message of the console is about the policy. It is kept. */
     refuses(text) {
+      current = /^pms-page (\S+)$/.exec(text)?.[1] ?? current;
       const refused = isPolicyMessage(text);
-      if (refused) refusals.push(text);
+      if (refused) refusals.push({ text, page: current });
       return refused;
     },
     /** Of a page that runs no script: its elements, and its console. */
@@ -409,7 +447,10 @@ export async function observeStyles({ page, beforeScripts }) {
           node.outerHTML.slice(0, 160),
         ),
       );
-      return [...styles.map((one) => `served: ${one}`), ...refusals];
+      return [
+        ...styles.map((one) => `served: ${one}`),
+        ...refusals.map(({ text }) => text),
+      ];
     },
     async problems(until, known = []) {
       let now;
