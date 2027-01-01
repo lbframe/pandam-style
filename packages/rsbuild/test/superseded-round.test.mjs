@@ -194,12 +194,13 @@ test('a round publishes the modules that a superseded round compiled', async (t)
   // node compiler is done and the web one is not. A new file that no page takes
   // starts a second round, and no module is compiled again, because none differs.
   gate.onWebModules = async () => {
+    // The bundler can see the new file before the notices are given.
+    const before = events.length;
     write('src/other.js', 'export const other = 1;\n');
     await until(
       () => gate.notices.some(({ file }) => file === 'other.js'),
       'the notice of the new file',
     );
-    const before = events.length;
     for (const { give } of gate.notices) give();
     gate.notices = null;
     await until(
